@@ -1,0 +1,119 @@
+/**
+ * @jest-environment node
+ *
+ * The SDPWS design on a real model: the two-story example house with its stated allowables replaced by wood structural
+ * panel assemblies. The Code of Record gates it, the record and the assemblies age the review, and a system that states
+ * allowables reads exactly as before.
+ */
+import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
+import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, KINDS_ADDON_OWNED_FEATURE, PARTS_PACK_VALUES_FEATURE, withUpgradePolicy, type Command, type ModelState, type Revision } from "@permitzip/bim-kernel";
+import { defineScript, runScript, sliceModel, structural, type ScriptContext } from "@permitzip/bim-script";
+import house from "../../bim-script/examples/residential-lateral-system";
+import { lateralSystemOf, lateralSystems, type LateralSettings } from "../src";
+
+installFirstPartyAddOns();
+const FEATURES: string[] = [ELEMENTS_CREATE_FEATURE, ELEMENTS_CORE_FEATURE, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE, KINDS_ADDON_OWNED_FEATURE, "kinds:addon_shapes", "parts:unit_codes", "parts:long_text_values", "graph:determinations"];
+const apply = (model: ModelState, cmds: readonly Command[]): ModelState => withUpgradePolicy(() => true, () => cmds.reduce((cur, cmd) => {
+  const res = executeCommand(cur, cmd);
+  if (!res.ok) throw new Error(`${cmd.type}: ${res.error.message}`);
+  return { ...res.model, revision: (cur.revision + 1) as Revision };
+}, model));
+async function runOn(model: ModelState, script: ReturnType<typeof defineScript>): Promise<ModelState> {
+  const slice = sliceModel(model, script.manifest.reads, [], FEATURES);
+  const out = await withUpgradePolicy(() => true, () => runScript(script, { slice, values: {}, scriptHash: "sha256:sdpws" }));
+  if (out.kind !== "edits") throw new Error(JSON.stringify(out).slice(0, 500));
+  return apply(model, out.batches);
+}
+const run = (m: ModelState, body: (ctx: ScriptContext) => void) => runOn(m, defineScript({ kind: "layout", parameters: {}, reads: { all: true }, run: body }));
+const record = (edition: string, id = "det-sdpws"): Command => ({
+  type: "record_determination", determinationId: id, subject: { kind: "model" }, key: "code_of_record.structural.sdpws", title: `SDPWS ${edition}`, value: `SDPWS ${edition}`,
+  inputs: [{ key: "instrument", value: "SDPWS" }, { key: "edition", value: edition }, { key: "source_reference", value: "test: IBC 2024 Chapter 35" }],
+  reasoning: "Test record.", decidedBy: "Test", decidedAt: "2026-12-25T00:00:00Z", edition, confidence: "low",
+} as Command);
+
+const T = "test: SDPWS-2021 Table 4.3A";
+const chord = { areaIn2: 16.5, ePsi: 1_400_000, source: "test: (2) 2x6 SPF" };
+const wallSpec = {
+  panel: "WSP sheathing", thicknessIn: 15 / 32, nail: { size: "8d common", edgeIn: 4, fieldIn: 12 }, blocked: true, studSpacingIn: 16, edgeFramingIn: 2,
+  g: { value: 0.42, source: "test: NDS Table 12.3.3A" }, nominal: { plf: 1000, source: T }, ga: { kipsPerIn: 15, source: T }, chord, anchorSlip: { in: 0.125, source: "test: anchorage" },
+};
+const deckSpec = {
+  panel: "WSP sheathing", thicknessIn: 15 / 32, nail: { size: "8d common", edgeIn: 6, fieldIn: 12 }, blocked: false, framingSpacingIn: 24, g: { value: 0.42, source: "test: NDS Table 12.3.3A" },
+  nominal: { x: { plf: 600, ga: 6, source: "test: Table 4.2C" }, y: { plf: 450, ga: 6, source: "test: Table 4.2C" } }, chord, splices: [], maxDeflection: { in: 1, source: "test limit" },
+};
+
+let stated: ModelState;
+beforeAll(async () => { stated = await runOn({ modelId: "sdpws", revision: 0 as Revision, elements: {}, connections: [], settings: DEFAULT_SETTINGS }, house); }, 90_000);
+const read = (m: ModelState) => lateralSystemOf(m.elements, lateralSystems(m.elements)[0]!, "imperial")!;
+const rewrite = (m: ModelState, change: (s: LateralSettings) => { wall?: object; deck?: object; options?: object }) => run(m, (ctx) => {
+  const s = read(m).settings;
+  const c = change(s);
+  const { unitShear: _u, ...rest } = s.wallTypes.SW1!;
+  structural.lateralSystem(ctx, {
+    id: read(m).id, basis: s.basis!, lines: s.lines,
+    diaphragms: s.diaphragms.map(({ allowable: _a, eccentricity: _e, ...d }) => ({ ...d, distribution: "flexible" as const, sdpws: { ...deckSpec, ...c.deck } as never })),
+    wallTypes: { SW1: { ...rest, sdpws: { ...wallSpec, ...c.wall } as never } },
+    options: { ...s.options, drift: { wind: { maxRatio: 0.0025, source: "test: H/400" } }, ...c.options },
+  });
+});
+
+describe("SDPWS design of a modeled house", () => {
+  let sd: ModelState;
+  beforeAll(async () => { sd = await rewrite(stated, () => ({})); }, 60_000);
+
+  it("without the SDPWS record nothing is compared, and it says so", () => {
+    const r = read(sd);
+    expect(r.sdpws).toMatchObject({ ok: false, state: "missing" });
+    expect(r.capacity.filter((c) => c.what === "unit_shear").every((c) => c.status === "refused" && c.capacity === null)).toBe(true);
+    expect(r.findings.some((f) => f.code === "sdpws-record" && f.severity === "error")).toBe(true);
+  });
+  it("another edition is refused, two are ambiguous, a draft is not confirmed", () => {
+    expect(read(apply(sd, [record("2015")])).sdpws).toMatchObject({ ok: false, state: "unsupported" });
+    const both = apply(sd, [record("2021"), record("2015", "det-2")]);
+    expect(read(both).sdpws?.ok).toBe(false);
+  });
+  it("under SDPWS 2021 each segment gets its capacity: 1000 x 0.92 / 2.0 wind, / 2.8 seismic", () => {
+    const r = read(apply(sd, [record("2021")]));
+    expect(r.sdpws?.ok).toBe(true);
+    const walls = r.capacity.filter((c) => c.what === "unit_shear");
+    expect(walls.length).toBeGreaterThan(8);
+    const wide = r.segments.filter((s) => s.counted && s.aspect <= 2).map((s) => s.id);
+    for (const c of walls.filter((x) => wide.includes(x.subject))) expect(c.capacity).toBeCloseTo(c.kind === "wind" ? 460 : 920 / 2.8, 6);
+    // Shares add to one on every line and the forces still balance.
+    for (const l of r.lines) expect(l.segments.reduce((t, s) => t + s.share, 0)).toBeCloseTo(1, 9);
+    for (const e of r.equilibrium) expect(Math.abs(e.residual)).toBeLessThan(0.1);
+    // Diaphragms: 600 x 0.92 / 2.0 for wind in x; each span inside 3:1; deflection worked out.
+    expect(r.capacity.find((c) => c.what === "diaphragm" && c.kind === "wind" && c.subject.endsWith("(x)"))?.capacity).toBeCloseTo(276, 6);
+    expect(r.capacity.filter((c) => c.what === "diaphragm_aspect").every((c) => c.status === "ok")).toBe(true);
+    expect(r.diaphragmDeflections.length).toBeGreaterThan(0);
+    // Drift for wind at H/400.
+    const drift = r.capacity.filter((c) => c.what === "drift");
+    expect(drift.length).toBeGreaterThan(0);
+    expect(drift.every((c) => c.kind === "wind")).toBe(true);
+  });
+  it("too little capacity is an error naming the wall", async () => {
+    const r = read(apply(await rewrite(stated, () => ({ wall: { nominal: { plf: 200, source: T } } })), [record("2021")]));
+    expect(r.findings.some((f) => f.code === "over-capacity" && /unit shear/.test(f.message))).toBe(true);
+    expect(r.complete).toBe(false);
+  });
+  it("seismic drift from ASD forces is refused, never quietly compared", async () => {
+    const r = read(apply(await rewrite(stated, () => ({ options: { drift: { seismic: { maxRatio: 0.02, cd: 4, ie: 1, source: "test: ASCE 7 Table 12.12-1" } } } })), [record("2021")]));
+    expect(r.capacity.filter((c) => c.what === "drift").map((c) => c.status)).toEqual(expect.arrayContaining(["refused"]));
+    expect(r.capacity.some((c) => c.what === "drift" && c.status !== "refused")).toBe(false);
+  });
+  it("the record and the assembly each age a review; a system of stated allowables does not see the record", async () => {
+    const m = apply(sd, [record("2021")]);
+    const reviewed = await run(m, (ctx) => structural.reviewLateralSystem(ctx, read(m).id, { by: "Test fixture", date: "2026-12-25", source: "sample", verified: [] }));
+    expect(read(reviewed).review.state).toBe("current");
+    const withdrawn = apply(reviewed, [{ type: "delete_elements", ids: ["det-sdpws"], policy: "disconnect" } as Command]);
+    expect(read(withdrawn).review).toMatchObject({ state: "stale", changed: ["capacities"] });
+    expect(read(apply(stated, [record("2021")])).signatures).toEqual(read(stated).signatures);
+    expect(read(stated).sdpws).toBeNull();
+  });
+  it("states both an allowable and an assembly: refused", async () => {
+    await expect(run(stated, (ctx) => {
+      const s = read(stated).settings;
+      structural.lateralSystem(ctx, { id: read(stated).id, basis: s.basis!, lines: s.lines, diaphragms: s.diaphragms, options: s.options, wallTypes: { SW1: { ...s.wallTypes.SW1!, sdpws: wallSpec as never } } });
+    })).rejects.toThrow(/states both unitShear and sdpws/);
+  });
+});
