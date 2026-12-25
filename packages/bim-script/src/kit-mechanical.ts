@@ -49,7 +49,7 @@ import {
   type SystemKind,
   type UnitSystem,
 } from "@permitzip/bim-kernel";
-import type { ProvisionSet, ProvisionSetInput } from "@permitzip/bim-calc";
+import type { ProvisionSet, ProvisionSetInput, RunResult } from "@permitzip/bim-calc";
 import {
   DEFAULT_COOLING_SUPPLY_DELTA_T_C,
   DEFAULT_HEATING_SUPPLY_DELTA_T_C,
@@ -77,6 +77,7 @@ import { resolveSheetElement } from "./sheet-reference";
 import { airLinkMembers, isAirSource } from "./link-members";
 import { onCompleteWorking, onWorking, requireWholeRuns, sliceOf, withWorkingEdits } from "./working";
 import { ScriptReadError, sliceHoldsAll } from "./slice";
+import { dryerExhaustLength, type DryerExhaustSpec } from "./kit-dryer-exhaust";
 import { ductAcoustics, roomCrosstalk, type DuctAcousticsResult, type DuctAcousticsSpec, type RoomCrosstalkResult, type RoomCrosstalkSpec } from "./kit-duct-acoustics";
 import { fabricDuct, fabricDuctOutlets, type FabricDuctOutletsResult, type FabricDuctOutletsSpec, type FabricDuctResult, type FabricDuctSpec } from "./kit-fabric-duct";
 import { indoorAirQuality, saveIndoorAirQualityDesign, type IndoorAirQualityReport, type IndoorAirQualitySpec } from "./kit-indoor-air-quality";
@@ -2539,6 +2540,15 @@ export const mechanical = {
     if (problem) throw new ScriptRunError(`mechanical.saveEnergyCode: ${problem}`);
     ctx.edit({ type: "save_catalog_entry", entry: { type: "energy_code", name: code.id, set: code } });
     return code.id;
+  },
+
+  /**
+   * One clothes dryer exhaust duct's developed length against the length the
+   * basis you name allows. Edits nothing. Needs `mech.dryer_exhaust_length` in
+   * reads.calc.
+   */
+  dryerExhaustLength(ctx: ScriptContext, spec: DryerExhaustSpec): RunResult {
+    return dryerExhaustLength(ctx, spec);
   },
 
   /**
