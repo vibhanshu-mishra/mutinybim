@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { takeoffScheduleDefinition } from "@permitzip/bim-kernel";
+import { CONDUIT_ROUTES_GROUP } from "./showcase-conduit-routes";
 import { WOOD_TRUSS_GROUP } from "./showcase-wood-trusses";
 import { SHELL_CROSSINGS_GROUP } from "./showcase-shell-crossings";
 import { STUD_SPACE_GROUP } from "./showcase-stud-space";
@@ -32,7 +33,7 @@ export const WALL_DEVICE_TRIAL_GROUP = "group-g058-trial";
 export const EXCLUDE_FRAMING_STUDIES = {
   path: "group_id",
   op: "not_in",
-  value: [WOOD_TRUSS_GROUP, SHELL_CROSSINGS_GROUP, STUD_SPACE_GROUP, INDOOR_DECKS_GROUP, EXCLUDE_STRUCTURAL_ANNOTATION.value, OWN_SECTION_GROUP, SHOWCASE_STEEL_GROUP, EXCLUDE_SECONDARY_GIRDER.value],
+  value: [WOOD_TRUSS_GROUP, SHELL_CROSSINGS_GROUP, STUD_SPACE_GROUP, INDOOR_DECKS_GROUP, EXCLUDE_STRUCTURAL_ANNOTATION.value, OWN_SECTION_GROUP, SHOWCASE_STEEL_GROUP, EXCLUDE_SECONDARY_GIRDER.value, CONDUIT_ROUTES_GROUP],
 } as const;
 
 /** The same isolated examples stay out of CAD, wall inventory and both quantity schedules.
