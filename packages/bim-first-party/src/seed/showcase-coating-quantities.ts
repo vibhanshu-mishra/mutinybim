@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: Apache-2.0
+import { coatingQuantities, spaceAreaM2, unitSystemOf, type CoatingProduct, type CoatingQuantity, type Command, type ModelState } from "@permitzip/bim-kernel";
+import { measure, measureIn, type Measure } from "@permitzip/bim-units";
+
+/**
+ * A-1113: how much floor coating office 219 takes. The two areas are measured from its rooms; the coats, coverage, waste
+ * and container size are example inputs, and the sheet says so. Nothing is added to the campus but a plan and the sheet.
+ */
+const FT = 304.8;
+const at = (xFt: number, yFt: number) => ({ x: Math.round(xFt * FT), y: Math.round(yFt * FT) });
+
+export const COATING_SHEET = "sheet-a1113";
+export const COATING_NOTE = "note-a1113-coating";
+export const COATING_ROOMS = ["sp-219a", "sp-219b"] as const;
+const PLAN = "view-a1113-plan";
+
+/** 219A and 219B with the sheet's example inputs. */
+export function showcaseCoating(model: ModelState): CoatingQuantity {
+  const input: CoatingProduct = {
+    product: "Clear floor coating",
+    areas: COATING_ROOMS.map((id) => {
+      const space = model.elements[id];
+      const m2 = space?.kind === "space" ? spaceAreaM2(model.elements, space) : null;
+      if (space?.kind !== "space" || m2 === null) throw new Error("A-1113 needs both halves of office 219 measured");
+      return { label: space.number, area: measure("area", m2, "m2") };
+    }),
+    coats: 2,
+    coverage: { area: measure("area", 250, "ft2"), volume: measure("volume", 1, "gal") },
+    waste: measure("ratio", 10, "%"),
+    containerVolume: measure("volume", 5, "gal"),
+  };
+  const [quantity] = coatingQuantities([input]);
+  if (!quantity) throw new Error("A-1113 needs a coating quantity");
+  return quantity;
+}
+
+export function showcaseCoatingSheet(model: ModelState): readonly Command[] {
+  const q = showcaseCoating(model);
+  const units = unitSystemOf(model);
+  const unit = units === "imperial" ? "gal" : "L";
+  const volume = (m: Measure): string => `${measureIn(m, unit).toFixed(2)} ${unit}`;
+  const area = (m: Measure): string => (units === "imperial" ? `${measureIn(m, "ft2").toFixed(1)} sq ft` : `${measureIn(m, "m2").toFixed(1)} m²`);
+  const size = measureIn(q.input.containerVolume ?? measure("volume", 0, "L"), unit).toFixed(unit === "gal" ? 0 : 1);
+  const lines = [
+    `MEASURED FLOOR: ${q.areas.map((a) => `${a.label} ${area(a.area)}`).join(" + ")} = ${area(q.area)}. THE WALL DOWN THE MIDDLE OF THE PLAN IS A STEM WALL BELOW THE FLOOR.`,
+    `EXAMPLE INPUTS, NOT PRODUCT DATA: ${q.input.coats} COATS, ${area(q.input.coverage.area)} A COAT PER ${volume(q.input.coverage.volume)}, ${Math.round(q.input.waste.value * 100)} % WASTE, ${size} ${unit} CONTAINERS.`,
+    `AREA × COATS ÷ COVERAGE = ${volume(q.appliedVolume)}. WASTE ${volume(q.wasteVolume)}. REQUIRED ${volume(q.requiredVolume)}, NOT ROUNDED.`,
+    `BUY ${q.containers?.count} CONTAINER${q.containers?.count === 1 ? "" : "S"}: ${volume(q.containers?.purchaseVolume ?? q.requiredVolume)}. ROUNDED ONCE FOR THE PRODUCT; ROUNDING EACH ROOM (${q.areas.map((a) => volume(a.requiredVolume)).join(" AND ")}) WOULD BUY ONE FOR EACH.`,
+  ];
+  return [
+    {
+      type: "create_view", viewId: PLAN, name: "Office 219 floor to coat", viewType: "floor_plan", crop: { min: at(208, -7), max: at(236, 27) },
+      props: { level: "Level 1", scale: 48, discipline: "architecture", phaseId: "phase-2-data-center", phaseFilterId: "pf-complete", hiddenCategories: ["grids", "lighting_fixtures", "part_marks"] },
+    },
+    { type: "create_sheet", sheetId: COATING_SHEET, number: "A-1113", name: "COATING QUANTITIES", discipline: "architecture", group: "Architectural", sortOrder: 1113 },
+    { type: "place_viewport", viewportId: "vp-a1113-plan", sheetId: COATING_SHEET, viewId: PLAN, center: { x: 190, y: 330 } },
+    {
+      type: "create_text_note", itemId: COATING_NOTE, ownerId: COATING_SHEET, at: { x: 330, y: 240 }, width: 400, textSize: 2.7,
+      paragraphs: [
+        { runs: [{ text: "FLOOR COATING FOR OFFICE 219, FROM THE ROOMS AT SETUP", bold: true }] },
+        ...lines.map((line, i) => ({ runs: [{ text: `${i + 1}. ${line}` }] })),
+      ],
+    },
+  ];
+}
