@@ -4,9 +4,8 @@
  * house, each under its own Code of Record.
  *
  * A 24 ft x 16 ft house: 2x6 walls on strip footings, a framed second floor
- * (2x10 joists on the long walls and a girder on posts, a stair hole with
- * hung headers) and, beside the hole, a stair hall wall framed in one height
- * past the floor.
+ * (2x10 joists on the long walls, a stair hole with hung headers) and, beside
+ * the hole, a stair hall wall framed in one height past the floor.
  *
  * 1. Records: ASCE 7-22, SDPWS 2021 and IRC 2021, SAMPLE ones where the model
  *    has none. Without them nothing below is worked out.
@@ -72,15 +71,13 @@ export default defineScript({
     strip(W / 2, D - T, W + 24, 24, "F2");
     strip(T, D / 2, 24, D - 24, "F3");
     strip(W - T, D / 2, 24, D - 24, "F4");
-    building.footing(ctx, { level: l1, at: at(W / 2, D / 2), width: inch(30), thickness: inch(12), mark: "P1" });
     const deck = building.floor(ctx, { level: l2, thickness: inch(0.75), points: [at(0, 0), at(W, 0), at(W, D), at(0, D)], holes: [[at(192, 30), at(240, 30), at(240, 84), at(192, 84)]] });
 
     const wood = { studSize: "2x6", studSpacing: inch(16), topPlates: 2, headerSize: "2-2x10", jacksPerSide: 1 } as const;
     const wallSets = [south, north, west, east].map((w) => structural.frameWall(ctx, { wall: w, ...wood, bearing: "bearing" }));
     const hallSet = structural.frameWall(ctx, { wall: hall, ...wood, bearing: "non_bearing" });
     const floorSet = structural.frameFloor(ctx, {
-      floor: deck, joistSize: "2x10", spacing: inch(16), direction: 90, supports: [south, north],
-      girders: [{ id: "G1", through: at(W / 2, D / 2), size: "3-2x10", posts: [ft(0), ft(12), ft(24)], postSize: "4x4", postBaseBelowJoists: inch(107.25) }], headerPlies: 2, trimmerPlies: 2,
+      floor: deck, joistSize: "2x10", spacing: inch(16), direction: 90, supports: [south, north], headerPlies: 2, trimmerPlies: 2,
     });
 
     // 2. Shear walls and the diaphragm by SDPWS 2021. ASD forces, SAMPLE.

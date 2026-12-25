@@ -227,6 +227,7 @@ import { showcaseFloorFraming, showcaseFloorFramingSheet } from "./showcase-floo
 import { showcaseRoofFraming, showcaseRoofFramingSheet } from "./showcase-roof-framing";
 import { showcaseGravityTransfer, showcaseGravityTransferSheet } from "./showcase-gravity-transfer";
 import { showcaseLateral, showcaseLateralSheet } from "./showcase-lateral";
+import { showcaseResidentialChoices, showcaseResidentialConnectors, showcaseResidentialDesign, showcaseResidentialDesignSheets } from "./showcase-residential-design";
 import { STRUCTURAL_FRAME_PARTS_SYSTEMS, showcaseStructuralFrameParts } from "./showcase-structural-frame-parts";
 import { showcaseSecondaryGirder } from "./showcase-secondary-girder";
 import { showcaseShellCrossings } from "./showcase-shell-crossings";
@@ -8587,6 +8588,11 @@ function buildShowcase(modelId: string): ModelState {
   // S-612: a two-story wood house's lateral load path: shear walls, diaphragms, chords, hold-downs and footing reactions.
   m = runCmds(m, showcaseLateral());
   m = runCmds(m, showcaseLateralSheet());
+  // S-613, S-614: a small house's shear walls and diaphragm by SDPWS 2021, its wood connectors and its fire blocking.
+  m = runCmds(m, showcaseResidentialDesign());
+  m = runCmds(m, showcaseResidentialConnectors(m));
+  m = runCmds(m, showcaseResidentialChoices(m));
+  m = runCmds(m, showcaseResidentialDesignSheets());
   // A-202: partitions whose tops stop short of the slab or flat roof over them (wall-top-structure-gap).
   m = runCmds(m, showcaseWallHeadGap());
   // A-203: a ceiling out through a roof, a truss through brick and one through a roof, each beside a clear one.

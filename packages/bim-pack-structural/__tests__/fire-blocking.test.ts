@@ -141,6 +141,8 @@ describe("what the model can't settle", () => {
       const roof = building.roof(ctx, { level: ids.l2!, points: [at(0, 0), at(16, 0), at(16, 12), at(0, 12)], form: "gable", slopeDirectionDeg: 90, slopeRise: 0.5, thickness: inch(1), baseOffset: inch(108) });
       roofSet = structural.frameRoof(ctx, { roof, rafterSize: "2x8", spacing: inch(16), supports: [ids.southWall!, ids.northWall!], ridge: { kind: "beam", size: "3-2x12", posts: [inch(2.75), inch(189)], postSize: "6x6", postBase: ft(9) } });
     });
+    const far = await run(house, (ctx) => { building.stair(ctx, { level: ids.l1!, from: at(60, 2), to: at(60, 10), width: ft(3) }); });
+    expect(read(far).places.filter((p) => p.kind === "stairs")).toEqual([]);
     const kinds = (x: ModelState) => read(x).places.filter((p) => p.status === "input").map((p) => p.section);
     expect(kinds(m)).toEqual(["R302.11(3)"]);
     const framing = [ids.south!, ids.north!, ids.floor!, roofSet];

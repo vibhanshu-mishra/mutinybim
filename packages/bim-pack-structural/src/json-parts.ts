@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { BimElement } from "@permitzip/bim-kernel";
+import { levelOf, type BimElement } from "@permitzip/bim-kernel";
 import type { PackParameterSet } from "@permitzip/bim-pack/runtime";
 import type { z } from "zod";
 
@@ -70,4 +70,15 @@ export function inputDigest(value: unknown): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+/** The highest level among some placed records: a set that speaks for several stands there, so a floor's own plan draws it. */
+export function highestLevelOf(elements: Readonly<Record<string, BimElement>>, ids: readonly string[]): string | null {
+  let best: { readonly id: string; readonly z: number } | null = null;
+  for (const id of ids) {
+    const el = elements[id];
+    const level = el ? levelOf(elements, el) : null;
+    if (level && (!best || level.elevationMm > best.z)) best = { id: level.id, z: level.elevationMm };
+  }
+  return best?.id ?? null;
 }

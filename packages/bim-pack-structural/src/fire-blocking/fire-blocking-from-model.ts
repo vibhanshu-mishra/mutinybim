@@ -260,11 +260,15 @@ function readSet(elements: Elements, el: BimElement): FireBlockingRead {
       ask({ key: `${[a.w.set.id, b.w.set.id].sort().join("/")}/parallel`, kind: "parallel_studs", section: "R302.11(1.2)", ids: [a.w.read.wallId ?? "", b.w.read.wallId ?? ""], at: world(a.f, Math.max(0, ends[0]) + lap / 2, 0), z: a.w.z, text: `Walls ${a.w.read.wallId} and ${b.w.read.wallId} stand ${both(Math.max(0, gap))} apart: parallel rows of studs` }, "Say how the space between them is blocked at floor and ceiling levels and every 10 ft along.");
     }
 
+    // Only what stands in this building: another one on the same level is not this set's to speak for.
+    const near = [...floors.flatMap((fl) => [...fl.outline]), ...framed.flatMap((x) => [x.f.origin, world(x.f, x.f.length, 0)])];
+    const [x0, x1, y0, y1] = [Math.min(...near.map((p) => p.x)) - 300, Math.max(...near.map((p) => p.x)) + 300, Math.min(...near.map((p) => p.y)) - 300, Math.max(...near.map((p) => p.y)) + 300];
+    const inside = (p: Vec2) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
     for (const s of recordsOfKinds(elements, ["architecture.stair"])) {
-      if (!levelsOfWalls.has(levelOf(elements, s)?.id ?? "")) continue;
+      const from = "start" in s ? s.start : null;
+      if (!levelsOfWalls.has(levelOf(elements, s)?.id ?? "") || (from && !inside(from))) continue;
       deps.add(s.id);
-      const p = "placement" in s ? s.placement : undefined;
-      ask({ key: `${s.id}/stairs`, kind: "stairs", section: "R302.11(3)", ids: [s.id], at: p?.kind === "point" ? p.position : p?.kind === "line" ? p.start : { x: 0, y: 0 }, z: levelOf(elements, s)?.elevationMm ?? 0, text: `Stair ${s.id}: the spaces between its stringers are not modeled` }, "Say how they are blocked at the top and bottom of the run.");
+      ask({ key: `${s.id}/stairs`, kind: "stairs", section: "R302.11(3)", ids: [s.id], at: from ?? { x: 0, y: 0 }, z: levelOf(elements, s)?.elevationMm ?? 0, text: `Stair ${s.id}: the spaces between its stringers are not modeled` }, "Say how they are blocked at the top and bottom of the run.");
     }
     if (scope.dwelling.kind === "two_family" && roofs) ask({ key: "cornice", kind: "cornice", section: "R302.11(6)", ids: [], at: { x: 0, y: 0 }, z: 0, text: "Two-family dwelling: its cornice needs fireblocking at the line of the dwelling units' separation" }, "The units' line is not in the model: say how it is done.");
 
@@ -283,8 +287,8 @@ function readSet(elements: Elements, el: BimElement): FireBlockingRead {
     if (!walls.length) find({ code: "no-walls", severity: "warning", ids: [el.id], message: "No wall framing is listed: stud spaces are not checked." });
     // Walls of the same storeys with no framing listed: said, not looked into.
     const listed = new Set(walls.map((w) => w.read.wallId));
-    const others = elementsOfKind(elements, "wall").filter((x) => levelsOfWalls.has(levelOf(elements, x)?.id ?? "") && !listed.has(x.id)).length;
-    if (others) find({ code: "walls-not-listed", severity: "info", ids: [el.id], message: `${others} other wall${others === 1 ? "" : "s"} on the same levels ${others === 1 ? "is" : "are"} not in this set: their stud spaces are not checked.` });
+    const others = elementsOfKind(elements, "wall").filter((x) => !listed.has(x.id) && inside(x.start) && inside(x.end) && levelsOfWalls.has(levelOf(elements, x)?.id ?? "")).length;
+    if (others) find({ code: "walls-not-listed", severity: "info", ids: [el.id], message: `${others} other wall${others === 1 ? "" : "s"} in the same house ${others === 1 ? "is" : "are"} not in this set: their stud spaces are not checked.` });
   }
   const signature = inputDigest([record.ok ? record.record.edition : null, scope?.material.kind, blocks.map((b) => [b.key, b.size, Math.round(b.z0), b.outline.map((p) => [Math.round(p.x), Math.round(p.y)])])]);
   const stale = settings.saved !== null && settings.saved.signature !== signature;

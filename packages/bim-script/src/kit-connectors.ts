@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { BimElement } from "@permitzip/bim-kernel";
 import {
-  CONNECTOR_CATEGORY, CONNECTOR_CLASS, connectorOptions, connectorPoints, connectorSetOf, connectorSets, connectorSettingValues, isConnectorSet, isGravityTransfer, isLateralSystem, readConnectorSettings,
+  CONNECTOR_CATEGORY, CONNECTOR_CLASS, connectorOptions, connectorPoints, connectorSetOf, connectorSets, connectorSettingValues, highestLevelOf, isConnectorSet, isGravityTransfer, isLateralSystem, readConnectorSettings, readTransferSettings,
   type ConnectorConnection, type ConnectorOption, type ConnectorProduct, type ConnectorScope, type PlacedPoint,
 } from "@permitzip/bim-pack-structural";
 import { ScriptRunError, type ScriptContext } from "./context";
@@ -111,7 +111,7 @@ export const connectors = {
     if (by?.kind !== "component" || by.placement?.kind !== "point") return fail(call, `${gt ?? lat} has no place on a level.`);
     const id = spec.id ?? ctx.id("wood-connectors");
     ctx.edit({
-      type: "create_element", elementId: id, levelId: by.placement.levelId, kind: "component", category: CONNECTOR_CATEGORY, classId: CONNECTOR_CLASS,
+      type: "create_element", elementId: id, levelId: highestLevelOf(elements, gtEl ? readTransferSettings(gtEl).settings.framing : []) ?? by.placement.levelId, kind: "component", category: CONNECTOR_CATEGORY, classId: CONNECTOR_CLASS,
       placement: { kind: "point", position: { x: by.placement.position.x - 600, y: by.placement.position.y }, rotationDeg: 0 }, size: { widthMm: 300, depthMm: 300 },
       values: Object.fromEntries(Object.entries(encoded.values).filter(([, v]) => v !== null)),
     } as Parameters<ScriptContext["edit"]>[0]);

@@ -111,10 +111,11 @@ function sdpwsSections(read: LateralSystemRead) {
   ];
 }
 
-/** The report is long: a sheet can place it as two blocks, the walls (method to chord paths) and the reactions (collectors to findings). */
+/** The report is long: a sheet can place it as two blocks, the walls (method to chord paths) and the reactions (collectors to findings), or the second as two of its own, the forces and the checks. */
 function shownSections<S extends { readonly title: string }>(all: readonly S[], show: unknown): readonly S[] {
   const cut = all.findIndex((s) => s.title.startsWith("Collectors"));
-  return show === "walls" ? all.slice(0, cut) : show === "reactions" ? all.slice(cut) : all;
+  const checks = all.findIndex((s) => s.title.startsWith("Capacity checks"));
+  return show === "walls" ? all.slice(0, cut) : show === "reactions" ? all.slice(cut) : show === "forces" ? all.slice(cut, checks) : show === "checks" ? all.slice(checks) : all;
 }
 
 export function lateralSheetSpec(model: ModelState, request: CalcSheetBuildRequest): CalcSheetSpec | { readonly refused: string } {

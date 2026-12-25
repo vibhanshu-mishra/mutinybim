@@ -5,3 +5,4 @@ export { connectorOptions, connectorPoints, connectorSetOf, connectorSets, type 
 export { CONNECTOR_CHECK_RULE_ID, CONNECTOR_REVIEW_RULE_ID } from "./connector-lint";
 export { CONNECTOR_BODY, CONNECTOR_PLAN_GRAPHICS, CONNECTOR_PLAY_VALUES } from "./connector-views";
 export { CONNECTOR_SHEET_ID, connectorSheetSpec } from "./connector-sheet";
+export { highestLevelOf } from "../json-parts";

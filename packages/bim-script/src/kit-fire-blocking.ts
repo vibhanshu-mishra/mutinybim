@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { BimElement, Command } from "@permitzip/bim-kernel";
-import { FIRE_BLOCKING_CATEGORY, FIRE_BLOCKING_CLASS, fireBlockCuts, fireBlockingOf, fireBlockingSets, fireBlockingValues, isFireBlocking, planFireBlockingSave, planFireBlockingUnsave, type FireBlockingDecision, type FireBlockingFloor, type FireBlockingScope } from "@permitzip/bim-pack-structural";
+import { FIRE_BLOCKING_CATEGORY, FIRE_BLOCKING_CLASS, fireBlockCuts, fireBlockingOf, fireBlockingSets, fireBlockingValues, highestLevelOf, isFireBlocking, planFireBlockingSave, planFireBlockingUnsave, type FireBlockingDecision, type FireBlockingFloor, type FireBlockingScope } from "@permitzip/bim-pack-structural";
 import { measure, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
 import { elementsOf } from "./kit-wall-framing";
@@ -74,7 +74,7 @@ export const fireBlocking = {
     if (at?.kind !== "component" || at.placement?.kind !== "point") return fail(call, "framing names no wall, floor or roof framing set in the model. Frame it first, and read components.");
     const id = given ?? ctx.id("fire-blocking");
     ctx.edit({
-      type: "create_element", elementId: id, levelId: at.placement.levelId, kind: "component", category: FIRE_BLOCKING_CATEGORY, classId: FIRE_BLOCKING_CLASS,
+      type: "create_element", elementId: id, levelId: highestLevelOf(elements, spec.framing) ?? at.placement.levelId, kind: "component", category: FIRE_BLOCKING_CATEGORY, classId: FIRE_BLOCKING_CLASS,
       placement: { kind: "point", position: at.placement.position, rotationDeg: 0 }, size: { widthMm: 300, depthMm: 300 }, values: Object.fromEntries(Object.entries(encoded.values).filter(([, v]) => v !== null)),
     } as Parameters<ScriptContext["edit"]>[0]);
     return id;
