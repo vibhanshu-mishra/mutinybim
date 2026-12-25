@@ -21,6 +21,8 @@ import {
   type ProcurementLedger,
   takeoffTotals,
   repeatingAssemblyTakeoff,
+  caseworkRuns,
+  type CaseworkRuns,
   type AssemblyPattern,
   type AssemblyTakeoff,
   type AuditPricingIntegrityOptions,
@@ -38,10 +40,17 @@ import {
 } from "@permitzip/bim-kernel";
 import { activePackSet, modelPackSet, withPackSet } from "@permitzip/bim-kernel/packs";
 import { schematicProForma, type ProFormaInput, type ProFormaReport } from "@permitzip/bim-pack-development";
+import { measureIn, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
 import { onCompleteWorking, onWorking, onWorkingWithTouched, sliceOf } from "./working";
 
 export type {
+  CaseworkGap,
+  CaseworkJoint,
+  CaseworkJointKind,
+  CaseworkNotMeasured,
+  CaseworkRun,
+  CaseworkRuns,
   AssemblyPattern,
   AssemblyTakeoff,
   AuditPricingIntegrityOptions,
@@ -114,6 +123,14 @@ export type {
  * bids, capture baselines, make edits, and audit pricing drift in one run without
  * ever storing money in the shared BIM model.
  */
+/** What `cost.caseworkRuns` measures. */
+export interface CaseworkRunsSpec {
+  /** Only these pieces. Default: every piece of casework in the model. */
+  readonly elementIds?: readonly string[];
+  /** Report a break between two neighbours on one line up to this wide. Default 1 m. A wider one is just two places. */
+  readonly gapsUpTo?: Measure;
+}
+
 export const cost = {
   /** Apply a declared repeating pattern to one face, separately from model totals. */
   repeatingAssembly(ctx: ScriptContext, faceId: string, pattern: AssemblyPattern): AssemblyTakeoff {
@@ -122,6 +139,26 @@ export const cost = {
   /** Compute native QTO rollups on the working model (quantities only; never writes money). */
   takeoff(ctx: ScriptContext, options?: Parameters<typeof takeoffTotals>[1]): readonly TakeoffTotal[] {
     return onWorking(ctx, "cost.takeoff", (model) => takeoffTotals(model.elements, options));
+  },
+  /**
+   * Straight runs of casework: pieces end to end on one line with the same depth, height and base, their ids in
+   * order and their length, in mm. Bases and uppers are separate runs. Gaps, corners and pieces that meet but
+   * don't match are listed, never bridged. Reads only: no product, price or countertop. Needs the complete model.
+   */
+  caseworkRuns(ctx: ScriptContext, spec: CaseworkRunsSpec = {}): CaseworkRuns {
+    let gapsUpToMm: number | undefined;
+    try {
+      if (spec.gapsUpTo !== undefined) gapsUpToMm = measureIn(spec.gapsUpTo, "mm");
+    } catch {
+      throw new ScriptRunError("cost.caseworkRuns: gapsUpTo must be a length, like units.mm(300).");
+    }
+    return onCompleteWorking(ctx, "cost.caseworkRuns", (model) => {
+      try {
+        return caseworkRuns(model.elements, { ...(spec.elementIds ? { elementIds: spec.elementIds } : {}), ...(gapsUpToMm !== undefined ? { gapsUpToMm } : {}) });
+      } catch (error) {
+        throw new ScriptRunError(`cost.caseworkRuns: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    });
   },
   /** Price the working model's QTO in-memory with one party's private `CostSourceDef`. */
   price(ctx: ScriptContext, sourceId: string, reader: ReaderParty, options?: PriceTakeoffOptions): PricedTakeoff {

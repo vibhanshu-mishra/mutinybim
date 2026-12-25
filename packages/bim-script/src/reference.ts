@@ -8590,6 +8590,68 @@ export interface AssemblyPattern {
   readonly allowancePct: number;
 }
 
+/** What cost.caseworkRuns measures. */
+export interface CaseworkRunsSpec {
+  /** Only these pieces. Default: every piece of casework in the model. */
+  readonly elementIds?: readonly string[];
+  /** Report a break between two neighbours on one line up to this wide. Default 1 m. A wider one is just two places. */
+  readonly gapsUpTo?: Measure;
+}
+export interface CaseworkRun {
+  readonly levelId: string;
+  /** In order along the run. */
+  readonly elementIds: readonly string[];
+  /** The pieces' widths added up, mm. */
+  readonly lengthMm: number;
+  readonly depthMm: number;
+  readonly heightMm: number;
+  /** Bottom of the pieces above the level, mm: 0 stands on the floor, more hangs above it. */
+  readonly baseMm: number;
+  /** The way the run goes, degrees counter-clockwise from +x, as its pieces are turned. */
+  readonly rotationDeg: number;
+  /** The run's two ends on the pieces' centreline. */
+  readonly start: { readonly x: number; readonly y: number };
+  readonly end: { readonly x: number; readonly y: number };
+}
+
+export interface CaseworkGap {
+  readonly after: string;
+  readonly before: string;
+  readonly gapMm: number;
+}
+
+export type CaseworkJointKind =
+  /** They meet at an angle. Which one runs through the corner isn't known, so neither run is lengthened. */
+  | "corner"
+  /** End to end on one line, and turned to face opposite ways. */
+  | "opposite_facing"
+  /** End to end, and different in depth, height or base, or with fronts that don't line up. */
+  | "step"
+  /** Their boxes run into each other. Each keeps its full width. */
+  | "overlap";
+
+/** Two pieces that meet and aren't counted as one run. */
+export interface CaseworkJoint {
+  readonly kind: CaseworkJointKind;
+  readonly a: string;
+  readonly b: string;
+  /** What differs, for a step. */
+  readonly differs: readonly ("depth" | "height" | "base" | "alignment")[];
+  /** The angle between them, 0 to 180 degrees. */
+  readonly turnDeg: number;
+}
+
+export type CaseworkNotMeasured = "no_height" | "no_size" | "no_direction" | "no_level" | "demolished";
+
+export interface CaseworkRuns {
+  /** Longest first on each level. */
+  readonly runs: readonly CaseworkRun[];
+  /** Every run on the floor added up, and every run above it, mm. */
+  readonly totals: { readonly onFloorMm: number; readonly aboveFloorMm: number };
+  readonly gaps: readonly CaseworkGap[];
+  readonly joints: readonly CaseworkJoint[];
+  readonly notMeasured: readonly { readonly elementId: string; readonly reason: CaseworkNotMeasured }[];
+}
 export type AssemblyTakeoff = {
   readonly faceId: string;
   readonly pattern: AssemblyPattern;
