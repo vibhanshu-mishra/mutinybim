@@ -7755,6 +7755,43 @@ export type SoundRoomSpec =
   | { readonly distance: Measure; readonly surfaces: readonly SoundSurfaceSpec[] }
   | { readonly distance: Measure; readonly roomConstantFt2: OctaveBandLevels };
 
+export type DryerElbowConstruction = "smooth" | "mitered" | "gored";
+
+/** One dryer exhaust duct and the length rule it is held to, for mechanical.dryerExhaustLength. */
+export interface DryerExhaustSpec {
+  readonly basis: {
+    readonly kind: "dryer_manufacturer" | "adopted_code" | "power_ventilator_manufacturer";
+    /** The document and place the length comes from. */
+    readonly source: string;
+    /** The length it allows, before anything is taken off for fittings. */
+    readonly maxLength?: Measure;
+    /** The duct diameter that length is for. */
+    readonly ductDiameter?: Measure;
+    /** What each elbow takes. Leave radius out for an allowance that covers any radius. */
+    readonly fittings?: readonly { readonly angleDeg: number; readonly construction: DryerElbowConstruction; readonly radius?: Measure; readonly allowance: Measure }[];
+    readonly fittingSource?: string;
+    /** Whether the transition duct counts toward maxLength. */
+    readonly transitionCounts?: boolean;
+    readonly maxTransition?: Measure;
+  };
+  /** The route in the model, by both ends: the dryer (or the first duct after its transition duct) and the outlet terminal part. */
+  readonly route?: {
+    readonly start: string;
+    readonly terminal: string;
+    /** Duct inside the terminal, such as a wall cap's sleeve. 0 for none. */
+    readonly terminalDuct?: Measure;
+    readonly powerVentilator?: string;
+  };
+  /** The whole duct when there is no route, or duct the model leaves out. */
+  readonly pieces?: readonly (
+    | { readonly kind: "straight"; readonly label: string; readonly length: Measure }
+    | { readonly kind: "elbow"; readonly label: string; readonly angleDeg: number; readonly construction: DryerElbowConstruction; readonly radius?: Measure }
+  )[];
+  readonly piecesDiameter?: Measure;
+  /** Between the dryer and the exhaust duct. 0 for none. Leave it out if it is flexible duct at the start of route. */
+  readonly transitionDuct?: Measure;
+}
+
 export interface DuctAcousticsSpec {
   readonly title?: string;
   /** One path on its own, for its attenuation. */
