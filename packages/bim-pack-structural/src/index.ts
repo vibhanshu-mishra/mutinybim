@@ -149,6 +149,7 @@ export * from "./wood-roof";
 export * from "./gravity-transfer";
 export * from "./lateral";
 export * from "./connectors";
+export * from "./fire-blocking";
 export { ANCHOR_GEOMETRY_RULE, ANCHOR_REVIEW_RULE } from "./pack";
 
 export * from "./plan-symbols";

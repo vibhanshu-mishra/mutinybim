@@ -267,7 +267,7 @@ function readSet(elements: Elements, el: BimElement, units: UnitSystem): Connect
   for (const [kind, what] of [["member_end", "member ends hang with no connector on them"], ["chord", "shear wall chords lift with no hold-down chosen"]] as const) {
     const some = unconnected.filter((p) => p.kind === kind);
     const first = some[0];
-    if (first) find({ code: "unconnected", severity: "warning", ids: [el.id], at: first.at, z: first.z, message: `${some.length} ${some.length === 1 ? what.replace("ends hang", "end hangs").replace("chords lift", "chord lifts").replace("them", "it") : what}: ${some.slice(0, 5).map((p) => p.label).join(", ")}${some.length > 5 ? ` and ${some.length - 5} more` : ""}.` });
+    if (first) find({ code: "unconnected", severity: "warning", ids: [el.id], at: first.at, z: first.z, message: `${some.length} ${some.length === 1 ? what.replace("ends hang", "end hangs").replace("chords lift", "chord lifts").replace("them", "it") : what}: ${some.slice(0, 2).map((p) => p.label).join(", ")}${some.length > 2 ? ` and ${some.length - 2} more` : ""}.` });
   }
 
   const rank = (s: ConnectorFinding["severity"]) => (s === "error" ? 0 : s === "warning" ? 1 : 2);
