@@ -4,7 +4,7 @@
  * SDPWS 2021 wood structural panel shear walls and diaphragms, by hand. Nominal unit shears here are the figures of
  * AWC's published worked example or plain test numbers; no table of the standard is held in the code.
  */
-import { aspectFactor, designFactor, diaphragmCapacity, diaphragmConditions, diaphragmDeflection, lineShares, unblockedFactor, wallCapacity, wallConditions, wallDeflection, type SdpwsDiaphragm, type SdpwsWall } from "../src/lateral";
+import { aspectFactor, notRectangular, designFactor, diaphragmCapacity, diaphragmConditions, diaphragmDeflection, lineShares, unblockedFactor, wallCapacity, wallConditions, wallDeflection, type SdpwsDiaphragm, type SdpwsWall } from "../src/lateral";
 
 const src = "test: SDPWS-2021 Table 4.3A";
 const wall = (o: Partial<SdpwsWall> = {}): SdpwsWall => ({
@@ -92,6 +92,16 @@ describe("conditions of the assembly (4.3.5.3, 4.3.7.1, 4.2.8.1)", () => {
     expect(diaphragmConditions(deck({ framingSpacingIn: 48 })).map((c) => c.code)).toEqual(["field-nailing"]);
     expect(diaphragmConditions(deck())).toEqual([]);
   });
+  it("close nailing at panel edges needs 3 in nominal framing (4.2.8.1.1(3))", () => {
+    const close = (o: Partial<SdpwsDiaphragm>, edgeIn: number, size = "8d common") => diaphragmConditions(deck({ blocked: true, nail: { size, edgeIn, fieldIn: 12 }, ...o })).map((c) => [c.code, c.severity]);
+    expect(close({}, 2.5)).toEqual([["edge-framing-unstated", "warning"]]);
+    expect(close({ edgeFramingIn: 2 }, 2.5)).toEqual([["edge-framing", "error"]]);
+    expect(close({ edgeFramingIn: 3 }, 2.5)).toEqual([]);
+    expect(close({}, 3)).toEqual([]);
+    // 10d common at 3 in: 2 in framing is still allowed at panel edges that are not continuous, at the 2 in values.
+    expect(close({ edgeFramingIn: 2 }, 3, "10d common")).toEqual([["edge-framing", "warning"]]);
+    expect(close({ edgeFramingIn: 3 }, 3, "10d common")).toEqual([]);
+  });
 });
 
 describe("deflection", () => {
@@ -103,6 +113,27 @@ describe("deflection", () => {
     expect(d.shear).toBeCloseTo(0.23077, 5);
     expect(d.slip).toBeCloseTo(0.125, 9);
     expect(d.total).toBeCloseTo(0.36486, 5);
+  });
+  it("Eq. 4.2-1 is for a rectangle square to the load, and any other plan is named", () => {
+    const why = (pts: readonly (readonly [number, number])[], holes: readonly (readonly (readonly [number, number])[])[] = []) => {
+      const at = (ps: readonly (readonly [number, number])[]) => ps.map(([x, y]) => ({ x: x * 304.8, y: y * 304.8 }));
+      return notRectangular({ outline: at(pts), holes: holes.map(at) });
+    };
+    const turn = (deg: number) => [[0, 0], [40, 0], [40, 24], [0, 24]].map(([x, y]) => { const a = (deg * Math.PI) / 180; return [x! * Math.cos(a) - y! * Math.sin(a), x! * Math.sin(a) + y! * Math.cos(a)] as const; });
+    expect(why([[0, 0], [40, 0], [40, 24], [0, 24]])).toBeNull();
+    // The other way round, starting elsewhere, with a repeated corner and one along a side.
+    expect(why([[40, 24], [40, 0], [40, 0], [18, 0], [0, 0], [0, 24]])).toBeNull();
+    expect(why([[0, 0], [40, 0], [34, 24], [6, 24]])).toMatch(/trapezoid/);
+    expect(why([[0, 0], [40, 0], [46, 24], [6, 24]])).toMatch(/skewed/);
+    expect(why([[0, 0], [40, 0], [45, 26], [3, 20]])).toMatch(/four sides/);
+    expect(why(turn(20))).toMatch(/turned from/);
+    expect(why(turn(90))).toBeNull();
+    expect(why([[0, 0], [40, 0], [40, 12], [30, 12], [30, 24], [0, 24]])).toMatch(/6 corners, not four/);
+    expect(why([[0, 0], [40, 0], [20, 24]])).toMatch(/3 corners, not four/);
+    expect(why([[0, 0], [40, 0], [40, 24], [0, 24]], [[[10, 8], [14, 8], [14, 12], [10, 12]]])).toMatch(/opening/);
+    // Half an inch out over 24 ft is drafting; three inches is a shape.
+    expect(why([[0, 0], [40, 0], [40 + 0.5 / 12, 24], [0, 24]])).toBeNull();
+    expect(why([[0, 0], [40, 0], [40.25, 24], [0, 24]])).toMatch(/trapezoid/);
   });
   it("a missing input is named, never zero", () => {
     expect(wallDeflection(wall({ chord }), { vPlf: 300, hFt: 10, bFt: 10 })).toEqual({ ok: false, missing: ["ga", "anchorSlip"] });

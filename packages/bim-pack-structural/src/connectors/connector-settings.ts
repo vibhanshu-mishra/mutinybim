@@ -35,7 +35,10 @@ export type ConnectorDirection = (typeof CONNECTOR_DIRECTIONS)[number];
 const source = z.string().trim().min(3).max(160);
 const short = z.string().trim().min(1).max(60);
 const lb = z.number().finite().positive().max(1_000_000);
-const duration = z.number().finite().min(0.9).max(2);
+/** NDS 11.3.2: a connection takes no factor over 1.6. */
+const duration = z.number().finite().min(0.9).max(1.6);
+/** NDS Table N3, its footnote 1: a connection takes no factor over 1.0. */
+const timeEffect = z.number().finite().min(0.6).max(1);
 const fastener = z.strictObject({ into: short, type: short, count: z.number().int().positive().max(400) });
 export type ConnectorFastener = z.infer<typeof fastener>;
 const range = z.tuple([z.number().finite().nonnegative().max(60), z.number().finite().positive().max(60)]);
@@ -43,6 +46,8 @@ const capacity = z.strictObject({
   direction: z.enum(CONNECTOR_DIRECTIONS), lb,
   /** The load duration factor the value is published at (NDS Table 2.3.2). Left out for an LRFD value. */
   duration: duration.optional(),
+  /** The time effect factor an LRFD value is published at (NDS Table N3): 0.6 where it holds for every load. Left out for an ASD value. */
+  timeEffect: timeEffect.optional(),
   /** Where this value differs from the product's own source. */
   source: source.optional(),
 });
@@ -68,7 +73,7 @@ const product = z.strictObject({
 export type ConnectorProduct = z.infer<typeof product>;
 
 const demand = z.strictObject({
-  direction: z.enum(CONNECTOR_DIRECTIONS), lb, basis: z.enum(["asd", "lrfd"]), duration: duration.optional(), source,
+  direction: z.enum(CONNECTOR_DIRECTIONS), lb, basis: z.enum(["asd", "lrfd"]), duration: duration.optional(), timeEffect: timeEffect.optional(), source,
   /** Demands with the same name act at once. */
   combination: short.optional(),
 });
@@ -104,7 +109,7 @@ export type ConnectorScope = z.infer<typeof scope>;
 
 const LIBRARY: JsonField<Record<string, ConnectorProduct>> = {
   key: "struct.connector_library", max: 8000, label: "Connector library", property: "ConnectorLibrary", schema: z.record(short, product),
-  description: "JSON object of products, by the name connections use: { origin (manufacturer | engineer), maker?, model, source, revision?, use, basis (asd | lrfd), capacities: [{ direction (down | up | along | across), lb, duration?, source? }], fasteners: [{ into, type, count }], fits?, limits?, interaction?, drawn? }. Every value is typed from the product's own source; none is built in.",
+  description: "JSON object of products, by the name connections use: { origin (manufacturer | engineer), maker?, model, source, revision?, use, basis (asd | lrfd), capacities: [{ direction (down | up | along | across), lb, duration? (ASD), timeEffect? (LRFD), source? }], fasteners: [{ into, type, count }], fits?, limits?, interaction?, drawn? }. Every value is typed from the product's own source; none is built in.",
 };
 const CONNECTIONS: JsonField<ConnectorConnection[]> = {
   key: "struct.connector_connections", max: 8000, label: "Connections", property: "Connections", schema: z.array(connection).max(60),
@@ -137,7 +142,10 @@ export function connectorSettingValues(s: ConnectorSettings): { readonly values:
   for (const [name, p] of Object.entries(s.library)) {
     if (p.origin === "manufacturer" && (!p.maker || !p.revision)) return { refused: `product ${name} is a manufacturer's: state its maker and the revision or date of the source its values are from.` };
     if (p.basis === "asd" && p.capacities.some((c) => c.duration === undefined)) return { refused: `product ${name} is ASD: state the load duration factor each capacity is published at.` };
-    const rows = p.capacities.map((c) => `${c.direction}|${c.duration ?? ""}`);
+    if (p.basis === "asd" && p.capacities.some((c) => c.timeEffect !== undefined)) return { refused: `product ${name} is ASD: a time effect factor belongs to LRFD values.` };
+    if (p.basis === "lrfd" && p.capacities.some((c) => c.duration !== undefined)) return { refused: `product ${name} is LRFD: a load duration factor belongs to ASD values. State each capacity's timeEffect.` };
+    if (p.basis === "lrfd" && p.capacities.some((c) => c.timeEffect === undefined)) return { refused: `product ${name} is LRFD: state the time effect factor each capacity is published at (NDS Table N3), as timeEffect.` };
+    const rows = p.capacities.map((c) => `${c.direction}|${c.duration ?? c.timeEffect ?? ""}`);
     if (new Set(rows).size !== rows.length) return { refused: `product ${name} states two capacities for the same direction and load duration.` };
   }
   const seen = new Set<string>();

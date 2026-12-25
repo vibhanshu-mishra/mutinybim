@@ -54,6 +54,11 @@ const gtId = (m: ModelState) => gravityTransferSets(m.elements)[0]!.id;
 const setEl = (m: ModelState) => connectorSets(m.elements)[0]!;
 const read = (m: ModelState) => connectorSetOf(m.elements, setEl(m))!;
 const codes = (m: ModelState) => read(m).findings.map((f) => f.code);
+/** The first row of the sheet's governing checks. */
+const governing = (m: ModelState): string => {
+  const sheet = connectorSheetSpec(m, { template: CONNECTOR_SHEET_ID, subjectId: setEl(m).id } as never);
+  return "refused" in sheet ? sheet.refused : JSON.stringify(sheet.sections?.find((s) => s.title.startsWith("Governing"))?.rows[0]);
+};
 
 describe("gravity connections", () => {
   it("takes its demand from the transfer's reactions at that end", () => {
@@ -100,6 +105,32 @@ describe("gravity connections", () => {
     expect(read(none).connections[0]!.points.every((p) => !p.demands.length)).toBe(true);
     const undated = await run(house, (ctx) => { structural.connectors(ctx, { ...spec(gtId(house), { scope: { gravityTransfer: gtId(house) } }), id: setEl(house).id }); });
     expect(codes(undated)).toContain("no-duration");
+  });
+  it("a stated demand with no duration never reads as OK: not the status, the options, the choice or the sheet", async () => {
+    // 1000 lb at 1.6 and 500 lb at 0.9, and 800 lb of uplift: OK against the first, over the second.
+    const UP: ConnectorProduct = { ...H2, model: "TEST-UP", capacities: [...H2.capacities, { direction: "up", lb: 1000, duration: 1.6 }, { direction: "up", lb: 500, duration: 0.9 }], interaction: { rule: "linear", source: "test rule" } };
+    const uplift = (d: object) => run(house, (ctx) => { structural.connectors(ctx, { ...spec(gtId(house), { library: { UP }, connections: [{ id: "C1", product: "UP", at: { framing, members: [hdr], end: "a" }, demands: [{ direction: "up", lb: 800, basis: "asd", source: "test uplift", ...d }] }] }), id: setEl(house).id }); });
+    const result = (m: ModelState) => {
+      let fits: boolean | undefined;
+      let refused = false;
+      return run(m, (ctx) => {
+        fits = structural.connectorOptions(ctx, setEl(m).id, "C1")[0]?.fits;
+        try { structural.chooseConnector(ctx, setEl(m).id, { connection: "C1", product: "UP" }); } catch { refused = true; }
+        ctx.report("done", true);
+      }).catch(() => undefined).then(() => ({ status: read(m).connections[0]!.status, up: read(m).connections[0]!.checks.find((k) => k.demand.direction === "up")!.status, fits, refused, sheet: governing(m) }));
+    };
+    const missing = await uplift({});
+    const r = await result(missing);
+    expect(r).toMatchObject({ status: "incomplete", up: "not_stated", fits: false, refused: true });
+    // The sheet shows the load that is not checked, not the one that passes.
+    expect(r.sheet).toMatch(/800 lb up/);
+    expect(r.sheet).toMatch(/not stated.*NOT COMPLETE/);
+    expect(read(missing).complete).toBe(false);
+    expect(read(missing).findings.filter((f) => f.code === "demand-duration")).toHaveLength(1);
+    expect(await result(await uplift({ duration: 1.6 }))).toMatchObject({ status: "ok", up: "ok", fits: true, refused: false });
+    expect(await result(await uplift({ duration: 0.9 }))).toMatchObject({ status: "over", up: "over", fits: false, refused: true });
+    // Restating the duration is a change to what it was chosen for.
+    expect(read(missing).connections[0]!.signature).not.toBe(read(await uplift({ duration: 1.6 })).connections[0]!.signature);
   });
   it("says so when a member it names is gone", async () => {
     const m = await run(house, (ctx) => { structural.connectors(ctx, { ...spec(gtId(house), { connections: [{ id: "C1", product: "H2", at: { framing, members: ["not-a-member"], end: "a" } }] }), id: setEl(house).id }); });
@@ -151,7 +182,13 @@ describe("hold-downs", () => {
     expect(c.status).toBe("incomplete");
     m = await put(HD, { anchorage: { basis: "asd", up: 9000, source: "test anchorage calculation" } });
     expect(read(m).connections[0]!.status).toBe("ok");
-    m = await put({ ...HD, basis: "lrfd", capacities: [{ direction: "up", lb: 9000 }] });
+    m = await put({ ...HD, basis: "lrfd", capacities: [{ direction: "up", lb: 9000, timeEffect: 1 }] });
     expect(codes(m)).toContain("basis-mismatch");
+    // The same house at strength level: wind and seismic combinations have a time effect factor of 1.0 (NDS Table N3).
+    m = await run(m, (ctx) => { const { id, settings: s } = lateralSystemOf(m.elements, sys)!; structural.lateralSystem(ctx, { id, diaphragms: s.diaphragms, lines: s.lines, wallTypes: s.wallTypes, options: s.options, basis: { basis: "strength", source: "test: LRFD" } } as never); });
+    m = await put({ ...HD, basis: "lrfd", capacities: [{ direction: "up", lb: 90_000, timeEffect: 1 }] }, { anchorage: { basis: "lrfd", up: 90_000, source: "test anchorage calculation" } });
+    const lrfd = read(m).connections[0]!;
+    expect(lrfd.points[0]!.demands.every((d) => d.basis === "lrfd" && d.duration === null && d.timeEffect === 1)).toBe(true);
+    expect(lrfd.status).toBe("ok");
   }, 60_000);
 });

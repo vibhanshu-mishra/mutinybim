@@ -7,7 +7,7 @@ import { inputDigest } from "../json-parts";
 import { lateralSystemOf, type LateralSystemRead } from "../lateral/lateral-from-model";
 import { roofFramingOf } from "../wood-roof/roof-framing-from-model";
 import { isRoofFraming } from "../wood-roof/roof-framing-settings";
-import { connectorChecks, gravityCombinations, type ConnectionPoint, type ConnectorCheck, type ConnectorDemand } from "./connector-design";
+import { connectorChecks, gravityCombinations, loadFactorOf, type ConnectionPoint, type ConnectorCheck, type ConnectorDemand } from "./connector-design";
 import { isConnectorSet, readConnectorSettings, type ConnectorConnection, type ConnectorProduct, type ConnectorSettings } from "./connector-settings";
 
 /**
@@ -135,7 +135,9 @@ function chordPoint(src: Source, lateral: LateralSystemRead, chord: string): Pla
   const basis = lateral.settings.basis?.basis;
   const duration = src.settings.scope.duration;
   const demands = !lateral.codeOfRecord.ok || !basis || (basis === "asd" && !duration) ? [] : own.filter((c) => c.tension > LB_N / 2).map((c): ConnectorDemand => ({
-    name: c.caseId, direction: "up", lb: c.tension / LB_N, basis: basis === "asd" ? "asd" : "lrfd", duration: basis === "asd" ? duration?.lateral ?? null : null, source: `lateral system ${lateral.id}`, combination: c.caseId,
+    name: c.caseId, direction: "up", lb: c.tension / LB_N, basis: basis === "asd" ? "asd" : "lrfd", duration: basis === "asd" ? duration?.lateral ?? null : null,
+    // NDS Table N3: every strength combination with 1.0W or 1.0E has a time effect factor of 1.0.
+    ...(basis === "asd" ? {} : { timeEffect: 1 }), source: `lateral system ${lateral.id}`, combination: c.caseId,
   }));
   const seg = lateral.segments.find((s) => chord.startsWith(`${s.id}:`));
   const dir = seg ? unit(chord.endsWith(":end") ? { x: seg.a.x - seg.b.x, y: seg.a.y - seg.b.y } : { x: seg.b.x - seg.a.x, y: seg.b.y - seg.a.y }) : { x: 1, y: 0 };
@@ -191,11 +193,11 @@ function pointsOf(src: Source, c: Pick<ConnectorConnection, "at">): { readonly p
   return { points: [...points.values()], lost };
 }
 
-const stated = (c: Pick<ConnectorConnection, "id" | "demands">): ConnectorDemand[] => (c.demands ?? []).map((d, i) => ({ name: d.combination ?? `stated ${d.direction}`, direction: d.direction, lb: d.lb, basis: d.basis, duration: d.basis === "asd" ? d.duration ?? null : null, source: d.source, combination: d.combination ?? `${c.id}:${i}` }));
+const stated = (c: Pick<ConnectorConnection, "id" | "demands">): ConnectorDemand[] => (c.demands ?? []).map((d, i) => ({ name: d.combination ?? `stated ${d.direction}`, direction: d.direction, lb: d.lb, basis: d.basis, duration: d.basis === "asd" ? d.duration ?? null : null, ...(d.basis === "lrfd" ? { timeEffect: d.timeEffect ?? null } : {}), source: d.source, combination: d.combination ?? `${c.id}:${i}` }));
 
 function signatureOf(c: ConnectorConnection, product: ConnectorProduct | null, points: readonly PlacedPoint[]): string {
   const r = (v: number | null) => (v === null ? null : Math.round(v * 100) / 100);
-  return inputDigest([product, c.service ?? null, c.fasteners ?? null, points.map((p) => [p.id, p.kind, r(p.widthIn), r(p.depthIn), p.to.kind, p.to.id, r(p.to.widthIn), p.hung, r(p.skewDeg), r(p.slopeDeg), p.demands.map((d) => [d.name, d.direction, Math.round(d.lb), d.basis, d.duration])])]);
+  return inputDigest([product, c.service ?? null, c.fasteners ?? null, points.map((p) => [p.id, p.kind, r(p.widthIn), r(p.depthIn), p.to.kind, p.to.id, r(p.to.widthIn), p.hung, r(p.skewDeg), r(p.slopeDeg), p.demands.map((d) => [d.name, d.direction, Math.round(d.lb), d.basis, loadFactorOf(d.basis, d)])])]);
 }
 
 function readConnection(src: Source, c: ConnectorConnection, find: (f: ConnectorFinding) => void, setId: string): ConnectionRead {
@@ -205,8 +207,9 @@ function readConnection(src: Source, c: ConnectorConnection, find: (f: Connector
   const placeId = "lateral" in c.at ? c.at.lateral : c.at.framing;
   const ids = [setId, placeId];
   if (lost.length) find({ code: "connection-lost", severity: "error", ids, message: `Connection ${c.id}: ${lost.slice(0, 4).join(", ")}${lost.length > 4 ? ` and ${lost.length - 4} more` : ""} ${lost.length === 1 ? "is" : "are"} not on the ${"lateral" in c.at ? "lateral system" : "gravity path"} it names: the framing changed, or the key is wrong. Its load is not checked.` });
-  for (const d of c.demands ?? []) if (d.basis === "asd" && d.duration === undefined) find({ code: "demand-duration", severity: "error", ids, message: `Connection ${c.id}: the stated ${d.direction} demand is ASD and gives no load duration factor, so no published capacity can be matched to it.` });
   const product = c.product ? src.settings.library[c.product] ?? null : null;
+  // With a product, each check that can't be made says this itself.
+  if (!product) for (const d of extra) if (loadFactorOf(d.basis, d) === null) find({ code: "demand-duration", severity: "error", ids, message: `Connection ${c.id}: the stated ${d.direction} demand is ${d.basis === "asd" ? "ASD and gives no load duration factor (NDS Table 2.3.2)" : "LRFD and gives no time effect factor (NDS Table N3)"}, so no published capacity can be matched to it.` });
   const signature = signatureOf(c, product, points);
   const base = { id: c.id, productId: c.product ?? null, product, points, signature };
   if (!c.product) {
@@ -223,6 +226,7 @@ function readConnection(src: Source, c: ConnectorConnection, find: (f: Connector
   for (const p of points) {
     const r = connectorChecks(product, c, p);
     checks.push(...r.checks.map((k) => ({ ...k, point: p.id })));
+    if (r.checks.some((k) => k.status !== "ok")) bad = true;
     const ratio = Math.max(0, ...r.checks.map((k) => k.ratio ?? 0));
     for (const i of r.issues) {
       if (i.severity === "error" || i.code === "demand-missing" || i.code === "anchorage-unverified") bad = true;
@@ -253,7 +257,7 @@ function readSet(elements: Elements, el: BimElement, units: UnitSystem): Connect
   if (gravityTransfer && !src.transfer) find({ code: "scope-lost", severity: "error", ids: [el.id], message: `${gravityTransfer} is not a gravity load transfer in the model: connectors have no gravity demand to read.` });
   if (lateralSystem && !src.lateral) find({ code: "scope-lost", severity: "error", ids: [el.id], message: `${lateralSystem} is not a lateral system in the model: connectors have no hold-down demand to read.` });
   if (src.transfer && !src.asce7) find({ code: "no-loading-standard", severity: "error", ids: [el.id], message: "Gravity reactions are combined only under a confirmed ASCE 7-16 or ASCE 7-22 Code of Record, and the project has none. Connectors are not checked for them." });
-  if ((src.transfer || src.lateral) && !settings.scope.duration) find({ code: "no-duration", severity: "error", ids: [el.id], message: "The load duration factors (NDS Table 2.3.2) are not stated, so no published ASD capacity can be matched to a load. State scope.duration with its source." });
+  if ((src.transfer || (src.lateral && src.lateral.settings.basis?.basis !== "strength")) && !settings.scope.duration) find({ code: "no-duration", severity: "error", ids: [el.id], message: "The load duration factors (NDS Table 2.3.2) are not stated, so no published ASD capacity can be matched to a load. State scope.duration with its source." });
   if (src.transfer && !src.transfer.complete) find({ code: "path-incomplete", severity: "warning", ids: [el.id, src.transfer.id], message: `Gravity transfer ${src.transfer.id} has errors: some reactions its connectors are checked for may be missing load.` });
 
   const connections = settings.connections.map((c) => readConnection(src, c, find, el.id));

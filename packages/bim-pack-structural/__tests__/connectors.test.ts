@@ -45,6 +45,41 @@ describe("capacity", () => {
     expect(capacityFor(hanger, load("down", 10, { basis: "lrfd", duration: null })).status).toBe("refused");
     expect(capacityFor(hanger, load("along", 10)).status).toBe("not_stated");
   });
+  describe("the load a published value holds for", () => {
+    // 1000 lb is published for ten-minute loads, 500 lb for permanent ones.
+    const two: ConnectorProduct = { ...hanger, capacities: [{ direction: "down", lb: 1000, duration: 1.6 }, { direction: "down", lb: 500, duration: 0.9 }] };
+    it("ASD with no duration is never matched, least of all to the largest value", () => {
+      const d = load("down", 800, { duration: null });
+      expect(capacityFor(two, d)).toMatchObject({ capacity: null, ratio: null, status: "not_stated", how: expect.stringMatching(/no load duration factor/) });
+      expect(connectorChecks(two, {}, point({ demands: [d] })).issues).toEqual([expect.objectContaining({ code: "demand-duration", severity: "error" })]);
+      // Not even one the smallest value would carry: it is not known what it is checked for.
+      expect(capacityFor(two, load("down", 100, { duration: null })).status).toBe("not_stated");
+    });
+    it("ASD with a duration takes the value published for it or for a longer load", () => {
+      expect(capacityFor(two, load("down", 800, { duration: 0.9 }))).toMatchObject({ capacity: 500, ratio: 1.6, status: "over" });
+      expect(capacityFor(two, load("down", 800, { duration: 1.15 }))).toMatchObject({ capacity: 500, status: "over" });
+      expect(capacityFor(two, load("down", 800, { duration: 1.6 }))).toMatchObject({ capacity: 1000, ratio: 0.8, status: "ok" });
+    });
+    it("a stated demand named D with no duration is not dropped as a dead load that can't govern", () => {
+      expect(codes(two, point({ demands: [load("down", 800, { name: "D", duration: null }), load("down", 400, { duration: 1.6 })] }))).toEqual(["demand-duration"]);
+    });
+    const lrfd: ConnectorProduct = { ...hanger, basis: "lrfd", capacities: [{ direction: "down", lb: 1600, timeEffect: 1 }, { direction: "down", lb: 960, timeEffect: 0.6 }] };
+    const strength = (lb: number, timeEffect: number | null) => load("down", lb, { basis: "lrfd", duration: null, timeEffect });
+    it("LRFD is matched by time effect factor (NDS Table N3), the same way", () => {
+      expect(capacityFor(lrfd, strength(1300, 1))).toMatchObject({ capacity: 1600, status: "ok" });
+      expect(capacityFor(lrfd, strength(1300, 0.8))).toMatchObject({ capacity: 960, status: "over" });
+      expect(capacityFor(lrfd, strength(900, 0.6))).toMatchObject({ capacity: 960, status: "ok" });
+      expect(capacityFor(lrfd, strength(1300, null))).toMatchObject({ capacity: null, status: "not_stated", how: expect.stringMatching(/no time effect factor/) });
+      expect(codes(lrfd, point({ demands: [strength(1300, null)] }))).toEqual(["demand-duration"]);
+    });
+    it("an LRFD value with no time effect factor, or with an ASD duration, matches nothing", () => {
+      expect(capacityFor({ ...lrfd, capacities: [{ direction: "down", lb: 1600 }] }, strength(100, 1)).status).toBe("not_stated");
+      expect(capacityFor({ ...lrfd, capacities: [{ direction: "down", lb: 1600, duration: 1.6 }] }, strength(100, 1)).status).toBe("not_stated");
+    });
+    it("two values for the same load are not picked between", () => {
+      expect(capacityFor({ ...two, capacities: [...two.capacities, { direction: "down", lb: 700, duration: 1.6 }] }, load("down", 600, { duration: 1.6 }))).toMatchObject({ capacity: null, status: "not_stated", how: expect.stringMatching(/two/) });
+    });
+  });
   it("asks for a dead-only value only where dead governs", () => {
     const d = load("down", 300, { name: "D", duration: 0.9 });
     expect(codes(hanger, point({ demands: [d, load("down", 900)] }))).toEqual([]);
@@ -115,5 +150,15 @@ describe("what a library may hold", () => {
     expect(put({ ...hanger, origin: "manufacturer" })).toMatchObject({ refused: expect.stringMatching(/maker and the revision/) });
     expect(put({ ...hanger, capacities: [{ direction: "down", lb: 900 }] })).toMatchObject({ refused: expect.stringMatching(/load duration/) });
     expect(put({ ...hanger, capacities: [{ direction: "down", lb: 900, duration: 1 }, { direction: "down", lb: 950, duration: 1 }] })).toMatchObject({ refused: expect.stringMatching(/two capacities/) });
+  });
+  it("wants each LRFD value's time effect factor, and neither basis takes the other's", () => {
+    const strong = (c: object) => put({ ...hanger, basis: "lrfd", capacities: [{ direction: "down", lb: 900, ...c }] });
+    expect(strong({ timeEffect: 1 })).toHaveProperty("values");
+    expect(strong({})).toMatchObject({ refused: expect.stringMatching(/time effect factor/) });
+    expect(strong({ timeEffect: 1, duration: 1.6 })).toMatchObject({ refused: expect.stringMatching(/LRFD/) });
+    expect(put({ ...hanger, capacities: [{ direction: "down", lb: 900, duration: 1, timeEffect: 1 }] })).toMatchObject({ refused: expect.stringMatching(/ASD/) });
+  });
+  it("takes no load duration factor over 1.6: NDS 11.3.2 keeps the impact factor off connections", () => {
+    expect(put({ ...hanger, capacities: [{ direction: "down", lb: 900, duration: 2 }] })).toHaveProperty("refused");
   });
 });

@@ -41,7 +41,7 @@ export interface ConnectorPointInfo {
   readonly depthIn: number | null;
   readonly skewDeg: number | null;
   readonly slopeDeg: number | null;
-  readonly demands: readonly { readonly name: string; readonly direction: string; readonly lb: number; readonly basis: "asd" | "lrfd"; readonly duration: number | null; readonly source: string }[];
+  readonly demands: readonly { readonly name: string; readonly direction: string; readonly lb: number; readonly basis: "asd" | "lrfd"; readonly duration: number | null; readonly timeEffect: number | null; readonly source: string }[];
   readonly noDemand: string | null;
 }
 
@@ -71,7 +71,7 @@ function pointInfo(p: PlacedPoint): ConnectorPointInfo {
   return {
     in: set, key, end, kind: p.kind, hung: p.hung, to: p.to.kind === "missing" ? `nothing (${p.to.id})` : `${p.to.kind} ${p.to.id}`,
     widthIn: round(p.widthIn), depthIn: round(p.depthIn), skewDeg: round(p.skewDeg, 10), slopeDeg: round(p.slopeDeg, 10),
-    demands: p.demands.map((d) => ({ name: d.name, direction: d.direction, lb: Math.round(d.lb), basis: d.basis, duration: d.duration, source: d.source })), noDemand: p.noDemand,
+    demands: p.demands.map((d) => ({ name: d.name, direction: d.direction, lb: Math.round(d.lb), basis: d.basis, duration: d.duration, timeEffect: d.timeEffect ?? null, source: d.source })), noDemand: p.noDemand,
   };
 }
 

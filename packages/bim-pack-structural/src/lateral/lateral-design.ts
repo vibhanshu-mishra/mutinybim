@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { LB_N, PLF_N_PER_MM } from "./lateral-demand";
-import type { LateralDirection } from "./lateral-geometry";
+import { notRectangular, type LateralDirection } from "./lateral-geometry";
 import type { CapacityCheck, ForceKind, LateralFinding, LateralLine, LateralSegment, LateralSystemRead } from "./lateral-from-model";
 import type { LateralDiaphragmSpec, LateralSettings, LateralWallType } from "./lateral-settings";
 import { diaphragmAspectLimit, diaphragmCapacity, diaphragmConditions, diaphragmDeflection, wallAdjustments, wallCapacity, wallConditions, wallDeflection, type SdpwsDiaphragm } from "./sdpws";
@@ -162,16 +162,20 @@ export function sdpwsDesign(input: Pick<LateralSystemRead, "id" | "settings" | "
     const read = input.diaphragms.find((x) => x.id === d.id);
     const all = input.spans.filter((s) => s.diaphragmId === d.id && s.dir === dir && kindOf(s.caseId) === kind && s.c1 - s.c0 > EDGE_MM);
     const s = all[0];
-    // Eq. 4.2-1 is a uniformly loaded simple span of one width. Anything else is left to the engineer, and said.
-    const rect = read?.shape.outline.length === 4 && read.shape.holes.length === 0;
+    // Eq. 4.2-1 is a uniformly loaded simple span of one width (SDPWS Table 4.2.3). The story force is spread over the
+    // diaphragm's area, so it is uniform along the span only where the depth is constant: a rectangle square to the load.
+    const shape = read ? notRectangular(read.shape) : "its plan can't be read";
     const loadedAbove = s ? lines.some((l) => l.dir === dir && l.segments.some((x) => x.base.some((b) => b.on.kind === "diaphragm" && b.on.id === d.id))) : false;
-    const why = d.distribution !== "flexible" ? "it is a rigid diaphragm" : !s || all.length !== 1 || s.from === null || s.to === null ? "it is not one simple span between two lines" : !rect ? "its outline is not a plain rectangle" : loadedAbove ? "a shear wall line above loads it" : null;
+    const why = d.distribution !== "flexible" ? "it is a rigid diaphragm" : shape ? shape : !s || all.length !== 1 || s.from === null || s.to === null ? "it is not one simple span between two lines" : loadedAbove ? "a shear wall line above loads it" : null;
     let result: ReturnType<typeof diaphragmDeflection> | null = null;
     if (!why && s) {
       result = diaphragmDeflection(spec, { dir, vPlf, lFt: (s.c1 - s.c0) / FT, wFt: s.depth / FT });
       if (result.ok) diaphragmDeflections.push({ diaphragmId: d.id, dir, kind, spanFt: (s.c1 - s.c0) / FT, widthFt: s.depth / FT, bending: result.bending, shear: result.shear, slip: result.slip, total: result.total });
     }
-    if (!spec.maxDeflection) return;
+    if (!spec.maxDeflection) {
+      if (why) find({ code: "deflection-incomplete", severity: "info", ids: [input.id, d.id], message: `Diaphragm ${d.id}: deflection for load in ${dir} is not worked out, since Eq. 4.2-1 does not cover it: ${why}.` });
+      return;
+    }
     const refusal = why ? `Eq. 4.2-1 does not cover it: ${why}` : result && !result.ok ? `its deflection needs ${result.missing.join(", ")}` : undefined;
     if (refusal) find({ code: "deflection-incomplete", severity: "warning", ids: [input.id, d.id], message: `Diaphragm ${d.id}: deflection for load in ${dir} is not checked, since ${refusal}.` });
     push({ what: "diaphragm_deflection", subject: `${d.id} (${dir})`, elementId: d.id, kind, demand: result?.ok ? result.total : 0, capacity: spec.maxDeflection.in, unit: "in", source: spec.maxDeflection.source, how: result?.ok ? `Eq. 4.2-1: bending ${result.bending.toFixed(3)} + shear ${result.shear.toFixed(3)} + chord splices ${result.slip.toFixed(3)} in` : null }, refusal);

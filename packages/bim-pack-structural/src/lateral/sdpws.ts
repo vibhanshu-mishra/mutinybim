@@ -52,14 +52,17 @@ export const sdpwsWallSchema = z.strictObject({
   /** Nominal width of the framing at adjoining panel edges, inches: 2, 3, or two 2x (stated as 4). */
   edgeFramingIn: z.number().finite().min(1).max(8),
   g,
-  /** Nominal unit shear capacity vn from Table 4.3A, for this assembly at 6 in edge nailing where it is unblocked. */
+  /**
+   * Nominal unit shear capacity vn from Table 4.3A. Where the wall is unblocked, Eq. 4.3-2 starts from the blocked
+   * wall's vn for studs at 24 in and nails at 6 in along panel edges, whatever its own studs are.
+   */
   nominal: z.strictObject({ plf: positive(5000), source }),
   /** Which face of the end post the hold-down is on. Table 4.3A footnote 10 needs it for 10d common nails. */
   holdDownFace: z.enum(["inside", "outside", "centered"]).optional(),
   /** Apparent shear stiffness Ga, with any footnote adjustment already in it. */
   ga: z.strictObject({ kipsPerIn: positive(500), source }).optional(),
   chord: chord.optional(),
-  /** Total vertical elongation of the overturning anchorage at the induced unit shear (Eq. 4.3-1's Δa). */
+  /** Eq. 4.3-1's Δa: the overturning anchorage's vertical deformation (slip, elongation, shrinkage) plus the compression deformation at the other end, at the induced unit shear. */
   anchorSlip: z.strictObject({ in: z.number().finite().nonnegative().max(4), source }).optional(),
 });
 export type SdpwsWall = z.infer<typeof sdpwsWallSchema>;
@@ -71,6 +74,8 @@ export const sdpwsDiaphragmSchema = z.strictObject({
   nail,
   blocked: z.boolean(),
   framingSpacingIn: positive(48),
+  /** Nominal width of the framing and blocking at adjoining panel edges, inches. Close edge nailing needs 3 (4.2.8.1.1(3)). */
+  edgeFramingIn: z.number().finite().min(1).max(8).optional(),
   g,
   /** vn (and Ga) for load in each direction: the layout case depends on the direction (Tables 4.2A and 4.2C, footnote 6). */
   nominal: z.strictObject({ x: directional.optional(), y: directional.optional() }),
@@ -116,7 +121,7 @@ export function unblockedFactor(studSpacingIn: number, fieldIn: number): Factor 
   const row = C_UB.find((r) => studSpacingIn <= r.stud + 1e-9);
   if (!row || fieldIn > 12 + 1e-9) return null;
   const value = fieldIn <= 6 + 1e-9 ? row.at6 : row.at12;
-  return { name: `unblocked Cub ${value}`, value, section: "4.3.5.3" };
+  return { name: `unblocked Cub ${value} on vn for studs at 24 in, nails at 6 in`, value, section: "4.3.5.3" };
 }
 
 /**
@@ -199,6 +204,15 @@ export function diaphragmConditions(d: SdpwsDiaphragm): Condition[] {
   if (d.nail.edgeIn > 6 + 1e-9) out.push({ code: "edge-nailing", severity: "error", section: "4.2.8.1.1(2)", message: `panel edge nails at ${d.nail.edgeIn} in are over the 6 in maximum` });
   const field = d.framingSpacingIn >= 48 - 1e-9 ? 6 : 12;
   if (d.nail.fieldIn > field + 1e-9) out.push({ code: "field-nailing", severity: "error", section: "4.2.8.1.1(2)", message: `intermediate nails at ${d.nail.fieldIn} in are over the ${field} in maximum for framing at ${d.framingSpacingIn} in` });
+  const tight = d.nail.edgeIn <= 2.5 + 1e-9;
+  const tenD = !tight && /^10d common$/.test(d.nail.size) && d.nail.edgeIn <= 3 + 1e-9;
+  if (d.edgeFramingIn !== undefined && d.edgeFramingIn < 2) out.push({ code: "edge-framing", severity: "error", section: "4.2.8.1.1(3)", message: "framing under 2 in nominal is not permitted" });
+  else if ((tight || tenD) && (d.edgeFramingIn ?? 0) < 3) {
+    const need = `${tight ? "edge nails at 2-1/2 in or less" : "10d common edge nails at 3 in"} need 3 in nominal framing and staggered nails at adjoining panel edges${tenD ? " (2 in only where those edges are not continuous, at the table's 2 in values)" : ""}`;
+    out.push(d.edgeFramingIn === undefined
+      ? { code: "edge-framing-unstated", severity: "warning", section: "4.2.8.1.1(3)", message: `${need}: state edgeFramingIn` }
+      : { code: "edge-framing", severity: tight ? "error" : "warning", section: "4.2.8.1.1(3)", message: `${need}, and ${d.edgeFramingIn} in is stated` });
+  }
   return out;
 }
 

@@ -7,8 +7,10 @@ import type { ConnectorApplication, ConnectorConnection, ConnectorDirection, Con
  * - Gravity demands are combined by ASCE 7 2.4.1 (combinations 1 to 4): D,
  *   D + L, D + (Lr or S), D + 0.75L + 0.75(Lr or S), with ASCE 7-22's 0.7 on
  *   its strength-level snow. They are ASD, so an LRFD product is refused.
- * - A capacity is used at the load duration it is published at, or at a
- *   shorter one's demand: never raised for a longer factor, never scaled.
+ * - A capacity is used for the load it is published for (an ASD value's load
+ *   duration factor, NDS Table 2.3.2; an LRFD value's time effect factor, NDS
+ *   Table N3) or for a shorter one: never raised, never scaled. A demand or a
+ *   value that doesn't say which load it is for is never matched.
  * - Nothing is compared across ASD and LRFD, or in a direction the source
  *   gives no value for.
  */
@@ -21,6 +23,8 @@ export interface ConnectorDemand {
   readonly basis: "asd" | "lrfd";
   /** The load duration factor of the shortest load in it; null for LRFD. */
   readonly duration: number | null;
+  /** The time effect factor of an LRFD demand's combination (NDS Table N3); left out or null for ASD, or where it is not known. */
+  readonly timeEffect?: number | null;
   readonly source: string;
   /** Demands in one combination act at once. */
   readonly combination: string;
@@ -49,17 +53,25 @@ export interface ConnectorCheck {
   readonly how: string;
 }
 
-/** The greatest value published for this direction at the demand's load duration or a longer load's (a smaller factor). */
+/** What a value or a demand is matched by: ASD's load duration factor, LRFD's time effect factor. Null where it is not stated. */
+const FACTOR = { asd: "load duration factor", lrfd: "time effect factor" } as const;
+export const loadFactorOf = (basis: "asd" | "lrfd", v: { readonly duration?: number | null; readonly timeEffect?: number | null }): number | null => (basis === "asd" ? v.duration : v.timeEffect) ?? null;
+
+/** The greatest value published for this direction at the demand's own load factor or a longer load's (a smaller factor). */
 export function capacityFor(p: ConnectorProduct, d: ConnectorDemand): ConnectorCheck {
   const none = (status: "not_stated" | "refused", how: string): ConnectorCheck => ({ demand: d, capacity: null, ratio: null, status, how });
   if (p.basis !== d.basis) return none("refused", `the demand is ${d.basis.toUpperCase()} and the product's values are ${p.basis.toUpperCase()}: nothing is converted between them`);
   const rows = p.capacities.filter((c) => c.direction === d.direction);
   if (!rows.length) return none("not_stated", `its source gives no ${d.direction} capacity`);
-  const usable = rows.filter((c) => d.duration === null || (c.duration !== undefined && c.duration <= d.duration + 1e-9)).sort((a, b) => b.lb - a.lb);
+  const what = FACTOR[d.basis];
+  const want = loadFactorOf(d.basis, d);
+  if (want === null) return none("not_stated", `the demand gives no ${what}, so no published capacity can be matched to it`);
+  const usable = rows.flatMap((c) => { const f = loadFactorOf(p.basis, c); return f !== null && f <= want + 1e-9 ? [{ ...c, f }] : []; }).sort((a, b) => b.lb - a.lb);
   const best = usable[0];
-  if (!best) return none("not_stated", `no ${d.direction} capacity is stated at a load duration of ${d.duration} or less`);
+  if (!best) return none("not_stated", `no ${d.direction} capacity is stated at a ${what} of ${want} or less`);
+  if (usable.some((c) => c !== best && Math.abs(c.f - best.f) < 1e-9)) return none("not_stated", `its source is entered with two ${d.direction} capacities at a ${what} of ${best.f}`);
   const ratio = d.lb / best.lb;
-  return { demand: d, capacity: best.lb, ratio, status: ratio <= 1 + 1e-9 ? "ok" : "over", how: `${best.lb} lb ${d.direction}${best.duration ? ` at load duration ${best.duration}` : ""} (${best.source ?? p.source})` };
+  return { demand: d, capacity: best.lb, ratio, status: ratio <= 1 + 1e-9 ? "ok" : "over", how: `${best.lb} lb ${d.direction} at ${p.basis === "asd" ? "load duration" : "time effect factor"} ${best.f} (${best.source ?? p.source})` };
 }
 
 export interface ConnectorIssue { readonly code: string; readonly severity: "error" | "warning" | "info"; readonly message: string }
@@ -142,15 +154,15 @@ export function connectorChecks(p: ConnectorProduct, c: Pick<ConnectorConnection
   const all = pt.demands;
   let checks = all.map((d) => capacityFor(p, d));
   // Dead load alone rarely governs (NDS 2.3.2: only where D/0.9 is the greatest). Where it can't, its missing 0.9 value is not asked for.
-  const governs = (d: ConnectorDemand) => all.every((o) => o === d || o.direction !== d.direction || o.duration === null || d.lb / (d.duration ?? 1) >= o.lb / o.duration - 1e-9);
-  checks = checks.filter((k) => !(k.status === "not_stated" && k.demand.name === "D" && all.length > 1 && !governs(k.demand)));
+  const governs = (d: ConnectorDemand) => all.every((o) => o === d || o.direction !== d.direction || o.basis !== d.basis || o.duration === null || d.lb / (d.duration ?? 1) >= o.lb / o.duration - 1e-9);
+  checks = checks.filter((k) => !(k.status === "not_stated" && k.demand.name === "D" && k.demand.basis === "asd" && k.demand.duration === 0.9 && all.length > 1 && !governs(k.demand)));
   if (pt.noDemand && !all.length) add("demand-missing", "warning", `has no demand to check: ${pt.noDemand}`);
   for (const dir of new Set(usable.flatMap((u) => USE[u].needs))) {
     if (all.length && !all.some((d) => d.direction === dir)) add("demand-missing", "warning", `has no ${dir} demand: state it with its source, since it is what this connector is for`);
   }
   for (const k of checks) {
     if (k.status === "over") add("over-capacity", "error", `${k.demand.name}: ${Math.round(k.demand.lb)} lb ${k.demand.direction} is over its ${k.how}`);
-    else if (k.status !== "ok") add(k.status === "refused" ? "basis-mismatch" : "capacity-missing", "error", `${k.demand.name}: ${Math.round(k.demand.lb)} lb ${k.demand.direction} is not checked, since ${k.how}`);
+    else if (k.status !== "ok") add(k.status === "refused" ? "basis-mismatch" : loadFactorOf(k.demand.basis, k.demand) === null ? "demand-duration" : "capacity-missing", "error", `${k.demand.name}: ${Math.round(k.demand.lb)} lb ${k.demand.direction} is not checked, since ${k.how}`);
   }
   // Two directions at once.
   for (const name of new Set(all.map((d) => d.combination))) {

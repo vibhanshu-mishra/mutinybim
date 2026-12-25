@@ -45,13 +45,13 @@ const deckSpec = {
 let stated: ModelState;
 beforeAll(async () => { stated = await runOn({ modelId: "sdpws", revision: 0 as Revision, elements: {}, connections: [], settings: DEFAULT_SETTINGS }, house); }, 90_000);
 const read = (m: ModelState) => lateralSystemOf(m.elements, lateralSystems(m.elements)[0]!, "imperial")!;
-const rewrite = (m: ModelState, change: (s: LateralSettings) => { wall?: object; deck?: object; options?: object }) => run(m, (ctx) => {
+const rewrite = (m: ModelState, change: (s: LateralSettings) => { wall?: object; deck?: object; options?: object; only?: string }) => run(m, (ctx) => {
   const s = read(m).settings;
   const c = change(s);
   const { unitShear: _u, ...rest } = s.wallTypes.SW1!;
   structural.lateralSystem(ctx, {
-    id: read(m).id, basis: s.basis!, lines: s.lines,
-    diaphragms: s.diaphragms.map(({ allowable: _a, eccentricity: _e, ...d }) => ({ ...d, distribution: "flexible" as const, sdpws: { ...deckSpec, ...c.deck } as never })),
+    id: read(m).id, basis: s.basis!, lines: s.lines.filter((l) => !c.only || l.supports === c.only),
+    diaphragms: s.diaphragms.filter((d) => !c.only || d.id === c.only).map(({ allowable: _a, eccentricity: _e, ...d }) => ({ ...d, distribution: "flexible" as const, sdpws: { ...deckSpec, ...c.deck } as never })),
     wallTypes: { SW1: { ...rest, sdpws: { ...wallSpec, ...c.wall } as never } },
     options: { ...s.options, drift: { wind: { maxRatio: 0.0025, source: "test: H/400" } }, ...c.options },
   });
@@ -115,5 +115,62 @@ describe("SDPWS design of a modeled house", () => {
       const s = read(stated).settings;
       structural.lateralSystem(ctx, { id: read(stated).id, basis: s.basis!, lines: s.lines, diaphragms: s.diaphragms, options: s.options, wallTypes: { SW1: { ...s.wallTypes.SW1!, sdpws: wallSpec as never } } });
     })).rejects.toThrow(/states both unitShear and sdpws/);
+  });
+  describe("diaphragm deflection only where Eq. 4.2-1 applies", () => {
+    const IN = 25.4;
+    const slabId = () => Object.values(stated.elements).find((e) => e.kind === "slab")!.id;
+    let alone: ModelState;
+    // The second floor on its own: with the roof's walls standing on it, the equation is refused for that.
+    beforeAll(async () => { alone = await rewrite(stated, () => ({ only: slabId() })); }, 60_000);
+    /** The house with its second floor's outline, given in inches from the house's corner, put in place of the 360 x 288 one. */
+    const floorOf = (pts: readonly (readonly [number, number])[], from = alone) => {
+      const m = apply(from, [record("2021")]);
+      const slab = Object.values(m.elements).find((e) => e.kind === "slab")!;
+      if (slab.kind !== "slab") throw new Error("no slab");
+      const x0 = Math.min(...slab.outline.map((p) => p.x));
+      const y0 = Math.min(...slab.outline.map((p) => p.y));
+      return { id: slab.id, r: read({ ...m, elements: { ...m.elements, [slab.id]: { ...slab, outline: pts.map(([x, y]) => ({ x: x0 + x * IN, y: y0 + y * IN })) } } }) };
+    };
+    const inX = (f: ReturnType<typeof floorOf>) => ({
+      shown: f.r.diaphragmDeflections.filter((d) => d.diaphragmId === f.id && d.dir === "x"),
+      checks: f.r.capacity.filter((c) => c.what === "diaphragm_deflection" && c.subject === `${f.id} (x)`),
+      why: f.r.findings.filter((x) => x.code === "deflection-incomplete" && x.message.includes(`${f.id}: deflection for load in x`)).map((x) => x.message),
+    });
+    const RECT = [[0, 0], [360, 0], [360, 288], [0, 288]] as const;
+
+    it("a rectangle square to the load is worked out, by hand", () => {
+      const { shown, checks, why } = inX(floorOf(RECT));
+      const wind = shown.find((d) => d.kind === "wind")!;
+      // 2600 lb over two lines and 30 ft: 43.33 plf. L = 24 ft less two half walls, 23.54 ft; W = 30 ft.
+      const v = 2600 / 2 / 30;
+      expect(wind.spanFt).toBeCloseTo(282.5 / 12, 6);
+      expect(wind.bending).toBeCloseTo((5 * v * (282.5 / 12) ** 3) / (8 * 1_400_000 * 16.5 * 30), 6);
+      expect(wind.shear).toBeCloseTo((0.25 * v * (282.5 / 12)) / 6000, 6);
+      expect(checks.map((c) => c.status)).toEqual(["ok", "ok"]);
+      expect(why).toEqual([]);
+    });
+    it("an extra corner along a side changes nothing", () => {
+      expect(inX(floorOf([[0, 0], [150, 0], [360, 0], [360, 288], [0, 288]])).shown).toEqual(inX(floorOf(RECT)).shown);
+    });
+    it.each([
+      ["a trapezoid", [[0, 0], [360, 0], [420, 288], [0, 288]], /trapezoid/],
+      ["a skewed quadrilateral of one depth", [[-60, 0], [360, 0], [420, 288], [0, 288]], /skewed/],
+      ["four sides, none parallel", [[-20, -10], [360, 0], [420, 340], [0, 288]], /four sides/],
+      ["a notched outline", [[0, 0], [360, 0], [360, 288], [420, 288], [420, 330], [0, 330]], /not four/],
+    ] as const)("%s is refused, with the reason and no number", (_name, pts, reason) => {
+      const { shown, checks, why } = inX(floorOf(pts));
+      expect(shown).toEqual([]);
+      expect(checks.length).toBeGreaterThan(0);
+      for (const c of checks) expect(c).toMatchObject({ status: "refused", ratio: null, capacity: null });
+      expect(why).toHaveLength(1);
+      expect(why[0]).toMatch(/Eq\. 4\.2-1 does not cover it/);
+      expect(why[0]).toMatch(reason);
+    });
+    it("says why even where no limit is stated", async () => {
+      const f = floorOf([[0, 0], [360, 0], [420, 288], [0, 288]], await rewrite(stated, () => ({ only: slabId(), deck: { maxDeflection: undefined } })));
+      expect(inX(f).checks).toEqual([]);
+      expect(inX(f).why[0]).toMatch(/trapezoid/);
+      expect(f.r.findings.find((x) => x.code === "deflection-incomplete")?.severity).toBe("info");
+    });
   });
 });
