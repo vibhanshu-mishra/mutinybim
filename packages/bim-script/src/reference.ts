@@ -6291,6 +6291,24 @@ export interface TitleBlockDefinitionSpec {
   readonly slots: readonly (TitleBlockGraphicSlotSpec | Record<string, unknown>)[];
 }
 export type TitleBlockDefinitionRef = Record<string, unknown>;
+/** What is in one outlet, device or junction box, for electrical.boxFill. Give 0 or an empty list for a part that isn't there. */
+export interface BoxFillSpec {
+  readonly box?: string;
+  /** The volume of this one space, as marked on the box or listed for a standard one. */
+  readonly boxVolume?: Measure;
+  readonly volumeSource?: string;
+  /** Insulated conductors that enter, end in or pass through. longLoop marks an uncut loop at least twice the free length 300.14 asks for. */
+  readonly conductors?: readonly { readonly size: string; readonly count: number; readonly longLoop?: boolean }[];
+  /** One for each yoke or strap, with the largest conductor connected to it. */
+  readonly devices?: readonly { readonly label: string; readonly largestConductor?: string; readonly gangs: number }[];
+  readonly internalClamps?: number;
+  readonly luminaireStuds?: number;
+  readonly luminaireHickeys?: number;
+  readonly equipmentGrounds?: readonly { readonly size: string; readonly count: number }[];
+  readonly terminalBlocks?: readonly { readonly label: string; readonly largestConductor?: string }[];
+  /** Left out, the project's recorded electrical code decides. */
+  readonly necEdition?: "2020" | "2023";
+}
 /** Defaults: id disc-<equipment id>, mark SD-<equipment mark>, a non-fused NEMA 3R/1 switch for ratingA (30 A), 900 mm to the side of the equipment at its height. */
 export interface InsertDisconnectSpec {
   readonly disconnectId?: string; readonly mark?: string; readonly typeId?: string; readonly fused?: boolean;

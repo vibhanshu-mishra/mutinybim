@@ -329,7 +329,47 @@ export interface NodeDemandProfileSpec {
   readonly facts?: Readonly<Record<string, number>> | null;
 }
 
+/** What is in one outlet, device or junction box, for `electrical.boxFill`. Give 0 or an empty list for a part that isn't there. */
+export interface BoxFillSpec {
+  readonly box?: string;
+  /** The volume of this one space, as marked on the box or listed for a standard one. */
+  readonly boxVolume?: Measure;
+  readonly volumeSource?: string;
+  /** Insulated conductors that enter, end in or pass through. `longLoop` marks an uncut loop at least twice the free length 300.14 asks for. */
+  readonly conductors?: readonly { readonly size: string; readonly count: number; readonly longLoop?: boolean }[];
+  /** One for each yoke or strap, with the largest conductor connected to it. */
+  readonly devices?: readonly { readonly label: string; readonly largestConductor?: string; readonly gangs: number }[];
+  readonly internalClamps?: number;
+  readonly luminaireStuds?: number;
+  readonly luminaireHickeys?: number;
+  readonly equipmentGrounds?: readonly { readonly size: string; readonly count: number }[];
+  readonly terminalBlocks?: readonly { readonly label: string; readonly largestConductor?: string }[];
+  /** Left out, the project's recorded electrical code decides. */
+  readonly necEdition?: "2020" | "2023";
+}
+
 export const electrical = {
+  /** Checks one box's volume against what NEC 314.16(B) asks for its contents (`nec.box_fill`). Reads nothing from the model and edits nothing. */
+  boxFill(ctx: ScriptContext, spec: BoxFillSpec): RunResult {
+    if (spec.boxVolume !== undefined && spec.boxVolume.kind !== "volume") throw new ScriptRunError(`electrical.boxFill: boxVolume must be a volume, such as units.of("volume", 21, "in3"), not a ${spec.boxVolume.kind}.`);
+    const connected = <T extends { readonly largestConductor?: string }>({ largestConductor, ...rest }: T) => ({ ...rest, largest_conductor: largestConductor });
+    return ctx.calc({
+      calc: "nec.box_fill",
+      ...(spec.necEdition ? { necEdition: spec.necEdition } : {}),
+      inputs: {
+        box: spec.box,
+        box_volume_in3: spec.boxVolume === undefined ? undefined : measureIn(spec.boxVolume, "in3"),
+        volume_source: spec.volumeSource,
+        conductors: spec.conductors?.map(({ longLoop, ...c }) => ({ ...c, long_loop: longLoop })),
+        devices: spec.devices?.map(connected),
+        internal_clamps: spec.internalClamps,
+        luminaire_studs: spec.luminaireStuds,
+        luminaire_hickeys: spec.luminaireHickeys,
+        equipment_grounds: spec.equipmentGrounds,
+        terminal_blocks: spec.terminalBlocks?.map(connected),
+      },
+    });
+  },
   schoolLightingMinimum2020,
   powerScenario,
   comparePowerVariants,
