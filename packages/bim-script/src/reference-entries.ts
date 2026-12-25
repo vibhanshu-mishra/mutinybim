@@ -393,6 +393,13 @@ export default defineScript({
 `,
   },
   {
+    name: "cost.caseworkRuns",
+    summary: "Total length of casework (cabinet) runs, in mm: pieces that stand end to end on one line with the same depth, height and base become one run, with their element ids in order. Base cabinets on the floor and uppers above it are separate runs with separate totals. Rotated runs work. Gaps up to gapsUpTo (default 1 m) are reported, not bridged. Corners, steps in depth or height, pieces that face opposite ways and overlaps are listed under joints. A piece with no height of its own is listed under notMeasured. It names no product, price, fabrication or countertop. Needs reads: { all: true }. Changes nothing.",
+    signature: "caseworkRuns(ctx: ScriptContext, spec?: CaseworkRunsSpec): CaseworkRuns",
+    topics: ["casework", "cabinet run", "cabinets", "base cabinets", "upper cabinets", "wall cabinets", "millwork", "linear feet", "cabinet length", "quantity takeoff", "filler gap", "kitchen"],
+    example: kitExampleSource("casework-runs"),
+  },
+  {
     name: "cost.repeatingAssembly",
     summary: "Count slats, boards or baffles at regular spacing on a flat, axis-aligned ceiling or slab without openings. Declare one member per full pitch across X or Y and one unspliced stock piece per run. Set allowancePct to 10 for 10% waste. The report separates face area, installed length, allowance, required length and whole pieces to order. Missing pitch or convention and partial modules return not_assessed.",
     signature: "repeatingAssembly(ctx: ScriptContext, faceId: string, pattern: AssemblyPattern): AssemblyTakeoff",
