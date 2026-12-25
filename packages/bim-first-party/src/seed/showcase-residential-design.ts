@@ -178,7 +178,7 @@ export function showcaseResidentialDesignSheets(): readonly Command[] {
     { type: "assign_elements_to_group", groupId: RESIDENTIAL_DESIGN_GROUP, ids: [ids.floor, ...ids.walls, ids.door, ...ids.footings, ...ids.wallFraming, ids.floorFraming, ids.transfer, ids.lateral, ids.connectors, ids.fireBlocking] },
     plan(ids.planL1, "Shear Walls and Hold-Downs, Level 1", "Level 1", 32, [ids.transfer, ids.footings[2], ids.footings[3]]),
     plan(ids.planL2, "Floor Framing and Connectors, Level 2", "Level 2", 32),
-    { type: "create_sheet", sheetId: design, number: "S-613", name: "SHEAR WALLS BY SDPWS AND WOOD CONNECTORS", discipline: "structure", group: "Structural", sortOrder: 367.96875 },
+    { type: "create_sheet", sheetId: design, number: "S-613", name: "SDPWS SHEAR WALLS AND CONNECTORS", discipline: "structure", group: "Structural", sortOrder: 367.96875 },
     { type: "place_viewport", viewportId: "vp-s613-l1", sheetId: design, viewId: ids.planL1, center: { x: 168, y: 140 } },
     { type: "place_viewport", viewportId: "vp-s613-l2", sheetId: design, viewId: ids.planL2, center: { x: 168, y: 390 } },
     block("calc-s613-walls", design, 326, 24, "Lateral system schedule", ids.lateral, "SHEAR WALLS AND DIAPHRAGM BY SDPWS 2021 (SYNTHETIC)", LATERAL_SHEET_ID, { show: "walls" }),

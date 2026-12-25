@@ -152,7 +152,7 @@ const cache = new WeakMap<Elements, Map<string, ConnectorSetRead | null>>();
 export function connectorSetOf(elements: Elements, el: BimElement, units: UnitSystem = "imperial"): ConnectorSetRead | null {
   if (!isConnectorSet(el)) return null;
   let by = cache.get(elements);
-  if (!by) cache.set(elements, (by = new Map()));
+  if (!by) cache.set(elements, (by = new Map<string, ConnectorSetRead | null>()));
   const key = `${el.id}|${units}`;
   if (!by.has(key)) by.set(key, readSet(elements, el, units));
   return by.get(key) ?? null;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { areaConvexPieces, ceilingHeightAtPoint, derivedId, elementsOfKind, recordsOfKinds, levelOf, pointInPolygon, type BimElement, type Command, type PartTypeDefinition, type Vec2 } from "@permitzip/bim-kernel";
+import { areaConvexPieces, ceilingHeightAtPoint, derivedId, elementsOfKind, recordsOfKinds, lengthText, levelOf, pointInPolygon, type BimElement, type Command, type PartTypeDefinition, type Vec2 } from "@permitzip/bim-kernel";
 import { codeRecordFor, codeRecordIds, type CodeRecordRead } from "../code-record";
 import { inputDigest } from "../json-parts";
 import { STRUCTURAL_MATERIAL } from "../materials";
@@ -94,7 +94,7 @@ const cache = new WeakMap<Elements, Map<string, FireBlockingRead | null>>();
 export function fireBlockingOf(elements: Elements, el: BimElement): FireBlockingRead | null {
   if (!isFireBlocking(el)) return null;
   let by = cache.get(elements);
-  if (!by) cache.set(elements, (by = new Map()));
+  if (!by) cache.set(elements, (by = new Map<string, FireBlockingRead | null>()));
   if (!by.has(el.id)) by.set(el.id, readSet(elements, el));
   return by.get(el.id) ?? null;
 }
@@ -106,7 +106,7 @@ const toSegment = (p: Vec2, a: Vec2, b: Vec2): number => {
   return Math.hypot(p.x - a.x - t * (b.x - a.x), p.y - a.y - t * (b.y - a.y));
 };
 /** A length in both units: the reading doesn't know the sheet's. */
-const both = (mm: number): string => `${Math.round((mm / 25.4) * 10) / 10} in. (${Math.round(mm)} mm)`;
+const both = (mm: number): string => `${lengthText(mm, "imperial")} (${lengthText(mm, "metric")})`;
 const nearEdge = (p: Vec2, ring: readonly Vec2[], near: number): boolean => ring.some((a, i) => toSegment(p, a, ring[(i + 1) % ring.length] ?? a) <= near);
 /** Whether `p` is on an area, or this near its edge: a wall out in the middle of a stair hole is beside nothing. */
 const beside = (p: Vec2, outline: readonly Vec2[], holes: readonly (readonly Vec2[])[], near: number): boolean => nearEdge(p, outline, near) || holes.some((h) => nearEdge(p, h, near)) || (pointInPolygon(p, outline) && !holes.some((h) => pointInPolygon(p, h)));
@@ -339,7 +339,7 @@ export function planFireBlockingSave(elements: Elements, el: BimElement): { read
     commands.push({
       type: "place_part", partId: b.id, typeId, levelId: level.id, position: { x: r1((p.x + r.x) / 2), y: r1((p.y + r.y) / 2) }, rotationDeg: Math.round(((Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI) * 1e6) / 1e6, offsetMm: r1(b.z0 - level.elevationMm), mark: "FB",
       ...(first ? { partType: {
-        familyName: "Fire block", typeName: `${b.size} ${du} mm`, category: "generic", hosting: "free", description: `A ${b.size} fire block between studs, saved from fire blocking.`, typeParams: [], typeValues: {}, instanceParams: [], connectors: [],
+        familyName: "Fire block", typeName: `${b.size}, ${both(du)}`, category: "generic", hosting: "free", description: `A ${b.size} fire block between studs, saved from fire blocking.`, typeParams: [], typeValues: {}, instanceParams: [], connectors: [],
         geometry: [{ kind: "extrusion", profile: [[-du / 2, -dv / 2], [du / 2, -dv / 2], [du / 2, dv / 2], [-du / 2, dv / 2]], z: 0, height: dz, material: STRUCTURAL_MATERIAL.framingLumber }], symbol: [{ kind: "rect", pen: "thin", center: [0, 0], size: [du, dv] }], tagFields: [], source: { kind: "script" },
       } as PartTypeDefinition } : {}),
     } as Command);
