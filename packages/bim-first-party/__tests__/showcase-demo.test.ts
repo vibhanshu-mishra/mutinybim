@@ -1338,6 +1338,7 @@ describe("createShowcaseDemoModel", () => {
       "M-404",
       "M-405",
       "M-406",
+      "M-408",
       "M-501",
       "M-701",
       "P-001",
@@ -1866,6 +1867,11 @@ describe("createShowcaseDemoModel", () => {
         expect(labels).toEqual(expect.arrayContaining(["SF-6", "40 x 2 in. orifices at 4, 6 and 8 o'clock", "0.48 in. w.c.", "10 assumed, not confirmed", "GRAND TOTAL"]));
         expect(scene.primitives.filter((p) => p.kind === "circle").length).toBeGreaterThanOrEqual(40);
         expect(scene.textBlocks?.some((block) => block.itemId === "note-m406-fabric-duct")).toBe(true);
+      } else if (sh.number === "M-408") {
+        // One table of worked airflows and what they leave out.
+        const printed = sceneToSvg(scene).replace(/\u00a0/g, " ");
+        for (const text of ["2A, two bedrooms", "52.7", "Not calculated", "Not supported"]) expect(printed).toContain(text);
+        expect(scene.textBlocks?.some((block) => block.itemId === "note-m408-basis")).toBe(true);
       } else if (sh.number !== "Q-211") {
         expect(scene.primitives.length).toBeGreaterThan(200);
       }

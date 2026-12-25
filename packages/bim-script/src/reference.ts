@@ -7755,6 +7755,31 @@ export type SoundRoomSpec =
   | { readonly distance: Measure; readonly surfaces: readonly SoundSurfaceSpec[] }
   | { readonly distance: Measure; readonly roomConstantFt2: OctaveBandLevels };
 
+export type DwellingVentilationAdjustment =
+  | "infiltration_credit"
+  | "filtration_credit"
+  | "intermittent_or_variable_operation"
+  | "energy_recovery_adjustment"
+  | "indoor_air_quality_procedure"
+  | "existing_building_path";
+
+/** One dwelling unit, for mechanical.dwellingVentilation. */
+export interface DwellingVentilationSpec {
+  readonly edition: "2022";
+  /** Which of the standard's two equations to use. ip: ft² and cfm. si: m² and L/s. */
+  readonly unitSystem: "ip" | "si";
+  /** 0 for a studio. Leave it out only if unknown: the airflow is then not calculated. */
+  readonly bedrooms?: number;
+  /** The dwelling's floor area as 62.2 defines it. Give this or spaces. */
+  readonly floorArea?: Measure;
+  /** The ids of the spaces that make up this one dwelling. */
+  readonly spaces?: readonly string[];
+  /** People known to live there. More than bedrooms + 1 raises the airflow. */
+  readonly occupants?: number;
+  /** Credits or methods wanted. None is supported: naming one stops the calculation and says why. */
+  readonly adjustments?: readonly DwellingVentilationAdjustment[];
+}
+
 export interface DuctAcousticsSpec {
   readonly title?: string;
   /** One path on its own, for its attenuation. */
