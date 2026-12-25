@@ -940,6 +940,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "precast", "double tee", "inverted tee", "piece mark", "framing plan", "tag beams", "tag columns", "tag slabs", "autoTag", "dedupeBy", "one tag per mark", "midspan", "same_piece", "no_mark"],
   },
   {
+    name: "box-fill",
+    title: "Check wires and devices against a box's volume",
+    builds: "Checks three electrical boxes under NEC 2023 314.16: a receptacle and a switch that each count by their own wire size, a junction box that is over its limit, and one that can't be verified because its clamps and terminal blocks weren't stated. Volumes and wires are example inputs. Makes no edits.",
+    topics: ["box fill", "junction box", "outlet box", "device box", "cubic inches", "NEC 314.16", "grounds", "read only"],
+  },
+  {
     name: "insert-disconnect",
     title: "Insert a local disconnect on a 120/208 V panel",
     builds: "Feeds a three-phase connection through a 30 A switch and reports the selected starter type.",
