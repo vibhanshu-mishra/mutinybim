@@ -89,6 +89,16 @@ function boxOf(outline: readonly Vec2[], z0: number, z1: number, upright: P3 | n
     const first = Math.abs(dot(e1, upright)) >= Math.abs(dot(e2, upright));
     return { corner, l: UP, length: z1 - z0, ...(first ? { t: e1, thickness: n1, d: e2, depth: n2 } : { t: e2, thickness: n2, d: e1, depth: n1 }) };
   }
+  if (Math.abs(dot(e1, e2)) > 1e-6) {
+    // An end cut at an angle: the straight box around it, along its longer side.
+    const l = n1 >= n2 ? e1 : e2;
+    const side = n1 >= n2 ? e2 : e1;
+    const t = unit(sub(side, { x: l.x * dot(side, l), y: l.y * dot(side, l), z: 0 }));
+    const on = (e: P3) => outline.map((p) => (p.x - a.x) * e.x + (p.y - a.y) * e.y);
+    const [ls, ts] = [on(l), on(t)];
+    const [l0, t0] = [Math.min(...ls), Math.min(...ts)];
+    return { corner: { x: a.x + l.x * l0 + t.x * t0, y: a.y + l.y * l0 + t.y * t0, z: z0 }, d: UP, depth: z1 - z0, l, length: Math.max(...ls) - l0, t, thickness: Math.max(...ts) - t0 };
+  }
   return { corner, d: UP, depth: z1 - z0, ...(n1 >= n2 ? { l: e1, length: n1, t: e2, thickness: n2 } : { l: e2, length: n2, t: e1, thickness: n1 }) };
 }
 

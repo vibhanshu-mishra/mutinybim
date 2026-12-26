@@ -139,8 +139,10 @@ function beam(elements: Elements, read: GravityTransferRead, id: string, units?:
   // The member's own ends, from its framing: the load can run past them onto a rim or a tail, and is kept at the end.
   // Inside the bearing itself there is no overhang: that load goes straight into the support.
   const reach = (past: number) => (past > BEARING_REACH_MM ? past : 0);
-  const start = -reach(-Math.min(0, ...pieces.map((p) => p.from)));
-  const end = res.spanMm + reach(Math.max(res.spanMm, ...pieces.map((p) => p.to)) - res.spanMm);
+  // A cantilever's own length is the framing's: a wall can stand past the last of its area load.
+  const [before, past] = n.overhang ?? [0, 0];
+  const start = -reach(Math.max(before, -Math.min(0, ...pieces.map((p) => p.from))));
+  const end = res.spanMm + reach(Math.max(past, Math.max(res.spanMm, ...pieces.map((p) => p.to)) - res.spanMm));
   const ft = (mm: number) => r3((mm - start) / FT);
   const loads: BeamPathGeometry["geometry"]["loads"][number][] = [];
   const onBearing = [{ station: start, load: NO_FORCE }, { station: end, load: NO_FORCE }];
@@ -157,7 +159,7 @@ function beam(elements: Elements, read: GravityTransferRead, id: string, units?:
   return {
     kind: "beam",
     geometry: { mark: n.label.slice(0, 80), length_ft: ft(end), plies: size.plies, thickness_in: r3(size.thicknessMm / IN), depth_in: r3(size.depthMm / IN), supports: stations.map((s, i) => ({ at_ft: ft(s), name: (names[i] ?? "support").slice(0, 80) })), loads },
-    notes: start < -1 || end > res.spanMm + 1 ? ["Loads past the end bearings are taken as an overhang of this member: check that the framing really runs that far."] : [],
+    notes: n.overhang ? ["Cantilevered: the load past the last bearing acts on the overhang, which the framing draws."] : start < -1 || end > res.spanMm + 1 ? ["Loads past the end bearings are taken as an overhang of this member: check that the framing really runs that far."] : [],
   };
 }
 

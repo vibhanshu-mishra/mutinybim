@@ -28,7 +28,7 @@ recorded.
 | --- | --- | --- | --- | --- |
 | Whole-house setup | None | Not started | Each wall, floor and roof is framed by its own call | |
 | Wall details | `wood-framing/`; `wall-framing` | Partial | Beam pockets, laps | |
-| Floor openings | `wood-floor/`; `floor-framing` | Partial | Openings hosted in the slab; cantilevers | |
+| Floor openings | `wood-floor/`; `floor-framing`, `gravity-cantilever` | Partial | Curved edges, sloped floors, edges nearly along the joists; framing to a skewed hole's own edges | |
 | Roof shapes | `wood-roof/`; `roof-framing` | Partial | Valleys and dormers | |
 | Hips, ties and purlins | None beyond geometry | Not started | | |
 | Prescriptive bracing | `wall-bracing/`; `wall-bracing`, `alternate-panels` | Partial | Veneer above the first story, cripple walls, angled walls | |

@@ -279,6 +279,7 @@ export function floorMemberGeometryOf(elements: Elements, framing: BimElement, m
   const kind = product ? ENGINEERED_KINDS.find((x) => x === product.kind) : undefined;
   if (product && !kind) return { refused: `${memberKey} is ${product.label}, a ${product.kind.replace("_", " ")}: it is not designed as a floor member here.` };
   if (m.spanMm === undefined || !(m.spanMm > 0)) return { refused: `${memberKey} has no span between bearings.` };
+  if (m.overhangMm || m.between) return { refused: `${memberKey} ${m.overhangMm ? "cantilevers past its support" : "runs over more than two supports"}: this design is for a simple span. Carry the floor in a gravity path and design it there with structural.designPathMember, which takes the overhang and every support.` };
   const plies = m.assembly ? Number(/^(\d+)-/.exec(m.assembly)?.[1] ?? 1) : 1;
   const ends = endBearingsOf(m, statedBearingIn);
   if (isRefused(ends)) return ends;

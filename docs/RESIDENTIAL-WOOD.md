@@ -48,7 +48,7 @@ npm run example -- residential-wood-load-path
 | Subject | Works | Refused, or not looked at |
 | --- | --- | --- |
 | Walls | Studs, plates, corners, backing, headers, jacks, sills and cripples round openings; stud and header checks by the NDS; stud packs under concentrated loads, with wind on the wall | Fire design |
-| Floors | Joists, girders, posts, rims, blocking, headers and trimmers at holes | Openings hosted in the slab; cantilevers; vibration |
+| Floors | Joists, girders, posts, rims, blocking, headers and trimmers at holes (drawn or hosted), stated cantilevers, edges at an angle | Curved edges; sloped floors; vibration |
 | Roofs | Gable, hip and shed roofs; ridge board or beam; birdsmouth seats; openings; placed trusses checked for fit, with the supplier's reactions by load case | Valleys, dormers and other non-convex roofs; truss design; hip member design |
 | Members | Sawn lumber, glulam with its volume factor, composite lumber and I-joists on stated values, by NDS 2018 or 2024. Beams over any number of supports, with overhangs, live load patterns and uplift. Studs, posts and packs with axial load and bending together. ASD, and LRFD where the values are stated for it | An I-joist's web holes; tapered and curved members; `struct.wood_beam` is still NDS 2018 only |
 | Gravity | Reactions from roof to footing, one load case at a time, with equilibrium shown and posts still needed listed. Truss reactions enter as the supplier states them. The ASCE 7-16 and 7-22 basic combinations and live load reduction are applied when a member is designed | Wind, snow and seismic loads that nobody stated; the sideways half of a truss reaction goes no further than its bearing, and is reported |
