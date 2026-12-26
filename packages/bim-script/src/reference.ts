@@ -155,7 +155,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.designFloorMember",
-    summary: "Check one floor member (joist, tail joist, trimmer, header ply or girder ply) as a simply supported beam with struct.wood_floor_member (struct.wood_beam: bending with beam stability, shear, bearing and deflection; 2018 NDS ASD). The framing gives the span between bearing centres, plies, size and bearing length (leave them out); give the loads in plf with load_source, the design values with design_value_source, size_factor, repetitive_member, compression_edge and the deflection limits. A built-up member (a doubled joist, a header, trimmer or girder) is designed whole from any of its plies: state the whole member's loads. Where the framing gives an end no bearing length (hung in a hanger, or a girder end on a wall or beam), state bearing_length_in for it: the shorter of that and the framing's own seat governs, and without it the design is incomplete. A member with an end on nothing is refused. Hangers are not designed. An engineered joist takes its material: lvl, lsl, psl and glulam their maker's design values (glulam with the volume factor, NDS 5.3.6), and an i_joist the maker's moment_resistance_ftlb, shear_resistance_lb, reaction_resistance_lb with reaction_bearing_length_in and web_stiffeners, ei_lb_in2 and shear_stiffness_lb, with optional web_holes (NDS Chapter 7). None is looked up, and without them the design is incomplete. The NDS edition is the project's confirmed Code of Record, 2018 only; 2024, a draft or none leaves it incomplete and says why. Changes nothing; save it with structural.saveWoodDesign.",
+    summary: "Check one floor member (joist, tail joist, trimmer, header ply or girder ply) as a simply supported beam with struct.wood_floor_member (struct.wood_beam: bending with beam stability, shear, bearing and deflection; NDS ASD). The framing gives the span between bearing centres, plies, size and bearing length (leave them out); give the loads in plf with load_source, the design values with design_value_source, size_factor, repetitive_member, compression_edge and the deflection limits. A built-up member (a doubled joist, a header, trimmer or girder) is designed whole from any of its plies: state the whole member's loads. Where the framing gives an end no bearing length (hung in a hanger, or a girder end on a wall or beam), state bearing_length_in for it: the shorter of that and the framing's own seat governs, and without it the design is incomplete. A member with an end on nothing is refused. Hangers are not designed. An engineered joist takes its material: lvl, lsl, psl and glulam their maker's design values (glulam with the volume factor, NDS 5.3.6), and an i_joist the maker's moment_resistance_ftlb, shear_resistance_lb, reaction_resistance_lb with reaction_bearing_length_in and web_stiffeners, ei_lb_in2 and shear_stiffness_lb, with optional web_holes (NDS Chapter 7). None is looked up, and without them the design is incomplete. The NDS edition is the project's confirmed Code of Record, 2018 or 2024; a draft or none leaves it incomplete and says why. Changes nothing; save it with structural.saveWoodDesign.",
     topics: ["structural", "wood", "floor framing", "joist", "header", "trimmer", "girder", "design", "check", "NDS", "bending", "shear", "bearing", "deflection", "struct.wood_floor_member"],
     signature: "designFloorMember(ctx: ScriptContext, spec: FloorMemberDesignSpec): FloorMemberDesignInfo",
     example: kitExampleSource("wood-floor-framing"),
@@ -189,7 +189,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.designRoofMember",
-    summary: "Check one sawn roof member (common rafter, tail rafter, trimmer, header or ridge beam piece) with struct.wood_roof_member: the member as the equivalent simply supported beam along its slope with struct.wood_beam (bending with beam stability, shear, bearing and deflection; 2018 NDS ASD). The framing gives the horizontal span between bearing centres, slope, plies, size and level seat (leave them out); give load_basis (horizontal: loads per foot on plan, times cos squared; along_slope: per foot of member, times cos), dead_plf and live_plf with load_source, the design values with design_value_source, size_factor, repetitive_member, compression_edge and the deflection limits. A built-up member (a ridge beam, header or doubled trimmer) is designed whole from any of its plies: state the whole member's loads. Where an end hangs (a rafter on a ridge beam), state bearing_seat_in, the hanger's seat: the shorter of it and the framing's own seat governs, and without it the design is incomplete. Refused: hips, jacks, rafters on a ridge board (they need ties and thrust is not checked), members carried by more than two supports, posts and trusses. Axial force is not checked. The NDS edition is the project's confirmed Code of Record, 2018 only; 2024, a draft or none leaves it incomplete and says why. Changes nothing; save it with structural.saveWoodDesign.",
+    summary: "Check one sawn roof member (common rafter, tail rafter, trimmer, header or ridge beam piece) with struct.wood_roof_member: the member as the equivalent simply supported beam along its slope with struct.wood_beam (bending with beam stability, shear, bearing and deflection; NDS ASD). The framing gives the horizontal span between bearing centres, slope, plies, size and level seat (leave them out); give load_basis (horizontal: loads per foot on plan, times cos squared; along_slope: per foot of member, times cos), dead_plf and live_plf with load_source, the design values with design_value_source, size_factor, repetitive_member, compression_edge and the deflection limits. A built-up member (a ridge beam, header or doubled trimmer) is designed whole from any of its plies: state the whole member's loads. Where an end hangs (a rafter on a ridge beam), state bearing_seat_in, the hanger's seat: the shorter of it and the framing's own seat governs, and without it the design is incomplete. Refused: hips, jacks, rafters on a ridge board (they need ties and thrust is not checked), members carried by more than two supports, posts and trusses. Axial force is not checked. The NDS edition is the project's confirmed Code of Record, 2018 or 2024; a draft or none leaves it incomplete and says why. Changes nothing; save it with structural.saveWoodDesign.",
     topics: ["structural", "wood", "roof framing", "rafter", "ridge beam", "header", "trimmer", "design", "check", "NDS", "bending", "shear", "bearing", "deflection", "slope", "struct.wood_roof_member"],
     signature: "designRoofMember(ctx: ScriptContext, spec: RoofMemberDesignSpec): RoofMemberDesignInfo",
     example: kitExampleSource("wood-roof-framing"),
@@ -197,14 +197,14 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
 
   {
     name: "structural.gravityTransfer",
-    summary: "Carry the gravity loads of a house's wood framing down to its foundations. List the floor and roof framing sets (framing; each set in one transfer only, refused if another transfer carries it) and state each area load with its source: floorLoads.dead and .live, roofLoads.dead, .roofLive and .snow, as { psf, source } on the horizontal projection. Nothing is taken from the project's load criteria or assumed: a load left out is carried as nothing and reported. On every read the path is worked out from the model: joist and rafter loads over their net tributary areas (to half way to the next member, less the holes drawn in the floor and the roof's openings; an opening hosted on the floor, not drawn as a hole in it, is not taken out), reactions by statics on what each member bears on, girders, headers and ridge beams onto their posts and walls, walls and posts down to the wall, floor member or footing under them, a wall's load over an opening onto the jambs by the lever rule, and reactions to steel or concrete members handed off. Changing a set (give id) makes its review stale. Read component, wall, opening, slab, architecture.roof, beam, column and part.",
+    summary: "Carry the gravity loads of a house's wood framing down to its foundations. List the floor and roof framing sets (framing; each set in one transfer only, refused if another transfer carries it) and state each area load with its source: floorLoads.dead and .live, roofLoads.dead, .roofLive, .snow, .windDown and .windUp (negative), as { psf, source } on the horizontal projection. Trusses bring their supplier's reactions by case (building.woodTruss, bearings[].cases), never an area load. addedLoads puts a line or point load straight on a wall: a wall's own weight, a rim, a chimney. Nothing is taken from the project's load criteria or assumed: a load left out is carried as nothing and reported. On every read the path is worked out from the model: joist and rafter loads over their net tributary areas (to half way to the next member, less the holes drawn in the floor and the roof's openings; an opening hosted on the floor, not drawn as a hole in it, is not taken out), reactions by statics on what each member bears on, girders, headers and ridge beams onto their posts and walls, walls and posts down to the wall, floor member or footing under them, a wall's load over an opening onto the jambs by the lever rule, a continuous member over all its supports, a concentrated load into the stud pack under it (structural.setStudPacks), and reactions to steel or concrete members handed off. Changing a set (give id) makes its review stale. Read component, wall, opening, slab, architecture.roof, beam, column and part.",
     topics: ["structural", "wood", "gravity", "load path", "load transfer", "tributary area", "reactions", "bearing wall", "header", "opening", "girder", "post", "point load", "concentrated load", "foundation", "footing", "multi-story", "discontinuous wall", "missing support", "duplicate load", "residential"],
     signature: "gravityTransfer(ctx: ScriptContext, spec: GravityTransferSpec): string",
     example: kitExampleSource("residential-gravity-transfer"),
   },
   {
     name: "structural.gravityTransferOf",
-    summary: "Read a gravity transfer set as the model is now: the stated loads and sources; each loaded member's span, what each end bears on and its reactions by case (dead, floor live, roof live, snow, in newtons, never combined); what each bearing wall carries, with each header's jamb reactions; post loads; foundation reactions with what reaches each; loads handed to steel or concrete members; loads reaching no support and why; every bearing with its basis (geometric, or verified by a current review); the equilibrium check (applied = foundations + handed off + no support, residual about zero); the framing the path needs (posts, headers, supports) as proposals, never applied; findings; the review state (none, current, stale and what changed). Read only. structural.gravityTransfers lists every set.",
+    summary: "Read a gravity transfer set as the model is now: the stated loads and sources; each loaded member's span, what each end bears on and its reactions by case (dead, floor live, roof live, snow, wind down, wind up, in newtons, never combined, and never wind down with wind up); each truss's reactions; what each bearing wall carries, with each header's jamb reactions and each stud pack's load; post loads; foundation reactions with what reaches each; loads handed to steel or concrete members; loads reaching no support and why; every bearing with its basis (geometric, or verified by a current review); the equilibrium check (applied = foundations + handed off + no support, residual about zero); the framing the path needs (posts, headers, supports) as proposals, never applied; findings; the review state (none, current, stale and what changed). Read only. structural.gravityTransfers lists every set.",
     topics: ["structural", "gravity", "load path", "reactions", "foundation reactions", "equilibrium", "schedule", "findings", "proposals", "verified", "geometric", "stale"],
     signature: "gravityTransferOf(ctx: ScriptContext, id: string): GravityTransferInfo",
     example: kitExampleSource("residential-gravity-transfer"),
@@ -332,7 +332,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.ndsCodeOfRecord",
-    summary: "The project's NDS Code of Record as the wood designs read it: the one confirmed code_of_record.structural.nds record, its edition and its source. designed says whether the header and stud designs run for that edition (NDS 2018 only; NDS 2024 is recorded but refused, never run with 2018 provisions), and reason says why not. A missing, draft or doubled record is ok: false with its reason. Read only.",
+    summary: "The project's NDS Code of Record as the wood designs read it: the one confirmed code_of_record.structural.nds record, its edition and its source. designed says whether the header and stud designs run for that edition (NDS 2018 and NDS 2024, each run with its own provisions, never one for the other), and reason says why not. A missing, draft or doubled record is ok: false with its reason. Read only.",
     topics: ["structural", "wood", "NDS", "code of record", "edition", "2018", "2024", "confirmed", "draft", "source"],
     signature: "ndsCodeOfRecord(ctx: ScriptContext): NdsCodeOfRecordInfo",
     example: kitExampleSource("wood-header-stud-design"),
@@ -374,37 +374,93 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.designWallHeader",
-    summary: "Design one opening's header from the wall framing (struct.wood_header_design, 2018 NDS ASD). The framing gives the clear span, bearing on the jacks, room under the top plates and wall depth; give the loads (dead_plf, live_plf, point_loads), load_duration_factor, self_weight, compression_edge bracing, deflection limits, ply counts and design value sets, each with its source (no design values are bundled). Every size the sets are made in is checked with struct.wood_beam for bending, shear, bearing and deflection, shallowest first: returns the selected size, its governing check, each rejected size and why, or none_passes, or incomplete with what is missing. The NDS edition comes from the project's confirmed NDS Code of Record (leave out nds): with none, a draft, or an edition other than 2018, the design is incomplete and says why. Changes nothing in the model.",
+    summary: "Design one opening's header from the wall framing (struct.wood_header_design, NDS ASD). The framing gives the clear span, bearing on the jacks, room under the top plates and wall depth; give the loads (dead_plf, live_plf, point_loads), load_duration_factor, self_weight, compression_edge bracing, deflection limits, ply counts and design value sets, each with its source (no design values are bundled). Every size the sets are made in is checked with struct.wood_beam for bending, shear, bearing and deflection, shallowest first: returns the selected size, its governing check, each rejected size and why, or none_passes, or incomplete with what is missing. The NDS edition comes from the project's confirmed NDS Code of Record (leave out nds): with none, a draft, or an edition other than 2018 or 2024, the design is incomplete and says why. Changes nothing in the model.",
     topics: ["structural", "wood", "header", "design", "size", "select", "member selection", "NDS", "bending", "shear", "bearing", "deflection", "LVL", "PSL", "sawn lumber", "wall framing", "struct.wood_header_design"],
     signature: "designWallHeader(ctx: ScriptContext, spec: WallHeaderDesignSpec): WallHeaderDesignInfo",
     example: kitExampleSource("wood-header-stud-design"),
   },
   {
     name: "structural.designWallStud",
-    summary: "Check the wall framing's common studs in axial compression (struct.wood_stud, 2018 NDS ASD 3.6 to 3.7 and 3.10): their size and length come from the framing; give the load per stud (dead_lbf, live_lbf), load_duration_factor, ke, weak_axis bracing, bending: \"none\", plate_values, bearing_clear_of_plate_end and the design value set with its source. Reports compression with CP, le/d against 50 and plate bearing with Cb. Bending with axial load (NDS 3.9) and unbraced built-up studs (NDS 15.3) are refused, not ignored. The NDS edition comes from the project's confirmed NDS Code of Record, 2018 only, as for designWallHeader. Changes nothing in the model.",
+    summary: "Check the wall framing's common studs in axial compression (struct.wood_stud, NDS ASD 3.6 to 3.7 and 3.10): their size and length come from the framing; give the load per stud (dead_lbf, live_lbf), load_duration_factor, ke, weak_axis bracing, bending: \"none\", plate_values, bearing_clear_of_plate_end and the design value set with its source. Reports compression with CP, le/d against 50 and plate bearing with Cb. Bending with axial load (NDS 3.9) and unbraced built-up studs (NDS 15.3) are refused, not ignored. The NDS edition comes from the project's confirmed NDS Code of Record, 2018 or 2024, as for designWallHeader. Changes nothing in the model.",
     topics: ["structural", "wood", "stud", "column", "compression", "column stability", "CP", "slenderness", "bearing", "plate", "NDS", "wall framing", "struct.wood_stud"],
     signature: "designWallStud(ctx: ScriptContext, spec: WallStudDesignSpec): WallStudDesignInfo",
     example: kitExampleSource("wood-header-stud-design"),
   },
   {
     name: "structural.checkWoodConnection",
-    summary: "Check one wood connection with struct.wood_connection (2018 NDS Chapters 11 and 12, ASD): nail, wood_screw, lag_screw or bolt; single or double shear; face, end_grain or toe_nail. Give fastener (diameter_in, length_in, bending_yield_psi, and root, head and thread sizes where they apply, with source), main and side (material, thickness_in, specific_gravity or dowel_bearing_psi, load_to_grain_deg, property_source), rows, per_row, layout (end, edge and row distances) for 1/4 in. fasteners and larger, lateral_lb, withdrawal_lb, load_source, load_duration_factor (at most 1.6) and service. Works out the six yield limits, the group action, geometry, end grain, toe-nail and penetration effects, withdrawal, head pull-through and the two together. A spacing, distance or penetration under the least the NDS allows is refused, not reduced past it. The wood's own net section and splitting (Appendix E) and any rated hardware are not in it. Needs the project's NDS Code of Record, 2018 only. Changes nothing.",
+    summary: "Check one wood connection with struct.wood_connection (NDS Chapters 11 and 12, ASD): nail, wood_screw, lag_screw or bolt; single or double shear; face, end_grain or toe_nail. Give fastener (diameter_in, length_in, bending_yield_psi, and root, head and thread sizes where they apply, with source), main and side (material, thickness_in, specific_gravity or dowel_bearing_psi, load_to_grain_deg, property_source), rows, per_row, layout (end, edge and row distances) for 1/4 in. fasteners and larger, lateral_lb, withdrawal_lb, load_source, load_duration_factor (at most 1.6) and service. Works out the six yield limits, the group action, geometry, end grain, toe-nail and penetration effects, withdrawal, head pull-through and the two together. A spacing, distance or penetration under the least the NDS allows is refused, not reduced past it. The wood's own net section and splitting (Appendix E) and any rated hardware are not in it. Needs the project's NDS Code of Record, 2018 or 2024. Changes nothing.",
     topics: ["structural", "wood", "connection", "nail", "screw", "lag screw", "bolt", "toe-nail", "ledger", "withdrawal", "shear", "yield limit", "group action", "edge distance", "end distance", "NDS", "struct.wood_connection"],
     signature: "checkWoodConnection(ctx: ScriptContext, spec: Readonly<Record<string, unknown>>): WoodCheckInfo",
     example: kitExampleSource("wood-connections"),
   },
   {
     name: "structural.checkWoodBearing",
-    summary: "Check one wood bearing surface with struct.wood_bearing (2018 NDS 3.10, ASD): load_lb, net_area_in2, length_along_grain_in, load_to_grain_deg (90 across the grain, 0 on a member's end), end_distance_in, and fc_perp_psi or fc_psi with load_duration_factor and size_factor, with design_value_source. Gives the bearing area factor only where 3.10.4 allows it, Hankinson's formula at an angle, and asks for a metal insert over 75 percent of Fc on end grain. Check both members at a joint: a post's end and the plate or beam it stands on. Needs the project's NDS Code of Record, 2018 only. Changes nothing.",
+    summary: "Check one wood bearing surface with struct.wood_bearing (NDS 3.10, ASD): load_lb, net_area_in2, length_along_grain_in, load_to_grain_deg (90 across the grain, 0 on a member's end), end_distance_in, and fc_perp_psi or fc_psi with load_duration_factor and size_factor, with design_value_source. Gives the bearing area factor only where 3.10.4 allows it, Hankinson's formula at an angle, and asks for a metal insert over 75 percent of Fc on end grain. Check both members at a joint: a post's end and the plate or beam it stands on. Needs the project's NDS Code of Record, 2018 or 2024. Changes nothing.",
     topics: ["structural", "wood", "bearing", "crushing", "post", "plate", "beam seat", "Fc-perp", "Hankinson", "NDS", "struct.wood_bearing"],
     signature: "checkWoodBearing(ctx: ScriptContext, spec: Readonly<Record<string, unknown>>): WoodCheckInfo",
     example: kitExampleSource("wood-connections"),
   },
   {
+    name: "structural.checkWoodMember",
+    summary: "Design one wood beam with struct.wood_member (NDS 2018 or 2024, ASD or LRFD) over any number of supports, with overhangs: line and point loads by case (D, L, Lr, S, R, W, Wu, Eh, Ev; down positive), ASCE 7-16 or 7-22 combinations, live load on alternate spans, elastic supports by stiffness_lb_in. Moment both ways with beam stability, shear, bearing at each support, deflection of spans and overhangs, notches, and net uplift that nothing holds. Give length_ft, supports with at_ft and bearing_length_in, values (sawn_lumber, lvl, psl, lsl, glulam or i_joist, each with its source), size, plies, loads with load_source, self_weight, top_edge, bottom_edge and the deflection limits. The editions are the project's confirmed Codes of Record. Something missing leaves it incomplete with no utilisation. Changes nothing.",
+    topics: ["structural", "wood", "beam", "girder", "continuous", "multi-span", "cantilever", "overhang", "pattern loading", "uplift", "moment", "shear", "deflection", "LVL", "PSL", "glulam", "I-joist", "NDS 2024", "NDS 2018", "ASD", "LRFD", "struct.wood_member"],
+    signature: "checkWoodMember(ctx: ScriptContext, spec: Readonly<Record<string, unknown>>): WoodMemberCheckInfo",
+    example: kitExampleSource("residential-wood-load-path"),
+  },
+  {
+    name: "structural.checkWoodColumn",
+    summary: "Design one stud, post or stud pack with struct.wood_beam_column (NDS 2018 or 2024, ASD or LRFD): axial load by case with bending from side_load and eccentricity, combined by NDS 3.9 under every ASCE 7 combination; column stability on both axes, a built-up pack's Kf from its nailing or bolting (15.3), net tension with bending, shear, bearing at each end with Cb, and bow under the side load. Give values, size, plies, length_in, ke, weak_axis, axial, load_source, eccentricity_in, bears_on and, where it bends, compression_edge. Something missing leaves it incomplete with no utilisation. Changes nothing.",
+    topics: ["structural", "wood", "stud", "post", "stud pack", "beam-column", "combined axial and bending", "wind", "built-up column", "eccentricity", "tension", "uplift", "bearing", "NDS 2024", "NDS 3.9", "struct.wood_beam_column"],
+    signature: "checkWoodColumn(ctx: ScriptContext, spec: Readonly<Record<string, unknown>>): WoodMemberCheckInfo",
+    example: kitExampleSource("residential-wood-load-path"),
+  },
+  {
+    name: "structural.pathMembers",
+    summary: "The members of a gravity transfer set that structural.designPathMember can design, by key: pack:<wall>/<pack>, jack: and king:<wall>/<opening>/start or end, stud:<wall> (its most loaded common stud), post:<id> and beam:<id>. Only members the path loads. Read only.",
+    topics: ["structural", "wood", "gravity", "load path", "members", "keys", "stud pack", "jack stud", "king stud", "post", "girder"],
+    signature: "pathMembers(ctx: ScriptContext, transfer: string): readonly string[]",
+    example: kitExampleSource("residential-wood-load-path"),
+  },
+  {
+    name: "structural.designPathMember",
+    summary: "Design one member of a gravity path under the load that really reaches it. The framing gives its size, plies, length and supports; the path gives its loads case by case; leave those out. State the rest as for structural.checkWoodColumn or checkWoodMember: method, values with their source, bracing, end conditions, limits. side_pressure (psf by case) is spread over the width the framing gives a stud, king or pack; bearing_length_in is a beam's, one number or one per support. Save it with structural.saveWoodDesign: the record goes stale, saying what changed, when the load, the framing or a Code of Record does. A sloping member is refused: use structural.designRoofMember. Changes nothing.",
+    topics: ["structural", "wood", "gravity", "load path", "design", "stud pack", "jack stud", "king stud", "stud", "post", "girder", "joist", "wind", "uplift", "stale", "NDS"],
+    signature: "designPathMember(ctx: ScriptContext, spec: PathMemberDesignSpec): PathMemberDesignInfo",
+    example: kitExampleSource("residential-wood-load-path"),
+  },
+  {
+    name: "structural.proposeStudPacks",
+    summary: "The stud packs a gravity path needs under its concentrated loads (a girder, a girder truss, a post or a jamb above) and doesn't have: where each stands along its wall, what lands on it, its load by case and the fewest plies that pass struct.wood_beam_column, with every count tried. Give the column inputs once; they apply to each. No count passing, or an input missing, gives plies: null and says why. Proposes only: structural.setStudPacks puts them in.",
+    topics: ["structural", "wood", "stud pack", "bearing post", "concentrated load", "point load", "girder", "girder truss", "proposal", "beam pocket"],
+    signature: "proposeStudPacks(ctx: ScriptContext, transfer: string, spec: StudPackDesignSpec): readonly StudPackProposal[]",
+    example: kitExampleSource("residential-wood-load-path"),
+  },
+  {
+    name: "structural.setStudPacks",
+    summary: "Put stud packs in a wall's framing, replacing those it has: each with an id, at (its centre along the wall) and plies. They are drawn, scheduled, cut and saved with the wall's other members under stable ids; common studs under one give way. One off the wall, at an opening or over another is reported. A concentrated load within 6 in. of a pack goes into it, and one off its centre by more than the pack's middle third is a finding. An empty list removes them.",
+    topics: ["structural", "wood", "stud pack", "bearing post", "wall framing", "built-up", "point load"],
+    signature: "setStudPacks(ctx: ScriptContext, framing: string, packs: readonly { readonly id: string; readonly at: Measure; readonly plies: number }[]): void",
+    example: kitExampleSource("residential-wood-load-path"),
+  },
+  {
+    name: "structural.loadCombinations",
+    summary: "The ASCE 7 basic combinations (2.3 LRFD or 2.4 ASD, 7-16 or 7-22 by the project's confirmed Code of Record) of the load cases given, each with its factors, clause and the wood load duration (CD) or time effect factor. Wind down (W) and wind up (Wu) are never in one combination. Read only.",
+    topics: ["structural", "load combinations", "ASCE 7", "ASD", "LRFD", "wind", "uplift", "seismic", "snow", "load duration", "CD", "time effect"],
+    signature: "loadCombinations(ctx: ScriptContext, spec: { readonly method: \"ASD\" | \"LRFD\"; readonly cases: readonly WoodLoadCase[] }): readonly WoodLoadCombination[]",
+    example: kitExampleSource("residential-wood-load-path"),
+  },
+  {
+    name: "structural.liveLoadReduction",
+    summary: "Reduce a floor live load by ASCE 7 4.7 (element factor kll, tributaryFt2, floors carried, and allowed: the engineer's statement that the occupancy permits it) or a roof live load by 4.8.2 (tributaryFt2 and risePerFoot). Returns the psf to state in structural.gravityTransfer or a check, and the reason. Changes nothing.",
+    topics: ["structural", "live load reduction", "ASCE 7", "KLL", "tributary area", "roof live load"],
+    signature: "liveLoadReduction(ctx: ScriptContext, spec: { readonly kind: \"floor\"; readonly psf: number; readonly kll: number; readonly tributaryFt2: number; readonly floors: number; readonly allowed: boolean } | { readonly kind: \"roof\"; readonly psf: number; readonly tributaryFt2: number; readonly risePerFoot: number }): { readonly psf: number; readonly reason: string }",
+    example: kitExampleSource("residential-wood-load-path"),
+  },
+  {
     name: "structural.saveWoodDesign",
-    summary: "Save a header, stud, floor or roof member design as a struct.wood_design_record beside the framing. The command runs the calc again on the stored input and keeps what it finds, refuses an incomplete design, one whose geometry no longer matches the framing, and one whose NDS edition or source is not the project's confirmed NDS Code of Record, keeps which record it ran under, and replaces an earlier record for the same member. It never changes the framing. Give a revision label. Returns the record id.",
+    summary: "Save a header, stud, floor, roof or load path member design as a struct.wood_design_record beside the framing. The command runs the calc again on the stored input and keeps what it finds, refuses a design that never ran, one whose geometry no longer matches the framing, and one whose NDS edition or source is not the project's confirmed NDS Code of Record, keeps which record it ran under, and replaces an earlier record for the same member. It never changes the framing. Give a revision label. Returns the record id.",
     topics: ["structural", "wood", "header", "stud", "design", "save", "record", "stale", "revision"],
-    signature: "saveWoodDesign(ctx: ScriptContext, design: WallHeaderDesignInfo | WallStudDesignInfo | FloorMemberDesignInfo | RoofMemberDesignInfo, opts: { readonly revision: string; readonly savedAt?: string }): string",
+    signature: "saveWoodDesign(ctx: ScriptContext, design: WallHeaderDesignInfo | WallStudDesignInfo | FloorMemberDesignInfo | RoofMemberDesignInfo | PathMemberDesignInfo, opts: { readonly revision: string; readonly savedAt?: string }): string",
     example: kitExampleSource("wood-header-stud-design"),
   },
   {
@@ -416,7 +472,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.woodDesigns",
-    summary: "List the saved wood designs, for one framing set (its id or its wall's) or all, each with its status, selected size, governing check, whether the framing or the NDS Code of Record changed since it was saved (stale, with reasons), the NDS edition it ran under, and, for a header, whether the framing uses the selected size. Read only.",
+    summary: "List the saved wood designs, for one framing set (its id or its wall's), one gravity transfer set or all, each with its status, selected size, governing check, whether the framing or the NDS Code of Record changed since it was saved (stale, with reasons), the NDS edition it ran under, and, for a header, whether the framing uses the selected size. Read only.",
     topics: ["structural", "wood", "header", "stud", "design", "stale", "applied", "records"],
     signature: "woodDesigns(ctx: ScriptContext, framing?: string): readonly WoodDesignRecordInfo[]",
     example: kitExampleSource("wood-header-stud-design"),
@@ -2397,7 +2453,7 @@ export interface PadFootingStaleResult {
   readonly stored: { readonly designId: string | null; readonly revision: string | null; readonly status: string | null; readonly fingerprint: string | null; readonly calcVersion: string | null; readonly geometryDigest: string | null };
   readonly currentGeometryDigest: string | null;
 }
-export type FramingRole = "bottom_plate" | "top_plate" | "stud" | "end_stud" | "corner_stud" | "tee_backing" | "king_stud" | "jack_stud" | "header" | "sill" | "cripple";
+export type FramingRole = "bottom_plate" | "top_plate" | "stud" | "end_stud" | "corner_stud" | "tee_backing" | "king_stud" | "jack_stud" | "header" | "sill" | "cripple" | "pack_stud";
 export interface WallFramingOpeningOverride { readonly headerSize?: string; readonly jacksPerSide?: number; readonly kingsPerSide?: number; readonly sillPlies?: number; readonly skip?: boolean }
 export interface FrameWallSpec {
   readonly wall: string; readonly studSize?: string; readonly studSpacing?: Measure; readonly topPlates?: 1 | 2; readonly bearing?: "bearing" | "non_bearing";
@@ -2436,7 +2492,7 @@ export interface WallStudDesignInfo {
   readonly missing: readonly string[]; readonly spacingIn: number | null; readonly input: Readonly<Record<string, unknown>>;
 }
 export interface WoodDesignRecordInfo {
-  readonly id: string; readonly framing: string; readonly opening: string | null; readonly member: "header" | "stud" | "floor_member" | "roof_member"; readonly memberKey?: string; readonly status: string;
+  readonly id: string; readonly framing: string; readonly opening: string | null; readonly member: "header" | "stud" | "floor_member" | "roof_member" | "path_member"; readonly memberKey?: string; readonly status: string;
   readonly selected: string | null; readonly framingSize: string | null; readonly governing: string | null; readonly maxUtilisation: number | null;
   readonly stale: boolean; readonly staleReasons: readonly string[]; readonly applied: boolean | null; readonly currentSize: string | null; readonly savedAt: string; readonly revision: string; readonly codeOfRecord: string;
 }
@@ -2482,26 +2538,51 @@ export interface RoofFramingInfo {
   readonly trusses: readonly { readonly part: string; readonly mark: string; readonly span: Measure; readonly plies: number; readonly supplier: string | null; readonly bearings: readonly { readonly id: string; readonly on: string | null }[] }[];
   readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly openingId?: string }[];
 }
+/** Down is positive. "W" presses down, "Wu" lifts: a combination takes one or the other, never both. */
+export type WoodLoadCase = "D" | "L" | "Lr" | "S" | "R" | "W" | "Wu" | "Eh" | "Ev";
+export interface WoodMemberCheckInfo {
+  readonly status: "passes" | "fails" | "incomplete" | "refused"; readonly size: string | null; readonly governing: string | null;
+  /** Null unless the design ran. */
+  readonly maxUtilisation: number | null;
+  readonly checks: readonly { readonly key: string; readonly label: string; readonly utilisation: number; readonly words: string }[];
+  readonly problems: readonly string[]; readonly steps: readonly { readonly label: string; readonly words: string }[]; readonly input: Readonly<Record<string, unknown>>;
+}
+/** A wood member's design values, sizes, supports, bracing and limits, as struct.wood_member or struct.wood_beam_column takes them. */
+export type PathMemberDesignSpec = PathDesignInputs & { readonly transfer: string; readonly member: string };
+export type StudPackDesignSpec = PathDesignInputs & { readonly counts?: readonly number[] };
+export type PathDesignInputs = {
+  readonly side_pressure?: readonly { readonly case: WoodLoadCase; readonly psf: number }[]; readonly bearing_length_in?: number | readonly number[];
+} & Readonly<Record<string, unknown>>;
+export interface PathMemberDesignInfo extends WoodMemberCheckInfo { readonly framing: string; readonly memberKey: string; readonly path: true; readonly missing: readonly string[]; readonly notes: readonly string[] }
+export interface StudPackProposal {
+  readonly wall: string; readonly framing: string | null; readonly id: string; readonly at: Measure; readonly from: readonly string[]; readonly load: readonly { readonly case: WoodLoadCase; readonly lb: number }[];
+  readonly plies: number | null; readonly tried: readonly { readonly plies: number; readonly status: string; readonly utilisation: number | null }[]; readonly problems: readonly string[];
+}
+export interface WoodLoadCombination { readonly name: string; readonly clause: string; readonly factors: Readonly<Partial<Record<WoodLoadCase, number>>>; readonly cd: number; readonly lambda: number }
 export type RoofMemberDesignSpec = { readonly framing: string; readonly member: string } & Readonly<Record<string, unknown>>;
 export interface RoofMemberDesignInfo {
   readonly framing: string; readonly memberKey: string; readonly roof: true; readonly status: "passes" | "fails" | "incomplete"; readonly governing: string | null; readonly maxUtilisation: number | null;
   readonly missing: readonly string[]; readonly values: Readonly<Record<string, string | number | boolean | null>>; readonly input: Readonly<Record<string, unknown>>;
 }
 export interface StatedLoad { readonly psf: number; readonly source: string }
+export type TransferCase = "dead" | "floor_live" | "roof_live" | "snow" | "wind_down" | "wind_up";
+export interface AddedLoadSpec { readonly id: string; readonly on: string; readonly case: TransferCase; readonly plf?: number; readonly lb?: number; readonly from?: Measure; readonly to?: Measure; readonly at?: Measure; readonly source: string }
 export interface GravityTransferSpec {
   readonly framing: readonly string[];
   readonly floorLoads?: { readonly dead?: StatedLoad; readonly live?: StatedLoad };
-  readonly roofLoads?: { readonly dead?: StatedLoad; readonly roofLive?: StatedLoad; readonly snow?: StatedLoad };
+  readonly roofLoads?: { readonly dead?: StatedLoad; readonly roofLive?: StatedLoad; readonly snow?: StatedLoad; readonly windDown?: StatedLoad; readonly windUp?: StatedLoad };
+  readonly addedLoads?: readonly AddedLoadSpec[];
   readonly id?: string;
 }
-export interface TransferForces { readonly dead: Measure; readonly floorLive: Measure; readonly roofLive: Measure; readonly snow: Measure }
+export interface TransferForces { readonly dead: Measure; readonly floorLive: Measure; readonly roofLive: Measure; readonly snow: Measure; readonly windDown: Measure; readonly windUp: Measure }
 export interface GravityTransferInfo {
   readonly id: string; readonly complete: boolean;
   readonly review: { readonly state: "none" | "current" | "stale"; readonly changed: readonly string[]; readonly by: string | null; readonly date: string | null; readonly source: string | null };
   readonly loads: readonly { readonly id: string; readonly psf: number; readonly source: string }[];
   readonly framing: readonly { readonly id: string; readonly kind: "floor" | "roof"; readonly members: number; readonly carried: boolean }[];
-  readonly members: readonly { readonly id: string; readonly label: string; readonly role: string; readonly span: Measure; readonly on: readonly [string, string]; readonly reactions: readonly [TransferForces, TransferForces]; readonly pointLoads: number }[];
-  readonly walls: readonly { readonly id: string; readonly carries: TransferForces; readonly pointLoads: number; readonly headers: readonly { readonly openingId: string; readonly span: Measure; readonly jambs: readonly [TransferForces, TransferForces] }[] }[];
+  readonly members: readonly { readonly id: string; readonly label: string; readonly role: string; readonly span: Measure; readonly on: readonly [string, string]; readonly reactions: readonly [TransferForces, TransferForces]; readonly between: readonly { readonly on: string; readonly at: Measure; readonly reaction: TransferForces }[]; readonly pointLoads: number }[];
+  readonly walls: readonly { readonly id: string; readonly carries: TransferForces; readonly pointLoads: number; readonly headers: readonly { readonly openingId: string; readonly span: Measure; readonly jambs: readonly [TransferForces, TransferForces] }[]; readonly packs: readonly { readonly id: string; readonly label: string; readonly carries: TransferForces; readonly from: readonly string[]; readonly offset: Measure }[] }[];
+  readonly trusses: readonly { readonly part: string; readonly mark: string; readonly bearings: readonly { readonly id: string; readonly on: string; readonly reaction: TransferForces }[] }[];
   readonly posts: readonly { readonly id: string; readonly label: string; readonly carries: TransferForces }[];
   readonly foundations: readonly { readonly id: string; readonly reaction: TransferForces; readonly from: readonly string[] }[];
   readonly handedOff: readonly { readonly id: string; readonly load: TransferForces; readonly from: readonly string[] }[];
@@ -3052,6 +3133,8 @@ export interface WoodTrussPlateSpec {
 export interface WoodTrussBearingSpec {
   readonly id?: string; readonly from: Measure; readonly width: Measure; readonly elevation?: Measure; readonly support?: string;
   readonly down?: Measure; readonly uplift?: Measure; readonly horizontal?: Measure;
+  /** The supplier's reactions one load case at a time: down positive, uplift negative. The gravity load path carries these. */
+  readonly cases?: readonly { readonly case: TransferCase; readonly vertical: Measure; readonly horizontal?: Measure }[];
 }
 export interface WoodTrussDesignLoads {
   readonly topLive?: Measure; readonly topSnow?: Measure; readonly topDead?: Measure; readonly bottomLive?: Measure; readonly bottomDead?: Measure;
@@ -3092,9 +3175,9 @@ export interface WoodTrussData {
   chords: { id: string; from: string; to: string; size: string; depthMm: number; grade?: string; kind: "top" | "bottom"; startCut?: "plumb" | "square"; endCut?: "plumb" | "square" }[];
   webs: { id: string; from: string; to: string; size: string; depthMm: number; grade?: string; line?: "center" | "left" | "right" }[];
   plates: { xMm: number; zMm: number; lengthMm: number; widthMm: number; angleDeg: number; face: "both" | "front" | "back"; thicknessMm: number; at?: string; type?: string }[];
-  bearings: { id: string; fromMm: number; widthMm: number; elevationMm: number; support?: string; downN?: number; upliftN?: number; horizontalN?: number }[];
+  bearings: { id: string; fromMm: number; widthMm: number; elevationMm: number; support?: string; downN?: number; upliftN?: number; horizontalN?: number; cases?: { case: string; verticalN: number; horizontalN?: number }[] }[];
   designLoads?: { topLivePa?: number; topSnowPa?: number; topDeadPa?: number; bottomLivePa?: number; bottomDeadPa?: number; windMps?: number; notes?: string };
-  supplier?: { name?: string; job?: string; drawing?: string };
+  supplier?: { name?: string; job?: string; drawing?: string; revision?: string; date?: string };
   source?: string; quantity?: number; spacingMm?: number;
 }
 export interface WoodTrussRecord extends WoodTrussInfo { readonly data: WoodTrussData }

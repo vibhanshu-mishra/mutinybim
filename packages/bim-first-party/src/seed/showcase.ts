@@ -229,6 +229,7 @@ import { showcaseGravityTransfer, showcaseGravityTransferSheet } from "./showcas
 import { showcaseLateral, showcaseLateralSheet } from "./showcase-lateral";
 import { showcaseResidentialChoices, showcaseResidentialConnectors, showcaseResidentialDesign, showcaseResidentialDesignSheets } from "./showcase-residential-design";
 import { showcaseConcealedSpaces } from "./showcase-concealed-spaces";
+import { showcaseLoadPath, showcaseLoadPathSheet } from "./showcase-load-path";
 import { showcasePortalFrames } from "./showcase-portal-frames";
 import { HOUSE_IDS, showcaseHouse, showcaseHouseChoices, showcaseHouseConnectors, showcaseHouseSheets } from "./showcase-residential-house";
 import { STRUCTURAL_FRAME_PARTS_SYSTEMS, showcaseStructuralFrameParts } from "./showcase-structural-frame-parts";
@@ -8606,6 +8607,9 @@ function buildShowcase(modelId: string): ModelState {
   m = runCmds(m, showcasePortalFrames());
   // S-623: a soffit, a chimney and a chase the model doesn't draw (IRC 2021 R302.11).
   m = runCmds(m, showcaseConcealedSpaces());
+  // S-624: supplier trusses to footings, and members designed under what reaches them.
+  m = runCmds(m, showcaseLoadPath());
+  m = runCmds(m, showcaseLoadPathSheet(m));
   // A-202: partitions whose tops stop short of the slab or flat roof over them (wall-top-structure-gap).
   m = runCmds(m, showcaseWallHeadGap());
   // A-203: a ceiling out through a roof, a truss through brick and one through a roof, each beside a clear one.

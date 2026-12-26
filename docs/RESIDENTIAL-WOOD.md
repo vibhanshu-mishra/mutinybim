@@ -14,16 +14,26 @@ npm run example -- residential-wood-house
 
 The same house is on Showcase sheets S-615 to S-618.
 
+A second example starts from a truss supplier's reactions and follows them to
+the footings, designing the stud packs, post and girder on the way (Showcase
+sheet S-624):
+
+```bash
+npm run example -- residential-wood-load-path
+```
+
 ## The order of work
 
-1. Record the codes: NDS 2018, SDPWS 2021, IRC 2021 and ASCE 7, each with its
+1. Record the codes: NDS 2018 or 2024, SDPWS 2021, IRC 2021 and ASCE 7, each with its
    source ([Code of Record](STRUCTURAL-CODE-OF-RECORD.md)). A check whose
    edition isn't confirmed is refused. No edition stands in for another.
 2. Frame the walls, floors and roof: `structural.frameWall`, `frameFloor`,
    `frameRoof`. Openings get headers, jacks, trimmers and cripples.
 3. Check members: `structural.designWallStud`, `designWallHeader`,
    `designFloorMember`, `designRoofMember`.
-4. Carry loads down: `structural.gravityTransfer`, then
+4. Carry loads down: `structural.gravityTransfer`. Put packs under the
+   concentrated loads with `proposeStudPacks` and `setStudPacks`, and design
+   what the path loads with `designPathMember`. Then
    `structural.lateralSystem` for wind and seismic.
 5. Brace by rule where the house allows it: `structural.wallBracing`. It is an
    alternative to designed shear walls, not an addition.
@@ -37,11 +47,11 @@ The same house is on Showcase sheets S-615 to S-618.
 
 | Subject | Works | Refused, or not looked at |
 | --- | --- | --- |
-| Walls | Studs, plates, corners, backing, headers, jacks, sills and cripples round openings; stud and header checks by the NDS | Lateral load on studs; fire design |
+| Walls | Studs, plates, corners, backing, headers, jacks, sills and cripples round openings; stud and header checks by the NDS; stud packs under concentrated loads, with wind on the wall | Fire design |
 | Floors | Joists, girders, posts, rims, blocking, headers and trimmers at holes | Openings hosted in the slab; cantilevers; vibration |
-| Roofs | Gable, hip and shed roofs; ridge board or beam; birdsmouth seats; openings; placed trusses checked for fit | Valleys, dormers and other non-convex roofs; truss design; hip member design |
-| Members | Sawn lumber, glulam with its volume factor, composite lumber and I-joists on stated values, simple spans | Continuous and cantilevered members; an I-joist's web holes; NDS 2024 |
-| Gravity | Reactions from roof to footing, with equilibrium shown and posts still needed listed | Load combinations, live load reduction, trusses; a bearing is a place, not a strength |
+| Roofs | Gable, hip and shed roofs; ridge board or beam; birdsmouth seats; openings; placed trusses checked for fit, with the supplier's reactions by load case | Valleys, dormers and other non-convex roofs; truss design; hip member design |
+| Members | Sawn lumber, glulam with its volume factor, composite lumber and I-joists on stated values, by NDS 2018 or 2024. Beams over any number of supports, with overhangs, live load patterns and uplift. Studs, posts and packs with axial load and bending together. ASD, and LRFD where the values are stated for it | An I-joist's web holes; tapered and curved members; `struct.wood_beam` is still NDS 2018 only |
+| Gravity | Reactions from roof to footing, one load case at a time, with equilibrium shown and posts still needed listed. Truss reactions enter as the supplier states them. The ASCE 7-16 and 7-22 basic combinations and live load reduction are applied when a member is designed | Wind, snow and seismic loads that nobody stated; the sideways half of a truss reaction goes no further than its bearing, and is reported |
 | Shear walls | Segmented, perforated and force transfer round openings; unit shear, aspect, chords, hold-downs, sill, collectors | Deflection with force transfer; two faces of sheathing; gypsum and other panels |
 | Diaphragms | Unit shear, chords, sloped chords, open fronts, deflection of a solid rectangle | Deflection with an opening or another shape; high-load diaphragms |
 | Stories | Drift of walls and diaphragm together, story-to-story strength, torsional irregularity | Forces: the engineer states them. Drift where either part above is refused |
@@ -60,6 +70,13 @@ wood checks do report: a hole or notch past the limit, a member cut right
 through, and framing that stands in another wall's studs or plates. Each
 says what the trade can do and what the engineer can do. Nothing is moved or
 cut for you.
+
+## When a design goes out of date
+
+A saved design keeps the loads, spans and stud spacing it was made for. Move a
+wall, change a truss revision or edit a load, and each design it reaches says
+STALE with the reason. The others don't. A design with something missing says
+INCOMPLETE and prints no ratio.
 
 ## Where the numbers come from
 
