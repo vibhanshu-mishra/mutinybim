@@ -25,12 +25,15 @@ export const WALL_BRACING_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
       if (l.levelId !== ctx.levelId) continue;
       const p = (dir: LateralDirection, t: number, v: number): Vec2 => (dir === "x" ? { x: t, y: v } : { x: v, y: t });
       const past = 2 * FT;
+      const across = (read?.lines ?? []).filter((o) => o.levelId === l.levelId && o.dir === l.dir).map((o) => o.at);
+      const side = l.at < (Math.min(...across) + Math.max(...across)) / 2 ? -1 : 1;
       out.push({ form: "line", a: p(l.dir, l.from - past, l.at), b: p(l.dir, l.to + past, l.at), pen: "thin", dash: "12 3 2 3" });
       text(p(l.dir, l.from - past - 1.5 * FT, l.at), `BWL ${l.id}`, true);
       for (const s of l.panels) {
         if (!s.counted) continue;
         out.push({ form: "line", a: s.a, b: s.b, pen: "wide" });
-        const mid = p(l.dir, (s.t0 + s.t1) / 2, (l.dir === "x" ? (s.a.y + s.b.y) / 2 : (s.a.x + s.b.x) / 2) + 1.4 * FT);
+        // Outside the story, past the wall and a side wall's words: a corner pier's label would cross the wall round the corner.
+        const mid = p(l.dir, (s.t0 + s.t1) / 2, (l.dir === "x" ? (s.a.y + s.b.y) / 2 : (s.a.x + s.b.x) / 2) + side * (l.dir === "x" ? 1.4 : 2.6) * FT);
         text(mid, `${s.method} ${lengthText(s.lengthMm, units)}`);
       }
     }
@@ -48,6 +51,7 @@ export function wallBracingSheetSpec(model: ModelState, request: CalcSheetBuildR
   const ft = (v: number | null) => (v === null ? "-" : lengthText(v * FT, units));
   const b = read.settings.basis;
   const levelName = (id: string) => { const l = model.elements[id]; return l?.kind === "level" ? l.name : id; };
+  const alternates = read.lines.flatMap((l) => l.panels.filter((p) => p.alternate && (p.counted || p.alternate.problem))).slice(0, 60);
   const open = read.lines.filter((l) => l.status !== "ok").length;
   const worst = Math.max(0, ...read.lines.map((l) => (l.requiredFt === null ? 0 : l.requiredFt / Math.max(l.providedFt, 0.001))));
   return {
@@ -56,7 +60,8 @@ export function wallBracingSheetSpec(model: ModelState, request: CalcSheetBuildR
     citations: [
       { section: "IRC 2021 R602.10.1 to R602.10.5", note: "Line spacing, panel locations, least lengths and the adjustment factors of Tables R602.10.3(2) and (4)." },
       { section: "Tables R602.10.3(1) and (3)", note: "Lengths before adjustment are the engineer's reading, with its source below. They are not checked against the tables." },
-      { section: "Not covered", note: "Portal frames and alternate panels (R602.10.6), veneer above the first story, cripple walls (R602.10.10), panel connections and supports (R602.10.8, R602.10.9)." },
+      { section: "IRC 2021 R602.10.6 and Table R602.10.5", note: "Portal frames and alternate panels: where each is allowed, least length, length counted. Hold-down and strap forces are the engineer's reading." },
+      { section: "Not covered", note: "How a portal frame or alternate panel is built (its figure), veneer above the first story, cripple walls (R602.10.10), panel connections and supports (R602.10.8, R602.10.9)." },
     ],
     sections: [
       { title: "Basis (stated)", headers: ["Item", "Value", "Source"], rows: [
@@ -72,6 +77,8 @@ export function wallBracingSheetSpec(model: ModelState, request: CalcSheetBuildR
         ...(s.seismic ? [[s.id, "Seismic", ft(s.seismic.ft), factorsText(l?.seismicFactors ?? [], units), ft(l?.seismicFt ?? null), print(s.seismic.source)]] : []),
       ]; }) },
       { title: "Braced wall panels", headers: ["Line", "Wall", "Method", "Length", "Counts for", "Note"], rows: read.lines.flatMap((l) => l.panels.map((p) => [l.id, p.wallId, print(BRACING_METHODS[p.method]), lengthText(p.lengthMm, units), p.counted ? lengthText(p.creditMm, units) : "not counted", print(p.why ?? "-")])).slice(0, 120) },
+      ...(alternates.length ? [{ title: "Portal frames and alternate panels (R602.10.6)", headers: ["Line", "Method", "Length", "Least", "Opening", "Header top", "Hold-down, lb", "Strap, lb", "Counts"], rows: alternates.map((p) => { const a = p.alternate; const s = a?.stated; const pair = (x?: { readonly needLb: number; readonly haveLb: number }) => (x ? `${x.needLb} needed, ${x.haveLb} stated` : "-"); return [
+        p.lineId, p.method, lengthText(p.lengthMm, units), a?.leastIn ? lengthText(a.leastIn * 25.4, units) : "-", a?.openingMm ? lengthText(a.openingMm, units) : "-", ft(s?.headerFt ?? null), pair(s?.holdDown), pair(s?.strap), p.counted ? lengthText(p.creditMm, units) : "NO"]; }) }] : []),
       { title: "Findings", headers: ["Severity", "Finding"], rows: read.findings.length ? read.findings.slice(0, 40).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },
     ],
     result: { key: "worst", label: "Greatest length needed / provided (prescriptive bracing, not a designed lateral system)" },

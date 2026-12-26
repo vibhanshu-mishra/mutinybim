@@ -45,7 +45,7 @@ The same house is on Showcase sheets S-615 to S-618.
 | Shear walls | Segmented, perforated and force transfer round openings; unit shear, aspect, chords, hold-downs, sill, collectors | Deflection with force transfer; two faces of sheathing; gypsum and other panels |
 | Diaphragms | Unit shear, chords, sloped chords, open fronts, deflection of a solid rectangle | Deflection with an opening or another shape; high-load diaphragms |
 | Stories | Drift of walls and diaphragm together, story-to-story strength, torsional irregularity | Forces: the engineer states them. Drift where either part above is refused |
-| Prescriptive bracing | R602.10.1 to R602.10.5: lines, spacing, panels, partial credit, adjustments, ends | Portal frames and alternate panels (R602.10.6), veneer above the first story, cripple walls, angled walls |
+| Prescriptive bracing | R602.10.1 to R602.10.5: lines, spacing, panels, partial credit, adjustments, ends. R602.10.6: portal frames and alternate panels, on stated hold-down and strap forces | How a portal frame's figure is built, veneer above the first story, cripple walls, angled walls |
 | Connections | Nails, screws, lag screws and bolts by NDS Chapters 11 and 12; bearing by 3.10; stated product capacities against the reaction at the real end | Any manufacturer's catalog; anchors in concrete; the wood member at a connector |
 | Services | Each straight run against the member it cuts, by R602.6, R502.8, R802.7 and P2603.2.1 | Flexible runs, device boxes, truss members, engineered wood |
 | Fire blocking | R302.11 places and blocks, R302.12 draftstops on request, services through a block | Chimneys, soffits without framing, stair stringers; any fire rating |

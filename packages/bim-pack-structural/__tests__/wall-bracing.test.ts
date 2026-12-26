@@ -176,7 +176,7 @@ describe("a house's braced wall lines", () => {
       expect(errors(m)).toContain(code);
       expect(read(m).lines.every((l) => l.requiredFt === null)).toBe(true);
     }
-    expect(read(await restate({ south: { walls: [{ wall: id.south!, method: "PFH" }] } })).findings.find((f) => f.code === "method")?.message).toMatch(/PFH turns on hold-downs/);
+    expect(read(await restate({ south: { walls: [{ wall: id.south!, method: "CS-SFB" }] } })).findings.find((f) => f.code === "method")?.message).toMatch(/CS-SFB isn't worked out here/);
     expect(errors(await restate({ drop: "N" }))).toEqual(["one-line"]);
   });
   it("runs only under a confirmed IRC 2021", async () => {

@@ -4,8 +4,9 @@ import { codeRecordFor, codeRecordIds, type CodeRecordRead } from "../code-recor
 import { feetIn } from "../feet-text";
 import { alongOf, fullHeightPieces, perpOf, type LateralDirection } from "../lateral/lateral-geometry";
 import { openingsOf } from "../wood-framing/wall-framing-from-model";
+import { alternatePanel, isAlternate, isContinuous, type AlternatePanel } from "./alternate-panels";
 import { isSdcD, MAX_BETWEEN_PANELS_FT, MAX_FROM_END_FT, MAX_OFFSET_FT, MAX_WIND_MPH, MIN_TOTAL_IN, panelCredit, seismicFactors, seismicTableApplies, spacingLimit, windFactors, type Factor } from "./bracing-rules";
-import { BRACING_METHODS, BRACING_METHODS_REFUSED, isWallBracing, readWallBracingSettings, type BracingMethod, type WallBracingLine, type WallBracingSettings } from "./wall-bracing-settings";
+import { BRACING_METHODS, BRACING_METHODS_REFUSED, isWallBracing, readWallBracingSettings, type AlternatePanelBasis, type BracingMethod, type WallBracingBasis, type WallBracingLine, type WallBracingSettings } from "./wall-bracing-settings";
 
 /**
  * A house's braced wall lines worked out from its walls, by IRC 2021 R602.10
@@ -23,7 +24,7 @@ const FT = 304.8;
 const IN = 25.4;
 
 export interface BracingFinding { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly ids: readonly string[]; readonly at?: Vec2; readonly line?: string }
-export interface BracedPanel { readonly key: string; readonly lineId: string; readonly wallId: string; readonly method: BracingMethod; readonly a: Vec2; readonly b: Vec2; readonly t0: number; readonly t1: number; readonly lengthMm: number; readonly creditMm: number; readonly counted: boolean; readonly why: string | null; readonly holds: number }
+export interface BracedPanel { readonly key: string; /** Along its wall from the start, mm. */ readonly u0: number; readonly u1: number; /** Set for the methods of R602.10.6. */ readonly alternate: AlternatePanelRead | null; readonly lineId: string; readonly wallId: string; readonly method: BracingMethod; readonly a: Vec2; readonly b: Vec2; readonly t0: number; readonly t1: number; readonly lengthMm: number; readonly creditMm: number; readonly counted: boolean; readonly why: string | null; readonly holds: number }
 export interface BracedLine {
   readonly id: string;
   readonly levelId: string;
@@ -100,7 +101,7 @@ function read(elements: Elements, el: BimElement, units: UnitSystem): WallBracin
 
   const laid: Laid[] = [];
   for (const spec of settings.lines) {
-    const l = lay(elements, spec, b.seismic.sdc, find, dist);
+    const l = lay(elements, spec, settings, b, stories, find, dist);
     for (const id of l.reads) depends.add(id);
     if (l.laid) laid.push(l.laid);
   }
@@ -124,10 +125,12 @@ function read(elements: Elements, el: BimElement, units: UnitSystem): WallBracin
     const none = (): BracedLine => ({ ...base, windFactors: [], seismicFactors: [], windFt: null, seismicFt: null, requiredFt: null, governs: null, providedFt, status: "not_worked_out" });
 
     locations(l, from, to, b.seismic.sdc, say, dist);
-    const cs = l.methods.includes("CS-WSP");
-    if (cs && l.methods.length > 1) say("error", "mixed-continuous", "continuous sheathing and an intermittent method on one line (R602.10.4.1 items 4 and 5) isn't worked out here");
-    else if (l.methods.length > 1 && (isSdcD(b.seismic.sdc) || (b.seismic.sdc === "C" && b.dwelling.kind === "townhouse"))) say("error", "mixed-methods", `${l.methods.join(" and ")} on one line: mixing along a line isn't allowed in this seismic design category (R602.10.4.1 item 3)`);
-    if (same.some((o) => o.methods.includes("CS-WSP") !== cs) && (b.wind.mph > 130 || isSdcD(b.seismic.sdc))) say("error", "mixed-lines", "continuous sheathing on some lines of a story and not others is allowed only in SDC A to C at 130 mph or less (R602.10.4.1 item 2)");
+    const cs = l.methods.some(isContinuous);
+    if (cs && l.methods.some((m) => !isContinuous(m) && !isAlternate(m))) say("error", "mixed-continuous", "continuous sheathing and an intermittent method on one line (R602.10.4.1 items 4 and 5) isn't worked out here");
+    else if (!cs && l.methods.length > 1 && (isSdcD(b.seismic.sdc) || (b.seismic.sdc === "C" && b.dwelling.kind === "townhouse"))) say("error", "mixed-methods", `${l.methods.join(" and ")} on one line: mixing along a line isn't allowed in this seismic design category (R602.10.4.1 item 3)`);
+    if (l.methods.length > 1 && l.methods.some(isAlternate)) say("info", "mixed-reading", `${l.methods.join(" and ")} on one line: its table lengths are the ones for whichever method needs most (R602.10.4.1)`);
+    if (l.methods.includes("CS-G")) say("info", "one-garage-wall", "Method CS-G is for one wall of a garage only (Table R602.10.4 note b). Check the others");
+    if (same.some((o) => o.methods.some(isContinuous) !== cs) && (b.wind.mph > 130 || isSdcD(b.seismic.sdc))) say("error", "mixed-lines", "continuous sheathing on some lines of a story and not others is allowed only in SDC A to C at 130 mph or less (R602.10.4.1 item 2)");
     if (cs && !l.spec.ends) say("warning", "continuous-ends", "say how its ends are built: continuous sheathing needs an end condition of R602.10.7");
     if (l.methods.includes("LIB")) say("info", "lib-gypsum", "let-in bracing also needs gypsum board on one side, fastened at 8 in or closer (Table R602.10.3(1) note b)");
 
@@ -169,8 +172,11 @@ function read(elements: Elements, el: BimElement, units: UnitSystem): WallBracin
 
 type Say = (severity: "error" | "warning" | "info", code: string, message: string, t?: number) => void;
 
+/** The least panel length, and what R602.10.6 found, for a panel of one of its methods. */
+export interface AlternatePanelRead { readonly stated: AlternatePanelBasis | null; readonly leastIn: number | null; readonly openingMm: number | null; readonly problem: AlternatePanel["problem"] }
+
 /** The line's panels from its walls: full-height pieces between openings, or the stretches the engineer names. */
-function lay(elements: Elements, spec: WallBracingLine, sdc: Parameters<typeof panelCredit>[0]["sdc"], find: (s: "error" | "warning" | "info", code: string, message: string, ids?: readonly string[], more?: { at?: Vec2; line?: string }) => void, dist: (mm: number) => string): { readonly laid: Laid | null; readonly reads: readonly string[] } {
+function lay(elements: Elements, spec: WallBracingLine, settings: WallBracingSettings, basis: WallBracingBasis, stories: number, find: (s: "error" | "warning" | "info", code: string, message: string, ids?: readonly string[], more?: { at?: Vec2; line?: string }) => void, dist: (mm: number) => string): { readonly laid: Laid | null; readonly reads: readonly string[] } {
   const dir = spec.direction;
   const reads: string[] = [];
   const panels: BracedPanel[] = [];
@@ -192,7 +198,7 @@ function lay(elements: Elements, spec: WallBracingLine, sdc: Parameters<typeof p
     levelId = level?.id ?? levelId;
     if (!(item.method in BRACING_METHODS)) {
       const known = (BRACING_METHODS_REFUSED as readonly string[]).includes(item.method);
-      bad("method", known ? `method ${item.method} turns on hold-downs, headers or straps the model doesn't hold, so its panels aren't counted. Check it by R602.10.6 yourself, or design the line` : `${item.method} is not a bracing method of Table R602.10.4`, [w.id]);
+      bad("method", known ? `method ${item.method} isn't worked out here, so its panels aren't counted. Check it by R602.10 yourself, or design the line` : `${item.method} is not a bracing method of Table R602.10.4`, [w.id]);
       continue;
     }
     const method = item.method as BracingMethod;
@@ -214,12 +220,21 @@ function lay(elements: Elements, spec: WallBracingLine, sdc: Parameters<typeof p
     const stated = item.panels?.map((p) => ({ s0: p.from * FT, s1: p.to * FT }));
     for (const p of stated ?? []) if (!pieces.some((q) => p.s0 >= q.s0 - 1 && p.s1 <= q.s1 + 1 && p.s1 > p.s0)) bad("panel-opening", `the panel from ${dist(p.s0)} to ${dist(p.s1)} on wall ${w.id} isn't full height: an opening or the wall's end cuts it`, [w.id]);
     const use = stated ? stated.filter((p) => pieces.some((q) => p.s0 >= q.s0 - 1 && p.s1 <= q.s1 + 1 && p.s1 > p.s0)) : pieces;
-    use.forEach((p, k) => {
+    const story = settings.stories.find((s) => s.level === levelId);
+    const said = new Set<string>();
+    use.forEach((p) => {
       const pt = (u: number): Vec2 => ({ x: w.start.x + d.x * u, y: w.start.y + d.y * u });
       const [a, e] = [pt(p.s0), pt(p.s1)];
-      const c = panelCredit({ method, lengthIn: (p.s1 - p.s0) / IN, wallHeightFt: height / FT, sdc, ...(item.sides ? { sides: item.sides } : {}), ...(spec.minPanelIn ? { minPanelIn: spec.minPanelIn.in } : {}) });
-      panels.push({ key: `${spec.id}-${w.id}-${k + 1}`, lineId: spec.id, wallId: w.id, method, a, b: e, t0: Math.min(alongOf(dir, a), alongOf(dir, e)), t1: Math.max(alongOf(dir, a), alongOf(dir, e)), lengthMm: p.s1 - p.s0, creditMm: c.creditIn * IN, counted: c.counted, why: c.why, holds: c.holds });
+      const lengthIn = (p.s1 - p.s0) / IN;
+      const beside = openings.filter((o) => Math.abs(o.centerMm + o.widthMm / 2 - p.s0) < 5 || Math.abs(o.centerMm - o.widthMm / 2 - p.s1) < 5);
+      const alt = isAlternate(method) ? alternatePanel({ method, lengthIn, wallHeightFt: height / FT, beside: beside.map((o) => ({ widthFt: o.widthMm / FT, headFt: (o.sillMm + o.heightMm) / FT })), basis, story, stories, stated: item.alternate }) : null;
+      if (alt?.problem && alt.why && !said.has(alt.why)) { said.add(alt.why); find("error", `alternate-${alt.problem}`, `Line ${spec.id}, wall ${w.id}: ${alt.why}`, [w.id], { at: { x: (a.x + e.x) / 2, y: (a.y + e.y) / 2 }, line: spec.id }); }
+      const over = panels.some((q) => q.wallId === w.id && q.counted && Math.min(q.u1, p.s1) - Math.max(q.u0, p.s0) > 1);
+      if (over) bad("panel-overlap", `the panel from ${dist(p.s0)} to ${dist(p.s1)} on wall ${w.id} overlaps another, and a length counts once`, [w.id]);
+      const c = over ? { counted: false, creditIn: 0, why: "overlaps another panel", holds: 0 } : alt ? { ...alt, holds: alt.counted ? 1 : 0 } : panelCredit({ method, lengthIn, wallHeightFt: height / FT, sdc: basis.seismic.sdc, ...(item.sides ? { sides: item.sides } : {}), ...(spec.minPanelIn ? { minPanelIn: spec.minPanelIn.in } : {}) });
+      panels.push({ key: `${spec.id}-${w.id}-${panels.filter((q) => q.wallId === w.id).length + 1}`, u0: p.s0, u1: p.s1, alternate: alt ? { stated: item.alternate ?? null, leastIn: alt.leastIn, openingMm: beside.length ? Math.max(...beside.map((o) => o.widthMm)) : null, problem: alt.problem } : null, lineId: spec.id, wallId: w.id, method, a, b: e, t0: Math.min(alongOf(dir, a), alongOf(dir, e)), t1: Math.max(alongOf(dir, a), alongOf(dir, e)), lengthMm: p.s1 - p.s0, creditMm: c.creditIn * IN, counted: c.counted, why: c.why, holds: c.holds });
     });
+    if (isAlternate(method) && method !== "CS-G" && !item.alternate?.figure) find("warning", "alternate-figure", `Line ${spec.id}: say that wall ${w.id}'s ${method} panels are built to the figure of R602.10.6. Its header, studs, nailing, bolts and footing aren't checked here`, [w.id], { line: spec.id });
   }
   if (!perp.length || !levelId) return { laid: null, reads };
   if (methods.has("CS-WSP") && !spec.minPanelIn) bad("continuous-least", "state minPanelIn: a continuously sheathed panel's least length turns on the opening beside it (Table R602.10.5)", []);
@@ -247,15 +262,16 @@ function offLine(l: Laid, requiredFt: number, say: Say, dist: (mm: number) => st
 function locations(l: Laid, from: number, to: number, sdc: Parameters<typeof panelCredit>[0]["sdc"], say: Say, dist: (mm: number) => string): void {
   const on = l.panels.filter((p) => p.counted);
   const first = on[0];
-  if (!first) { say("error", "no-panels", `no panel is long enough to count${l.panels[0]?.why ? `: ${l.panels[0].why}` : ""}`); return; }
+  if (!first) { say("error", "no-panels", `no panel counts${l.panels[0]?.why ? `: ${l.panels[0].why}` : ""}`); return; }
   if (on.reduce((n, p) => n + p.holds, 0) < 2 && ((to - from) / FT > 16 + 0.01 || first.lengthMm < 48 * IN - 1)) say("error", "panel-count", (to - from) / FT > 16.01 ? "a line over 16 ft has at least two panels (R602.10.2.3)" : "one panel does only if it is 48 in or longer (R602.10.2.3)");
-  const last = Math.max(...on.map((p) => p.t1));
-  const gaps: readonly (readonly [number, number])[] = [[first.t0 - from, from], [to - last, to]];
+  const last = on.reduce((m, p) => (p.t1 > m.t1 ? p : m), first);
+  const gaps: readonly (readonly [number, number, BracingMethod])[] = [[first.t0 - from, from, first.method], [to - last.t1, to, last.method]];
   const atEnd = l.thick + 25;
-  for (const [gap, t] of gaps) {
+  for (const [gap, t, method] of gaps) {
     if (gap > MAX_FROM_END_FT * FT + 1) say("error", "end-distance", `its nearest panel starts ${dist(gap)} from the end, over the 10 ft of R602.10.2.2`, t);
-    else if (gap > atEnd && isSdcD(sdc)) {
-      if (!l.methods.every((m) => m === "WSP" || m === "CS-WSP")) say("error", "end-panel", `no panel at its end, ${dist(gap)} short: this seismic design category wants one there (R602.10.2.2.1)`, t);
+    // R602.10.2.2.1 exception 2: these may stand back from the end as they are.
+    else if (gap > atEnd && isSdcD(sdc) && method !== "ABW" && method !== "PFH") {
+      if (method !== "WSP" && !isContinuous(method)) say("error", "end-panel", `no panel at its end, ${dist(gap)} short: this seismic design category wants one there (R602.10.2.2.1)`, t);
       else if (!l.spec.ends) say("error", "end-panel", `its nearest panel is ${dist(gap)} from the end. In SDC D that needs a 24 in panel each side of the corner, or an 1,800 lb hold-down (R602.10.2.2.1 exception 1): state which`, t);
     }
   }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { isAlternate } from "./alternate-panels";
 import type { BracingMethod, WallBracingBasis, WallBracingLine, WallBracingStory } from "./wall-bracing-settings";
 
 /**
@@ -69,7 +70,7 @@ export function windFactors(i: FactorInput): Factors {
   ];
   // The reduction is for these methods on every panel of a line in the top story; the increases are for any of them.
   if (l.holdDown800 && s.supports === "roof" && m.every((x) => SHEETS.includes(x))) f.push({ what: "800 lb hold-downs, top story", factor: 0.8 });
-  if (!l.gypsumInside && uses(m, [...SHEETS, "CS-WSP"])) f.push({ what: "no gypsum board inside", factor: 1.4 });
+  if (!l.gypsumInside && uses(m, [...SHEETS, "CS-WSP", "CS-G"])) f.push({ what: "no gypsum board inside", factor: 1.4 });
   if (l.gypsumAt4In && m.every((x) => x === "GB")) f.push({ what: "gypsum fastened at 4 in", factor: 0.7 });
   if (!l.blocked && uses(m, ["WSP", "PBS", "CS-WSP"])) f.push({ what: "horizontal joints not blocked", factor: 2 });
   return product(f);
@@ -87,7 +88,7 @@ export function seismicFactors(i: FactorInput): Factors {
   if (b.seismic.sdc === "C" && i.spacingFt > 35) f.push({ what: `lines ${i.spacingFt.toFixed(1)} ft apart`, factor: 1.43 });
   f.push({ what: `walls ${b.dead.wallPsf} psf`, factor: b.dead.wallPsf < 8 ? 0.85 : 1 });
   f.push({ what: `roof ${b.dead.roofPsf} psf`, factor: b.dead.roofPsf <= 15 ? 1 : s.supports === "roof" ? 1.2 : 1.1 });
-  if (!l.gypsumInside && uses(m, [...SHEETS, "CS-WSP"])) f.push({ what: "no gypsum board inside", factor: 1.5 });
+  if (!l.gypsumInside && uses(m, [...SHEETS, "CS-WSP", "CS-G"])) f.push({ what: "no gypsum board inside", factor: 1.5 });
   if (!l.blocked && uses(m, ["WSP", "PBS", "CS-WSP"])) f.push({ what: "horizontal joints not blocked", factor: 2 });
   return product(f);
 }
@@ -106,6 +107,7 @@ export function panelCredit(p: PanelInput): PanelCredit {
     if (p.minPanelIn === undefined) return no("state the least panel length for the opening beside it (Table R602.10.5)");
     return p.lengthIn < p.minPanelIn - 0.01 ? no(`${p.lengthIn.toFixed(1)} in long, under the ${p.minPanelIn} in the engineer read`) : { counted: true, creditIn: p.lengthIn, why: null, holds: Math.floor((p.lengthIn + 0.01) / p.minPanelIn) };
   }
+  if (isAlternate(p.method)) return no("worked out by R602.10.6");
   const least = between(p.method === "LIB" ? LIB_MIN : SHEET_MIN, p.wallHeightFt);
   if (least === null) return no(p.method === "LIB" ? "let-in bracing stops at 10 ft walls" : "Table R602.10.5 stops at 12 ft walls");
   const share = p.method === "GB" && p.sides !== 2 ? 0.5 : 1;

@@ -353,7 +353,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.wallBracing",
-    summary: "Check a house's prescriptive wall bracing by IRC 2021 R602.10, under a confirmed IRC 2021 Code of Record. State basis { dwelling: { kind: detached | townhouse }, wind: { mph, exposure }, seismic: { sdc }, veneer: { kind }, dead? { wallPsf, roofPsf }, upliftPath? }, each with its source; stories [{ level, supports: roof | roof_1_floor | roof_2_floors, heightFt, eaveToRidgeFt, source }]; and lines [{ id, direction, walls: [{ wall, method, sides?, panels? }], wind: { ft, spacingFt, source }, seismic?: { ft, lineLengthFt, source }, minPanelIn?, gypsumInside, blocked, holdDown800?, gypsumAt4In?, ends? }]. wind.ft and seismic.ft are the lengths you read from Tables R602.10.3(1) and (3) before adjustment, with the spacing or line length you read them for: the tables are not bundled, and a length is refused once the walls pass what it was read for. The walls give the panels between openings, least lengths and partial credit, spacing, ends, gaps and the factors of Tables R602.10.3(2) and (4). Methods LIB, DWB, WSP, SFB, GB, PBS, PCP, HPS and CS-WSP; portal frames, alternate panels, veneer over the first story, SDC E and 140 mph or more are refused by name. Returns its id.",
+    summary: "Check a house's prescriptive wall bracing by IRC 2021 R602.10, under a confirmed IRC 2021 Code of Record. State basis { dwelling: { kind: detached | townhouse }, wind: { mph, exposure }, seismic: { sdc }, veneer: { kind }, dead? { wallPsf, roofPsf }, upliftPath? }, each with its source; stories [{ level, supports: roof | roof_1_floor | roof_2_floors, heightFt, eaveToRidgeFt, source }]; and lines [{ id, direction, walls: [{ wall, method, sides?, panels?, alternate? }], wind: { ft, spacingFt, source }, seismic?: { ft, lineLengthFt, source }, minPanelIn?, gypsumInside, blocked, holdDown800?, gypsumAt4In?, ends? }]. wind.ft and seismic.ft are the lengths you read from Tables R602.10.3(1) and (3) before adjustment, with the spacing or line length you read them for: the tables are not bundled, and a length is refused once the walls pass what it was read for. The walls give the panels between openings, least lengths and partial credit, spacing, ends, gaps and the factors of Tables R602.10.3(2) and (4). Every method of Table R602.10.4 but CS-SFB and BV-WSP. Portal frames and narrow panels beside openings (ABW, PFH, PFG, CS-G, CS-PF, R602.10.6) take alternate { headerFt?, garageDoor?, holdDown?, strap?, figure? }: where each is allowed, its least length and what it counts for are checked, and a stated force is refused once the wall or opening passes what it was read for; how the figure is built is not. Example: residential-portal-frames. Veneer over the first story, SDC E and 140 mph or more are refused by name. Returns its id.",
     topics: ["structural", "wood", "wall bracing", "braced wall line", "braced wall panel", "prescriptive", "WSP", "CS-WSP", "let-in bracing", "gypsum board", "wind", "seismic design category", "IRC", "IRC 2021", "R602.10", "residential"],
     signature: "wallBracing(ctx: ScriptContext, spec: WallBracingSpec): string",
     example: kitExampleSource("residential-wall-bracing"),
@@ -2698,7 +2698,23 @@ export interface WallBracingSpec {
   readonly lines: readonly {
     readonly id: string; readonly direction: "x" | "y";
     /** panels: the braced stretches, feet from the wall's start; left out, every full-height piece between openings. sides: gypsum board on one or both. */
-    readonly walls: readonly { readonly wall: string; readonly method: string; readonly sides?: 1 | 2; readonly panels?: readonly { readonly from: number; readonly to: number }[] }[];
+    readonly walls: readonly { readonly wall: string; readonly method: string; readonly sides?: 1 | 2; readonly panels?: readonly { readonly from: number; readonly to: number }[];
+      /** Methods ABW, PFH, PFG, CS-G and CS-PF (R602.10.6). List a wall once per method, with its panels. */
+      readonly alternate?: {
+        /** The portal header's top, from the wall's base. Needed for PFH, PFG and CS-PF. */
+        readonly headerFt?: number;
+        /** The opening is a garage door: PFG and CS-G are for no other. */
+        readonly garageDoor?: boolean;
+        /** CS-G in Seismic Design Categories D0 to D2. */
+        readonly roofCoveringPsf?: number;
+        /** ABW: Table R602.10.6.1. PFH: Figure R602.10.6.2. The force it asks for at a wall height, and the device's allowable load. */
+        readonly holdDown?: { readonly needLb: number; readonly wallFt: number; readonly haveLb: number; readonly source: string };
+        /** PFH, PFG and CS-PF: Table R602.10.6.4, for an opening, a wall and a pony wall, and the strap's allowable load. */
+        readonly strap?: { readonly needLb: number; readonly openingFt: number; readonly wallFt: number; readonly ponyFt: number; readonly haveLb: number; readonly source: string };
+        /** That it is built to its figure, which is not checked. */
+        readonly figure?: { readonly text: string; readonly source: string };
+      };
+    }[];
     /** Table R602.10.3(1) before adjustment, and the line spacing it was read for. */
     readonly wind?: { readonly ft: number; readonly spacingFt: number; readonly source: string };
     /** Table R602.10.3(3), and the line length it was read for. */
@@ -2716,7 +2732,7 @@ export interface WallBracingLineInfo {
   readonly wind: Measure | null; readonly seismic: Measure | null;
   /** The adjustment factors used, as "what: factor". */
   readonly factors: { readonly wind: readonly string[]; readonly seismic: readonly string[] };
-  readonly panels: readonly { readonly wall: string; readonly method: string; readonly length: Measure; readonly countsFor: Measure; readonly counted: boolean; readonly why: string | null }[];
+  readonly panels: readonly { readonly wall: string; readonly method: string; readonly length: Measure; readonly countsFor: Measure; readonly counted: boolean; readonly why: string | null; /** Methods of R602.10.6: the least length by Table R602.10.5. */ readonly least: Measure | null }[];
 }
 export interface WallBracingInfo {
   readonly id: string;

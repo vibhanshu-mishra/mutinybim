@@ -23,10 +23,11 @@ export const WALL_BRACING_CATEGORY = "wall_bracing";
 export const BRACING_METHODS = {
   LIB: "let-in bracing", DWB: "diagonal wood boards", WSP: "wood structural panel", SFB: "structural fiberboard", GB: "gypsum board", PBS: "particleboard",
   PCP: "portland cement plaster", HPS: "hardboard panel siding", "CS-WSP": "continuously sheathed wood structural panel",
+  ABW: "alternate braced wall panel", PFH: "portal frame with hold-downs", PFG: "portal frame at a garage door", "CS-G": "continuous sheathing beside a garage door", "CS-PF": "continuously sheathed portal frame",
 } as const;
 export type BracingMethod = keyof typeof BRACING_METHODS;
-/** Real methods that turn on details the model doesn't hold (straps, hold-downs, headers, veneer). */
-export const BRACING_METHODS_REFUSED = ["ABW", "PFH", "PFG", "CS-G", "CS-PF", "CS-SFB", "BV-WSP"] as const;
+/** Real methods not worked out here. */
+export const BRACING_METHODS_REFUSED = ["CS-SFB", "BV-WSP"] as const;
 
 const source = z.string({ error: "names its source" }).trim().min(3).max(160);
 const ident = z.string().trim().min(1).max(200);
@@ -55,6 +56,22 @@ const story = z.strictObject({
 });
 export type WallBracingStory = z.infer<typeof story>;
 
+const pounds = z.number().finite().positive().max(50000);
+/** What a panel of R602.10.6 turns on and the walls don't show. Forces are the engineer's reading, with the wall and opening read for. */
+const alternate = z.strictObject({
+  /** The portal header's top, from the wall's base. */
+  headerFt: feet(20).optional(),
+  garageDoor: z.boolean().optional(),
+  roofCoveringPsf: z.number().finite().min(0).max(50).optional(),
+  /** Table R602.10.6.1 (ABW) or Figure R602.10.6.2 (PFH), and the device's allowable load. */
+  holdDown: z.strictObject({ needLb: pounds, wallFt: feet(20), haveLb: pounds, source }).optional(),
+  /** Table R602.10.6.4, and the strap's allowable load. */
+  strap: z.strictObject({ needLb: pounds, openingFt: feet(20), wallFt: feet(20), ponyFt: z.number().finite().min(0).max(10), haveLb: pounds, source }).optional(),
+  /** That the header, studs, nailing, anchor bolts and footing are the figure's: they aren't checked here. */
+  figure: z.strictObject({ text: z.string().trim().min(3).max(200), source }).optional(),
+});
+export type AlternatePanelBasis = z.infer<typeof alternate>;
+
 const wall = z.strictObject({
   wall: ident,
   method: z.string().trim().min(2).max(10),
@@ -62,6 +79,8 @@ const wall = z.strictObject({
   sides: z.union([z.literal(1), z.literal(2)]).optional(),
   /** Which parts are braced panels, feet from the wall's start. Left out, every full-height piece is. */
   panels: z.array(z.strictObject({ from: z.number().finite().min(0).max(300), to: z.number().finite().positive().max(300) })).max(12).optional(),
+  /** Methods ABW, PFH, PFG, CS-G and CS-PF. A wall with two methods is listed once for each, with its panels. */
+  alternate: alternate.optional(),
 });
 const line = z.strictObject({
   id: z.string().trim().min(1).max(24),

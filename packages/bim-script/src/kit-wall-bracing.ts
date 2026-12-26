@@ -26,7 +26,9 @@ export interface WallBracingLineInfo {
   readonly wind: Measure | null; readonly seismic: Measure | null;
   /** The adjustment factors used, as "what: factor". */
   readonly factors: { readonly wind: readonly string[]; readonly seismic: readonly string[] };
-  readonly panels: readonly { readonly wall: string; readonly method: string; readonly length: Measure; readonly countsFor: Measure; readonly counted: boolean; readonly why: string | null }[];
+  readonly panels: readonly { readonly wall: string; readonly method: string; readonly length: Measure; readonly countsFor: Measure; readonly counted: boolean; readonly why: string | null;
+    /** Methods of R602.10.6: the least length by Table R602.10.5. */
+    readonly least: Measure | null }[];
 }
 export interface WallBracingInfo {
   readonly id: string;
@@ -49,7 +51,7 @@ function info(ctx: ScriptContext, el: BimElement): WallBracingInfo {
       id: l.id, level: l.levelId, direction: l.dir, length: mm(l.to - l.from), spacing: l.spacingMm === null ? null : mm(l.spacingMm), status: l.status,
       required: feet(l.requiredFt), governs: l.governs, provided: mm(l.providedFt * 304.8), wind: feet(l.windFt), seismic: feet(l.seismicFt),
       factors: { wind: l.windFactors.map((f) => `${f.what}: ${Math.round(f.factor * 1000) / 1000}`), seismic: l.seismicFactors.map((f) => `${f.what}: ${Math.round(f.factor * 1000) / 1000}`) },
-      panels: l.panels.map((p) => ({ wall: p.wallId, method: p.method, length: mm(p.lengthMm), countsFor: mm(p.creditMm), counted: p.counted, why: p.why })),
+      panels: l.panels.map((p) => ({ wall: p.wallId, method: p.method, length: mm(p.lengthMm), countsFor: mm(p.creditMm), counted: p.counted, why: p.why, least: p.alternate?.leastIn ? mm(p.alternate.leastIn * 25.4) : null })),
     })),
     findings: r.findings.map((f) => ({ severity: f.severity, code: f.code, line: f.line ?? null, message: f.message, ids: f.ids })),
   };

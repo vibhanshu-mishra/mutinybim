@@ -1307,6 +1307,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "wood", "wall bracing", "braced wall line", "braced wall panel", "prescriptive", "WSP", "wind", "seismic", "IRC 2021", "R602.10", "multi-story", "residential"],
   },
   {
+    name: "residential-portal-frames",
+    title: "Portal frames beside a garage door (IRC 2021 R602.10.6)",
+    builds: "Builds a 20 ft x 22 ft wood garage whose 16 ft door leaves 24 in. piers, and braces its front line with structural.wallBracing as WSP, PFG, CS-PF and PFH: the ordinary panel doesn't count and each portal frame counts by its own rule. Then widens the door past the opening its strap was read for, and the piers stop counting. Lengths and forces are SAMPLE numbers; read your own.",
+    topics: ["structural", "wood", "wall bracing", "portal frame", "garage door", "PFH", "PFG", "CS-PF", "CS-G", "ABW", "alternate braced wall panel", "hold-down", "strap", "narrow wall", "IRC 2021", "R602.10.6", "residential"],
+  },
+  {
     name: "residential-lateral-system",
     title: "Residential lateral system: shear walls and diaphragms of a two-story wood house",
     builds: "Builds a 30 ft x 24 ft two-story wood house on strip footings (a door and a window in the lower walls, the upper south wall stopping short of the corner so a chord lands mid-wall) and lays out its lateral system with structural.lateralSystem: a flexible roof and floor diaphragm with story forces in x and y for wind and seismic stated with their sources, four lines a storey, one shear wall type with its stated allowables. Reads back the segments between openings, line forces by case, collectors, diaphragm chords, unit shears, hold-down tensions stacked down through the floor, the footing reactions, equilibrium by case, the capacity checks and the findings (a chord through a wall below); then makes the roof rigid with 5% accidental eccentricity and reads the torsion. Forces and capacities are synthetic.",
