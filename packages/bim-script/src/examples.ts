@@ -1289,6 +1289,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "wood", "gravity", "load path", "load transfer", "reactions", "foundation reactions", "equilibrium", "bearing wall", "header", "girder", "post", "concentrated load", "missing support", "multi-story", "review", "stale", "residential"],
   },
   {
+    name: "residential-wood-load-path",
+    title: "Supplier trusses to footings: stud packs and members designed from the load path (NDS 2024)",
+    builds: "Builds a 24 ft x 24 ft two-story wood house under supplier trusses and a two-ply girder truss, each with its reactions by load case, wind uplift included. Carries them down with structural.gravityTransfer, proposes and sets a stud pack under each concentrated load, then designs the packs, common studs, jacks, kings, the post and the floor girder under what the path gives each (struct.wood_beam_column, struct.wood_member; NDS 2024 with ASCE 7-22). Revises the girder truss and shows which designs go stale. Reactions and design values are SAMPLE numbers.",
+    topics: ["structural", "wood", "gravity", "load path", "truss", "girder truss", "supplier reactions", "wind uplift", "stud pack", "concentrated load", "beam-column", "combined axial and bending", "built-up column", "continuous beam", "cantilever", "overhang", "NDS 2024", "ASCE 7-22", "load combinations", "stale", "residential"],
+  },
+  {
     name: "residential-wood-house",
     title: "A two-story wood house, from framing to lumber list",
     builds: "Builds a 32 ft x 24 ft two-story wood house and takes it all the way: framing, an NDS joist check, the gravity path to the footings, shear walls by SDPWS 2021 (one perforated, one with force transfer round its window), connectors chosen from an engineer's own library, fire blocking, services judged against the IRC's cutting limits, and one lumber list. Then widens a door, raises the floor load, tries deeper joists and closes their spacing, and reads each answer again.",
