@@ -34,14 +34,20 @@ export const ROOF_UPLIFT_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
       const k = j.jamb || j.kind === "post_base" ? 90 : 45;
       out.push({ form: "line", a: { x: j.at.x - k, y: j.at.y - k }, b: { x: j.at.x + k, y: j.at.y + k }, pen: "medium" }, { form: "line", a: { x: j.at.x - k, y: j.at.y + k }, b: { x: j.at.x + k, y: j.at.y - k }, pen: "medium" });
     }
+    // A wall's text goes on the side away from the rest, clear of the framing over the rooms.
+    const middle = { x: shown.reduce((n, j) => n + j.at.x, 0) / (shown.length || 1), y: shown.reduce((n, j) => n + j.at.y, 0) / (shown.length || 1) };
     for (const wall of new Set(shown.filter((j) => j.kind === "wall_base").map((j) => j.in))) {
       const w = ctx.elements[wall];
       if (w?.kind !== "wall") continue;
       const of = (kind: UpliftJoint["kind"]) => most(read.joints.filter((j) => j.in === wall && j.kind === kind));
       const rot = (Math.atan2(w.end.y - w.start.y, w.end.x - w.start.x) * 180) / Math.PI;
-      out.push({ form: "text", at: { x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 }, text: `UPLIFT, MOST AT ONE STUD LINE: TOP ${lb(of("wall_top"))}, BASE ${lb(of("wall_base"))}`, heightMm: 1.6, rotationDeg: rot > 90 || rot <= -90 ? rot + 180 : rot, anchor: "middle", paperOffsetMm: { x: 0, y: -5 } });
+      const mid = { x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 }, len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y) || 1;
+      const n = { x: -(w.end.y - w.start.y) / len, y: (w.end.x - w.start.x) / len }, side = n.x * (mid.x - middle.x) + n.y * (mid.y - middle.y) < 0 ? -1 : 1;
+      const turn = rot > 90 || rot <= -90 ? rot + 180 : rot, up = { x: -Math.sin((turn * Math.PI) / 180), y: Math.cos((turn * Math.PI) / 180) };
+      const clear = up.x * n.x * side + up.y * n.y * side > 0 ? 5 : 6.6;
+      out.push({ form: "text", at: mid, text: `UPLIFT, MOST AT ONE STUD LINE: TOP ${lb(of("wall_top"))}, BASE ${lb(of("wall_base"))}`, heightMm: 1.6, rotationDeg: turn, anchor: "middle", paperOffsetMm: { x: n.x * side * clear, y: -n.y * side * clear } });
     }
-    for (const j of shown) if (j.kind === "post_base") out.push({ form: "text", at: j.at, text: `UPLIFT ${lb(j)}`, heightMm: 1.6, rotationDeg: 0, anchor: "middle", paperOffsetMm: { x: 0, y: 4 } });
+    for (const j of shown) if (j.kind === "post_base") out.push({ form: "text", at: j.at, text: `UPLIFT ${lb(j)}`, heightMm: 1.6, rotationDeg: 0, anchor: "middle", paperOffsetMm: { x: 0, y: 5.5 } });
     return out;
   },
 };
@@ -109,11 +115,12 @@ export function roofUpliftChecksSheet(model: ModelState, request: CalcSheetBuild
   const share = (n: number | null) => (n === null ? "-" : n.toFixed(2)), word = { ok: "ok", over: "OVER", unresolved: "NOT RESOLVED", stated: "-" } as const;
   const items = (l: readonly { readonly label: string; readonly items: readonly UpliftItem[]; readonly status: "ok" | "over" | "unresolved" }[]) => l.flatMap((m) => (m.items.length ? m.items.map((i) => [print(m.label), print(i.on), print(i.label), print(i.case || "-"), share(i.ratio), i.why ? print(`${word[i.status]}: ${i.why}`) : word[i.status]]) : [[print(m.label), "-", "-", "-", "-", word[m.status]]]));
   // The links above already say which joints and hold-downs have nothing on them.
+  const count = (x: "over" | "unresolved") => path.links.filter((l) => l.status === x).length, open = count("unresolved"), short = count("over");
   const more = path.unresolved.filter((x) => !/no connector is on them|nothing is stated or chosen/.test(x));
   return {
     template: ROOF_UPLIFT_CHECKS_SHEET_ID,
     title: `Roof uplift, checked to the ground: ${path.complete ? "every link holds" : "NOT ALL RESOLVED"}`,
-    inputs: [{ key: "links", label: "Links not resolved or short", unit: "1", bind: { from: "typed", value: path.links.filter((l) => l.status === "over" || l.status === "unresolved").length }, basis: "of the load path below" }],
+    inputs: [{ key: "links", label: "Links not resolved or short", unit: "1", bind: { from: "typed", value: open + short }, basis: "of the load path below" }],
     lookups: [], steps: [], checks: [],
     citations: [
       { section: "Combination", note: `${read.combination ?? "none"} (${read.standard}). Earthquake is never added to wind, nor components wind to the shear walls' forces.${s?.lateral ? ` The engineer pairs ${s.lateral.pairs.map((p) => `${p.case} with wind in ${p.direction}`).join(", ")} (${s.lateral.source}).` : ""}` },
@@ -125,7 +132,7 @@ export function roofUpliftChecksSheet(model: ModelState, request: CalcSheetBuild
       ...(c.chords.length ? [{ title: `Shear wall chords, overturning with the roof's uplift${c.chords.length > 10 ? ", the ten that lift most" : ""}`, headers: ["Chord", "Case", "Overturning", "Roof less dead", "Net uplift", "Hold-down", "Status"], rows: c.chords.filter((x) => x.worst.net > LEAST_N).sort((a, b) => b.worst.net - a.worst.net).slice(0, 10).map((x) => [print(x.chord), print(x.worst.name), lb(x.worst.overturning), x.worst.kind === "seismic" ? "in it" : lb(x.worst.uplift), lb(x.worst.net), x.holdDown ? lb(x.holdDown.n) : "not stated", word[x.status]]) }] : []),
       ...(c.members.length ? [{ title: "Members bent or pulled up (NDS 2018, allowable stress)", headers: ["Check", "Worst at", "What", "Case", "Ratio", "Status"], rows: items(c.members.map((m) => ({ ...m, label: `${m.id}: ${m.turned} of ${m.count} turned` }))) }] : []),
       ...(c.footings.some((f) => f.items.length) ? [{ title: "Footings under the uplift", headers: ["Footing", "What", "Case", "Ratio", "Status"], rows: items(c.footings).map((r) => r.filter((_, i) => i !== 1)) }] : []),
-      ...[{ title: `Load path, roof to ground: ${path.complete ? "every link holds" : `${path.unresolved.length} not resolved`}`, headers: ["Link", "On", "Case", "Demand", "Capacity", "Ratio", "Status", "By"], rows: path.links.filter((l) => l.step !== "load").map((l) => [print(l.what), print(l.on), print(l.case || "-"), l.demand === null ? "-" : lb(l.demand), l.capacity === null ? "-" : lb(l.capacity), share(l.ratio), word[l.status], print(l.by || "-")]) }],
+      ...[{ title: `Load path, roof to ground: ${path.complete ? "every link holds" : `${open} not resolved${short ? `, ${short} short` : ""}`}`, headers: ["Link", "On", "Case", "Demand", "Capacity", "Ratio", "Status", "By"], rows: path.links.filter((l) => l.step !== "load").map((l) => [print(l.what), print(l.on), print(l.case || "-"), l.demand === null ? "-" : lb(l.demand), l.capacity === null ? "-" : lb(l.capacity), share(l.ratio), word[l.status], print(l.by || "-")]) }],
       ...(more.length ? [{ title: "Also not resolved", headers: ["No.", "Item"], rows: more.slice(0, 20).map((x, i) => [String(i + 1), print(x)]) }] : []),
       { title: "Open items", headers: ["Severity", "Item"], rows: c.findings.length ? c.findings.slice(0, 20).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },
     ],
