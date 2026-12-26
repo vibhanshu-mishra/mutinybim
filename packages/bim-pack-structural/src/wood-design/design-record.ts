@@ -264,6 +264,7 @@ export function floorMemberGeometryOf(elements: Elements, framing: BimElement, m
   if (!m) return { refused: `Floor framing ${framing.id} has no member ${memberKey} now.` };
   if (!(FLOOR_DESIGN_ROLES as readonly string[]).includes(m.role)) return { refused: `${memberKey} is a ${m.role.replace("_", " ")}: only joists, tail joists, trimmers, headers and girder pieces are designed here.` };
   const joist = read.settings.settings.joist;
+  if (joist?.kind === "cfs" && m.role !== "girder") return { refused: `${memberKey} is ${joist.label}, cold-formed steel: check it with struct.cfs_member.` };
   if (m.role !== "girder" && joist && joist.kind !== "sawn") return { refused: `${memberKey} is ${joist.label}, an engineered ${joist.kind.replace("_", "-")} by ${joist.manufacturer ?? "its maker"}: its capacities come from the maker's evaluation report, and it is not designed here.` };
   if (m.spanMm === undefined || !(m.spanMm > 0)) return { refused: `${memberKey} has no span between bearings.` };
   const plies = m.assembly ? Number(/^(\d+)-/.exec(m.assembly)?.[1] ?? 1) : 1;
@@ -295,6 +296,8 @@ export function roofMemberGeometryOf(elements: Elements, framing: BimElement, me
   if (read.system === "trusses") return { refused: `Roof ${read.roofId ?? ""} is framed with manufactured trusses: they are designed by their supplier, and not here.` };
   const m = read.members.find((x) => x.key === memberKey);
   if (!m) return { refused: `Roof framing ${framing.id} has no member ${memberKey} now.` };
+  const rafter = read.settings.settings.rafter;
+  if (rafter?.kind === "cfs" && m.role !== "ridge_beam") return { refused: `${memberKey} is ${rafter.label}, cold-formed steel: check it with struct.cfs_member.` };
   if (m.role === "hip_rafter" || m.role === "jack_rafter") return { refused: `${memberKey} is a ${m.role.replace("_", " ")}: hips and jacks are not designed here (a hip carries the jacks' point loads on a skew).` };
   if (!(ROOF_DESIGN_ROLES as readonly string[]).includes(m.role)) return { refused: `${memberKey} is a ${m.role.replace("_", " ")}: only rafters, tail rafters, trimmers, headers and ridge beam pieces are designed here.` };
   if (m.bearsOn?.some((on) => /^RG\d/.test(on))) return { refused: `${memberKey} leans on a ridge board: its thrust needs rafter ties or ceiling joists, which are not framed, so it is not designed here. Make the ridge a beam to design the rafters as beams.` };
