@@ -1282,6 +1282,9 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     builds: "Frames a 30 ft x 24 ft gable at 6/12 in 2x8 rafters at 16 in. from the engineer's inputs: two eave walls with a 2 in. heel (4 in. seats) and a 3-2x12 ridge beam on three 6x6 posts. Reports the planes, schedule, cut list with pitch, seats and findings; designs rafter R5-f0 with struct.wood_roof_member under the NDS 2018 Code of Record (horizontal span, slope and seat from the framing, loads on plan and sample design values stated, converted to the equivalent beam along the slope); saves the design and the framing as parts and reads both back.",
     topics: ["structural", "wood", "roof framing", "rafter", "rafters", "common rafter", "ridge beam", "ridge board", "hip", "jack rafter", "birdsmouth", "seat cut", "heel", "pitch", "skylight", "cut list", "schedule", "trusses", "NDS", "residential", "struct.wood_roof_member"],
   },
+  { name: "residential-cross-gable-roof", title: "Cross gables, valleys and rafter ties",
+    builds: "Builds a 40 ft x 24 ft house with a wing whose gable roof crosses the main one, and frames the two roofs together with structural.frameRoof: valley rafters, jacks of both roofs, ridge beams on posts. Carries SAMPLE roof loads to the footings. Then a garage on a ridge board with rafter ties, collar ties and a small gable built over the main roof on valley plates, with the ties' force from structural.designRafterTies.",
+    topics: ["roof framing", "valley", "valley rafter", "cross gable", "intersecting roofs", "dormer", "overbuilt", "California framing", "rafter tie", "collar tie", "purlin", "ridge beam", "thrust", "structural.frameRoof", "structural.designRafterTies"] },
   {
     name: "residential-gravity-transfer",
     title: "Residential gravity load transfer: a two-story wood house from roof to footings",
