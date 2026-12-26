@@ -68,74 +68,110 @@ function detail(): DetailBuilder {
   b.chain([pt(0, -T), pt(xb1, -T), pt(xb1, -T - D), pt(xb2, -T - D), pt(xb2, -T - 2 * D), pt(END, -T - 2 * D)], "wide");
   // The drawing was made at 9 px to the inch. P turns a point read off it into the detail's inches.
   const P = (px: number, py: number): Vec2 => pt((px - 270) / 9, -(py - 205) / 9);
-  // Bars as drawn: the top bar bent down at the riser, the diagonal bar, the middle bars and the two at the bottom.
-  b.chain([P(270, 214), P(690, 214), P(690, 290)], "medium");
-  b.chain([P(295, 272), P(475, 272), P(765, 418), P(945, 418)], "medium");
-  b.chain([P(500, 368), P(785, 368)], "medium");
-  b.chain([P(535, 288), P(835, 288), P(835, 358)], "medium");
-  b.chain([P(1005, 428), P(655, 428), P(655, 362)], "medium");
-  b.chain([P(1005, 437), P(645, 437), P(645, 358)], "medium");
-  const tick = (c: Vec2) => b.line({ x: c.x - 1.6 * IN, y: c.y - 1.6 * IN }, { x: c.x + 1.6 * IN, y: c.y + 1.6 * IN }, "medium");
-  const ext = (from: Vec2, to: Vec2) => b.line(from, to, "thin");
-  /** A horizontal dimension line between two px x positions at py, its extension lines from `fromPy`, and a label in two lines about the line. */
-  const hdim = (x1: number, x2: number, py: number, fromPy: number, above: string, below?: string) => {
-    ext(P(x1, fromPy), P(x1, py + (py > fromPy ? 8 : -8)));
-    ext(P(x2, fromPy), P(x2, py + (py > fromPy ? 8 : -8)));
-    b.line(P(x1, py), P(x2, py), "thin");
-    tick(P(x1, py));
-    tick(P(x2, py));
-    label((x1 + x2) / 2, py - 4, above);
-    if (below) label((x1 + x2) / 2, py + 22, below);
-  };
-  /** A vertical dimension line between two px y positions at px, its extension lines from `fromPx`, and its text beside it. */
-  const vdim = (px: number, y1: number, y2: number, fromPx: number, side: "left" | "right", lines: readonly string[]) => {
-    ext(P(fromPx, y1), P(px + (px < fromPx ? -8 : 8), y1));
-    ext(P(fromPx, y2), P(px + (px < fromPx ? -8 : 8), y2));
-    b.line(P(px, y1), P(px, y2), "thin");
-    tick(P(px, y1));
-    tick(P(px, y2));
-    lines.forEach((t, i) => label(side === "left" ? px - 20 : px + 24, (y1 + y2) / 2 + (i - (lines.length - 1) / 2) * 20 + 8, t));
-  };
+  // Bars as drawn (medium lines, the outline above them is heavier): the top bar bent down at the first riser, the straight bar
+  // under it, the diagonal bar with its two straight ends, the bars of the lower layers and the two at the bottom.
+  const bars: readonly (readonly Vec2[])[] = [
+    [P(270, 216), P(690, 216), P(690, 305)],
+    [P(270, 283), P(656, 283)],
+    [P(296, 274), P(476, 274), P(764, 417), P(944, 417)],
+    [P(532, 289), P(834, 289), P(834, 372)],
+    [P(500, 305), P(500, 369), P(785, 369)],
+    [P(645, 359), P(1010, 359)],
+    [P(645, 359), P(645, 417)],
+    [P(1010, 427), P(659, 427)],
+    [P(654, 372), P(654, 439), P(1010, 439)],
+  ];
+  for (const bar of bars) b.chain(bar, "medium");
+  const tick = (c: Vec2) => b.line({ x: c.x - 0.9 * IN, y: c.y - 0.9 * IN }, { x: c.x + 0.9 * IN, y: c.y + 0.9 * IN }, "medium");
+  const thin = (from: Vec2, to: Vec2) => b.line(from, to, "thin");
   const textSize = DEFAULT_NOTE_SIZE_MM;
   const paperMm = (chars: number) => Math.round(chars * textSize * 0.85 + 8);
-  /** One line of text centred on a px position, its baseline near py. */
-  function label(cx: number, py: number, text: string) {
+  /** One line of text at a px position: centred on it, or starting at it. Its baseline is near py. */
+  function label(px: number, py: number, text: string, align: "center" | "left" = "center") {
     const w = paperMm(text.length);
-    const c = P(cx, py);
-    b.commands.push({ type: "create_text_note", itemId: `${FOOTING_STEP_PREFIX}-lbl-${b.commands.length}`, ownerId: b.viewId, at: { x: c.x - (w * b.scale) / 2, y: c.y + textSize * b.scale }, width: w, textSize, paragraphs: [{ align: "center", runs: [{ text }] }], mask: true } as Command);
+    const c = P(px, py);
+    const left = align === "center" ? c.x - (w * b.scale) / 2 : c.x;
+    b.commands.push({ type: "create_text_note", itemId: `${FOOTING_STEP_PREFIX}-lbl-${b.commands.length}`, ownerId: b.viewId, at: { x: left, y: c.y + textSize * b.scale }, width: w, textSize, paragraphs: [{ align, runs: [{ text }] }], mask: true } as Command);
   }
-  // Lap lengths over the top bars and the bottom bar, the step and offset runs, and the thicknesses.
-  hdim(295, 475, 140, 205, "LAP LENGTH", "REF SCHED");
-  hdim(475, 655, 140, 205, "LAP LENGTH", "REF SCHED");
-  hdim(765, 945, 512, 418, "LAP LENGTH", "REF SCHED");
-  hdim(487, 630, 500, 382, "2X STEP", "MIN");
-  hdim(630, 700, 500, 455, '8"', "MIN");
-  vdim(215, 205, 310, 270, "left", ["T"]);
-  vdim(215, 310, 382, 270, "left", ["2'-0\" MAX", "STEP"]);
-  vdim(1060, 345, 455, 1010, "right", ["T"]);
-  // The thickness measured square to the diagonal bar, and the cover to the bars.
-  b.line(P(545, 322), P(615, 210), "thin");
-  tick(P(545, 322));
-  tick(P(615, 210));
-  label(568, 262, "T");
-  vdim(335, 282, 310, 270, "right", ['3" CLR']);
-  vdim(1000, 428, 455, 1010, "left", ['3" CLR']);
-  // Top of footing marks: a circle with two quadrants filled, and the level it is read from.
+  /** How wide a line of text is, in px of the original drawing. */
+  const pxWide = (text: string): number => (paperMm(text.length) * b.scale) / ((25.4 / 9));
+  /** A horizontal dimension line at py between two px x positions; the extension lines run to it from `fromPy`; text above and below it. */
+  const hdim = (x1: number, x2: number, py: number, fromPy: number, above: string, below: string) => {
+    const past = py + (py > fromPy ? 6 : -6);
+    thin(P(x1, fromPy), P(x1, past));
+    thin(P(x2, fromPy), P(x2, past));
+    thin(P(x1 - 4, py), P(x2 + 4, py));
+    tick(P(x1, py));
+    tick(P(x2, py));
+    label((x1 + x2) / 2, py - 14, above);
+    label((x1 + x2) / 2, py + 25, below);
+  };
+  // Lap lengths over the top bars, in one row, and the step runs and the bottom lap in one row below.
+  hdim(296, 476, 143, 268, "LAP LENGTH", "REF SCHED");
+  hdim(476, 656, 143, 268, "LAP LENGTH", "REF SCHED");
+  hdim(487, 631, 510, 384, "2X STEP", "MIN");
+  hdim(631, 705, 510, 456, '8"', "MIN");
+  hdim(764, 944, 510, 419, "LAP LENGTH", "REF SCHED");
+  thin(P(705, 276), P(705, 516));
+  // T and the drop on the left, T on the right: one dimension line each, text to its side.
+  const vdim = (px: number, y1: number, y2: number, fromPx: number, toward: -1 | 1) => {
+    thin(P(fromPx, y1), P(px + 6 * toward, y1));
+    thin(P(fromPx, y2), P(px + 6 * toward, y2));
+    thin(P(px, y1 - 4), P(px, y2 + 4));
+    tick(P(px, y1));
+    tick(P(px, y2));
+  };
+  vdim(212, 202, 310, 262, -1);
+  vdim(212, 310, 382, 262, -1);
+  thin(P(262, 382), P(484, 382));
+  vdim(1062, 346, 454, 1012, 1);
+  label(196, 262, "T", "center");
+  label(176, 358, "2'-0\" MAX", "center");
+  label(176, 378, "STEP", "center");
+  label(1080, 405, "T", "center");
+  // The thickness square to the diagonal bar, and the 3 in. of cover from each layer of bars to the concrete.
+  thin(P(542, 325), P(615, 215));
+  tick(P(542, 325));
+  tick(P(615, 215));
+  thin(P(615, 215), P(700, 260));
+  thin(P(542, 325), P(628, 370));
+  label(566, 262, "T", "center");
+  thin(P(334, 283), P(334, 311));
+  tick(P(334, 283));
+  tick(P(334, 311));
+  label(334, 346, '3" CLR', "center");
+  thin(P(1004, 427), P(1004, 455));
+  tick(P(1004, 427));
+  tick(P(1004, 455));
+  label(1004, 490, '3" CLR', "center");
+  // Top of footing marks: a circle with the top right and bottom left quadrants filled, the level line to the footing, and where its elevation is read.
   const mark = (cx: number, cy: number, side: "right" | "left") => {
     const c = P(cx, cy);
-    const r = 2;
+    const r = 2.4;
     b.circle(c, r, "medium");
     b.line({ x: c.x - r * IN, y: c.y }, { x: c.x + r * IN, y: c.y }, "thin");
     b.line({ x: c.x, y: c.y - r * IN }, { x: c.x, y: c.y + r * IN }, "thin");
-    const sector = (a0: number, a1: number) => b.regionPoints([c, ...Array.from({ length: 9 }, (_, i) => ({ x: c.x + r * IN * Math.cos(((a0 + ((a1 - a0) * i) / 8) * Math.PI) / 180), y: c.y + r * IN * Math.sin(((a0 + ((a1 - a0) * i) / 8) * Math.PI) / 180) }))], { hatch: "solid" });
-    sector(90, 180);
-    sector(270, 360);
-    b.line(P(side === "right" ? cx + 20 : cx - 20, cy), P(side === "right" ? 215 : 1065, cy), "thin");
-    label(side === "right" ? cx + 70 : cx - 62, cy - 4, "TOF EL");
-    label(side === "right" ? cx + 77 : cx - 69, cy + 22, "REF PLAN");
+    const sector = (a0: number, a1: number) => {
+      const arc = Array.from({ length: 9 }, (_, i) => {
+        const a = ((a0 + ((a1 - a0) * i) / 8) * Math.PI) / 180;
+        return { x: c.x + r * IN * Math.cos(a), y: c.y + r * IN * Math.sin(a) };
+      });
+      b.regionPoints([c, ...arc], { hatch: "solid", tone: "ink" });
+    };
+    sector(0, 90);
+    sector(180, 270);
+    if (side === "right") {
+      thin(P(cx + 21, cy), P(270, cy));
+      label(cx + 24, cy - 5, "TOF EL", "left");
+      label(cx + 24, cy + 21, "REF PLAN", "left");
+    } else {
+      thin(P(cx - 21, cy), P(1012, cy));
+      label(cx - 24 - pxWide("REF PLAN"), cy - 5, "TOF EL", "left");
+      label(cx - 24 - pxWide("REF PLAN"), cy + 21, "REF PLAN", "left");
+    }
   };
-  mark(83, 205, "right");
-  mark(1197, 345, "left");
+  mark(83, 202, "right");
+  mark(1197, 346, "left");
   // The two notes with leaders.
   const note = (at: Vec2, widthMm: number, paragraphs: string[], leaders: Vec2[]) =>
     b.commands.push({ type: "create_text_note", itemId: `${FOOTING_STEP_PREFIX}-ldr-${b.commands.length}`, ownerId: b.viewId, at, width: widthMm, textSize, paragraphs: paragraphs.map((t) => ({ runs: [{ text: t }] })), mask: true, leaders: leaders.map((to) => ({ to, arrow: "filled_arrow" })) } as Command);
