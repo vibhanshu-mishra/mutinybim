@@ -45,10 +45,10 @@ describe("Showcase S-615 to S-618: the house", () => {
     expect(floor(model).complete).toBe(true);
     expect(read(model, (e) => roofFramingOf(e, el(model, ids.roofFraming))).complete).toBe(true);
   });
-  it("carries every load to a footing, and says what the gable posts still need under them", () => {
+  it("carries every load to a footing, and says what the gable posts and the upper jambs still need under them", () => {
     const g = gravity(model);
     expect(g.complete).toBe(true);
-    expect(g.findings.filter((f) => f.severity !== "info").map((f) => f.message.slice(0, 10))).toEqual(["RB1-post-1", "RB1-post-5"]);
+    expect(g.findings.filter((f) => f.severity !== "info").map((f) => f.message.split(/[ :]/).slice(0, 2).join(" "))).toEqual(["Wall s615-w2-north", "Wall s615-w2-south", "RB1-post-1 puts", "RB1-post-5 puts"]);
   });
   it("checks one perforated wall and one with force transfer; refuses only the deflections SDPWS gives no equation for", () => {
     const r = lateral(model);

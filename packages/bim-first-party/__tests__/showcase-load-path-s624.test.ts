@@ -38,5 +38,7 @@ describe("Showcase S-624: truss load path", () => {
     expect(sheetProof(model, LOAD_PATH_SHEET, { projectName: "Showcase" }).findings.map((f) => f.message)).toEqual([]);
     expect(JSON.stringify(playCopy(model).model.elements[ids.transfer] ?? {})).not.toMatch(/Synthetic/);
     expect(JSON.stringify(playCopy(model).model)).not.toMatch(/drawing GT1/);
+    // The packs are drawn, but numbered: a name can say what a pack carries.
+    expect(JSON.stringify(playCopy(model).model.elements[ids.wallFraming[0]])).toContain('{\\"id\\":\\"P1\\"');
   });
 });
