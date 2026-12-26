@@ -114,10 +114,13 @@ describe("Showcase S-615", () => {
     expect(steel(model, east).members.length).toBeGreaterThan(8);
   });
 
-  it("gives a guest boxes and no size, load or source", () => {
-    const text = JSON.stringify(withModelStatePacks(model, () => playCopy(model)).model.elements[south]);
-    expect(text).toContain("cfs_drawn");
-    expect(text).not.toMatch(/600S162|Synthetic|studAxialLb/);
+  it("draws a guest the same steel, and gives no load, source or product", () => {
+    withModelStatePacks(model, () => {
+      const guest = playCopy(model).model;
+      expect(steel(guest, south).members.length).toBeGreaterThan(8);
+      expect(steel(guest, south).members.map((m) => m.boxes)).toEqual(steel(model, south).members.map((m) => m.boxes));
+      expect(JSON.stringify(guest.elements[south])).not.toMatch(/Synthetic|studAxialLb|cfs_design|cfs_products|coating/);
+    });
   });
 
   it("prints with nothing overlapping or cut off", () => {

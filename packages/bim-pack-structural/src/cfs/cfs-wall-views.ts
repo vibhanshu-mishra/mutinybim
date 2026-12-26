@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { elementKeys, lengthText, unitSystemOf, type ClassPlanGraphicsRow, type ClassSolidPart, type ClassSolidsRow, type ModelState, type PlanGraphic, type Vec2 } from "@permitzip/bim-kernel";
+import { lengthText, unitSystemOf, type ClassPlanGraphicsRow, type ClassSolidPart, type ClassSolidsRow, type ModelState, type PlanGraphic, type Vec2 } from "@permitzip/bim-kernel";
 import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import type { BlockDependencyDef, PlayValuesRow } from "@permitzip/bim-pack/runtime";
-import { z } from "zod";
 import { printableCalcText as print } from "../calc-words";
 import { sectionFor, selectedProduct } from "./cfs-catalog";
 import { cfsGross } from "./cfs-section";
@@ -10,7 +9,7 @@ import { cfsFasteners } from "./cfs-fasteners";
 import { CFS_NOT_CHECKED } from "./cfs-calcs";
 import { cfsSolids, cfsWallOf, type CfsWallRead } from "./cfs-wall-from-model";
 import { cfsCutList } from "./cfs-wall-members";
-import { CFS_DRAWN_KEY, CFS_WALL_CLASS, isCfsWall } from "./cfs-wall-settings";
+import { CFS_GUEST_KEYS, CFS_WALL_CLASS, cfsGuestValues, isCfsWall } from "./cfs-wall-settings";
 
 /**
  * What a steel wall framing set draws and prints. In 3D each member is its
@@ -22,7 +21,7 @@ export const CFS_WALL_BODY: ClassSolidsRow = {
   classId: CFS_WALL_CLASS, label: "Steel wall framing",
   solids(el, ctx) {
     const read = cfsWallOf(ctx.elements, el);
-    const shapes = readDrawn(el) ?? (read ? cfsSolids(read) : []);
+    const shapes = read ? cfsSolids(read) : [];
     return shapes.map((s): ClassSolidPart => ({ shape: { form: "prism", category: "structure", role: "architecture", outline: [...s.outline], z0: ctx.floorMm + s.z0, z1: ctx.floorMm + s.z1 } }));
   },
 };
@@ -50,36 +49,10 @@ export const CFS_WALL_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
   },
 };
 
-const shapeSchema = z.array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number(), z.number()]));
-function readDrawn(el: Parameters<ClassSolidsRow["solids"]>[0]): { outline: Vec2[]; z0: number; z1: number }[] | null {
-  const raw = el.kind === "component" ? el.values?.[CFS_DRAWN_KEY] : undefined;
-  if (typeof raw !== "string") return null;
-  let json: unknown;
-  try { json = JSON.parse(raw); } catch { return []; }
-  const parsed = shapeSchema.safeParse(json);
-  if (!parsed.success) return [];
-  // Two opposite corners of a wall-long box and its width, then heights.
-  return parsed.data.map(([x0, y0, x1, y1, z0, z1]) => ({ outline: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], z0, z1 }));
-}
-
-/** A guest gets each member's outer box where the wall is square to the axes, and no size, load or source. */
+/** A guest gets the sizes and spacings the members are laid from, as for a wood wall. No load, source, product or name. */
 export const CFS_WALL_PLAY_VALUES: PlayValuesRow = {
   id: "structural.cfs_wall_framing", keys: [],
-  forClass: {
-    classId: CFS_WALL_CLASS, keys: [CFS_DRAWN_KEY],
-    read(el, elements): Record<string, string> {
-      elementKeys(elements);
-      const read = cfsWallOf(elements, el);
-      if (!read?.members.length) return {};
-      const r = Math.round;
-      const boxes = read.members.map((m) => {
-        const a = read.toPlan(m.u0, m.v0);
-        const b = read.toPlan(m.u1, m.v1);
-        return [r(Math.min(a.x, b.x)), r(Math.min(a.y, b.y)), r(Math.max(a.x, b.x)), r(Math.max(a.y, b.y)), r(read.baseMm + m.z0), r(read.baseMm + m.z1)];
-      });
-      return { [CFS_DRAWN_KEY]: JSON.stringify(boxes) };
-    },
-  },
+  forClass: { classId: CFS_WALL_CLASS, keys: CFS_GUEST_KEYS, read: cfsGuestValues },
 };
 
 export interface CfsTakeoffRow { readonly designation: string; readonly pieces: number; readonly lengthMm: number; readonly weightLb: number | null }
