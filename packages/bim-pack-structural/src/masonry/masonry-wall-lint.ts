@@ -31,13 +31,13 @@ export const masonryWallInputsRule = (pack: string): RuleDef => ({
   id: MASONRY_WALL_INPUTS_RULE_ID, version: 1, pack, severity: "error",
   title: "Masonry that can't be laid, is off its support, or does not meet a check",
   scope: "element", kinds: ["component"], reads, dependencyIds,
-  limits: "Only the units, bars and loads an engineer states. Strength covers reinforced concrete masonry to TMS 402-16 by strength design.",
+  limits: "Only the units, bars and loads an engineer states. Strength covers concrete masonry to the recorded edition of TMS 402, by the method the design states.",
   run: run("error", MASONRY_WALL_INPUTS_RULE_ID),
 });
 export const masonryWallReviewRule = (pack: string): RuleDef => ({
   id: MASONRY_WALL_REVIEW_RULE_ID, version: 1, pack, severity: "warning",
   title: "Masonry to review: a missing lintel, a height or head off the coursing, a broken bond beam, bars nobody chose, a junction nobody decided, no declared support, a check not made, or a design accepted with something open or for other loads",
   scope: "element", kinds: ["component"], reads, dependencyIds,
-  limits: "Movement joints, veneer ties, bars in the support and the strength of what is underneath are outside it.",
+  limits: "Movement joints, veneer ties and the strength of what is underneath are outside it.",
   run: run("warning", MASONRY_WALL_REVIEW_RULE_ID),
 });
