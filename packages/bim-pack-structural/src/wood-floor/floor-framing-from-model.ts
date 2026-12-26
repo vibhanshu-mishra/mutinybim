@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { beamTopZ, derivedId, elementsOfKind, levelOf, memberSectionOutline, sectionOutlineBox, slabIsSloped, slabTop, lengthText, wallBodyProfile, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
+import { otherHostMaterial } from "../host-material";
 import { isComplete, type FramingFinding } from "../wood-framing/wall-framing-members";
 import { frameFloor, type FloorFramingInput, type FloorGirderInput, type FloorMember, type FloorOpeningInput, type FloorSupportInput } from "./floor-framing-members";
 import { isFloorFraming, missingFloorSettings, readFloorSettings, sawnStock, type ReadFloorSettings } from "./floor-framing-settings";
@@ -81,19 +82,25 @@ const setsOf = (elements: Elements) => {
   return hit;
 };
 
-interface Frame { readonly d: Vec2; readonly n: Vec2 }
-const toFrame = (f: Frame, p: Vec2): Vec2 => ({ x: p.x * f.d.x + p.y * f.d.y, y: p.x * f.n.x + p.y * f.n.y });
-const toWorld = (f: Frame, u: number, v: number): Vec2 => ({ x: u * f.d.x + v * f.n.x, y: u * f.d.y + v * f.n.y });
+/** A floor's own frame: `d` runs along the joists and `n` across them. Shared with steel floor framing, as are the readers below. */
+export interface FloorFrame { readonly d: Vec2; readonly n: Vec2 }
+type Frame = FloorFrame;
+export const floorFrameAt = (directionDeg: number): FloorFrame => {
+  const rad = (directionDeg * Math.PI) / 180;
+  return { d: { x: Math.cos(rad), y: Math.sin(rad) }, n: { x: -Math.sin(rad), y: Math.cos(rad) } };
+};
+export const toFloorFrame = (f: Frame, p: Vec2): Vec2 => ({ x: p.x * f.d.x + p.y * f.d.y, y: p.x * f.n.x + p.y * f.n.y });
+export const fromFloorFrame = (f: Frame, u: number, v: number): Vec2 => ({ x: u * f.d.x + v * f.n.x, y: u * f.d.y + v * f.n.y });
 
 /** A listed support read in the floor's frame, or the reason it supports nothing. */
-function supportOf(elements: Elements, id: string, frame: Frame, undersideMm: number, topMm: number, units: UnitSystem | undefined): FloorSupportInput | { readonly error: string } {
+export function floorSupportOf(elements: Elements, id: string, frame: Frame, undersideMm: number, topMm: number, units: UnitSystem | undefined): FloorSupportInput | { readonly error: string } {
   const el = elements[id];
   if (!el) return { error: `support ${id} is not in the model` };
   const rect = (a: Vec2, b: Vec2, width: number): Vec2[] => {
     const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const nx = (-(b.y - a.y) / l) * (width / 2);
     const ny = ((b.x - a.x) / l) * (width / 2);
-    return [{ x: a.x + nx, y: a.y + ny }, { x: b.x + nx, y: b.y + ny }, { x: b.x - nx, y: b.y - ny }, { x: a.x - nx, y: a.y - ny }].map((p) => toFrame(frame, p));
+    return [{ x: a.x + nx, y: a.y + ny }, { x: b.x + nx, y: b.y + ny }, { x: b.x - nx, y: b.y - ny }, { x: a.x - nx, y: a.y - ny }].map((p) => toFloorFrame(frame, p));
   };
   const words = (mm: number) => `${lengthText(Math.abs(mm), units)} ${mm > 0 ? "above" : "below"}`;
   if (el.kind === "wall") {
@@ -121,6 +128,25 @@ function supportOf(elements: Elements, id: string, frame: Frame, undersideMm: nu
     return { id, footprint, bears: false, why: `the top of beam ${id} is ${words(z.start - undersideMm)} the underside of the joists, and not at their top` };
   }
   return { error: `support ${id} is a ${el.kind}: only walls and beams carry floor joists here` };
+}
+
+/** A hole's extents in the floor's frame, and whether it is a rectangle square to the joists, the only kind framed. */
+export function floorHoleBox(ring: readonly Vec2[], frame: FloorFrame): { readonly u0: number; readonly u1: number; readonly v0: number; readonly v1: number; readonly square: boolean } {
+  const pts = ring.map((p) => toFloorFrame(frame, p));
+  const us = pts.map((p) => p.x);
+  const vs = pts.map((p) => p.y);
+  const square = pts.length === 4 && pts.every((p, k) => {
+    const q = pts[(k + 1) % 4];
+    return !!q && (Math.abs(p.x - q.x) < 0.5 || Math.abs(p.y - q.y) < 0.5);
+  });
+  return { u0: Math.min(...us), u1: Math.max(...us), v0: Math.min(...vs), v1: Math.max(...vs), square };
+}
+
+/** Why a floor can't be framed as a flat deck on joists, or null. */
+export function floorNotFramed(slab: Extract<BimElement, { kind: "slab" }>, material: "wood" | "steel"): string | null {
+  if (slabIsSloped(slab)) return `Floor ${slab.id} slopes: a sloped ${material} floor is not framed here. Frame it by hand.`;
+  if (slab.edgeThickenings?.length) return `Floor ${slab.id} has thickened edges, which a ${material} floor does not: not framed.`;
+  return null;
 }
 
 /**
@@ -161,8 +187,10 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   const twins = setsOf(elements).get(slab.id) ?? [];
   const first = twins[0];
   if (first && first.id !== el.id) return fail("duplicate-set", `Floor ${slab.id} is already framed by ${first.id}. This set (${el.id}) frames nothing: delete it, or move its settings onto ${first.id}.`, [slab.id, first.id], first.id);
-  if (slabIsSloped(slab)) return fail("unsupported-floor", `Floor ${slab.id} slopes: a sloped wood floor is not framed here. Frame it by hand.`);
-  if (slab.edgeThickenings?.length) return fail("unsupported-floor", `Floor ${slab.id} has thickened edges, which a wood floor does not: not framed.`);
+  const inSteel = otherHostMaterial(elements, slab.id, "wood");
+  if (inSteel) return fail("framed-in-steel", `Not framed: ${inSteel.words}.`, [slab.id, ...inSteel.setIds]);
+  const cant = floorNotFramed(slab, "wood");
+  if (cant) return fail("unsupported-floor", cant);
   const holes = slab.placement?.kind === "area" ? (slab.placement.holes ?? []) : [];
   const findings: FramingFinding[] = settings.problems.map((p) => ({ code: "bad-setting", severity: "error" as const, message: `A stored floor framing setting can't be read: ${p}.`, incomplete: true }));
   const missing = missingFloorSettings(s, holes.length > 0);
@@ -173,21 +201,20 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
     const signature = digest(JSON.stringify([slab.outline, holes, settings.problems, missing]));
     return { ...base, members: [], findings, complete: false, duplicateOf: null, stale: settings.saved !== null && settings.saved.signature !== signature, dependsOn: [slab.id, ...s.supports], signature };
   }
-  const rad = (s.directionDeg * Math.PI) / 180;
-  const frame: Frame = { d: { x: Math.cos(rad), y: Math.sin(rad) }, n: { x: -Math.sin(rad), y: Math.cos(rad) } };
+  const frame = floorFrameAt(s.directionDeg);
   const floorTop = levelMm(elements, slab) + slabTop(slab).topMm;
   const joistTop = floorTop - slab.thickness;
   const underside = joistTop - joist.depthMm;
   const supports: FloorSupportInput[] = [];
   for (const id of s.supports) {
-    const r = supportOf(elements, id, frame, underside, joistTop, units);
+    const r = floorSupportOf(elements, id, frame, underside, joistTop, units);
     if ("error" in r) findings.push({ code: "bad-support", severity: "error", message: `Floor framing ${el.id}: ${r.error}.`, incomplete: true });
     else {
       supports.push(r);
       if (!r.bears) findings.push({ code: "support-not-bearing", severity: "warning", message: `${r.why ?? `support ${id} does not bear`}: it carries no joists.` });
     }
   }
-  const outline = slab.outline.map((p) => toFrame(frame, p));
+  const outline = slab.outline.map((p) => toFloorFrame(frame, p));
   const uMin = Math.min(...outline.map((p) => p.x));
   const vMin = Math.min(...outline.map((p) => p.y));
   const vMax = Math.max(...outline.map((p) => p.y));
@@ -198,21 +225,14 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
     if (!stock) { findings.push({ code: "bad-girder", severity: "error", message: `Girder ${g.id}: "${g.size}" is not a sawn or built-up size this framing reads (3-2x10).`, incomplete: true }); continue; }
     if (g.postSize && !post) { findings.push({ code: "bad-girder", severity: "error", message: `Girder ${g.id}: the post size "${g.postSize}" is not a sawn size this framing reads (4x4, 6x6).`, incomplete: true }); continue; }
     if (g.postsMm.length && g.postBaseMm === null) { findings.push({ code: "bad-girder", severity: "error", message: `Girder ${g.id}: state where its posts stand (post_base_mm, below the top of the joists).`, incomplete: true }); continue; }
-    girders.push({ id: g.id, atU: toFrame(frame, { x: g.x, y: g.y }).x, stock, postsAt: g.postsMm, post, postBaseZ: g.postBaseMm ?? -joist.depthMm * 4 });
+    girders.push({ id: g.id, atU: toFloorFrame(frame, { x: g.x, y: g.y }).x, stock, postsAt: g.postsMm, post, postBaseZ: g.postBaseMm ?? -joist.depthMm * 4 });
   }
   const openings: FloorOpeningInput[] = [];
   const framedOpenings: { id: string; headerPlies: number; trimmerPlies: number }[] = [];
   holes.forEach((ring, i) => {
     const id = `hole${i + 1}`;
     const ov = s.openings[id] ?? {};
-    const pts = ring.map((p) => toFrame(frame, p));
-    const us = pts.map((p) => p.x);
-    const vs = pts.map((p) => p.y);
-    const box = { u0: Math.min(...us), u1: Math.max(...us), v0: Math.min(...vs), v1: Math.max(...vs) };
-    const square = pts.length === 4 && pts.every((p, k) => {
-      const q = pts[(k + 1) % 4];
-      return !!q && (Math.abs(p.x - q.x) < 0.5 || Math.abs(p.y - q.y) < 0.5);
-    });
+    const { square, ...box } = floorHoleBox(ring, frame);
     if (!square) { findings.push({ code: "invalid-opening", severity: "error", openingId: id, message: `Floor opening ${id} is not framed: it is not a rectangle square to the joists. Frame it by hand, or redraw the hole.`, incomplete: true }); return; }
     const headerPlies = ov.headerPlies ?? s.headerPlies ?? 2;
     const trimmerPlies = ov.trimmerPlies ?? s.trimmerPlies ?? 2;
@@ -229,7 +249,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   const members: PlacedFloorMember[] = result.members.map((m) => ({
     ...m,
     id: floorMemberId(el.id, m.key),
-    outline: [toWorld(frame, m.u0, m.v0), toWorld(frame, m.u1, m.v0), toWorld(frame, m.u1, m.v1), toWorld(frame, m.u0, m.v1)],
+    outline: [fromFloorFrame(frame, m.u0, m.v0), fromFloorFrame(frame, m.u1, m.v0), fromFloorFrame(frame, m.u1, m.v1), fromFloorFrame(frame, m.u0, m.v1)],
     zBottom: zOff + m.z0,
     zTop: zOff + m.z1,
   }));

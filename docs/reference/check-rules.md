@@ -229,6 +229,9 @@ From an add-on.
 | `struct.footing_outline_invalid` | error | 1 | `default`, `issue` | none | Footing with an outline that can't be used |
 | `struct.footing_butt_inactive` | warning | 1 | `default`, `issue` | none | Strip footing whose link to a pad no longer applies |
 | `struct.beam_section_unresolved` | warning | 1 | `default`, `coordination`, `issue` | none | Beam section isn't in the steel catalogue |
+| `struct.cfs_deck_inputs` | error | 1 | `default`, `issue` | limits: Only the floors, roofs, sizes, supports and loads an engineer states. Strength covers members to AISI S100-16, and connections against the strength stated for them. | Steel floor or roof framing that can't be framed: a member over no support, a valley, an opening it can't frame, a floor or roof also framed in wood, or a member over its strength |
+| `struct.cfs_deck_review` | warning | 1 | `default`, `issue` | limits: Each open item stays open until its inputs are stated or the engineer says where it is settled. Nothing here approves a design. | Steel floor or roof framing to review: a member or connection not checked, a support that does not bear, sizes accepted for other loads, a section the roll former can't make, or saved parts that no longer match |
+| `struct.cfs_deck_clash` | error | 1 | `default`, `coordination`, `issue` | limits: Unsaved framing only: saved parts are checked as parts. One finding for each thing met. Webs are taken without holes, so a service through a punched web is reported. | A pipe, duct, beam, column, wall, floor or other framing through a steel floor's or roof's members |
 
 ## systems
 

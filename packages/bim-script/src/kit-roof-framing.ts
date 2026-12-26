@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { BimElement, UnitSystem } from "@permitzip/bim-kernel";
 import { surfaceFaceRow } from "@permitzip/bim-kernel";
-import {
+import { otherHostMaterial,
   designRoofMember, isRefused, isRoofFraming, memberStock, ndsBasisOf, ndsCodeOfRecord, planRoofFramingSave, planRoofFramingUnsave, readRoofSettings, ROOF_FRAMING_CATEGORY, ROOF_FRAMING_CLASS,
   ROOF_GEOMETRY_KEYS, roofCutList, roofFramingOf, roofMemberGeometryOf, roofMemberPasses, roofSchedule, runRoofMember, roofSetsByRoof, roofSettingValues, sawnStock, savedRoofPartIds, type RoofRole,
 } from "@permitzip/bim-pack-structural";
@@ -173,6 +173,8 @@ export const roofFraming = {
     const elements = elementsOf(ctx);
     const roof = elements[spec.roof];
     if (!roof || !isRoof(roof)) return fail(call, `there is no roof ${spec.roof}. Read roofs in the script's reads.`);
+    const other = otherHostMaterial(elements, roof.id, "wood");
+    if (other) fail(call, `${other.words}.`);
     const system = spec.system ?? "rafters";
     if (system !== "rafters" && system !== "trusses") fail(call, "system is rafters or trusses.");
     if (!Array.isArray(spec.supports) || spec.supports.some((s) => typeof s !== "string")) fail(call, "supports is a list of wall ids.");

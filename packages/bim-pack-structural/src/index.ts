@@ -151,6 +151,7 @@ export * from "./lateral";
 export * from "./connectors";
 export * from "./fire-blocking";
 export * from "./cfs";
+export { otherHostMaterial, type HostMaterialConflict } from "./host-material";
 export { otherWallMaterial, type WallMaterial, type WallMaterialConflict } from "./wall-material";
 export { ANCHOR_GEOMETRY_RULE, ANCHOR_REVIEW_RULE } from "./pack";
 
