@@ -40,8 +40,11 @@ export interface RoofTrussFit {
   readonly supplier: string | null;
   readonly spanMm: number;
   readonly plies: number;
-  /** Each bearing: the wall it sits on, or null. */
-  readonly bearings: readonly { readonly id: string; readonly on: string | null }[];
+  readonly widthMm: number;
+  /** Plan direction of its span. */
+  readonly dir: Vec2;
+  /** Each bearing: the wall it sits on, or null; its middle in plan and its height; the uplift its drawing states there, N, or null for none stated. */
+  readonly bearings: readonly { readonly id: string; readonly on: string | null; readonly at: Vec2; readonly z: number; readonly upliftN: number | null }[];
 }
 
 export interface RoofFramingRead {
@@ -268,14 +271,15 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
       const bearings = d.bearings.map((b) => {
         const c = planAt(b.fromMm + b.widthMm / 2);
         const z = zSeat + b.elevationMm;
+        const seat = { id: b.id, at: c, z, upliftN: b.upliftN ?? null };
         const wall = supports.find((w) => inside(w.footprint, c));
-        if (!wall) { findings.push({ code: "truss-bearing", severity: "error", message: `Truss ${id} (${d.mark}) bearing ${b.id} is over no listed wall.`, incomplete: true }); return { id: b.id, on: null }; }
+        if (!wall) { findings.push({ code: "truss-bearing", severity: "error", message: `Truss ${id} (${d.mark}) bearing ${b.id} is over no listed wall.`, incomplete: true }); return { ...seat, on: null }; }
         const top = wall.topAt(c);
         if (top === null || Math.abs(top - z) > ROOF_BEARING_TOLERANCE_MM) {
           findings.push({ code: "truss-bearing", severity: "error", message: `Truss ${id} (${d.mark}) bearing ${b.id}: the top of ${wall.id} is ${top === null ? "unreadable" : `${say(top - z)} ${top > z ? "above" : "below"} the truss's seat`}.`, incomplete: true });
-          return { id: b.id, on: null };
+          return { ...seat, on: null };
         }
-        return { id: b.id, on: wall.id };
+        return { ...seat, on: wall.id };
       });
       const withSlope = facets.some((f) => { const l = Math.hypot(f.plane.rise.x, f.plane.rise.y) || 1; return Math.abs((dir.x * f.plane.rise.y - dir.y * f.plane.rise.x) / l) < 0.02; });
       if (!withSlope) findings.push({ code: "truss-direction", severity: "warning", message: `Truss ${id} (${d.mark}) does not span with the roof's slope: check it is the truss for this roof.` });
@@ -289,7 +293,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
         findings.push({ code: "truss-height", severity: "warning", message: `Truss ${id} (${d.mark}): its peak is ${say(off)} ${off > 0 ? "above" : "below"} the roof's underside.` });
       }
       const supplier = [d.supplier?.name, d.supplier?.job, d.supplier?.drawing].filter(Boolean).join(", ") || null;
-      fits.push({ partId: id, mark: d.mark, supplier, spanMm: d.spanMm, plies: d.plies, bearings });
+      fits.push({ partId: id, mark: d.mark, supplier, spanMm: d.spanMm, plies: d.plies, widthMm: d.plies * d.plyThicknessMm, dir, bearings });
       placed.push({ id, at: part.position, dir, spacing: d.spacingMm ?? null });
     }
     // Spacing: neighbours along the run, against what the supplier designed for.

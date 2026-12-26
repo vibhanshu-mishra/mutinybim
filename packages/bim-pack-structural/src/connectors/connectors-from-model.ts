@@ -5,6 +5,8 @@ import type { CaseForces, PostNode, SpanNode, Target } from "../gravity-transfer
 import { gravityTransferOf, type GravityTransferRead } from "../gravity-transfer/transfer-from-model";
 import { inputDigest } from "../json-parts";
 import { lateralSystemOf, type LateralSystemRead } from "../lateral/lateral-from-model";
+import { roofUpliftOf, type RoofUpliftRead, type UpliftJoint } from "../roof-uplift/roof-uplift-from-model";
+import { chordUpliftOf, type ChordUplift } from "../roof-uplift/uplift-checks";
 import { roofFramingOf } from "../wood-roof/roof-framing-from-model";
 import { isRoofFraming } from "../wood-roof/roof-framing-settings";
 import { connectorChecks, gravityCombinations, loadFactorOf, type ConnectionPoint, type ConnectorCheck, type ConnectorDemand } from "./connector-design";
@@ -14,7 +16,7 @@ import { isConnectorSet, readConnectorSettings, type ConnectorConnection, type C
 /**
  * A connector set read against the model: where each connection is, what the
  * framing makes of it (sizes, hung or seated, skew, slope), its demand from
- * the gravity transfer's reactions and the lateral system's chords, the checks
+ * the gravity transfer's reactions, the lateral system's chords and the roof uplift, the checks
  * against the chosen product, and what still has no connector. Worked out on
  * every read, so an edit to a support, a load, the framing or the library
  * shows at once; a product chosen for other conditions reads as stale. It
@@ -76,6 +78,11 @@ interface Source {
   readonly settings: ConnectorSettings;
   readonly transfer: GravityTransferRead | null;
   readonly lateral: LateralSystemRead | null;
+  readonly uplift: RoofUpliftRead | null;
+  /** The uplift at each member end and post, by its point's id. */
+  readonly up: ReadonlyMap<string, UpliftJoint>;
+  /** Shear wall chords with the roof's uplift added, when the uplift set is paired with this lateral system. */
+  readonly together: ReadonlyMap<string, ChordUplift> | null;
   readonly asce7: "2016" | "2022" | null;
   readonly byKey: ReadonlyMap<string, SpanNode | PostNode>;
 }
@@ -103,6 +110,32 @@ function gravity(src: Source, r: CaseForces | undefined): { readonly demands: re
   return { demands: gravityCombinations(lb, src.asce7, d), none: null };
 }
 
+/** Uplift is wind: its load duration is the lateral one, and its time effect factor 1.0 (NDS Table N3). Each wind case is a combination. */
+function upliftDemands(src: Source, j: UpliftJoint | undefined): ConnectorDemand[] {
+  const u = src.uplift;
+  if (!u || !j) return [];
+  const asd = u.settings?.basis !== "strength";
+  return j.forces.filter((f) => f.net > LB_N / 2).map((f): ConnectorDemand => {
+    const name = `${f.case}: ${f.stated > 0 && f.wind > 0 ? "wind and truss uplift" : f.stated > 0 ? "truss uplift" : u.combination ?? "uplift"}`;
+    return { name, direction: "up", lb: f.net / LB_N, basis: asd ? "asd" : "lrfd", duration: asd ? src.settings.scope.duration?.lateral ?? null : null, ...(asd ? {} : { timeEffect: 1 }), source: `roof uplift ${u.id}`, combination: name };
+  });
+}
+/** Every case was read and none lifts it; an uplift set with errors can't say so. */
+const held = (u: RoofUpliftRead, j: UpliftJoint): boolean => u.complete && j.worst.net <= LB_N / 2;
+/** A stud line of a wall, or a truss on its wall. Only uplift is read there. */
+function upliftPoint(src: Source, u: RoofUpliftRead, j: UpliftJoint): PlacedPoint {
+  const demands = upliftDemands(src, j);
+  const fit = j.kind === "truss" ? u.trusses.find((t) => t.partId === j.in) : undefined;
+  const wall = src.elements[j.to.id];
+  const across = wall?.kind === "wall" ? unit({ x: wall.end.x - wall.start.x, y: wall.end.y - wall.start.y }) : null;
+  return {
+    id: `${u.id}/${j.id}`, kind: j.kind === "truss" ? "member_end" : "wall_tie", label: j.kind === "truss" ? j.label : `${j.label} ${j.kind === "wall_top" ? "top" : "base"}`,
+    widthIn: fit ? fit.widthMm / IN : null, depthIn: null, to: { kind: j.to.kind, id: j.to.id, widthIn: null }, hung: false,
+    skewDeg: fit && across ? 90 - (Math.acos(Math.min(1, Math.abs(j.dir.x * across.x + j.dir.y * across.y))) * 180) / Math.PI : null, slopeDeg: fit ? 0 : null,
+    demands, noDemand: demands.length ? null : "no case lifts it", ...(held(u, j) ? { heldDown: true } : {}), at: j.at, z: j.z, dir: j.dir,
+  };
+}
+
 function spanEnd(src: Source, n: SpanNode, end: 0 | 1): PlacedPoint {
   const at = end === 0 ? n.a : n.b;
   const { to, dir } = landing(src, n.supports[end]);
@@ -113,12 +146,15 @@ function spanEnd(src: Source, n: SpanNode, end: 0 | 1): PlacedPoint {
   const set = src.elements[n.setId];
   const m = set && isRoofFraming(set) ? roofFramingOf(src.elements, set, src.units)?.members.find((x) => x.id === n.id) : undefined;
   const depth = m ? m.depthMm : n.topZ - n.baseZ;
+  const id = `${n.setId}/${n.keys?.[0] ?? n.id}/${end === 0 ? "a" : "b"}`;
+  const lift = src.up.get(id);
+  const up = upliftDemands(src, lift);
   return {
-    id: `${n.setId}/${n.keys?.[0] ?? n.id}/${end === 0 ? "a" : "b"}`, kind: "member_end", label: `${n.label} ${end === 0 ? "a" : "b"}`,
+    id, kind: "member_end", label: `${n.label} ${end === 0 ? "a" : "b"}`,
     widthIn: n.widthMm ? n.widthMm / IN : null, depthIn: depth / IN, to, hung: n.vias[end] === "hung",
     skewDeg: dir ? 90 - (Math.acos(Math.min(1, Math.abs(own.x * dir.x + own.y * dir.y))) * 180) / Math.PI : to.kind === "post" ? 0 : null,
     slopeDeg: m ? (Math.atan(Math.abs(m.slope)) * 180) / Math.PI : 0,
-    demands: g.demands, noDemand: g.none, at, z: n.baseZ, dir: end === 0 ? own : { x: -own.x, y: -own.y },
+    demands: [...g.demands, ...up], noDemand: up.length ? null : g.none, ...(src.uplift && lift && held(src.uplift, lift) ? { heldDown: true } : {}), at, z: n.baseZ, dir: end === 0 ? own : { x: -own.x, y: -own.y },
   };
 }
 
@@ -126,7 +162,10 @@ function postEnd(src: Source, n: PostNode, end: "top" | "base"): PlacedPoint {
   const g = gravity(src, src.transfer?.result.posts.find((p) => p.id === n.id)?.load);
   const e = src.transfer?.edges.find((x) => x.from === n.id);
   const to = end === "top" ? { kind: "member", id: "the member it carries", widthIn: null } : { kind: e?.toKind === "foundation" ? "foundation" : e?.toKind ?? "missing", id: e?.to ?? "nothing", widthIn: null };
-  return { id: `${n.setId}/${n.label}/${end}`, kind: end === "top" ? "post_top" : "post_base", label: `${n.label} ${end}`, widthIn: null, depthIn: null, to, hung: false, skewDeg: null, slopeDeg: null, demands: g.demands, noDemand: g.none, at: n.at, z: end === "top" ? n.topZ : n.baseZ, dir: { x: 1, y: 0 } };
+  const id = `${n.setId}/${n.label}/${end}`;
+  const lift = src.up.get(id);
+  const up = upliftDemands(src, lift);
+  return { id, kind: end === "top" ? "post_top" : "post_base", label: `${n.label} ${end}`, widthIn: null, depthIn: null, to, hung: false, skewDeg: null, slopeDeg: null, demands: [...g.demands, ...up], noDemand: up.length ? null : g.none, ...(src.uplift && lift && held(src.uplift, lift) ? { heldDown: true } : {}), at: n.at, z: end === "top" ? n.topZ : n.baseZ, dir: { x: 1, y: 0 } };
 }
 
 function chordPoint(src: Source, lateral: LateralSystemRead, chord: string): PlacedPoint | null {
@@ -135,11 +174,16 @@ function chordPoint(src: Source, lateral: LateralSystemRead, chord: string): Pla
   if (!first) return null;
   const basis = lateral.settings.basis?.basis;
   const duration = src.settings.scope.duration;
-  const demands = !lateral.codeOfRecord.ok || !basis || (basis === "asd" && !duration) ? [] : own.filter((c) => c.tension > LB_N / 2).map((c): ConnectorDemand => ({
+  // With the roof's uplift where the engineer paired the two; at the uplift set's level.
+  const both = src.together?.get(chord), asd = src.uplift?.settings?.basis === "asd";
+  const combined = both && (!asd || duration) ? both.forces.filter((f) => f.net > LB_N / 2 && f.kind === "wind").map((f): ConnectorDemand => ({ name: f.name, direction: "up", lb: f.net / LB_N, basis: asd ? "asd" : "lrfd", duration: asd ? duration?.lateral ?? null : null, ...(asd ? {} : { timeEffect: 1 }), source: `lateral system ${lateral.id} with roof uplift ${src.uplift?.id ?? ""}`, combination: f.name })) : null;
+  const paired = new Set(both?.forces.filter((f) => f.kind === "wind").map((f) => f.name.replace(/^.* with /, "").replace(/ reversed$/, "")));
+  const alone = own.filter((c) => !combined || !paired.has(c.caseId));
+  const demands = !lateral.codeOfRecord.ok || !basis || (basis === "asd" && !duration) ? [] : [...(combined ?? []), ...alone.filter((c) => c.tension > LB_N / 2).map((c): ConnectorDemand => ({
     name: c.caseId, direction: "up", lb: c.tension / LB_N, basis: basis === "asd" ? "asd" : "lrfd", duration: basis === "asd" ? duration?.lateral ?? null : null,
     // NDS Table N3: every strength combination with 1.0W or 1.0E has a time effect factor of 1.0.
     ...(basis === "asd" ? {} : { timeEffect: 1 }), source: `lateral system ${lateral.id}`, combination: c.caseId,
-  }));
+  }))];
   const seg = lateral.segments.find((s) => chord.startsWith(`${s.id}:`));
   const dir = seg ? unit(chord.endsWith(":end") ? { x: seg.a.x - seg.b.x, y: seg.a.y - seg.b.y } : { x: seg.b.x - seg.a.x, y: seg.b.y - seg.a.y }) : { x: 1, y: 0 };
   const why = !lateral.codeOfRecord.ok ? "the lateral system has no confirmed ASCE 7 Code of Record" : !basis ? "the lateral system states no force basis" : basis === "asd" && !duration ? "the load duration factors are not stated" : "no case lifts this chord";
@@ -167,10 +211,13 @@ function sourceOf(elements: Elements, settings: ConnectorSettings, units: UnitSy
   const t = settings.scope.gravityTransfer ? elements[settings.scope.gravityTransfer] : undefined;
   const l = settings.scope.lateralSystem ? elements[settings.scope.lateralSystem] : undefined;
   const transfer = t ? gravityTransferOf(elements, t, units) : null;
+  const r = settings.scope.roofUplift ? elements[settings.scope.roofUplift] : undefined;
+  const uplift = r ? roofUpliftOf(elements, r, units) : null;
   const std = structuralLoadingStandardOfRecord({ elements });
   const byKey = new Map<string, SpanNode | PostNode>();
   for (const n of transfer?.nodes ?? []) for (const k of n.kind === "span" ? n.keys ?? [] : [n.label]) byKey.set(`${n.setId}/${k}`, n);
-  return { elements, units, settings, transfer, lateral: l ? lateralSystemOf(elements, l, units) : null, asce7: std.status === "recorded" && (std.edition === "2016" || std.edition === "2022") ? std.edition : null, byKey };
+  const chords = r && l ? chordUpliftOf(elements, r, l.id, units) : null;
+  return { elements, units, settings, transfer, lateral: l ? lateralSystemOf(elements, l, units) : null, uplift, together: chords ? new Map(chords.map((c) => [c.chord, c])) : null, up: new Map((uplift?.joints ?? []).map((j) => [j.id, j])), asce7: std.status === "recorded" && (std.edition === "2016" || std.edition === "2022") ? std.edition : null, byKey };
 }
 
 function pointsOf(src: Source, c: Pick<ConnectorConnection, "at">): { readonly points: PlacedPoint[]; readonly lost: string[] } {
@@ -180,6 +227,26 @@ function pointsOf(src: Source, c: Pick<ConnectorConnection, "at">): { readonly p
     for (const chord of c.at.chords) {
       const p = src.lateral && src.lateral.id === c.at.lateral ? chordPoint(src, src.lateral, chord) : null;
       if (p) points.set(p.id, p); else lost.push(chord);
+    }
+    return { points: [...points.values()], lost };
+  }
+  if ("uplift" in c.at) {
+    const place = c.at;
+    const u = src.uplift && src.uplift.id === place.uplift ? src.uplift : null;
+    if ("walls" in place) {
+      for (const wall of place.walls) {
+        const here = (u?.joints ?? []).filter((j) => j.in === wall && j.kind === (place.end === "top" ? "wall_top" : "wall_base") && (!place.where || j.jamb === (place.where === "jambs")));
+        if (!here.length) lost.push(wall);
+        for (const j of here) if (u) { const p = upliftPoint(src, u, j); points.set(p.id, p); }
+      }
+    } else {
+      const seats = (u?.joints ?? []).filter((j) => j.kind === "truss");
+      for (const part of place.trusses === "all" ? new Set(seats.map((j) => j.in)) : place.trusses) {
+        const here = seats.filter((j) => j.in === part);
+        if (!here.length) lost.push(part);
+        for (const j of here) if (u) { const p = upliftPoint(src, u, j); points.set(p.id, p); }
+      }
+      if (!seats.length && place.trusses === "all") lost.push("every truss");
     }
     return { points: [...points.values()], lost };
   }
@@ -205,9 +272,9 @@ function readConnection(src: Source, c: ConnectorConnection, find: (f: Connector
   const { points: bare, lost } = pointsOf(src, c);
   const extra = stated(c);
   const points = bare.map((p) => (extra.length ? { ...p, demands: [...p.demands, ...extra] } : p));
-  const placeId = "lateral" in c.at ? c.at.lateral : c.at.framing;
+  const placeId = "lateral" in c.at ? c.at.lateral : "uplift" in c.at ? c.at.uplift : c.at.framing;
   const ids = [setId, placeId];
-  if (lost.length) find({ code: "connection-lost", severity: "error", ids, message: `Connection ${c.id}: ${lost.slice(0, 4).join(", ")}${lost.length > 4 ? ` and ${lost.length - 4} more` : ""} ${lost.length === 1 ? "is" : "are"} not on the ${"lateral" in c.at ? "lateral system" : "gravity path"} it names: the framing changed, or the key is wrong. Its load is not checked.` });
+  if (lost.length) find({ code: "connection-lost", severity: "error", ids, message: `Connection ${c.id}: ${lost.slice(0, 4).join(", ")}${lost.length > 4 ? ` and ${lost.length - 4} more` : ""} ${lost.length === 1 ? "is" : "are"} not on the ${"lateral" in c.at ? "lateral system" : "uplift" in c.at ? "uplift path" : "gravity path"} it names: the framing changed, or the key is wrong. Its load is not checked.` });
   const product = c.product ? src.settings.library[c.product] ?? null : null;
   // With a product, each check that can't be made says this itself.
   if (!product) for (const d of extra) if (loadFactorOf(d.basis, d) === null) find({ code: "demand-duration", severity: "error", ids, message: `Connection ${c.id}: the stated ${d.direction} demand is ${d.basis === "asd" ? "ASD and gives no load duration factor (NDS Table 2.3.2)" : "LRFD and gives no time effect factor (NDS Table N3)"}, so no published capacity can be matched to it.` });
@@ -256,11 +323,18 @@ function readSet(elements: Elements, el: BimElement, units: UnitSystem): Connect
   const seen = new Set<string>();
   const find = (f: ConnectorFinding) => { const k = `${f.code}|${f.message}`; if (!seen.has(k)) { seen.add(k); findings.push(f); } };
   for (const p of problems) find({ code: "unreadable", severity: "error", ids: [el.id], message: `${el.id}: ${p}. Restate it.` });
-  const { gravityTransfer, lateralSystem } = settings.scope;
+  const { gravityTransfer, lateralSystem, roofUplift } = settings.scope;
   if (gravityTransfer && !src.transfer) find({ code: "scope-lost", severity: "error", ids: [el.id], message: `${gravityTransfer} is not a gravity load transfer in the model: connectors have no gravity demand to read.` });
   if (lateralSystem && !src.lateral) find({ code: "scope-lost", severity: "error", ids: [el.id], message: `${lateralSystem} is not a lateral system in the model: connectors have no hold-down demand to read.` });
+  if (roofUplift && !src.uplift) find({ code: "scope-lost", severity: "error", ids: [el.id], message: `${roofUplift} is not a roof uplift set in the model: connectors have no uplift to read.` });
+  if (src.uplift && !src.uplift.complete) find({ code: "uplift-incomplete", severity: "error", ids: [el.id, src.uplift.id], message: `Roof uplift ${src.uplift.id} has errors, so uplift may be missing at some of these connections. Fix it first.` });
+  if (src.uplift && gravityTransfer && src.uplift.settings && src.uplift.settings.gravityTransfer !== gravityTransfer) find({ code: "uplift-other-path", severity: "error", ids: [el.id, src.uplift.id], message: `Roof uplift ${src.uplift.id} runs down ${src.uplift.settings.gravityTransfer}, and this set reads ${gravityTransfer}: their members are not the same.` });
+  if (src.uplift && src.lateral && !src.together) {
+    const both = [...new Set(src.lateral.segments.map((s) => s.wallId))].filter((w) => src.uplift?.joints.some((j) => j.in === w && j.worst.net > LB_N / 2));
+    if (both.length) find({ code: "uplift-and-overturning", severity: "warning", ids: [el.id, ...both], message: `${both.slice(0, 3).join(", ")}: a shear wall that also carries roof uplift. Its hold-down force here is overturning alone. Pair the uplift with the lateral system (structural.roofUplift, lateral) so the two are added.` });
+  }
   if (src.transfer && !src.asce7) find({ code: "no-loading-standard", severity: "error", ids: [el.id], message: "Gravity reactions are combined only under a confirmed ASCE 7-16 or ASCE 7-22 Code of Record, and the project has none. Connectors are not checked for them." });
-  if ((src.transfer || (src.lateral && src.lateral.settings.basis?.basis !== "strength")) && !settings.scope.duration) find({ code: "no-duration", severity: "error", ids: [el.id], message: "The load duration factors (NDS Table 2.3.2) are not stated, so no published ASD capacity can be matched to a load. State scope.duration with its source." });
+  if ((src.transfer || (src.uplift && src.uplift.settings?.basis === "asd") || (src.lateral && src.lateral.settings.basis?.basis !== "strength")) && !settings.scope.duration) find({ code: "no-duration", severity: "error", ids: [el.id], message: "The load duration factors (NDS Table 2.3.2) are not stated, so no published ASD capacity can be matched to a load. State scope.duration with its source." });
   if (src.transfer && !src.transfer.complete) find({ code: "path-incomplete", severity: "warning", ids: [el.id, src.transfer.id], message: `Gravity transfer ${src.transfer.id} has errors: some reactions its connectors are checked for may be missing load.` });
 
   // A product nothing uses can't mislead a design, so only those on a connection are told of.
@@ -274,18 +348,28 @@ function readSet(elements: Elements, el: BimElement, units: UnitSystem): Connect
   const on = new Set(connections.flatMap((c) => c.points.map((p) => p.id)));
   const open: PlacedPoint[] = [];
   for (const n of src.transfer?.nodes ?? []) if (n.kind === "span") for (const e of [0, 1] as const) if (n.vias[e] === "hung") open.push(spanEnd(src, n, e));
-  for (const chord of new Set(src.lateral?.chords.filter((c) => c.tension > LB_N / 2).map((c) => c.from) ?? [])) { const p = src.lateral ? chordPoint(src, src.lateral, chord) : null; if (p) open.push(p); }
+  for (const chord of new Set(src.lateral?.chords.filter((c) => c.tension > LB_N / 2 || (src.together?.get(c.from)?.worst.net ?? 0) > LB_N / 2).map((c) => c.from) ?? [])) { const p = src.lateral ? chordPoint(src, src.lateral, chord) : null; if (p) open.push(p); }
+  // A joint that both hangs and lifts is one joint.
+  const lifts = (src.uplift?.joints ?? []).filter((j) => j.worst.net > LB_N / 2 && j.kind !== "post_top");
+  for (const j of lifts) {
+    const id = j.kind === "member_end" || j.kind === "post_base" ? j.id : `${src.uplift?.id}/${j.id}`;
+    if (src.uplift && !open.some((p) => p.id === id)) open.push({ ...upliftPoint(src, src.uplift, j), id, kind: j.kind === "member_end" || j.kind === "truss" ? "member_end" : j.kind === "post_base" ? "post_base" : "wall_tie", hung: false });
+  }
   const unconnected = open.filter((p) => !on.has(p.id));
   for (const [kind, what] of [["member_end", "member ends hang with no connector on them"], ["chord", "shear wall chords lift with no hold-down chosen"]] as const) {
-    const some = unconnected.filter((p) => p.kind === kind);
+    const some = unconnected.filter((p) => p.kind === kind && (kind === "chord" || p.hung));
     const first = some[0];
     if (first) find({ code: "unconnected", severity: "warning", ids: [el.id], at: first.at, z: first.z, message: `${some.length} ${some.length === 1 ? what.replace("ends hang", "end hangs").replace("chords lift", "chord lifts").replace("them", "it") : what}: ${some.slice(0, 2).map((p) => p.label).join(", ")}${some.length > 2 ? ` and ${some.length - 2} more` : ""}.` });
   }
 
+  const loose = unconnected.filter((p) => !p.hung && p.kind !== "chord");
+  const most = loose[0];
+  if (most) find({ code: "uplift-unconnected", severity: "warning", ids: [el.id], at: most.at, z: most.z, message: `${loose.length} joint${loose.length === 1 ? "" : "s"} lift${loose.length === 1 ? "s" : ""} with no connector on ${loose.length === 1 ? "it" : "them"}: ${([["member_end", "roof member ends"], ["wall_tie", "stud lines"], ["post_base", "post bases"]] as const).flatMap(([k, w]) => { const n = loose.filter((p) => p.kind === k).length; return n ? [`${n} ${w}`] : []; }).join(", ")}, such as ${most.label}.` });
+
   const rank = (s: ConnectorFinding["severity"]) => (s === "error" ? 0 : s === "warning" ? 1 : 2);
   findings.sort((a, b) => rank(a.severity) - rank(b.severity));
   const std = structuralLoadingStandardOfRecord({ elements });
-  const deps = new Set<string>([...(src.transfer ? [src.transfer.id, ...src.transfer.dependsOn] : []), ...(src.lateral ? [src.lateral.id, ...src.lateral.dependsOn] : []), ...elementsOfKind(elements, "determination").filter((d) => d.kind === "determination" && d.determination.key === std.determinationKey).map((d) => d.id)]);
+  const deps = new Set<string>([...(src.transfer ? [src.transfer.id, ...src.transfer.dependsOn] : []), ...(src.lateral ? [src.lateral.id, ...src.lateral.dependsOn] : []), ...(src.uplift ? [src.uplift.id, ...src.uplift.dependsOn] : []), ...elementsOfKind(elements, "determination").filter((d) => d.kind === "determination" && d.determination.key === std.determinationKey).map((d) => d.id)]);
   for (const p of Object.values(settings.library)) if (p.from) deps.add(p.from.catalog);
   return { id: el.id, settings, connections, unconnected: unconnected.map((p) => p.id), findings, complete: !findings.some((f) => f.severity === "error") && connections.every((c) => c.status === "ok"), dependsOn: [...deps].filter((id) => id !== el.id && elements[id]).sort() };
 }
@@ -297,6 +381,7 @@ export function connectorPoints(elements: Elements, el: BimElement, units: UnitS
   for (const n of src.transfer?.nodes ?? []) out.push(...(n.kind === "span" ? [spanEnd(src, n, 0), spanEnd(src, n, 1)] : [postEnd(src, n, "top"), postEnd(src, n, "base")]));
   const lateral = src.lateral;
   if (lateral) for (const chord of new Set(lateral.chords.map((c) => c.from))) { const p = chordPoint(src, lateral, chord); if (p) out.push(p); }
+  for (const j of src.uplift?.joints ?? []) if (src.uplift && (j.kind === "truss" || j.kind === "wall_top" || j.kind === "wall_base")) out.push(upliftPoint(src, src.uplift, j));
   return out;
 }
 

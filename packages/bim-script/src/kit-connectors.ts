@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { BimElement } from "@permitzip/bim-kernel";
 import {
-  CONNECTOR_CATEGORY, CONNECTOR_CLASS, connectorOptions, connectorPoints, connectorSetOf, connectorSets, connectorSettingValues, highestLevelOf, isConnectorSet, isGravityTransfer, isLateralSystem, readConnectorSettings, readTransferSettings,
+  CONNECTOR_CATEGORY, CONNECTOR_CLASS, connectorOptions, connectorPoints, connectorSetOf, connectorSets, connectorSettingValues, highestLevelOf, isConnectorSet, isGravityTransfer, isLateralSystem, isRoofUplift, readConnectorSettings, readTransferSettings,
   type ConnectorConnection, type ConnectorOption, type ConnectorProduct, type ConnectorScope, type PlacedPoint,
 } from "@permitzip/bim-pack-structural";
 import { ScriptRunError, type ScriptContext } from "./context";
@@ -15,13 +15,13 @@ import { assertKnownOptions, knownOptionKeys } from "./option-keys";
  * A set holds a library of products as the engineer states them (a
  * manufacturer's, with its report and revision, or a generic one of the
  * engineer's own) and the connections they are for: joist and header ends,
- * post tops and bases, shear wall chords. Demands are read from the gravity
- * load transfer and the lateral system. No rating is built in, and no product
+ * post tops and bases, shear wall chords, stud lines that lift. Demands are
+ * read from the gravity load transfer, the lateral system and the roof uplift. No rating is built in, and no product
  * is chosen, swapped or changed except by chooseConnector.
  */
 
 export interface ConnectorSetSpec {
-  /** The gravity transfer whose reactions, and the lateral system whose hold-down forces, are the demands; and each load's duration factor. */
+  /** The gravity transfer whose reactions, the lateral system whose hold-down forces, and the roof uplift whose net forces, are the demands; and each load's duration factor. */
   readonly scope: ConnectorScope;
   readonly library: Readonly<Record<string, ConnectorProduct>>;
   readonly connections: readonly ConnectorConnection[];
@@ -30,7 +30,7 @@ export interface ConnectorSetSpec {
 }
 
 export interface ConnectorPointInfo {
-  /** The framing set or lateral system, and the member's key or chord, as a connection's `at` takes them. */
+  /** The framing set, lateral system or roof uplift, and the member's key or chord, as a connection's `at` takes them. */
   readonly in: string;
   readonly key: string;
   readonly end: string;
@@ -94,9 +94,12 @@ export const connectors = {
     const elements = elementsOf(ctx);
     const gt = spec.scope?.gravityTransfer;
     const lat = spec.scope?.lateralSystem;
-    if (!gt && !lat) fail(call, "scope names a gravityTransfer, a lateralSystem or both: the demands are read from them.");
+    const up = spec.scope?.roofUplift;
+    if (!gt && !lat && !up) fail(call, "scope names a gravityTransfer, a lateralSystem, a roofUplift or some of them: the demands are read from them.");
     const gtEl = gt ? elements[gt] : undefined;
     const latEl = lat ? elements[lat] : undefined;
+    const upEl = up ? elements[up] : undefined;
+    if (up && !(upEl && isRoofUplift(upEl))) fail(call, `${up} is not a roof uplift set (structural.roofUplift).`);
     if (gt && !(gtEl && isGravityTransfer(gtEl))) fail(call, `${gt} is not a gravity transfer set (structural.gravityTransfer).`);
     if (lat && !(latEl && isLateralSystem(latEl))) fail(call, `${lat} is not a lateral system (structural.lateralSystem).`);
     const encoded = connectorSettingValues({ library: spec.library ?? {}, connections: spec.connections ?? [], scope: spec.scope });
@@ -107,8 +110,8 @@ export const connectors = {
       ctx.edit({ type: "set_element_values", elementIds: [had.id], values: encoded.values });
       return had.id;
     }
-    const by = gtEl ?? latEl;
-    if (by?.kind !== "component" || by.placement?.kind !== "point") return fail(call, `${gt ?? lat} has no place on a level.`);
+    const by = gtEl ?? latEl ?? upEl;
+    if (by?.kind !== "component" || by.placement?.kind !== "point") return fail(call, `${gt ?? lat ?? up} has no place on a level.`);
     const id = spec.id ?? ctx.id("wood-connectors");
     ctx.edit({
       type: "create_element", elementId: id, levelId: highestLevelOf(elements, gtEl ? readTransferSettings(gtEl).settings.framing : []) ?? by.placement.levelId, kind: "component", category: CONNECTOR_CATEGORY, classId: CONNECTOR_CLASS,
@@ -128,7 +131,7 @@ export const connectors = {
     return connectorSets(elementsOf(ctx)).map((el) => info(ctx, el));
   },
 
-  /** Where connectors can go: every member end, post top and base and shear wall chord of a set's transfer and lateral system, with its size, what it lands on and the load there. */
+  /** Where connectors can go: every member end, post top and base, shear wall chord and lifting stud line or truss of a set's transfer, lateral system and roof uplift, with its size, what it lands on and the load there. */
   connectorPoints(ctx: ScriptContext, id: string, only?: { readonly kind?: PlacedPoint["kind"]; readonly hung?: boolean }): ConnectorPointInfo[] {
     const call = "structural.connectorPoints";
     if (only) assertKnownOptions(only, knownOptionKeys<NonNullable<typeof only>>({ kind: true, hung: true }), call);

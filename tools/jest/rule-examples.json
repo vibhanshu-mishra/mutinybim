@@ -3,6 +3,10 @@
     "struct.foundation_depth_short",
     "struct.foundation_depth_review"
   ],
+  "packages/bim-first-party/__tests__/roof-uplift-model.test.ts": [
+    "struct.roof_uplift_path",
+    "struct.roof_uplift_review"
+  ],
   "packages/bim-first-party/__tests__/foundation-layout-model.test.ts": [
     "struct.foundation_moved"
   ],

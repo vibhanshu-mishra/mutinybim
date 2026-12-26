@@ -1325,6 +1325,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "foundation", "footing", "strip footing", "combined footing", "plain concrete", "gravity load", "load path", "uplift", "soil bearing", "subgrade reaction", "ASCE 7", "ACI 318", "replace", "residential"],
   },
   {
+    name: "roof-uplift-to-connectors",
+    title: "Roof uplift from the rafters to the footings, and the connectors for it",
+    builds: "A small wood house with rafters, a ridge beam on posts and a window: the gravity path, then two SAMPLE wind uplift cases (one with an edge zone) carried down that path less the dead load allowed against them, with the net force at each rafter end, stud line, window jamb, post and footing. Checks rafter ties, wall straps and sole ties for it, finds the rafter tie short in the edge zone and chooses a stronger one. SAMPLE values throughout.",
+    topics: ["structural", "wood", "roof", "uplift", "wind", "load path", "hurricane tie", "rafter tie", "strap", "hold-down", "connector", "truss", "footing", "residential"],
+  },
+  {
     name: "connector-catalog",
     title: "Wood connectors from a maker's document: read, compare, choose, revise",
     builds: "Reads a made-up maker's hanger table (CSV) into a catalog with its document, revision and terms of use, leaving out one bad record with its row and reason. Compares every hanger on a framed floor's hung headers and tail joists, copies the picks into the connector set and chooses them, then previews a revision that lowers a capacity, writes it and shows that nothing is swapped. SAMPLE values throughout.",
