@@ -73,15 +73,17 @@ export const steelFraming = {
     const elements = elementsOf(ctx);
     const wall = elements[spec.wallId];
     if (wall?.kind !== "wall") return fail(call, `${spec.wallId} is not a wall.`);
-    const encoded = cfsWallValues(spec);
-    if ("refused" in encoded) return fail(call, encoded.refused);
     const existing = cfsWallFramingIndex(elements).get(wall.id)?.setIds[0];
     if (existing && spec.id !== undefined && spec.id !== existing) fail(call, `wall ${wall.id} is already framed by ${existing}. Change that set (leave id out), or delete it first.`);
     const wood = framingSetsByWall(elements).get(wall.id)?.[0];
     if (wood) fail(call, `wall ${wall.id} is framed in wood by ${wood.id}. Delete that set first.`);
     const had = elements[spec.id ?? existing ?? ""];
+    if (had && !isCfsWall(had)) fail(call, `${had.id} is a ${had.kind}, not a steel wall framing set.`);
+    // An earlier acceptance stays with the set, so new loads or sizes make it stale instead of dropping it.
+    const acceptedFor = had ? readCfsWallSettings(had).settings.design?.acceptedFor : undefined;
+    const encoded = cfsWallValues(spec.design && acceptedFor && spec.design.acceptedFor === undefined ? { ...spec, design: { ...spec.design, acceptedFor } } : spec);
+    if ("refused" in encoded) return fail(call, encoded.refused);
     if (had) {
-      if (!isCfsWall(had)) fail(call, `${had.id} is a ${had.kind}, not a steel wall framing set.`);
       ctx.edit({ type: "set_element_values", elementIds: [had.id], values: encoded.values });
       return had.id;
     }

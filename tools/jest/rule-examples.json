@@ -332,6 +332,9 @@
   "packages/bim-pack-structural/__tests__/c5x-two-bay-frame.test.ts": [
     "struct.footing_unsupported"
   ],
+  "packages/bim-pack-structural/__tests__/cfs-wall-model.test.ts": [
+    "struct.cfs_wall_clash"
+  ],
   "packages/bim-pack-structural/__tests__/gravity-transfer-model.test.ts": [
     "struct.gravity_transfer_coordination",
     "struct.gravity_transfer_path",

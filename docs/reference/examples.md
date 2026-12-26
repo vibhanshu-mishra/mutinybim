@@ -19675,7 +19675,7 @@ Run it: `npm run example -- steel-stud-framing`, or paste it to an assistant con
  * 4. Sections compared (structural.steelSections), and a screwed joint
  *    (structural.steelScrews). Nothing is chosen by itself.
  * 5. The sizes are accepted (structural.acceptSteelWall). A higher wind load
- *    then makes the acceptance stale.
+ *    makes the acceptance stale; the first load put back makes it current.
  *
  * Every load, strength and product is a SAMPLE number.
  *
@@ -19767,7 +19767,10 @@ export default defineScript({
     // 5. An acceptance is for these loads only. A higher wind makes it stale; putting it back makes it current.
     structural.acceptSteelWall(ctx, framing);
     const accepted = structural.steelWallOf(ctx, framing).choice;
-    ctx.report("5. Acceptance", { accepted });
+    structural.steelWall(ctx, { wallId: south, layout, design: design(22) });
+    const higherWind = structural.steelWallOf(ctx, framing).choice;
+    structural.steelWall(ctx, { wallId: south, layout, design: design(18) });
+    ctx.report("5. Acceptance", { accepted, higherWind, putBack: structural.steelWallOf(ctx, framing).choice });
     ctx.label(`Steel framing: ${read.members.length} pieces in the south wall, ${read.design.filter((d) => d.status === "ok").length} of ${read.design.length} member checks pass. SAMPLE values, not for construction.`);
   },
 });
