@@ -471,6 +471,13 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
     example: kitExampleSource("reinforced-masonry-walls"),
   },
   {
+    name: "structural.tagMasonryLintels",
+    summary: "Tag the lintels of one masonry wall in a section or elevation: mark (L1), depth and width, length, bearing, reinforcement and the sheet the lintel schedule is on, all read from the lintel as laid. State each mark as lintelMark in the wall's openings. Schedule them with documents.schedule template struct:schedule_template:masonry_lintel_schedule, which reads the same fields. A precast lintel's product and strength are never in either.",
+    topics: ["structural", "masonry", "CMU", "lintel", "lintel mark", "lintel schedule", "tag", "elevation", "section", "bearing", "rebar", "precast lintel"],
+    signature: "tagMasonryLintels(ctx: ScriptContext, id: string, options: { readonly view: string; readonly styleId?: string }): string[]",
+    example: kitExampleSource("reinforced-masonry-walls"),
+  },
+  {
     name: "structural.acceptMasonryWall",
     summary: "Record that a masonry wall is accepted for its loads and geometry, and what is under and over it, as they are now. A later change to any of them makes the acceptance stale. Refused while anything in unresolved is open, unless despite gives the engineer's reason, which is kept with the wall.",
     topics: ["structural", "masonry", "CMU", "concrete block", "concrete masonry unit", "TMS 402", "running bond", "lintel", "bond beam", "grouted cell", "rebar", "shear wall", "foundation", "takeoff", "anchor bolt", "commercial", "residential"],
@@ -3016,7 +3023,7 @@ export interface MasonryWallSpec {
     readonly vertical?: "preliminary" | { readonly size: number; readonly spacingIn: number; readonly coverIn?: number }; readonly jambCells?: number;
     /** at: "top", or the height of its top over the wall's base. */
     readonly bondBeams?: readonly { readonly at: "top" | number; readonly bars: { readonly size: number; readonly count: number } }[];
-    readonly lintel?: MasonryLintelSpec; readonly openings?: Readonly<Record<string, { readonly lintel?: MasonryLintelSpec; readonly skip?: boolean }>>;
+    readonly lintel?: MasonryLintelSpec; /** By opening id. lintelMark is what the drawings call its lintel (L1): stated, never numbered by itself. */ readonly openings?: Readonly<Record<string, { readonly lintel?: MasonryLintelSpec; readonly lintelMark?: string; readonly skip?: boolean }>>;
     /** Bond beam bars hooked round the end bars; bent bars round a corner, laid by the wall that owns it. */
     readonly beamHooks?: boolean; readonly cornerBars?: { readonly legIn: number };
     /** By the id of a wall that meets this one: at its side, or at a corner whose units or beams don't match. */
@@ -3132,7 +3139,7 @@ export interface MasonryWallInfo {
   readonly id: string; readonly wallId: string | null; readonly complete: boolean; /** How far the strength work is settled; complete is only that the wall could be laid. */ readonly engineering: "none" | "open" | "over" | "complete"; readonly courses: number; readonly code: string; readonly choice: "none" | "current" | "stale";
   readonly units: readonly { readonly key: string; readonly kind: string; readonly course: number; readonly fromMm: number; readonly lengthMm: number }[];
   readonly bars: readonly { readonly key: string; readonly role: string; readonly size: number | null; readonly lengthMm: number; readonly openingId: string | null }[];
-  readonly lintels: readonly { readonly openingId: string; readonly clearMm: number; readonly depthMm: number; readonly bearingMm: readonly [number, number]; readonly type: "masonry" | "precast"; readonly inBondBeam: boolean }[];
+  readonly lintels: readonly { readonly openingId: string; readonly mark: string | null; readonly clearMm: number; readonly depthMm: number; readonly bearingMm: readonly [number, number]; readonly type: "masonry" | "precast"; readonly inBondBeam: boolean }[];
   readonly bondBeams: readonly { readonly course: number; readonly continuous: boolean; readonly runs: number }[];
   /** Open joints: their middles from the wall's first face. */
   readonly joints: readonly { readonly key: string; readonly kind: string; readonly atMm: number; readonly widthMm: number }[];

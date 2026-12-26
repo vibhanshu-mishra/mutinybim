@@ -23,4 +23,7 @@ export { MASONRY_CALCS, MASONRY_LINTEL_CALC, MASONRY_SHEAR_WALL_CALC, MASONRY_WA
 export { isMasonryWall, MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonryWallIndex, masonryWallValues, readMasonryWallSettings, storedMasonryLayout, type MasonrySeparateItem, type MasonryWallSettingsInput } from "./masonry-wall-settings";
 export { masonrySolids, masonryWallOf, type MasonryQuantities, type MasonrySupport, type MasonryWallRead } from "./masonry-wall-from-model";
 export { horizontalOver, stripsBeside, type MasonryDesignRow, type MasonryOpenItem } from "./masonry-wall-design";
+export {
+  lintelTagPlaces, masonryLintelOf, masonryLintelText, MASONRY_LINTEL_SCHEDULE_DEFINITION, MASONRY_LINTEL_STYLE_NAME, MASONRY_LINTEL_TAG_PRESETS, MASONRY_LINTEL_TAG_STYLE, type LintelTagPlace, type MasonryLintelRead,
+} from "./masonry-lintels";
 export { MASONRY_SHEET_ID } from "./masonry-wall-views";

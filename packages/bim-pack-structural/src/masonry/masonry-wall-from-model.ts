@@ -92,6 +92,10 @@ const levelMm = (elements: Elements, el: BimElement): number => levelOf(elements
 
 const SQUARE = Math.sin(Math.PI / 180);
 
+/** The layout without its lintels' marks: naming a lintel changes nothing that was accepted. */
+const unmarked = (l: NonNullable<MasonryWallSettings["layout"]>) => (Object.values(l.openings).some((o) => o.lintelMark !== undefined)
+  ? { ...l, openings: Object.fromEntries(Object.entries(l.openings).flatMap(([id, { lintelMark, ...o }]) => (lintelMark !== undefined && !Object.keys(o).length ? [] : [[id, o]]))) } : l);
+
 type Tee = MasonryWallInputs["tees"][number];
 const layoutOf = (elements: Elements, wallId: string) => { const set = masonryWallIndex(elements).get(wallId)?.[0]; return set ? readMasonryWallSettings(set).settings.layout : null; };
 
@@ -527,7 +531,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   // Everything the drawing and the checks come from: this wall, what it meets, what is under it and what is over it.
   const topMm = levelMm(elements, wall) + h.topMm;
   const digest = inputDigest([
-    l, { ...settings.design, acceptedFor: undefined, acceptedDespite: undefined }, dir.l, heightMm, wall.thickness, topMm, openings, ends.start, ends.end, ends.tees.map(({ otherId, atMm, masonry }) => ({ otherId, atMm, masonry })), code.ok ? code.record.edition : code.state,
+    unmarked(l), { ...settings.design, acceptedFor: undefined, acceptedDespite: undefined }, dir.l, heightMm, wall.thickness, topMm, openings, ends.start, ends.end, ends.tees.map(({ otherId, atMm, masonry }) => ({ otherId, atMm, masonry })), code.ok ? code.record.edition : code.state,
     support.state, neighbourWords(elements, l.supportId, local, topMm - heightMm), neighbourWords(elements, l.aboveId, local, topMm),
     ...(shaped ? [shaped.shape, (l.steps ?? []).map((s) => neighbourWords(elements, s.supportId, local, topMm - heightMm))] : []),
     // Only where they are used, so a wall without them keeps its digest.
