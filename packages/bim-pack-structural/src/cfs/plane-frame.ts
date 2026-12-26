@@ -18,28 +18,40 @@ export interface FrameLoad { readonly node: number; readonly fx?: number; readon
 export interface FrameEnds { readonly n1: number; readonly v1: number; readonly m1: number; readonly n2: number; readonly v2: number; readonly m2: number }
 export interface FrameResult { readonly moves: readonly (readonly [number, number, number])[]; readonly ends: readonly FrameEnds[]; readonly reactions: readonly (readonly [number, number, number])[] }
 
+/** An entry that has to be there. */
+export function pick<T>(list: ArrayLike<T>, i: number): T {
+  const v = list[i];
+  if (v === undefined) throw new RangeError(`No entry ${i} of ${list.length}.`);
+  return v;
+}
+const cell = (a: readonly (readonly number[])[], r: number, c: number): number => pick(pick(a, r), c);
+const add = (row: number[], i: number, v: number): void => { row[i] = pick(row, i) + v; };
+const swap = <T>(list: T[], i: number, j: number): void => { const [x, y] = [pick(list, i), pick(list, j)]; list[i] = y; list[j] = x; };
+
 /** Gauss elimination with partial pivoting. Null when the matrix is singular. */
 function solve(a: number[][], b: number[]): number[] | null {
   const n = b.length;
   const scale = Math.max(1e-300, ...a.map((row, i) => Math.abs(row[i] ?? 0)));
   for (let c = 0; c < n; c++) {
     let p = c;
-    for (let r = c + 1; r < n; r++) if (Math.abs(a[r]![c]!) > Math.abs(a[p]![c]!)) p = r;
-    if (Math.abs(a[p]![c]!) < scale * 1e-13) return null;
-    [a[c], a[p]] = [a[p]!, a[c]!];
-    [b[c], b[p]] = [b[p]!, b[c]!];
+    for (let r = c + 1; r < n; r++) if (Math.abs(cell(a, r, c)) > Math.abs(cell(a, p, c))) p = r;
+    if (Math.abs(cell(a, p, c)) < scale * 1e-13) return null;
+    swap(a, c, p);
+    swap(b, c, p);
+    const top = pick(a, c);
     for (let r = c + 1; r < n; r++) {
-      const k = a[r]![c]! / a[c]![c]!;
+      const row = pick(a, r);
+      const k = pick(row, c) / pick(top, c);
       if (k === 0) continue;
-      for (let j = c; j < n; j++) a[r]![j]! -= k * a[c]![j]!;
-      b[r]! -= k * b[c]!;
+      for (let j = c; j < n; j++) add(row, j, -k * pick(top, j));
+      add(b, r, -k * pick(b, c));
     }
   }
   const x = new Array<number>(n).fill(0);
   for (let r = n - 1; r >= 0; r--) {
-    let sum = b[r]!;
-    for (let j = r + 1; j < n; j++) sum -= a[r]![j]! * x[j]!;
-    x[r] = sum / a[r]![r]!;
+    let sum = pick(b, r);
+    for (let j = r + 1; j < n; j++) sum -= cell(a, r, j) * pick(x, j);
+    x[r] = sum / cell(a, r, r);
   }
   return x;
 }
@@ -55,15 +67,15 @@ function localOf(m: FrameMember, L: number): { k: number[][]; fixed: number[] } 
   // What the ends must supply to hold the load with neither end moving.
   const fixed = [0, (-w * L) / 2, (-w * L * L) / 12, 0, (-w * L) / 2, (w * L * L) / 12];
   for (const p of [...(m.pinFrom ? [2] : []), ...(m.pinTo ? [5] : [])]) {
-    const own = k[p]![p]!;
+    const own = cell(k, p, p);
     if (Math.abs(own) < 1e-300) continue;
-    const row = [...k[p]!];
-    const f = fixed[p]!;
-    for (let i = 0; i < 6; i++) {
-      const q = k[i]![p]! / own;
-      for (let j = 0; j < 6; j++) k[i]![j]! -= q * row[j]!;
-      fixed[i]! -= q * f;
-    }
+    const row = [...pick(k, p)];
+    const f = pick(fixed, p);
+    k.forEach((line, i) => {
+      const q = pick(line, p) / own;
+      row.forEach((v, j) => add(line, j, -q * v));
+      add(fixed, i, -q * f);
+    });
   }
   return { k, fixed };
 }
@@ -74,7 +86,7 @@ export function solveFrame(nodes: readonly FrameNode[], members: readonly FrameM
   const K = Array.from({ length: size }, () => new Array<number>(size).fill(0));
   const F = new Array<number>(size).fill(0);
   const parts = members.map((m) => {
-    const [p, q] = [nodes[m.from]!, nodes[m.to]!];
+    const [p, q] = [pick(nodes, m.from), pick(nodes, m.to)];
     const L = Math.hypot(q.x - p.x, q.y - p.y);
     const [c, s] = [(q.x - p.x) / L, (q.y - p.y) / L];
     const { k, fixed } = localOf(m, L);
@@ -82,29 +94,30 @@ export function solveFrame(nodes: readonly FrameNode[], members: readonly FrameM
     const at = [0, 1, 2].map((d) => m.from * 3 + d).concat([0, 1, 2].map((d) => m.to * 3 + d));
     for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
       let sum = 0;
-      for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) sum += T[a]![i]! * k[a]![b]! * T[b]![j]!;
-      K[at[i]!]![at[j]!]! += sum;
+      for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) sum += cell(T, a, i) * cell(k, a, b) * cell(T, b, j);
+      add(pick(K, pick(at, i)), pick(at, j), sum);
     }
-    for (let i = 0; i < 6; i++) for (let a = 0; a < 6; a++) F[at[i]!]! -= T[a]![i]! * fixed[a]!;
+    for (let i = 0; i < 6; i++) for (let a = 0; a < 6; a++) add(F, pick(at, i), -cell(T, a, i) * pick(fixed, a));
     return { k, fixed, T, at };
   });
-  for (const l of loads) { F[l.node * 3]! += l.fx ?? 0; F[l.node * 3 + 1]! += l.fy ?? 0; F[l.node * 3 + 2]! += l.m ?? 0; }
-  nodes.forEach((n, i) => n.spring?.forEach((k, d) => { K[i * 3 + d]![i * 3 + d]! += k; }));
+  for (const l of loads) { [l.fx, l.fy, l.m].forEach((v, d) => add(F, l.node * 3 + d, v ?? 0)); }
+  nodes.forEach((n, i) => n.spring?.forEach((k, d) => add(pick(K, i * 3 + d), i * 3 + d, k)));
   // A joint every member is pinned to has nothing to turn, so its rotation is left at zero.
-  const free = Array.from({ length: size }, (_, i) => i).filter((i) => !nodes[Math.floor(i / 3)]!.fixed?.[i % 3] && !(i % 3 === 2 && Math.abs(K[i]![i]!) < 1e-9));
-  const x = solve(free.map((i) => free.map((j) => K[i]![j]!)), free.map((i) => F[i]!));
+  const node = (i: number) => pick(nodes, Math.floor(i / 3));
+  const free = Array.from({ length: size }, (_, i) => i).filter((i) => !node(i).fixed?.[i % 3] && !(i % 3 === 2 && Math.abs(cell(K, i, i)) < 1e-9));
+  const x = solve(free.map((i) => free.map((j) => cell(K, i, j))), free.map((i) => pick(F, i)));
   if (!x) return null;
   const U = new Array<number>(size).fill(0);
-  free.forEach((i, n) => { U[i] = x[n]!; });
+  free.forEach((i, n) => { U[i] = pick(x, n); });
   const ends = parts.map(({ k, fixed, T, at }): FrameEnds => {
-    const u = T.map((row) => row.reduce((sum, v, j) => sum + v * U[at[j]!]!, 0));
-    const f = k.map((row, i) => row.reduce((sum, v, j) => sum + v * u[j]!, 0) + fixed[i]!);
-    return { n1: f[0]!, v1: f[1]!, m1: f[2]!, n2: f[3]!, v2: f[4]!, m2: f[5]! };
+    const u = T.map((row) => row.reduce((sum, v, j) => sum + v * pick(U, pick(at, j)), 0));
+    const f = k.map((row, i) => row.reduce((sum, v, j) => sum + v * pick(u, j), 0) + pick(fixed, i));
+    return { n1: pick(f, 0), v1: pick(f, 1), m1: pick(f, 2), n2: pick(f, 3), v2: pick(f, 4), m2: pick(f, 5) };
   });
   const three = (v: (i: number) => number) => nodes.map((_, n): readonly [number, number, number] => [v(n * 3), v(n * 3 + 1), v(n * 3 + 2)]);
   return {
-    moves: three((i) => U[i]!), ends,
-    reactions: three((i) => (nodes[Math.floor(i / 3)]!.fixed?.[i % 3] ? K[i]!.reduce((sum, v, j) => sum + v * U[j]!, 0) - F[i]! : -(nodes[Math.floor(i / 3)]!.spring?.[i % 3] ?? 0) * U[i]!)),
+    moves: three((i) => pick(U, i)), ends,
+    reactions: three((i) => (node(i).fixed?.[i % 3] ? pick(K, i).reduce((sum, v, j) => sum + v * pick(U, j), 0) - pick(F, i) : -(node(i).spring?.[i % 3] ?? 0) * pick(U, i))),
   };
 }
 
@@ -125,17 +138,17 @@ export function solveBeam(breaks: readonly number[], supports: readonly number[]
   // A pin at the first support stops the beam sliding along itself.
   const nodes = xs.map((x): FrameNode => ({ x, y: 0, fixed: [x === supports[0], supports.includes(x), false] }));
   const members = xs.slice(1).map((x, i): FrameMember => {
-    const mid = (x + xs[i]!) / 2;
-    const seg = breaks.findIndex((b, n) => n < breaks.length - 1 && mid > b && mid < breaks[n + 1]!);
+    const mid = (x + pick(xs, i)) / 2;
+    const seg = breaks.findIndex((b, n) => n < breaks.length - 1 && mid > b && mid < pick(breaks, n + 1));
     return { from: i, to: i + 1, ea: ei, ei, w: -(w[seg] ?? 0) };
   });
   const r = solveFrame(nodes, members, points.map((p) => ({ node: xs.indexOf(p.at), fy: -p.load })));
   if (!r) return null;
   const stations = members.flatMap((m, i): BeamStation[] => {
-    const [x0, L] = [xs[i]!, xs[i + 1]! - xs[i]!];
-    const e = r.ends[i]!;
+    const [x0, L] = [pick(xs, i), pick(xs, i + 1) - pick(xs, i)];
+    const e = pick(r.ends, i);
     const load = m.w ?? 0;
-    const [, y0, t0] = r.moves[i]!;
+    const [, y0, t0] = pick(r.moves, i);
     return Array.from({ length: 41 }, (_, n) => {
       const x = (n / 40) * L;
       const moment = -e.m1 + e.v1 * x + (load * x * x) / 2;
@@ -144,7 +157,7 @@ export function solveBeam(breaks: readonly number[], supports: readonly number[]
   });
   return {
     stations,
-    reactions: supports.map((x) => r.reactions[xs.indexOf(x)]![1]),
+    reactions: supports.map((x) => pick(r.reactions, xs.indexOf(x))[1]),
     atSupports: supports.map((x) => { const near = stations.filter((s) => Math.abs(s.x - x) < 1e-9); return { moment: near[0]?.moment ?? 0, shear: Math.max(0, ...near.map((s) => Math.abs(s.shear))) }; }),
   };
 }

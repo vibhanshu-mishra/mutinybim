@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { pick } from "./plane-frame";
 import { cfsFlats, cfsGross, type CfsShape } from "./cfs-section";
 import { CFS_E, CFS_G, distortionalStress, effectiveBending, effectiveWidth, lateralStress, lippedFlange, PLATE, sectionLimit, type CfsHole, type CfsMaterial, type CfsStrength } from "./cfs-strength";
 
@@ -109,6 +110,8 @@ export function weakSection(s: CfsShape, stress: number, side: WeakSide, hole?: 
 
 export interface MidlinePoint { readonly x: number; readonly y: number; /** Normalised sectorial coordinate about the shear center, in². */ readonly omega: number; readonly webCorner: boolean }
 
+interface Corner { readonly x: number; readonly y: number; readonly raw: number }
+
 /** The section as straight lines at mid-thickness, square corners, x from the web toward the lips and y up. */
 export function midline(s: CfsShape): { readonly points: readonly MidlinePoint[]; readonly cwIn6: number; /** The product of warping and height: zero about the true shear center. */ readonly unbalanced: number; readonly jIn: number; readonly centroidIn: number } {
   const t = s.thicknessIn;
@@ -120,26 +123,25 @@ export function midline(s: CfsShape): { readonly points: readonly MidlinePoint[]
   const xs = -g.mIn;
   const raw = [0];
   // Twice the area swept from the shear center, positive counterclockwise.
-  for (let i = 1; i < line.length; i++) { const [p, q] = [line[i - 1]!, line[i]!]; raw.push(raw[i - 1]! + (p.x - xs) * q.y - (q.x - xs) * p.y); }
+  for (let i = 1; i < line.length; i++) { const [p, q] = [pick(line, i - 1), pick(line, i)]; raw.push(pick(raw, i - 1) + (p.x - xs) * q.y - (q.x - xs) * p.y); }
   let [area, first, xsum] = [0, 0, 0];
-  const seg = (use: (p: number, q: number, len: number) => void) => { for (let i = 1; i < line.length; i++) use(i - 1, i, Math.hypot(line[i]!.x - line[i - 1]!.x, line[i]!.y - line[i - 1]!.y)); };
-  seg((p, q, len) => { area += len; first += (len * (raw[p]! + raw[q]!)) / 2; xsum += (len * (line[p]!.x + line[q]!.x)) / 2; });
-  const omega = raw.map((v) => v - first / area);
+  const seg = (use: (from: Corner, to: Corner, len: number) => void) => { for (let i = 1; i < line.length; i++) { const [p, q] = [pick(line, i - 1), pick(line, i)]; use({ ...p, raw: pick(raw, i - 1) }, { ...q, raw: pick(raw, i) }, Math.hypot(q.x - p.x, q.y - p.y)); } };
+  seg((p, q, len) => { area += len; first += (len * (p.raw + q.raw)) / 2; xsum += (len * (p.x + q.x)) / 2; });
   const xbar = xsum / area;
   let [cw, mix, cubic, iy] = [0, 0, 0, 0];
   seg((p, q, len) => {
-    const [w1, w2] = [omega[p]!, omega[q]!];
+    const [w1, w2] = [p.raw - first / area, q.raw - first / area];
     cw += (len * t * (w1 * w1 + w1 * w2 + w2 * w2)) / 3;
-    mix += (len * t * (2 * w1 * line[p]!.y + 2 * w2 * line[q]!.y + w1 * line[q]!.y + w2 * line[p]!.y)) / 6;
+    mix += (len * t * (2 * w1 * p.y + 2 * w2 * q.y + w1 * q.y + w2 * p.y)) / 6;
     // Three Gauss points integrate the cubic exactly.
     for (const [u, k] of [[-Math.sqrt(0.6), 5 / 9], [0, 8 / 9], [Math.sqrt(0.6), 5 / 9]] as const) {
-      const x = line[p]!.x + ((1 + u) / 2) * (line[q]!.x - line[p]!.x) - xbar;
-      const y = line[p]!.y + ((1 + u) / 2) * (line[q]!.y - line[p]!.y);
+      const x = p.x + ((1 + u) / 2) * (q.x - p.x) - xbar;
+      const y = p.y + ((1 + u) / 2) * (q.y - p.y);
       cubic += (k * len * t * (x ** 3 + x * y * y)) / 2;
       iy += (k * len * t * x * x) / 2;
     }
   });
-  return { points: line.map((p, i) => ({ ...p, omega: omega[i]!, webCorner: p.x === 0 })), cwIn6: cw, unbalanced: mix, jIn: cubic / (2 * iy) - (xs - xbar), centroidIn: xbar };
+  return { points: line.map((p, i) => ({ ...p, omega: pick(raw, i) - first / area, webCorner: p.x === 0 })), cwIn6: cw, unbalanced: mix, jIn: cubic / (2 * iy) - (xs - xbar), centroidIn: xbar };
 }
 
 export interface WeakOptions {
