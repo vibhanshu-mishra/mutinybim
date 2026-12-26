@@ -297,7 +297,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.fireBlocking",
-    summary: "Coordinate residential fireblocking from the wall and floor framing, by IRC 2021 R302.11 and R302.12 under a confirmed IRC 2021 Code of Record. State framing (wall and floor framing set ids), dwelling, material (an R302.11.1 item) and local amendments, each with its source. It cuts 2x blocks where a wall's stud spaces run past a floor or ceiling, counts plates that already close a wall, and asks for a decision wherever the model can't settle it (dropped ceilings, parallel rows of studs, stairs, two-family cornices, draftstopping over 1,000 sq ft). Answer with decisions: { at (the place's key), do: block or noted, note, source }, and floors for draftstopping. Structural blocking is counted apart, chimneys (item 5) are not covered, and no fire-resistance rating or penetration firestop is claimed. Give id to rewrite a set. Read component, wall, slab, ceiling, architecture.stair, part and determination.",
+    summary: "Coordinate residential fireblocking from the wall and floor framing, by IRC 2021 R302.11 and R302.12 under a confirmed IRC 2021 Code of Record. State framing (wall and floor framing set ids), dwelling, material (an R302.11.1 item) and local amendments, each with its source. It cuts 2x blocks where a wall's stud spaces run past a floor or ceiling, counts plates that already close a wall, and asks for a decision wherever the model can't settle it (dropped ceilings, parallel rows of studs, stairs, two-family cornices, draftstopping over 1,000 sq ft). Answer with decisions: { at (the place's key), do: block or noted, note, source }, and floors for draftstopping: deciding block at a floor's draftstop place lays the fewest draftstops out beside its joists, in about equal areas of 1,000 sq ft at most. Structural blocking is counted apart, chimneys (item 5) are not covered, and no fire-resistance rating or penetration firestop is claimed. Give id to rewrite a set. Read component, wall, slab, ceiling, architecture.stair, part and determination.",
     topics: ["structural", "wood", "fire blocking", "fireblocking", "fire block", "draftstopping", "draftstop", "concealed space", "stud space", "stud cavity", "balloon framing", "soffit", "stairs", "penetration", "blocking", "cut list", "IRC", "IRC 2021", "R302.11", "R302.12", "residential"],
     signature: "fireBlocking(ctx: ScriptContext, spec: FireBlockingSpec): string",
     example: kitExampleSource("residential-wood-design"),
@@ -336,6 +336,20 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
     topics: ["structural", "wood", "NDS", "code of record", "edition", "2018", "2024", "confirmed", "draft", "source"],
     signature: "ndsCodeOfRecord(ctx: ScriptContext): NdsCodeOfRecordInfo",
     example: kitExampleSource("wood-header-stud-design"),
+  },
+  {
+    name: "structural.woodCutList",
+    summary: "One lumber list from the wood framing as it is now: every cut by size and length with its uses, the stock lengths to order (8 to 24 ft unless you state your own), nominal board feet, the share left over, sawn pieces longer than any stock, and engineered wood listed for its maker. Give wall, floor and roof framing sets and fire blocking sets; a fire blocking set stands for the whole house it lists. No waste allowance is added, and sheathing, connectors and fasteners aren't in it. Read only. The sheet block struct.wood_cut_list prints the same list.",
+    topics: ["structural", "wood", "lumber", "cut list", "takeoff", "quantities", "board feet", "stock length", "stud", "plate", "joist", "rafter", "fire block", "schedule", "residential"],
+    signature: "woodCutList(ctx: ScriptContext, options: WoodCutListOptions): WoodCutListInfo",
+    example: kitExampleSource("residential-wood-house"),
+  },
+  {
+    name: "structural.framingCuts",
+    summary: "What the pipes, ducts and conduits cut out of wood framing, against IRC 2021 R602.6, R602.6.1, R502.8, R802.7 and P2603.2.1. Each straight run through a wall, floor or roof framing set (one, or every set when framing is left out) gives the members it meets, hole, notch, severed or lengthwise, how much of the depth and how near the edge, its verdict (ok, review, over, not_covered, or not_checked with no confirmed IRC 2021 Code of Record), the clause, whether a steel shield plate is needed, and options for the trade and the structural engineer. A run that only touches a member cuts nothing. Read only. The model checks struct.framing_cut_limits and struct.framing_cut_review say the same.",
+    topics: ["structural", "wood", "framing", "coordination", "clash", "penetration", "notch", "bore", "hole", "stud", "joist", "plate", "pipe", "duct", "shield plate", "IRC", "R602.6", "R502.8", "P2603"],
+    signature: "framingCuts(ctx: ScriptContext, framing?: string): FramingCutInfo[]",
+    example: kitExampleSource("wood-framing-cuts"),
   },
   {
     name: "structural.wallBracing",
@@ -2637,6 +2651,40 @@ export interface ConnectorSetInfo {
   readonly unconnected: readonly string[];
   readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly ids: readonly string[] }[];
 }
+export interface WoodCutListOptions {
+  /** Wall, floor and roof framing sets and fire blocking sets. A fire blocking set stands for the whole house it lists. */
+  readonly framing: readonly string[];
+  /** Stock lengths to cut from; 8 to 24 ft when left out. */
+  readonly stock?: readonly Measure[];
+  readonly kerf?: Measure;
+}
+export interface WoodCutInfo { readonly size: string; readonly length: Measure; readonly count: number; readonly uses: readonly string[] }
+export interface WoodCutListInfo {
+  readonly pieces: number;
+  readonly cuts: readonly WoodCutInfo[];
+  readonly stock: readonly { readonly size: string; readonly length: Measure; readonly count: number; readonly boardFeet: number }[];
+  readonly boardFeet: number;
+  /** Share of the stock's length left over, 0 to 1. No waste allowance is added. */
+  readonly leftOver: number;
+  /** Sawn pieces longer than any stock, and engineered wood, which its maker cuts. */
+  readonly tooLong: readonly WoodCutInfo[];
+  readonly engineered: readonly WoodCutInfo[];
+  readonly notes: readonly string[];
+}
+export interface FramingCutInfo {
+  readonly run: string;
+  readonly system: string;
+  readonly framing: string;
+  /** The worst of its cuts. over: past a limit. review: allowed only with something the model doesn't show. not_checked: no confirmed IRC 2021 record. not_covered: the code gives no limit. */
+  readonly status: "ok" | "review" | "over" | "not_covered" | "not_checked";
+  readonly cuts: readonly {
+    readonly member: string; readonly role: string; readonly size: string; readonly shape: "bore" | "notch" | "severed" | "lengthwise";
+    readonly cut: Measure; readonly depth: Measure; readonly edge: Measure; readonly at: { readonly x: Measure; readonly y: Measure; readonly elevation: Measure };
+    readonly status: FramingCutInfo["status"]; readonly clause: string; readonly why: string; readonly shieldPlate: boolean;
+  }[];
+  /** What can be done, and by whom: the trade moves its run, the structural engineer changes a member. */
+  readonly options: readonly { readonly owner: "trade" | "structural"; readonly text: string }[];
+}
 export interface WallBracingSpec {
   readonly basis: {
     readonly dwelling: { readonly kind: "detached" | "townhouse"; readonly source: string };
@@ -2694,6 +2742,8 @@ export interface FireBlockingInfo {
   readonly places: readonly { readonly at: string; readonly kind: string; readonly section: string; readonly status: "met" | "blocked" | "input" | "noted"; readonly text: string; readonly spaces: number }[];
   readonly blocks: readonly { readonly id: string; readonly key: string; readonly place: string; readonly wall: string; readonly size: string; readonly length: Measure }[];
   readonly cutList: readonly { readonly size: string; readonly length: Measure; readonly count: number }[];
+  /** Laid out beside the joists where the engineer decided "block" at a floor's draftstop place (R302.12). */
+  readonly draftstops: readonly { readonly place: string; readonly length: Measure; readonly height: Measure }[];
   readonly materialArea: Measure; readonly structuralBlocking: number; readonly saved: boolean; readonly stale: boolean;
   readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly ids: readonly string[] }[];
 }
