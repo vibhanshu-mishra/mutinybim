@@ -89,6 +89,8 @@ const layout = z.strictObject({
   wastePct: z.strictObject({ units: non.max(50), mortar: non.max(100), grout: non.max(100), bars: non.max(50) }).optional(),
   movementJoints: movementJoints.optional(),
   jointReinforcement: jointReinforcement.optional(),
+  /** Where the base steps, from the wall's first face: from there on it stands this much over the wall's lowest base, on its own footing or wall. */
+  steps: z.array(z.strictObject({ atIn: non.max(12_000), riseIn: non.max(480), supportId: z.string().trim().min(1).max(80).optional() })).min(1).max(12).optional(),
   /** Half-high courses by the height of their tops over the base. The units are taken with the shells and webs stated for the others. */
   halfHigh: z.strictObject({ at: z.array(z.union([z.literal("top"), inches.min(4)])).min(1).max(6) }).optional(),
 }).refine((l) => (l.bond === "stack") === (l.bondSource !== undefined), { path: ["bond"], message: "stack goes with bondSource: where its bond beam spacing and horizontal steel come from" });
@@ -135,7 +137,7 @@ export type MasonryWallDesign = z.output<typeof design>;
 
 const LAYOUT: JsonField<StoredLayout> = {
   key: "struct.masonry_layout", max: 6400, label: "Masonry layout", property: "Layout", schema: layout,
-  description: "JSON: { unit: { nominalThicknessIn, faceShellIn, webIn, densityPcf?, maker?, source, status }, bearing (bearing | non_bearing), grout (solid | partial), bond? (running | stack, with bondSource), vertical?, jambCells?, bondBeams?, beamHooks?, cornerBars?, junctions?, lintel?, openings?, supportId?, dowels?, aboveId?, anchors?, lapIn?, longestBarFt?, groutPcf?, wastePct?, movementJoints?, halfHigh?, jointReinforcement? }. The engineer states every size.",
+  description: "JSON: { unit: { nominalThicknessIn, faceShellIn, webIn, densityPcf?, maker?, source, status }, bearing (bearing | non_bearing), grout (solid | partial), bond? (running | stack, with bondSource), vertical?, jambCells?, bondBeams?, beamHooks?, cornerBars?, junctions?, lintel?, openings?, supportId?, dowels?, aboveId?, anchors?, lapIn?, longestBarFt?, groutPcf?, wastePct?, movementJoints?, halfHigh?, jointReinforcement?, steps? }. The engineer states every size.",
 };
 const DESIGN: JsonField<MasonryWallDesign> = {
   key: "struct.masonry_design", max: 4800, label: "Masonry loads", property: "DesignLoads", schema: design,
@@ -195,7 +197,7 @@ export function masonryGuestValues(el: BimElement, elements: Readonly<Record<str
   const { wallId, layout: l } = readMasonryWallSettings(el).settings;
   const wall = wallId ? elements[wallId] : undefined;
   if (!l || wall?.kind !== "wall") return {};
-  const { unit: { maker: _m, productId: _p, revision: _r, densityPcf: _d, ...unit }, anchors, supportId, aboveId, openings, junctions, lintel: every, groutPcf: _g, wastePct: _w, movementJoints, jointReinforcement, bondSource, ...rest } = storedMasonryLayout(l);
+  const { unit: { maker: _m, productId: _p, revision: _r, densityPcf: _d, ...unit }, anchors, supportId, aboveId, openings, junctions, lintel: every, groutPcf: _g, wastePct: _w, movementJoints, jointReinforcement, bondSource, steps, ...rest } = storedMasonryLayout(l);
   // A precast lintel keeps its size, and none of its maker's words or strength.
   const bare = (p: NonNullable<typeof every>): NonNullable<typeof every> => (p.type === "precast" ? { type: "precast", courses: p.courses, bearingIn: p.bearingIn, product: UNSHARED, source: UNSHARED } : p);
   // Ids only of records that are there: a stored one could hold any words.
@@ -205,7 +207,7 @@ export function masonryGuestValues(el: BimElement, elements: Readonly<Record<str
   const refused = writeJson(LAYOUT, {
     ...rest, unit: { ...unit, source: UNSHARED }, openings: Object.fromEntries(mine), ...(every ? { lintel: bare(every) } : {}),
     junctions: Object.fromEntries(Object.entries(junctions).filter(([id]) => known(id)).map(([id, j]) => [id, { ...j, detail: UNSHARED }])),
-    ...(bondSource ? { bondSource: UNSHARED } : {}), ...(anchors ? { anchors: { ...anchors, source: UNSHARED } } : {}), ...(movementJoints ? { movementJoints: { ...movementJoints, source: UNSHARED } } : {}), ...(jointReinforcement ? { jointReinforcement: { ...jointReinforcement, product: UNSHARED, source: UNSHARED } } : {}), ...(known(supportId) ? { supportId } : {}), ...(known(aboveId) ? { aboveId } : {}),
+    ...(steps ? { steps: steps.map(({ supportId: s, ...x }) => ({ ...x, ...(known(s) ? { supportId: s } : {}) })) } : {}), ...(bondSource ? { bondSource: UNSHARED } : {}), ...(anchors ? { anchors: { ...anchors, source: UNSHARED } } : {}), ...(movementJoints ? { movementJoints: { ...movementJoints, source: UNSHARED } } : {}), ...(jointReinforcement ? { jointReinforcement: { ...jointReinforcement, product: UNSHARED, source: UNSHARED } } : {}), ...(known(supportId) ? { supportId } : {}), ...(known(aboveId) ? { aboveId } : {}),
   }, out);
   return refused ? {} : Object.fromEntries(Object.entries(out).flatMap(([k, v]) => (v === null ? [] : [[k, v]])));
 }

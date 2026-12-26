@@ -17,11 +17,11 @@ export const MASONRY_WALL_BODY: ClassSolidsRow = {
   solids(el, ctx) {
     const read = ctx.detail === "coarse" ? null : masonryWallOf(ctx.elements, el);
     if (!read) return [];
-    const courses = new Map<number, { outline: ReturnType<typeof masonrySolids>[number]["outline"]; z0: number; z1: number }[]>();
+    const courses = new Map<number, { outline: ReturnType<typeof masonrySolids>[number]["outline"]; z0: number; z1: number; tilt1?: ReturnType<typeof masonrySolids>[number]["tilt1"] }[]>();
     for (const s of masonrySolids(read)) {
       const k = Math.floor((s.z0 - read.baseMm) / 203.2 + 1e-6);
       const list = courses.get(k) ?? [];
-      list.push({ outline: s.outline, z0: ctx.floorMm + s.z0, z1: ctx.floorMm + s.z1 });
+      list.push({ outline: s.outline, z0: ctx.floorMm + s.z0, z1: ctx.floorMm + s.z1, ...(s.tilt1 ? { tilt1: s.tilt1 } : {}) });
       courses.set(k, list);
     }
     return [...courses.values()].map((blocks): ClassSolidPart => ({ shape: { form: "prisms", blocks, category: "structure", role: "architecture" } }));
@@ -97,6 +97,7 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
         ["Strengths", d ? `f'm ${d.material.fmPsi} psi, fy ${d.material.fyPsi} psi` : "NOT STATED"], ["Lap", l.lapIn ? say(l.lapIn * 25.4) : "NOT STATED"],
         ["Dowels", l.dowels ? `No. ${l.dowels.size}, ${say(l.dowels.embedIn * 25.4)} below and ${say(l.dowels.projectIn * 25.4)} above` : "NOT STATED"], ["Support", print(read.support.why)],
         ...(l.movementJoints ? [["Movement joints", `${movement.length ? movement.map((j) => say((j.u0 + j.u1) / 2 - read.startMm)).join(", ") : "none"} from the first face, ${l.movementJoints.widthIn} in wide, bond beam bars ${l.movementJoints.beamBars === "cut" ? "cut" : `through with ${l.movementJoints.sleeveIn} in sleeves`}: ${print(l.movementJoints.source)}`]] : []),
+        ...(l.steps ? [["Base steps", l.steps.map((x) => `${say(x.riseIn * 25.4)} up from ${say(x.atIn * 25.4)}`).join(", ")]] : []),
         ...(l.jointReinforcement ? [["Joint reinforcement", `every ${l.jointReinforcement.everyCourses} course${l.jointReinforcement.everyCourses > 1 ? "s" : ""}, ${l.jointReinforcement.wireIn} in side wires ${l.jointReinforcement.widthIn} in wide, ${l.jointReinforcement.lapIn} in laps, not counted for strength: ${print(l.jointReinforcement.product)}`]] : []),
         ...(read.support.id && read.quantities.weightLb !== null ? [["Service weight", `${Math.round(read.quantities.weightLb).toLocaleString("en-US")} lb, ${tenth(read.quantities.facePsf ?? 0)} psf`]] : []),
       ] : [["-", "NOT STATED"]] },

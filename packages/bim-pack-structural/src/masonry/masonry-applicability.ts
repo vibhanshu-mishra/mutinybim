@@ -17,6 +17,7 @@ export type MasonryCheckedPart =
 /** Why a check of this part doesn't hold for the wall as laid, or null when it does. */
 export function masonryNotApplicable(laid: MasonryWallResult, layout: MasonryLayout, part: MasonryCheckedPart): string | null {
   if (layout.bond === "stack") return "Laid in stack bond. These checks are written for running bond. Not checked.";
+  if (laid.shaped) return "The wall's base steps, or its top steps or slopes, and these checks take one height. Not checked: state each level length as its own wall to check it.";
   if (part.kind === "wall") return null;
   if (part.kind === "segment" && laid.units.some((u) => u.nominalHighIn !== undefined)) return "The wall has a half-high course, and the heights between horizontal bars are read in 8 in courses. Not checked in plane.";
   const joint = laid.joints.find((j) => meets([j.u0 / 25.4, j.u1 / 25.4], part.over));
