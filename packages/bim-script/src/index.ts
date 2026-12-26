@@ -92,6 +92,7 @@ export type { FloorFramingInfo, FloorGirderSpec, FloorMemberDesignInfo, FloorMem
 export type { FrameRoofSpec, RoofFramingInfo, RoofMemberDesignInfo, RoofMemberDesignSpec, RoofMemberInfo } from "./kit-roof-framing";
 export type { GravityTransferInfo, GravityTransferSpec, StatedLoad, TransferForces } from "./kit-gravity-transfer";
 export type { LateralSystemInfo, LateralSystemSpec } from "./kit-lateral";
+export type { ConnectorCatalogChangeInfo, ConnectorCatalogInfo, ConnectorCatalogSpec, ConnectorComparisonInfo } from "./kit-connector-catalog";
 export type { ConnectorPointInfo, ConnectorSetInfo, ConnectorSetSpec } from "./kit-connectors";
 export type { FoundationColumnSpec, FoundationInfo, FoundationSpec, FoundationWallSpec, LaidFoundation } from "./kit-foundation-layout";
 export type { FoundationDepthInfo, FoundationDepthSpec } from "./kit-foundation-depth";

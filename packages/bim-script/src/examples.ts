@@ -1325,6 +1325,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "foundation", "footing", "strip footing", "combined footing", "plain concrete", "gravity load", "load path", "uplift", "soil bearing", "subgrade reaction", "ASCE 7", "ACI 318", "replace", "residential"],
   },
   {
+    name: "connector-catalog",
+    title: "Wood connectors from a maker's document: read, compare, choose, revise",
+    builds: "Reads a made-up maker's hanger table (CSV) into a catalog with its document, revision and terms of use, leaving out one bad record with its row and reason. Compares every hanger on a framed floor's hung headers and tail joists, copies the picks into the connector set and chooses them, then previews a revision that lowers a capacity, writes it and shows that nothing is swapped. SAMPLE values throughout.",
+    topics: ["structural", "wood", "connector", "catalog", "manufacturer", "evaluation report", "import", "CSV", "joist hanger", "compare products", "revision", "stale", "species", "specific gravity", "hardware", "residential"],
+  },
+  {
     name: "residential-wood-design",
     title: "Residential wood design: SDPWS shear walls, connectors and fire blocking",
     builds: "Builds a 24 ft x 16 ft wood house (2x6 walls on strip footings, a framed second floor with a stair hole, a stair hall wall framed past the floor) and designs it under its own Codes of Record: shear walls and a floor diaphragm by SDPWS 2021 from a stated panel assembly and nominal unit shear, with aspect ratio, deflection and drift; a library of the engineer's own SAMPLE connectors matched to the reactions at hung headers, tail joists and hold-downs, each chosen explicitly and going stale when a load changes; and fire blocks by IRC 2021 R302.11 where the hall wall's stud spaces pass the floor, saved as parts. Every value is a sample.",

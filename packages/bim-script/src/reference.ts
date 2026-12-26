@@ -276,9 +276,9 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.chooseConnector",
-    summary: "Choose a product for a connection and record what it was chosen for, so a later change to its loads, members or values reads as stale. A product that fails a check is refused unless despite gives the engineer's reason; its findings stay. Nothing else ever chooses or swaps a connector.",
+    summary: "Choose a product for a connection and record what it was chosen for, so a later change to its loads, members or values reads as stale. A product that fails a check is refused unless despite gives the engineer's reason; its findings stay. A product with restrictions from its source passes only when restrictionsMet says what confirms them here. Nothing else ever chooses or swaps a connector.",
     topics: ["structural", "wood", "connector", "hardware", "joist hanger", "hanger", "hold-down", "strap", "tie", "hurricane tie", "post base", "post cap", "roof to wall", "anchor", "fastener", "nail", "manufacturer", "evaluation report", "capacity", "demand", "uplift", "load duration", "residential"],
-    signature: "chooseConnector(ctx: ScriptContext, id: string, choice: { readonly connection: string; readonly product: string; readonly despite?: string }): void",
+    signature: "chooseConnector(ctx: ScriptContext, id: string, choice: { readonly connection: string; readonly product: string; readonly despite?: string; readonly restrictionsMet?: string }): void",
     example: kitExampleSource("residential-wood-design"),
   },
   {
@@ -294,6 +294,48 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
     topics: ["structural", "wood", "connector", "hardware", "joist hanger", "hanger", "hold-down", "strap", "tie", "hurricane tie", "post base", "post cap", "roof to wall", "anchor", "fastener", "nail", "manufacturer", "evaluation report", "capacity", "demand", "uplift", "load duration", "residential"],
     signature: "connectorSets(ctx: ScriptContext): ConnectorSetInfo[]",
     example: kitExampleSource("residential-wood-design"),
+  },
+  {
+    name: "structural.connectorRecords",
+    summary: "Read a maker's connector records from a CSV table's text: one row for each capacity. Columns: model, use, basis, direction, capacity_lb, fasteners (14 x 16d common into header; 6 x 16d common into joist) are needed; duration or time_effect, sg (the least wood specific gravity), width_min_in to onto_max_in, skew_max_deg, slope_max_deg, service, restrictions, interaction and page as its source gives them. A column it doesn't know refuses the file. A record with anything wrong is left out whole and listed in refused with its row and why. Use only a table the project has the right to use.",
+    topics: ["structural", "wood", "connector", "catalog", "manufacturer", "evaluation report", "hanger", "hold-down", "post base", "hardware", "capacity", "revision", "import", "CSV", "compare"],
+    signature: "connectorRecords(ctx: ScriptContext, csv: string): { readonly records: ConnectorRecords; readonly refused: readonly { readonly model: string; readonly row: number; readonly why: string }[] }",
+    example: kitExampleSource("connector-catalog"),
+  },
+  {
+    name: "structural.connectorCatalog",
+    summary: "Keep the records of one manufacturer's document in the model: source (maker, document, revision, and obtained: how the project came by the values and on what terms) and records by model number. No maker's values come with the kit. With the id of a catalog, rewrites it; no connector set changes by that. A new one needs a level.",
+    topics: ["structural", "wood", "connector", "catalog", "manufacturer", "evaluation report", "hanger", "hold-down", "post base", "hardware", "capacity", "revision", "import", "CSV", "compare"],
+    signature: "connectorCatalog(ctx: ScriptContext, spec: ConnectorCatalogSpec): string",
+    example: kitExampleSource("connector-catalog"),
+  },
+  {
+    name: "structural.connectorCatalogChanges",
+    summary: "Tell what a new revision would change in a catalog before writing it: models added, removed and changed, each capacity that goes down, and the connections using a copy. It writes nothing.",
+    topics: ["structural", "wood", "connector", "catalog", "manufacturer", "evaluation report", "hanger", "hold-down", "post base", "hardware", "capacity", "revision", "import", "CSV", "compare"],
+    signature: "connectorCatalogChanges(ctx: ScriptContext, id: string, next: { readonly source: ConnectorCatalogSource; readonly records: ConnectorRecords }): ConnectorCatalogChangeInfo[]",
+    example: kitExampleSource("connector-catalog"),
+  },
+  {
+    name: "structural.connectorCatalogs",
+    summary: "Every connector catalog in the model, with its document, its records and the connector sets that hold copies of them, each with what is out of date (revised, dropped, edited, superseded).",
+    topics: ["structural", "wood", "connector", "catalog", "manufacturer", "evaluation report", "hanger", "hold-down", "post base", "hardware", "capacity", "revision", "import", "CSV", "compare"],
+    signature: "connectorCatalogs(ctx: ScriptContext): ConnectorCatalogInfo[]",
+    example: kitExampleSource("connector-catalog"),
+  },
+  {
+    name: "structural.compareConnectors",
+    summary: "Try a connector set's library and the catalogs' records side by side on one connection: those that pass first, with the governing load and capacity, how many fasteners, and why the others don't pass. The order is no recommendation. It copies and chooses none.",
+    topics: ["structural", "wood", "connector", "catalog", "manufacturer", "evaluation report", "hanger", "hold-down", "post base", "hardware", "capacity", "revision", "import", "CSV", "compare"],
+    signature: "compareConnectors(ctx: ScriptContext, id: string, connection: string, options?: { readonly catalogs?: readonly string[] }): ConnectorComparisonInfo[]",
+    example: kitExampleSource("connector-catalog"),
+  },
+  {
+    name: "structural.adoptConnector",
+    summary: "Copy a catalog's record into a connector set's library so structural.chooseConnector can choose it. A name already there is refused unless replace is true; connections using it then read as stale until chosen again.",
+    topics: ["structural", "wood", "connector", "catalog", "manufacturer", "evaluation report", "hanger", "hold-down", "post base", "hardware", "capacity", "revision", "import", "CSV", "compare"],
+    signature: "adoptConnector(ctx: ScriptContext, id: string, record: { readonly catalog: string; readonly model: string; readonly as?: string; readonly replace?: boolean }): string",
+    example: kitExampleSource("connector-catalog"),
   },
   {
     name: "structural.steelWall",
@@ -2762,13 +2804,17 @@ export interface ConnectorProduct {
   readonly use: readonly ("joist_hanger" | "beam_to_post" | "post_base" | "post_cap" | "hold_down" | "strap" | "tie" | "roof_to_wall" | "anchor" | "fastener_assembly")[];
   readonly basis: "asd" | "lrfd";
   /** What each value is published for: duration, the load duration factor (NDS Table 2.3.2, at most 1.6), for ASD; timeEffect, the time effect factor (NDS Table N3, 0.6 where it holds for every load), for LRFD. */
-  readonly capacities: readonly { readonly direction: "down" | "up" | "along" | "across"; readonly lb: number; readonly duration?: number; readonly timeEffect?: number; readonly source?: string }[];
+  readonly capacities: readonly { readonly direction: "down" | "up" | "along" | "across"; readonly lb: number; readonly duration?: number; readonly timeEffect?: number; /** The least wood specific gravity it holds for, where the source gives values by species. */ readonly sg?: number; readonly source?: string }[];
   readonly fasteners: readonly ConnectorFastener[];
   /** Actual sizes it takes, inches. */
   readonly fits?: { readonly width?: readonly [number, number]; readonly depth?: readonly [number, number]; readonly onto?: readonly [number, number] };
   readonly limits?: { readonly skewDeg?: number; readonly slopeDeg?: number; readonly service?: readonly string[] };
   readonly interaction?: { readonly rule: "linear"; readonly source: string };
+  /** Conditions its source sets that the model can't check. A connection answers for them in restrictionsMet. */
+  readonly restrictions?: readonly string[]; readonly page?: string;
   readonly drawn?: readonly [number, number, number];
+  /** Written by adoptConnector. */
+  readonly from?: { readonly catalog: string; readonly model: string; readonly digest: string };
 }
 export interface ConnectorConnection {
   readonly id: string; readonly product?: string;
@@ -2776,6 +2822,9 @@ export interface ConnectorConnection {
   readonly service?: string; readonly fasteners?: readonly ConnectorFastener[];
   readonly demands?: readonly { readonly direction: "down" | "up" | "along" | "across"; readonly lb: number; readonly basis: "asd" | "lrfd"; readonly duration?: number; readonly timeEffect?: number; readonly source: string; readonly combination?: string }[];
   readonly anchorage?: { readonly basis: "asd" | "lrfd"; readonly up?: number; readonly along?: number; readonly source: string };
+  /** Specific gravity of the lighter wood it is fastened to. */
+  readonly sg?: { readonly value: number; readonly source: string };
+  readonly restrictionsMet?: { readonly product: string; readonly source: string };
   readonly chosenFor?: string;
 }
 export interface ConnectorSetSpec {
@@ -2801,6 +2850,23 @@ export interface ConnectorSetInfo {
   }[];
   readonly unconnected: readonly string[];
   readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly ids: readonly string[] }[];
+}
+export interface ConnectorCatalogSource {
+  readonly maker: string; readonly document: string; readonly revision: string; readonly validUntil?: string;
+  readonly obtained: { readonly how: "typed_from_document" | "file_from_maker" | "licensed_dataset"; readonly statement: string };
+  readonly supersededBy?: string;
+}
+/** By model number: a ConnectorProduct without what the document says for all of them. */
+export type ConnectorRecords = Readonly<Record<string, Omit<ConnectorProduct, "origin" | "maker" | "model" | "source" | "revision" | "from">>>;
+export interface ConnectorCatalogSpec { readonly source: ConnectorCatalogSource; readonly records: ConnectorRecords; readonly level?: string; readonly id?: string }
+export interface ConnectorCatalogInfo {
+  readonly id: string; readonly source: ConnectorCatalogSource | null; readonly records: ConnectorRecords; readonly problems: readonly string[];
+  readonly uses: readonly { readonly set: string; readonly product: string; readonly model: string; readonly connections: readonly string[]; readonly issue: string | null }[];
+}
+export interface ConnectorCatalogChangeInfo { readonly model: string; readonly change: "added" | "removed" | "changed"; readonly fields: readonly string[]; readonly lower: readonly string[]; readonly affects: readonly string[] }
+export interface ConnectorComparisonInfo {
+  readonly product: string | null; readonly catalog: string | null; readonly model: string; readonly maker: string | null; readonly revision: string | null;
+  readonly fits: boolean; readonly worst: number | null; readonly governing: string | null; readonly fasteners: number; readonly why: readonly string[];
 }
 export interface SteelWallSpec {
   readonly wallId: string;

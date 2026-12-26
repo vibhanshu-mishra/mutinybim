@@ -3,12 +3,12 @@ import { unitSystemOf, type ModelState } from "@permitzip/bim-kernel";
 import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import type { BlockDependencyDef } from "@permitzip/bim-pack/runtime";
 import { printableCalcText as print } from "../calc-words";
-import { isConnectorSet, type ConnectorFastener } from "./connector-settings";
+import { isConnectorSet } from "./connector-settings";
+import { capacityWords, fastenerWords } from "./connector-words";
 import { connectorSetOf } from "./connectors-from-model";
 
 /** `struct.connector_schedule`: the connector schedule, each connection's governing check, the products as stated and what is open. */
 export const CONNECTOR_SHEET_ID = "struct.connector_schedule";
-const nails = (fs: readonly ConnectorFastener[]) => fs.map((f) => `${f.count} ${f.type} into ${f.into}`).join("; ") || "NOT STATED";
 
 export function connectorSheetSpec(model: ModelState, request: CalcSheetBuildRequest): CalcSheetSpec | { readonly refused: string } {
   const el = request.subjectId ? model.elements[request.subjectId] : undefined;
@@ -30,7 +30,7 @@ export function connectorSheetSpec(model: ModelState, request: CalcSheetBuildReq
     sections: [
       { title: "Connector schedule", headers: ["Mark", "Product", "Maker", "Use", "Places", "At", "Fasteners", "Choice"], rows: read.connections.map((c) => [
         c.id, c.product ? print(c.product.model) : "NOT CHOSEN", c.product ? print(c.product.maker ?? "engineer-defined") : "-", c.product?.use.join(", ").replace(/_/g, " ") ?? "-", String(c.points.length),
-        print(c.points.slice(0, 4).map((p) => p.label).join(", ") + (c.points.length > 4 ? ` +${c.points.length - 4}` : "")), print(c.product ? nails(c.product.fasteners) : "-"), c.choice === "current" ? "recorded" : c.choice === "stale" ? "STALE" : c.choice === "none" ? "-" : "not recorded",
+        print(c.points.slice(0, 4).map((p) => p.label).join(", ") + (c.points.length > 4 ? ` +${c.points.length - 4}` : "")), print(c.product ? fastenerWords(c.product.fasteners) : "-"), c.choice === "current" ? "recorded" : c.choice === "stale" ? "STALE" : c.choice === "none" ? "-" : "not recorded",
       ]) },
       { title: "Governing check of each connection", headers: ["Mark", "At", "Load", "Demand", "Capacity", "Ratio", "Result"], rows: read.connections.map((c) => {
         // Over capacity first, then a load that isn't checked, so a passing one never stands for it.
@@ -38,7 +38,7 @@ export function connectorSheetSpec(model: ModelState, request: CalcSheetBuildReq
         const k = [...c.checks].sort((a, b) => rank(a.status) - rank(b.status) || (b.ratio ?? -1) - (a.ratio ?? -1) || b.demand.lb - a.demand.lb)[0];
         return [c.id, k ? print(k.point.split("/").slice(1).join(" ")) : "-", k ? print(k.demand.name) : "-", k ? `${Math.round(k.demand.lb)} lb ${k.demand.direction}` : "-", k?.capacity ? `${k.capacity} lb` : "not stated", k?.ratio != null ? k.ratio.toFixed(2) : "-", c.status === "ok" ? "OK" : c.status === "over" ? "OVER" : "NOT COMPLETE"];
       }) },
-      { title: "Products (as stated)", headers: ["Name", "Model", "Origin", "Capacities", "Number", "Source"], rows: used.flatMap((id) => { const p = read.settings.library[id]; return p ? [[id, print(p.model), p.origin === "manufacturer" ? "manufacturer" : "engineer-defined", print(p.capacities.map((c) => `${c.direction} ${c.lb} lb${c.duration ?? c.timeEffect ? ` at ${c.duration ?? c.timeEffect}` : ""}`).join("; ") || "NONE STATED") + ` (${p.basis.toUpperCase()})`, String(count(id)), print(`${p.source}${p.revision ? `, ${p.revision}` : ""}`)]] : []; }) },
+      { title: "Products (as stated)", headers: ["Name", "Model", "Origin", "Capacities", "Number", "Source"], rows: used.flatMap((id) => { const p = read.settings.library[id]; return p ? [[id, print(p.model), p.origin === "manufacturer" ? "manufacturer" : "engineer-defined", print(capacityWords(p)), String(count(id)), print(`${p.source}${p.revision ? `, ${p.revision}` : ""}`)]] : []; }) },
       { title: "Open items", headers: ["Severity", "Item"], rows: read.findings.length ? read.findings.slice(0, 40).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },
     ],
     result: { key: "places", label: "Connections placed (a schedule, not a design of the connections' wood or concrete)" },
