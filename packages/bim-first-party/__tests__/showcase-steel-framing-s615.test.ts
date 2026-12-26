@@ -26,7 +26,7 @@ const steel = (m: ModelState, id: string = south) => withModelStatePacks(m, () =
 const lint = (m: ModelState) => withModelStatePacks(m, () => { const e = new LintEngine(); e.build(m, []); return e.check({ config: DEFAULT_LINT_CONFIG }).filter((f) => f.elementIds.some((id) => (ids.steel as readonly string[]).includes(id))); });
 const change = (m: ModelState, edit: (s: CfsWallSettingsInput) => CfsWallSettingsInput, id: string = south): ModelState => {
   const { settings: s } = readCfsWallSettings(el(m, id));
-  const out = cfsWallValues(edit({ wallId: s.wallId!, layout: s.layout!, design: s.design!, products: s.products, ...(s.rollFormer ? { rollFormer: s.rollFormer } : {}), ...(s.fasteners ? { fasteners: s.fasteners } : {}) }));
+  const out = cfsWallValues(edit({ wallId: s.wallId!, layout: s.layout!, design: s.design!, products: s.products, ...(s.rollFormer ? { rollFormer: s.rollFormer } : {}), ...(s.fasteners ? { fasteners: s.fasteners } : {}), ...(s.systems ? { systems: s.systems } : {}) }));
   if ("refused" in out) throw new Error(out.refused);
   return run(model, { type: "set_element_values", elementIds: [id], values: out.values } as Command);
 };
@@ -38,9 +38,11 @@ describe("Showcase S-615", () => {
     const r = steel(model);
     expect([...new Set(r.design.map((d) => `${d.target}: ${d.status}, ${d.why}`))].filter((x) => !x.includes(": ok,"))).toEqual([]);
     expect(new Set(r.coverage.map((c) => c.key)).size).toBe(r.members.length);
-    // Passing members leave the wall open while uplift and the lateral system are not settled.
-    expect([r.engineering, r.unresolved.length]).toEqual(["open", 2]);
-    for (const t of ["Common studs", "End studs", "Bridging as bracing", "Header at S615-D1", "Jacks at S615-D1", "Kings at S615-D1", "Header at S615-N1", "Jacks at S615-N1", "Kings at S615-N1"]) expect(r.design.map((d) => d.target)).toContain(t);
+    // The south wall works out its uplift and its bracing. Passing members leave the others open while neither is settled.
+    expect([r.engineering, r.unresolved]).toEqual(["complete", []]);
+    expect([steel(model, east).engineering, steel(model, east).unresolved.length]).toEqual(["open", 2]);
+    expect(r.items.filter((i) => i.status === "worked_out")).toHaveLength(6);
+    for (const t of ["Common studs", "End studs", "Bridging as bracing", "Header at S615-D1, as assembled", "Jacks at S615-D1", "Kings at S615-D1", "Header at S615-N1, as assembled", "Jacks at S615-N1", "Kings at S615-N1"]) expect(r.design.map((d) => d.target)).toContain(t);
     expect(lint(model).filter((f) => f.severity === "error").map((f) => f.message)).toEqual([]);
   });
 
@@ -119,7 +121,7 @@ describe("Showcase S-615", () => {
       const guest = playCopy(model).model;
       expect(steel(guest, south).members.length).toBeGreaterThan(8);
       expect(steel(guest, south).members.map((m) => m.boxes)).toEqual(steel(model, south).members.map((m) => m.boxes));
-      expect(JSON.stringify(guest.elements[south])).not.toMatch(/Synthetic|studAxialLb|cfs_design|cfs_products|coating/);
+      expect(JSON.stringify(guest.elements[south])).not.toMatch(/Synthetic|studAxialLb|cfs_design|cfs_products|cfs_systems|coating/);
     });
   });
 

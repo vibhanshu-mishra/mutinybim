@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { BimElement } from "@permitzip/bim-kernel";
 import {
-  checkMasonryLintel, checkMasonryShearWall, checkMasonryWall, isMasonryWall, MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonryLintelSchema, masonryModule, masonryShearWallSchema, masonryWallIndex, masonryWallOf, masonryWallSchema, masonryWallValues, otherWallMaterial, readMasonryWallSettings, storedMasonryLayout,
-  type MasonryCheck, type MasonryLintelInput, type MasonryOpenItem, type MasonryQuantities, type MasonryResult, type MasonryShearWallInput, type MasonrySupport, type MasonryWallInput, type MasonryWallSettingsInput,
+  checkMasonryAnchor, checkMasonryFootingDowels, checkMasonryJunction, checkMasonryLintel, checkMasonryLintelAllowable, checkMasonryPlainWall, checkMasonryShearWall, checkMasonryShearWallAllowable, checkMasonryWall, checkMasonryWallAllowable, isMasonryWall, lintelTagPlaces, MASONRY_LINTEL_STYLE_NAME, MASONRY_LINTEL_TAG_STYLE,
+  masonryAnchorSchema, masonryFootingDowelSchema, masonryJunctionSchema, masonryLintelAllowableSchema, masonryPlainWallSchema, masonryShearWallAllowableSchema, masonryWallAllowableSchema, MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonryLintelSchema, masonryModule, masonryShearWallSchema, masonryWallIndex, masonryWallOf, masonryWallSchema, masonryWallValues, otherWallMaterial, readMasonryWallSettings, storedMasonryLayout,
+  type MasonryAnchorInput, type MasonryFootingDowelInput, type MasonryJunctionInput, type MasonryLintelAllowableInput, type MasonryPlainWallInput, type MasonryShearWallAllowableInput, type MasonryWallAllowableInput,
+  type MasonryCheck, type MasonryJunction, type VeneerQuantities, type MasonryLintelInput, type MasonryOpenItem, type MasonryQuantities, type MasonryResult, type MasonryShearWallInput, type MasonrySupport, type MasonryWallInput, type MasonryWallSettingsInput,
 } from "@permitzip/bim-pack-structural";
 import { measure, measureIn, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
+import { documents } from "./kit-documents";
 import { elementsOf, unitsOf } from "./kit-wall-framing";
 import { assertKnownOptions, knownOptionKeys } from "./option-keys";
 
@@ -39,8 +42,14 @@ export interface MasonryWallInfo {
   readonly courses: number;
   readonly units: readonly { readonly key: string; readonly kind: string; readonly course: number; readonly fromMm: number; readonly lengthMm: number }[];
   readonly bars: readonly { readonly key: string; readonly role: string; readonly size: number | null; readonly lengthMm: number; readonly openingId: string | null }[];
-  readonly lintels: readonly { readonly openingId: string; readonly clearMm: number; readonly depthMm: number; readonly bearingMm: readonly [number, number]; readonly type: "masonry" | "precast"; readonly inBondBeam: boolean }[];
+  readonly lintels: readonly { readonly openingId: string; /** As stated: L1. Null when the lintel has none. */ readonly mark: string | null; readonly clearMm: number; readonly depthMm: number; readonly bearingMm: readonly [number, number]; readonly type: "masonry" | "precast"; readonly inBondBeam: boolean }[];
   readonly bondBeams: readonly { readonly course: number; readonly continuous: boolean; readonly runs: number }[];
+  /** Movement joints: their middles from the wall's first face. */
+  readonly joints: readonly { readonly key: string; readonly kind: string; readonly atMm: number; readonly widthMm: number }[];
+  /** The veneer on its side: its own quantities, never in the wall's. Null without one. */
+  readonly veneer: VeneerQuantities | null;
+  /** How it is joined to each wall it meets. `laid` false: only described, so no bar or joint is there. */
+  readonly junctions: readonly MasonryJunction[];
   readonly quantities: MasonryQuantities;
   readonly support: MasonrySupport;
   readonly code: string;
@@ -63,8 +72,11 @@ function info(ctx: ScriptContext, call: string, el: BimElement): MasonryWallInfo
     id: r.id, wallId: r.wallId, complete: r.complete, courses: r.courses, quantities: r.quantities, support: r.support, choice: r.choice, engineering: r.engineering, separate: r.items, unresolved: r.unresolved, despite: r.despite,
     units: r.units.map((u) => ({ key: u.key, kind: u.kind, course: u.course, fromMm: u.u0, lengthMm: u.u1 - u.u0 })),
     bars: r.bars.map((b) => ({ key: b.key, role: b.role, size: b.size, lengthMm: b.lengthIn * 25.4, openingId: b.openingId ?? null })),
-    lintels: r.lintels.map((p) => ({ openingId: p.openingId, clearMm: p.clearIn * 25.4, depthMm: p.depthIn * 25.4, bearingMm: [p.bearingIn[0] * 25.4, p.bearingIn[1] * 25.4], type: p.made.type ?? "masonry", inBondBeam: p.inBondBeam })),
+    lintels: r.lintels.map((p) => ({ openingId: p.openingId, mark: p.lintelMark ?? null, clearMm: p.clearIn * 25.4, depthMm: p.depthIn * 25.4, bearingMm: [p.bearingIn[0] * 25.4, p.bearingIn[1] * 25.4], type: p.made.type ?? "masonry", inBondBeam: p.inBondBeam })),
     bondBeams: r.bondBeams.map((b) => ({ course: b.course, continuous: b.continuous, runs: b.runs.length })),
+    joints: r.joints.map((j) => ({ key: j.key, kind: j.kind, atMm: (j.u0 + j.u1) / 2 - r.startMm, widthMm: j.u1 - j.u0 })),
+    junctions: r.junctions,
+    veneer: r.veneer?.quantities ?? null,
     code: r.code.ok ? `TMS 402-${r.code.record.edition}` : r.code.reason,
     design: r.design.map((d) => ({ target: d.target, status: d.status, worst: d.result?.worst ?? null, why: d.why, checks: d.result?.checks ?? [] })),
     findings: r.findings.map((f) => ({ severity: f.severity, code: f.code, message: f.message })),
@@ -77,7 +89,12 @@ function parsed<T>(call: string, r: { success: true; data: T } | { success: fals
   return fail(call, i ? `${i.path.map(String).join(".") || "input"}: ${i.message}` : "the input can't be read.");
 }
 
-export type MasonryCheckInput = { readonly wall: MasonryWallInput } | { readonly shearWall: MasonryShearWallInput } | { readonly lintel: MasonryLintelInput };
+export type MasonryCheckInput = { readonly wall: MasonryWallInput } | { readonly shearWall: MasonryShearWallInput } | { readonly lintel: MasonryLintelInput }
+  /** Allowable stress design: service loads. */
+  | { readonly wallAllowable: MasonryWallAllowableInput } | { readonly shearWallAllowable: MasonryShearWallAllowableInput } | { readonly lintelAllowable: MasonryLintelAllowableInput }
+  /** Unreinforced, by either method. */
+  | { readonly plainWall: MasonryPlainWallInput }
+  | { readonly anchor: MasonryAnchorInput } | { readonly footingDowels: MasonryFootingDowelInput } | { readonly junction: MasonryJunctionInput };
 
 export const masonry = {
   /** Build a straight wall in concrete masonry, or rewrite a set by its id. Returns the set's id. */
@@ -147,6 +164,25 @@ export const masonry = {
     ctx.edit({ type: "set_element_values", elementIds: [el.id], values: encoded.values });
   },
 
+  /**
+   * Tag the lintels of one masonry wall in a section or elevation: mark, size, bearing, reinforcement and the sheet the
+   * lintel schedule is on, read from the lintel as laid. A lintel the view already tags is left alone. `styleId` is a tag
+   * style of the project; left out, the "Masonry lintel" preset is added once and used. Returns the new tags' ids.
+   */
+  tagMasonryLintels(ctx: ScriptContext, id: string, options: { readonly view: string; readonly styleId?: string }): string[] {
+    const call = "structural.tagMasonryLintels";
+    assertKnownOptions(options, knownOptionKeys<typeof options>({ view: true, styleId: true }), call);
+    const el = setElement(ctx, call, id);
+    const elements = elementsOf(ctx);
+    const places = lintelTagPlaces(elements, el.id, options.view) ?? fail(call, `${options.view} is not a section or elevation.`);
+    const tagged = new Set(Object.values(elements).flatMap((x) => (x.kind === "drawing_item" && !x.deleted && x.ownerId === options.view && x.tag ? [x.tag.elementId] : [])));
+    const open = places.filter((p) => !tagged.has(p.openingId));
+    if (!open.length) return [];
+    const styleId = options.styleId ?? documents.tagStyles(ctx).find((s) => s.name === MASONRY_LINTEL_STYLE_NAME)?.id ?? documents.tagStyle(ctx, { preset: MASONRY_LINTEL_TAG_STYLE, mask: true });
+    const mm = (p: { readonly x: number; readonly y: number }) => ({ x: measure("length", p.x, "mm"), y: measure("length", p.y, "mm") });
+    return open.map((p) => documents.tag(ctx, { view: options.view, element: p.openingId, at: mm(p.at), anchorPoint: mm(p.anchorPoint), leader: true, styleId }));
+  },
+
   /** The nearest sizes on the 8 in masonry module, at or under and at or over the one asked for: a wall height, a length face to face, or an opening. */
   masonryModule(kind: "height" | "length" | "opening", size: Measure, jointIn = 0.375): { readonly under: Measure | null; readonly over: Measure; readonly modules: number; readonly onModule: boolean } {
     const sizeIn = measureIn(size, "in");
@@ -155,12 +191,20 @@ export const masonry = {
     return { under: m.underIn === null ? null : measure("length", m.underIn, "in"), over: measure("length", m.overIn, "in"), modules: m.modules, onModule: m.onModule };
   },
 
-  /** Check a wall strip, a shear wall segment or a lintel to TMS 402-16, as the three struct.masonry calcs do. */
+  /** Check one part to TMS 402 as the struct.masonry calcs do: a wall strip, a shear wall segment or a lintel by either method, an unreinforced wall, an anchor bolt, dowels in a footing, or two walls that meet. `edition` is 2016 when left out. */
   masonryCheck(input: MasonryCheckInput): MasonryResult {
     const call = "structural.masonryCheck";
     const r = "wall" in input ? checkMasonryWall(parsed(call, masonryWallSchema.safeParse(input.wall)))
       : "shearWall" in input ? checkMasonryShearWall(parsed(call, masonryShearWallSchema.safeParse(input.shearWall)))
-        : "lintel" in input ? checkMasonryLintel(parsed(call, masonryLintelSchema.safeParse(input.lintel))) : fail(call, "give wall, shearWall or lintel.");
+        : "lintel" in input ? checkMasonryLintel(parsed(call, masonryLintelSchema.safeParse(input.lintel)))
+          : "wallAllowable" in input ? checkMasonryWallAllowable(parsed(call, masonryWallAllowableSchema.safeParse(input.wallAllowable)))
+            : "shearWallAllowable" in input ? checkMasonryShearWallAllowable(parsed(call, masonryShearWallAllowableSchema.safeParse(input.shearWallAllowable)))
+              : "lintelAllowable" in input ? checkMasonryLintelAllowable(parsed(call, masonryLintelAllowableSchema.safeParse(input.lintelAllowable)))
+                : "plainWall" in input ? checkMasonryPlainWall(parsed(call, masonryPlainWallSchema.safeParse(input.plainWall)))
+                  : "anchor" in input ? checkMasonryAnchor(parsed(call, masonryAnchorSchema.safeParse(input.anchor)))
+                    : "footingDowels" in input ? checkMasonryFootingDowels(parsed(call, masonryFootingDowelSchema.safeParse(input.footingDowels)))
+                      : "junction" in input ? checkMasonryJunction(parsed(call, masonryJunctionSchema.safeParse(input.junction)))
+                        : fail(call, "give wall, shearWall, lintel, wallAllowable, shearWallAllowable, lintelAllowable, plainWall, anchor, footingDowels or junction.");
     return "refused" in r ? fail(call, r.refused) : r;
   },
 };

@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { elementsOfKind, fineLengthText, levelOf, lengthText, querySurfaceProfile, wallBodyProfile, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
-import { drawnFootingThicknessMm, footingPlanOutline, footingTopMm } from "../bodies";
+import { elementsOfKind, fineLengthText, levelOf, lengthText, querySurfaceProfile, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
+import { footingPlanOutline, footingTopMm } from "../bodies";
 import { codeRecordFor, codeRecordIds, type CodeRecordRead } from "../code-record";
-import { readFootingSteps } from "../footing-outline";
-import { isStructuralWall, isWallFooting, overFooting } from "../stem-walls";
+import { readFootingSteps, toWorld } from "../footing-outline";
+import { masonryWallOf } from "../masonry/masonry-wall-from-model";
+import { masonryWallIndex } from "../masonry/masonry-wall-settings";
+import { isWallFooting } from "../stem-walls";
 import { framingSetsByWall } from "../wall-material";
 import { wallFramingOf } from "../wood-framing/wall-framing-from-model";
-import { depthCheck, placeSillBolts, type AnchorCriteria, type CoverRead, type DepthCheck } from "./embedment";
+import { concreteBodies, concreteUnder, footingDepthAt, seatedNear, toEdgeMm } from "./concrete-under";
+import { depthCheck, placeSillBolts, platePieces, shortWallBolts, type AnchorCriteria, type DepthCheck } from "./embedment";
 import { isFoundationDepth, readFoundationDepthSettings, type FoundationDepthSettings, type FoundationGrade } from "./foundation-depth-settings";
+import { checkSillAnchor, type AnchorItem, type AnchorPlace } from "./sill-anchor";
+import { nearestGroundMm, SLOPE_REACH_MM, SLOPE_SEEN_MM, slopesAlong, type GroundPoint, type SlopeRead } from "./slopes";
 
 /**
  * A foundation depth review read against its model: the cover over each
@@ -24,7 +29,14 @@ const IRC_MIN_DEPTH_IN = 12;
 /** IRC 2021 R403.1.6: bolt size, embedment, spacing, end distance and count for wood sills, before any seismic change. */
 const IRC_SILL = { diameterIn: 0.5, embedIn: 7, spacingIn: 72, endMaxIn: 12, endDiameters: 7, perPiece: 2 } as const;
 
-export const FOUNDATION_DEPTH_NOT_CHECKED = "Not checked: soil bearing, settlement, frost heave of adjoining work, slopes and setbacks, frost reaching in from the side where the ground falls away, bolt strength and concrete edge distance, joints in a sill plate longer than stock lumber, plate washers and the closer bolts of seismic braced walls.";
+/** R403.1.6.1 and R602.11.1: earthquake changes to sill bolts. */
+const IRC_SEISMIC = { spacingIn: 48, overStories: 2, washerIn: 3, washerThickIn: 0.229, slotOverIn: 3 / 16, slotIn: 1.75 } as const;
+/** R403.1.4.1 exceptions: free-standing accessory buildings, by floor area and eave height. */
+const ACCESSORY = { accessory_light_frame: { areaFt2: 600, eaveFt: 10 }, accessory_other: { areaFt2: 400, eaveFt: 10 } } as const;
+/** A footing this near a listed one, on its level, is taken to be the same job. */
+const NEARBY_MM = 20 * 304.8;
+
+export const FOUNDATION_DEPTH_NOT_CHECKED = "Not checked: soil bearing, settlement, frost heave of adjoining work, whether a slope is stable or drained, foundation height over the street gutter (IRC R403.1.7.3), the frost insulation itself, hold-downs, cross-grain bending of a plate, adhesive bond, and any footing not listed.";
 
 export interface FoundationDepthFinding { readonly code: string; readonly severity: "error" | "warning" | "info"; readonly message: string; readonly ids: readonly string[]; readonly at?: Vec2 }
 export interface FootingDepthRead {
@@ -32,39 +44,60 @@ export interface FootingDepthRead {
   /** From the lowest ground beside it down to its bottom. Its shallowest bottom, where it steps. */
   readonly coverMm: number | null;
   readonly at: Vec2 | null;
+  /** The deepest ground beside it over its bottom there, so a slope along it can be read. */
+  readonly mostCoverMm: number | null;
+  /** The shortest way from its bottom edge out to the ground, any direction. */
+  readonly nearestGroundMm: number | null;
   readonly frost: DepthCheck; readonly minimum: DepthCheck; readonly basis: string;
+  readonly slope: FootingSlope;
 }
-export interface SillBolt { readonly wallId: string; readonly plate: string; readonly at: Vec2; readonly plateBottomMm: number; readonly plateTopMm: number; /** The concrete it goes into, or null when none was found under it. */ readonly intoId: string | null }
-export interface SillPlateRead { readonly wallId: string; readonly plate: string; readonly lengthMm: number; readonly bolts: number; readonly widestGapMm: number; readonly why: string | null }
+/** Ground sloping steeper than 1 in 3 near a footing, against IRC 2021 R403.1.7. `worst`: the one with the least to spare. */
+export interface FootingSlope { readonly status: "met" | "short" | "excepted" | "not_checked" | "not_applicable"; readonly worst: SlopeRead | null; readonly at: Vec2 | null; readonly seenMm: number | null; readonly why: string }
+export interface SillBolt { readonly wallId: string; readonly plate: string; readonly at: Vec2; readonly plateBottomMm: number; readonly plateTopMm: number; /** The concrete it goes into, or null when none was found under it. */ readonly intoId: string | null; /** Its concrete, steel and plate checks, where a design is stated. */ readonly checks: readonly AnchorItem[] }
+export interface SillPlateRead { readonly wallId: string; readonly plate: string; readonly lengthMm: number; readonly bolts: number; readonly widestGapMm: number; readonly why: string | null; /** Bolts in block walls are laid out and checked by the masonry design, whose words these are. */ readonly byMasonry?: { readonly id: string; readonly status: "ok" | "over" | "not_checked"; readonly why: string } }
 export interface FoundationDepthRead {
   readonly id: string; readonly settings: FoundationDepthSettings | null; readonly code: CodeRecordRead;
   readonly footings: readonly FootingDepthRead[]; readonly plates: readonly SillPlateRead[]; readonly bolts: readonly SillBolt[]; readonly criteria: AnchorCriteria | null;
+  /** Where long plates are cut. */
+  readonly joints: readonly { readonly wallId: string; readonly at: Vec2 }[];
+  /** Footings nearby that nobody listed or left out. */
+  readonly unreviewed: readonly string[];
   readonly findings: readonly FoundationDepthFinding[];
   /** Everything listed was checked. Not a finding that it passed. */
   readonly complete: boolean;
   readonly dependsOn: readonly string[];
 }
 
+const boxOf = (o: readonly Vec2[]) => [Math.min(...o.map((p) => p.x)), Math.min(...o.map((p) => p.y)), Math.max(...o.map((p) => p.x)), Math.max(...o.map((p) => p.y))] as const;
 const markOf = (el: BimElement): string => {
   const v = "values" in el ? (el.values as Readonly<Record<string, unknown>> | undefined) : undefined;
   const mark = v?.mark ?? v?.["struct.wall_mark"];
   return typeof mark === "string" && mark ? mark : el.id;
 };
 
-/** The lowest ground along a footing's outline, over every surface given: exact between corners, not sampled. */
-function groundBeside(elements: Elements, outline: readonly Vec2[], grade: FoundationGrade | undefined): CoverRead {
+type Ground = { readonly ok: true; readonly coverMm: number; readonly mostMm: number; readonly groundMm: number; readonly bottomMm: number; readonly at: Vec2 } | { readonly ok: false; readonly why: string };
+
+/** The least cover all round a footing, over every surface given: exact between corners, not sampled. Where its bottom steps, the bottom there. */
+function groundBeside(elements: Elements, f: BimElement & { readonly kind: "component" }, outline: readonly Vec2[], topMm: number, grade: FoundationGrade | undefined): Ground {
   if (!grade) return { ok: false, why: "No ground is given: name the ground surfaces or state its elevation." };
-  const first = outline[0];
-  if (!first) return { ok: false, why: "The footing has no outline." };
-  if ("elevationIn" in grade) return { ok: true, lowestGradeMm: grade.elevationIn * IN, at: first };
-  let low: { z: number; at: Vec2 } | null = null;
-  for (const id of grade.surfaces) {
-    const surface = elements[id];
-    if (!surface) return { ok: false, why: `The ground surface ${id} is not in the model.` };
-    for (const [i, a] of outline.entries()) {
-      const b = outline[(i + 1) % outline.length] ?? a;
-      const l = Math.hypot(b.x - a.x, b.y - a.y);
-      if (l < 1e-3) continue;
+  if (!outline.length) return { ok: false, why: "The footing has no outline." };
+  let worst: { cover: number; z: number; bottom: number; at: Vec2 } | null = null;
+  let most = -Infinity;
+  const take = (z: number, bottom: number, at: Vec2) => { most = Math.max(most, z - bottom); if (!worst || z - bottom < worst.cover - 1e-6) worst = { cover: z - bottom, z, bottom, at }; };
+  // A footing given no thickness has no bottom. Its caller has said so.
+  const steps = readFootingSteps(f.values), turn = f.placement?.kind === "point" ? f.placement.rotationDeg ?? 0 : 0;
+  const corners = steps.kind === "ok" ? steps.steps.slice(1).flatMap((st) => st.outlines.flatMap((o) => o.map((p) => toWorld(p, f.position, turn)))) : [];
+  for (const [i, a] of outline.entries()) {
+    const b = outline[(i + 1) % outline.length] ?? a, l = Math.hypot(b.x - a.x, b.y - a.y);
+    if (l < 1e-3) continue;
+    const d = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+    const cuts = [0, l, ...corners.flatMap((c) => { const s = (c.x - a.x) * d.x + (c.y - a.y) * d.y; return s > 1 && s < l - 1 && Math.abs((c.y - a.y) * d.x - (c.x - a.x) * d.y) < 1 ? [s] : []; })].sort((x, y) => x - y);
+    const at = (s: number) => ({ x: a.x + d.x * s, y: a.y + d.y * s });
+    const spans = cuts.slice(1).flatMap((to, k) => { const from = cuts[k] ?? to; return to - from > 1e-3 ? [{ from, to, bottom: topMm - (footingDepthAt(elements, f, at((from + to) / 2)) ?? 0) }] : []; });
+    if ("elevationIn" in grade) { for (const p of spans) take(grade.elevationIn * IN, p.bottom, at(p.from)); continue; }
+    for (const id of grade.surfaces) {
+      const surface = elements[id];
+      if (!surface) return { ok: false, why: `The ground surface ${id} is not in the model.` };
       const pieces = querySurfaceProfile(elements, a, b, { elementId: surface.id });
       if (!pieces) return { ok: false, why: `${id} is not a ground surface that can be cut.` };
       if (pieces.some((p) => p.conflicting)) return { ok: false, why: `The ground surface ${id} disagrees with itself beside the footing.` };
@@ -72,49 +105,51 @@ function groundBeside(elements: Elements, outline: readonly Vec2[], grade: Found
       for (const p of pieces) {
         if (p.fromMm > to + 1) break;
         to = Math.max(to, p.toMm);
-        for (const [s, z] of [[p.fromMm, p.fromElevationMm], [p.toMm, p.toElevationMm]] as const) if (!low || z < low.z - 1e-6) low = { z, at: { x: a.x + ((b.x - a.x) * s) / l, y: a.y + ((b.y - a.y) * s) / l } };
+        const run = p.toMm - p.fromMm;
+        const z = (s: number) => (run < 1e-9 ? p.fromElevationMm : p.fromElevationMm + ((p.toElevationMm - p.fromElevationMm) * (s - p.fromMm)) / run);
+        for (const q of spans) { const [x, y] = [Math.max(q.from, p.fromMm), Math.min(q.to, p.toMm)]; if (x <= y) for (const e of [x, y]) take(z(e), q.bottom, at(e)); }
       }
       if (to < l - 1) return { ok: false, why: `The ground surface ${id} doesn't reach all round the footing.` };
     }
   }
-  return low ? { ok: true, lowestGradeMm: low.z, at: low.at } : { ok: false, why: "No ground was found beside the footing." };
+  const w = worst as { cover: number; z: number; bottom: number; at: Vec2 } | null;
+  return w ? { ok: true, coverMm: w.cover, mostMm: most, groundMm: w.z, bottomMm: w.bottom, at: w.at } : { ok: false, why: "No ground was found beside the footing." };
 }
 
-/** The concrete right under a bolt that is deep enough to hold it. */
-function concreteUnder(elements: Elements, wallIds: readonly BimElement[], footings: readonly BimElement[], p: Vec2, plateBottomMm: number, embedMm: number): { readonly id: string; readonly deep: boolean } | null {
-  let shallow: string | null = null;
-  const take = (id: string, top: number, bottom: number): boolean => {
-    if (Math.abs(top - plateBottomMm) > 13) return false;
-    if (top - bottom >= embedMm - 0.5) return true;
-    shallow ??= id;
-    return false;
-  };
-  for (const w of wallIds) {
-    if (w.kind !== "wall") continue;
-    const l = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
-    if (l < 1e-6) continue;
-    const d = { x: (w.end.x - w.start.x) / l, y: (w.end.y - w.start.y) / l };
-    const along = (p.x - w.start.x) * d.x + (p.y - w.start.y) * d.y;
-    if (along < -1 || along > l + 1 || Math.abs((p.y - w.start.y) * d.x - (p.x - w.start.x) * d.y) > w.thickness / 2) continue;
-    const floor = levelOf(elements, w)?.elevationMm;
-    const profile = wallBodyProfile(w);
-    if (floor === undefined) continue;
-    const tops = profile?.map((q) => q.topMm) ?? [w.height];
-    const bases = profile?.map((q) => q.baseMm) ?? [0];
-    if (take(w.id, floor + Math.min(...tops), floor + Math.max(...bases))) return { id: w.id, deep: true };
+interface Outward { readonly slopes: readonly { readonly read: SlopeRead; readonly at: Vec2 }[]; readonly nearMm: number; readonly nearAt: Vec2 | null; readonly seenMm: number }
+/** Each cut fans out from the side, so a slope that runs at an angle to it is met within 11 degrees of square. */
+const FAN = [0, 22.5, 45, 67.5, -22.5, -45, -67.5].map((d) => [Math.cos((d * Math.PI) / 180), Math.sin((d * Math.PI) / 180)] as const);
+/** The ground cut out from a footing's sides: from every corner, and at most 8 ft apart between. */
+function groundOutward(elements: Elements, f: BimElement & { readonly kind: "component" }, outline: readonly Vec2[], topMm: number, surfaces: readonly string[]): Outward {
+  const turn = outline.reduce((n, p, i) => { const q = outline[(i + 1) % outline.length] ?? p; return n + p.x * q.y - q.x * p.y; }, 0) >= 0 ? 1 : -1;
+  const slopes: { read: SlopeRead; at: Vec2 }[] = [];
+  let near = Infinity, nearAt: Vec2 | null = null, seen = Infinity;
+  for (const [i, a] of outline.entries()) {
+    const b = outline[(i + 1) % outline.length] ?? a, l = Math.hypot(b.x - a.x, b.y - a.y);
+    if (l < 1) continue;
+    const d = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, out = { x: d.y * turn, y: -d.x * turn }, n = Math.max(1, Math.ceil(l / (8 * 304.8)));
+    for (let k = 0; k <= n; k++) {
+      const p = { x: a.x + (d.x * l * k) / n, y: a.y + (d.y * l * k) / n };
+      const bottom = topMm - (footingDepthAt(elements, f, { x: p.x - out.x, y: p.y - out.y }) ?? 0);
+      for (const id of surfaces) {
+        const surface = elements[id];
+        if (!surface) continue;
+        for (const [c, t] of FAN) {
+          const w = { x: out.x * c + d.x * t, y: out.y * c + d.y * t };
+          const pieces = querySurfaceProfile(elements, p, { x: p.x + w.x * SLOPE_REACH_MM, y: p.y + w.y * SLOPE_REACH_MM }, { elementId: surface.id }) ?? [];
+          const line: GroundPoint[] = [];
+          let to = 0;
+          for (const q of pieces) { if (q.conflicting || q.fromMm > to + 1) break; if (!line.length) line.push({ s: q.fromMm, z: q.fromElevationMm }); line.push({ s: q.toMm, z: q.toElevationMm }); to = Math.max(to, q.toMm); }
+          // How far the ground is seen: square out from the side only.
+          if (t === 0) seen = Math.min(seen, to);
+          for (const read of slopesAlong(line, bottom, topMm)) slopes.push({ read, at: p });
+          const m = nearestGroundMm(line, bottom);
+          if (m < near) { near = m; nearAt = p; }
+        }
+      }
+    }
   }
-  for (const f of footings) {
-    const top = footingTopMm(elements, f);
-    const outline = footingPlanOutline(f);
-    if (top === null || !outline || Math.abs(top - plateBottomMm) > 13 || !overFooting(outline, p, 0)) continue;
-    if (take(f.id, top, top - (shallowestMm(elements, f) ?? 0))) return { id: f.id, deep: true };
-  }
-  return shallow ? { id: shallow, deep: false } : null;
-}
-/** A footing's thickness where it is thinnest. */
-function shallowestMm(elements: Elements, el: BimElement): number | null {
-  const steps = readFootingSteps(el.kind === "component" ? el.values : undefined);
-  return steps.kind === "ok" ? steps.steps[0]?.thicknessMm ?? null : drawnFootingThicknessMm(elements, el);
+  return { slopes, nearMm: near, nearAt, seenMm: seen };
 }
 
 const cache = new WeakMap<Elements, Map<string, FoundationDepthRead>>();
@@ -133,7 +168,7 @@ function build(elements: Elements, el: BimElement, units: UnitSystem): Foundatio
   const code = codeRecordFor(elements, "irc", IRC_RULE, IRC_RULES);
   const findings: FoundationDepthFinding[] = problems.map((p) => ({ code: "settings", severity: "error", message: `${p}. State the review again.`, ids: [el.id] }));
   const deps = new Set<string>([el.id, ...codeRecordIds(elements, "irc")]);
-  const empty = { id: el.id, settings: s, code, footings: [], plates: [], bolts: [], criteria: null, complete: false };
+  const empty = { id: el.id, settings: s, code, footings: [], plates: [], bolts: [], criteria: null, joints: [], unreviewed: [], complete: false };
   if (!s) return { ...empty, findings: findings.length ? findings : [{ code: "settings", severity: "error", message: "This foundation depth review states nothing yet.", ids: [el.id] }], dependsOn: [...deps] };
   const add = (c: string, severity: FoundationDepthFinding["severity"], message: string, ids: readonly string[] = [el.id], at?: Vec2) => { findings.push({ code: c, severity, message, ids, ...(at ? { at } : {}) }); };
   const say = (mm: number) => lengthText(mm, units);
@@ -161,16 +196,28 @@ function build(elements: Elements, el: BimElement, units: UnitSystem): Foundatio
     const footing = elements[f.id];
     const outline = footing && isWallFooting(footing) ? footingPlanOutline(footing) : null;
     const top = footing && outline ? footingTopMm(elements, footing) : null;
-    const thick = footing && outline ? shallowestMm(elements, footing) : null;
-    if (!footing || !outline || top === null) { add("no-footing", "error", `${f.id} is ${footing ? "not a footing that can be measured" : "not in the model"}.`, [el.id, f.id]); continue; }
-    if (footing.kind === "component" && footing.typeId) deps.add(footing.typeId);
+    if (footing?.kind !== "component" || !outline || top === null) { add("no-footing", "error", `${f.id} is ${footing ? "not a footing that can be measured" : "not in the model"}.`, [el.id, f.id]); continue; }
+    if (footing.typeId) deps.add(footing.typeId);
     const mark = markOf(footing);
+    const thick = footingDepthAt(elements, footing, outline[0] ?? footing.position);
     if (thick === null) { add("no-thickness", "error", `${mark} has no thickness, so its bottom isn't known.`, [f.id]); continue; }
-    const bottomMm = top - thick;
-    const ground = groundBeside(elements, outline, f.grade ?? s.grade);
-    const coverMm = ground.ok ? ground.lowestGradeMm - bottomMm : null;
+    const grade = f.grade ?? s.grade;
+    const ground = groundBeside(elements, footing, outline, top, grade);
+    const coverMm = ground.ok ? ground.coverMm : null;
     const noCover = ground.ok ? "" : ground.why;
-    const frost: DepthCheck = f.exception ? { status: "excepted", requiredMm: frostMm, why: `${f.exception.kind.replace(/_/g, " ")}: ${f.exception.source}` } : depthCheck(coverMm, noCover, frostMm, noFrost, s.frost?.source ?? "");
+    const x = f.exception;
+    let frost: DepthCheck = x ? { status: "excepted", requiredMm: frostMm, why: `${x.kind.replace(/_/g, " ")}: ${x.source}` } : depthCheck(coverMm, noCover, frostMm, noFrost, s.frost?.source ?? "");
+    if (x?.kind === "insulated_shallow") {
+      // Insulation changes the depth asked for. It doesn't do away with it.
+      if (x.depthIn === undefined) add("insulated-depth", "warning", `${mark}: state exception.depthIn, the least depth its frost insulation design gives (IRC 2021 R403.3 or ASCE 32).`, [f.id]);
+      frost = depthCheck(coverMm, noCover, x.depthIn === undefined ? null : x.depthIn * IN, "The least depth with this insulation isn't stated.", `insulated shallow: ${x.source}`);
+    } else if (x?.kind === "accessory_light_frame" || x?.kind === "accessory_other") {
+      const most = ACCESSORY[x.kind], over = x.areaFt2 === undefined || x.eaveFt === undefined ? "its area and eave height aren't stated" : x.areaFt2 > most.areaFt2 ? `it is ${x.areaFt2} ft2` : x.eaveFt > most.eaveFt ? `its eave is ${x.eaveFt} ft high` : null;
+      if (over !== null) {
+        add("accessory-limits", "warning", `${mark}: the frost exception for a free-standing accessory building stops at ${most.areaFt2} ft2 and a ${most.eaveFt} ft eave (IRC 2021 R403.1.4.1), and ${over}. Frost depth is checked instead.`, [f.id]);
+        frost = depthCheck(coverMm, noCover, frostMm, noFrost, s.frost?.source ?? "");
+      }
+    }
     const minimum: DepthCheck = f.place === "interior" ? { status: "not_applicable", requiredMm: null, why: "An interior footing: the least depth is for exterior ones." } : depthCheck(coverMm, noCover, minimumMm, noMinimum, minimumBasis);
     const at = ground.ok ? ground.at : null;
     if (!ground.ok) add("no-ground", "warning", `${mark}: ${ground.why}`, [f.id]);
@@ -178,13 +225,44 @@ function build(elements: Elements, el: BimElement, units: UnitSystem): Foundatio
     if (asked >= 0 && coverMm !== null) add(coverMm < 0 ? "above-ground" : "short", "error", coverMm < 0
       ? `${mark}: its bottom is ${say(-coverMm)} above the lowest ground beside it.`
       : `${mark} bears ${say(coverMm)} below the lowest ground beside it, and ${say(asked)} is asked for (${frost.status === "short" && frost.requiredMm === asked ? "frost depth" : "least depth"}).`, [f.id], at ?? undefined);
-    footings.push({ id: f.id, mark, place: f.place, bottomMm, lowestGradeMm: ground.ok ? ground.lowestGradeMm : null, coverMm, at, frost, minimum, basis: noCover });
-  }
 
-  const anchors = s.anchors ? sillAnchors(elements, s.anchors, code, deps, add, fine) : { plates: [], bolts: [], criteria: null, open: false };
+    // Out from its sides: slopes, and frost coming in under the ground beside it.
+    const surfaces = grade && "surfaces" in grade && ground.ok ? grade.surfaces : [];
+    const out = f.place === "exterior" && surfaces.length ? groundOutward(elements, footing, outline, top, surfaces) : null;
+    const sideMm = out && Number.isFinite(out.nearMm) ? out.nearMm : null;
+    if (sideMm !== null && frost.status === "met" && frost.requiredMm !== null && sideMm < frost.requiredMm - 1) add("side-frost", "warning", `${mark} is deep enough straight down, but the ground comes within ${say(sideMm)} of its bottom from the side, nearer than the ${say(frost.requiredMm)} frost depth.`, [f.id], out?.nearAt ?? undefined);
+    const spare = (r: SlopeRead) => r.distanceMm - r.requiredMm;
+    const worst = out?.slopes.reduce<(typeof out.slopes)[number] | null>((m, q) => (!m || spare(q.read) < spare(m.read) ? q : m), null) ?? null;
+    const none = { worst: null, at: null, seenMm: out?.seenMm ?? null };
+    let slope: FootingSlope;
+    if (f.place === "interior") slope = { ...none, status: "not_applicable", why: "An interior footing." };
+    else if (!out) slope = { ...none, status: "not_checked", why: grade && "elevationIn" in grade ? "The ground is one stated elevation, so a slope beyond it isn't seen." : "The ground isn't known." };
+    else if (worst) {
+      const r = worst.read, ok = spare(r) >= -1, words = `${r.kind === "descending" ? "ground falling" : "ground rising"} ${say(r.heightMm)}${r.open ? " or more" : ""}, ${say(r.distanceMm)} from its face where ${say(r.requiredMm)} is asked for`;
+      slope = { worst: r, at: worst.at, seenMm: out.seenMm, status: ok ? (r.open ? "not_checked" : "met") : f.slopeAlternate ? "excepted" : "short", why: ok || !f.slopeAlternate ? words : `${words}. Accepted instead: ${f.slopeAlternate}` };
+      if (slope.status === "short") add("slope-setback", "error", `${mark}: ${words} (IRC 2021 R403.1.7).`, [f.id], worst.at);
+      else if (slope.status === "not_checked") add("slope-open", "warning", `${mark}: a slope beside it runs off the end of the ground given, so its height isn't known.`, [f.id], worst.at);
+    } else slope = { ...none, status: out.seenMm >= SLOPE_SEEN_MM ? "met" : "not_checked", why: out.seenMm >= SLOPE_SEEN_MM ? "No ground steeper than 1 in 3 near it." : `No ground steeper than 1 in 3 in the ${say(out.seenMm)} the surface covers.` };
+    footings.push({ id: f.id, mark, place: f.place, bottomMm: ground.ok ? ground.bottomMm : top - thick, lowestGradeMm: ground.ok ? ground.groundMm : null, coverMm, at, mostCoverMm: ground.ok ? ground.mostMm : null, nearestGroundMm: sideMm, frost, minimum, basis: noCover, slope });
+  }
+  const unseen = footings.filter((f) => f.slope.status === "not_checked" && f.slope.worst === null && f.slope.seenMm !== null);
+  if (unseen.length) add("slope-extent", "info", `The ground stops ${say(Math.min(...unseen.map((f) => f.slope.seenMm ?? 0)))} from a footing. A slope past that, up to 40 ft out, isn't seen.`, unseen.map((f) => f.id));
+
+  // Any other footing close by on the same level.
+  const known = new Set([...s.footings.map((f) => f.id), ...(s.leftOut ?? []).map((f) => f.id)]);
+  const boxes = s.footings.flatMap((f) => { const e = elements[f.id], o = e && isWallFooting(e) ? footingPlanOutline(e) : null; return e && o?.length ? [{ level: levelOf(elements, e)?.id, o: boxOf(o) }] : []; });
+  const unreviewed = elementsOfKind(elements, "component").filter((e) => !known.has(e.id) && isWallFooting(e)).filter((e) => {
+    const o = footingPlanOutline(e), level = levelOf(elements, e)?.id;
+    if (!o?.length) return false;
+    const b = boxOf(o);
+    return boxes.some((q) => q.level === level && b[0] - q.o[2] < NEARBY_MM && q.o[0] - b[2] < NEARBY_MM && b[1] - q.o[3] < NEARBY_MM && q.o[1] - b[3] < NEARBY_MM);
+  }).map((e) => e.id);
+  if (unreviewed.length) add("unreviewed", "warning", `${unreviewed.length} footing${unreviewed.length === 1 ? "" : "s"} within 20 ft ${unreviewed.length === 1 ? "is" : "are"} not reviewed: ${unreviewed.slice(0, 4).map((x) => markOf(elements[x] ?? el)).join(", ")}${unreviewed.length > 4 ? " and more" : ""}. List them, or leave them out with a reason.`, unreviewed);
+
+  const anchors = s.anchors ? sillAnchors(elements, s.anchors, code, deps, add, fine) : { plates: [], bolts: [], criteria: null, joints: [], open: false };
   return {
-    id: el.id, settings: s, code, footings, plates: anchors.plates, bolts: anchors.bolts, criteria: anchors.criteria, findings,
-    complete: footings.length === s.footings.length && footings.every((f) => f.frost.status !== "not_checked" && f.minimum.status !== "not_checked") && !anchors.open,
+    id: el.id, settings: s, code, footings, plates: anchors.plates, bolts: anchors.bolts, criteria: anchors.criteria, joints: anchors.joints, unreviewed, findings,
+    complete: footings.length === s.footings.length && footings.every((f) => f.frost.status !== "not_checked" && f.minimum.status !== "not_checked") && !unreviewed.length && !anchors.open,
     dependsOn: [...deps],
   };
 }
@@ -192,8 +270,8 @@ function build(elements: Elements, el: BimElement, units: UnitSystem): Foundatio
 function sillAnchors(
   elements: Elements, a: NonNullable<FoundationDepthSettings["anchors"]>, code: CodeRecordRead, deps: Set<string>,
   add: (c: string, severity: FoundationDepthFinding["severity"], message: string, ids?: readonly string[], at?: Vec2) => void, fine: (mm: number) => string,
-): { readonly plates: SillPlateRead[]; readonly bolts: SillBolt[]; readonly criteria: AnchorCriteria | null; readonly open: boolean } {
-  const none = { plates: [], bolts: [], criteria: null, open: true };
+): { readonly plates: SillPlateRead[]; readonly bolts: SillBolt[]; readonly criteria: AnchorCriteria | null; readonly joints: { readonly wallId: string; readonly at: Vec2 }[]; readonly open: boolean } {
+  const none = { plates: [], bolts: [], criteria: null, joints: [], open: true };
   let criteria: AnchorCriteria;
   if (a.rule === "irc") {
     if (!code.ok) { add("anchor-code", "warning", `Sill bolts are not laid out by the IRC: ${code.reason}`); return none; }
@@ -201,15 +279,42 @@ function sillAnchors(
     criteria = { diameterIn: a.diameterIn, embedIn: a.embedIn, spacingIn: IRC_SILL.spacingIn, endMinIn: IRC_SILL.endDiameters * a.diameterIn, endMaxIn: IRC_SILL.endMaxIn, perPiece: IRC_SILL.perPiece, source: "IRC 2021 R403.1.6" };
   } else criteria = { ...a.rule, diameterIn: a.diameterIn, embedIn: a.embedIn };
 
-  const sets = framingSetsByWall(elements);
-  const concrete = elementsOfKind(elements, "wall").filter(isStructuralWall);
-  const footings = elementsOfKind(elements, "component").filter(isWallFooting);
+  let open = false;
+  const q = a.seismic, quake = q !== undefined && (["D0", "D1", "D2"].includes(q.category) || (q.category === "C" && q.townhouse));
+  if (a.rule === "irc") {
+    if (!q) { open = true; add("no-seismic-category", "warning", "No seismic design category is stated, so the bolt spacing and plate washers of IRC 2021 R403.1.6.1 aren't checked."); }
+    else if (q.category === "E") { open = true; add("seismic-e", "error", "Seismic Design Category E is outside the IRC's bolt rules. State a designed rule instead."); }
+    if (quake && q.stories > IRC_SEISMIC.overStories) criteria = { ...criteria, spacingIn: Math.min(criteria.spacingIn, IRC_SEISMIC.spacingIn), source: `${criteria.source} and R403.1.6.1` };
+    if (quake) {
+      const w = a.washer, slot = w?.slotIn;
+      const wrong = !w ? "no plate washer is stated" : Math.min(w.widthIn, w.lengthIn) < IRC_SEISMIC.washerIn - 1e-6 || w.thicknessIn < IRC_SEISMIC.washerThickIn - 1e-6 ? "the washer stated is smaller"
+        : w.holeIn > a.diameterIn + IRC_SEISMIC.slotOverIn + 1e-6 ? "its hole is more than 3/16 in over the bolt" : slot !== undefined && slot > IRC_SEISMIC.slotIn + 1e-6 ? "its slot is longer than 1-3/4 in" : slot !== undefined && !w.cutWasher ? "a slotted washer needs a cut washer under the nut" : null;
+      if (wrong) { open = true; add("plate-washer", "error", `IRC 2021 R602.11.1 asks for plate washers at least 0.229 in by 3 in by 3 in here, and ${wrong}.`); }
+    }
+  }
+  if (a.design && !a.design.seismic && q && !["A", "B"].includes(q.category)) { open = true; add("design-no-seismic", "warning", `Seismic Design Category ${q.category} is stated, and the bolt design doesn't say whether its loads are from an earthquake (ACI 318-19 17.10). State design.seismic.`); }
+  if (a.design && !a.loads?.length) { open = true; add("no-anchor-loads", "warning", "A bolt design is stated with no loads. State the uplift and shear on each wall's plate, factored and service."); }
+
+  const sets = framingSetsByWall(elements), masonry = masonryWallIndex(elements), bodies = concreteBodies(elements);
+  // A block wall names the framed wall it carries and lays its own bolts.
+  const blockUnder = new Map<string, BimElement>();
+  for (const els of masonry.values()) for (const e of els) { const m = masonryWallOf(elements, e), above = m?.settings.layout?.aboveId; if (above) blockUnder.set(above, e); }
   const plates: SillPlateRead[] = [];
   const bolts: SillBolt[] = [];
-  let open = false;
+  const joints: { wallId: string; at: Vec2 }[] = [];
   for (const wallId of new Set(a.walls)) {
     deps.add(wallId);
     const wall = elements[wallId];
+    const block = blockUnder.get(wallId), m = block ? masonryWallOf(elements, block) : null;
+    if (block && m) {
+      deps.add(block.id);
+      for (const d of m.dependsOn) deps.add(d);
+      const laid = m.bars.filter((b) => b.role === "anchor").length, row = m.design.find((r) => r.target === "Anchor bolts");
+      const status = !laid ? "not_checked" : row?.status ?? "not_checked", why = !laid ? "The block wall under it has no anchor bolts." : row?.why ?? "Their strength isn't worked out in the block wall's design.";
+      if (status !== "ok") { open = true; add("masonry-bolts", status === "over" ? "error" : "warning", `The bolts under ${wallId} are in block and belong to its masonry design: ${why}`, [wallId, block.id]); }
+      plates.push({ wallId, plate: "masonry", lengthMm: m.lengthMm, bolts: laid, widestGapMm: 0, why: laid ? null : why, byMasonry: { id: block.id, status, why } });
+      continue;
+    }
     const set = sets.get(wallId)?.[0];
     const read = set ? wallFramingOf(elements, set) : null;
     if (wall?.kind !== "wall" || !read?.members.length) { open = true; add("no-framing", "error", `${wallId} is ${wall?.kind === "wall" ? "not framed, so it has no sill plate to bolt. Frame it first" : "not a wall in the model"}.`, [wallId]); continue; }
@@ -217,26 +322,58 @@ function sillAnchors(
     if (set) deps.add(set.id);
     const floor = levelOf(elements, wall)?.elevationMm ?? 0;
     const l = Math.hypot(wall.end.x - wall.start.x, wall.end.y - wall.start.y) || 1;
-    const d = { x: (wall.end.x - wall.start.x) / l, y: (wall.end.y - wall.start.y) / l };
+    const d = { x: (wall.end.x - wall.start.x) / l, y: (wall.end.y - wall.start.y) / l }, across = { x: -d.y, y: d.x };
     const lowest = Math.min(...read.members.filter((m) => m.role === "bottom_plate").map((m) => m.z0));
-    for (const plate of read.members.filter((m) => m.role === "bottom_plate" && m.z0 < lowest + 1).sort((p, q) => p.u0 - q.u0)) {
-      const on = read.members.filter((m) => m.role !== "bottom_plate" && m.z0 < plate.z1 + 80 && m.u1 > plate.u0 && m.u0 < plate.u1).map((m) => [m.u0 - a.clearIn * IN, m.u1 + a.clearIn * IN] as const);
-      const placed = placeSillBolts(plate.u0, plate.u1, on, criteria);
-      const lengthMm = plate.u1 - plate.u0;
-      if ("why" in placed) { open = true; plates.push({ wallId, plate: plate.key, lengthMm, bolts: 0, widestGapMm: 0, why: placed.why }); add("no-bolts", "warning", `A ${fine(lengthMm)} sill plate of ${wallId} gets no bolts: ${placed.why}. Detail it by hand.`, [wallId]); continue; }
-      const v = (plate.v0 + plate.v1) / 2;
-      const plateBottomMm = floor + plate.zBottom;
-      const missing = { none: 0, shallow: 0 };
-      for (const u of placed.at) {
-        const at = { x: wall.start.x + d.x * u - d.y * v, y: wall.start.y + d.y * u + d.x * v };
-        const under = concreteUnder(elements, concrete, footings, at, plateBottomMm, a.embedIn * IN);
-        if (!under) missing.none++; else { deps.add(under.id); if (!under.deep) missing.shallow++; }
-        bolts.push({ wallId, plate: plate.key, at, plateBottomMm, plateTopMm: floor + plate.zTop, intoId: under?.deep ? under.id : null });
+    const short = a.short?.find((w) => w.wall === wallId), loads = a.loads?.find((w) => w.walls.includes(wallId));
+    if (short && l > 24 * IN + 1) add("not-short", "warning", `${wallId} is ${fine(l)} long. The exception for short walls between offset braced panels stops at 24 in, so it is bolted as any other.`, [wallId]);
+    if (a.design && a.loads?.length && !loads) { open = true; add("no-wall-loads", "warning", `No loads are stated on the bolts of ${wallId}, so their strength isn't checked. That isn't a load of zero.`, [wallId]); }
+    for (const whole of read.members.filter((m) => m.role === "bottom_plate" && m.z0 < lowest + 1).sort((p, r) => p.u0 - r.u0)) {
+      const blocked = read.members.filter((m) => m.role !== "bottom_plate" && m.z0 < whole.z1 + 80 && m.u1 > whole.u0 && m.u0 < whole.u1).map((m) => [m.u0 - a.clearIn * IN, m.u1 + a.clearIn * IN] as const);
+      const v = (whole.v0 + whole.v1) / 2;
+      const toPlan = (u: number) => ({ x: wall.start.x + d.x * u + across.x * v, y: wall.start.y + d.y * u + across.y * v });
+      const pieces = platePieces(whole.u0, whole.u1, a.stockFt === undefined ? null : a.stockFt * 304.8);
+      for (const [u] of pieces.slice(1)) joints.push({ wallId, at: toPlan(u) });
+      const plateBottomMm = floor + whole.zBottom, plateTopMm = floor + whole.zTop, laid: { u: number; piece: readonly [number, number]; key: string }[] = [];
+      const missing = { none: 0, shallow: 0, block: 0 };
+      for (const [k, piece] of pieces.entries()) {
+        const key = pieces.length > 1 ? `${whole.key}/${k + 1}` : whole.key, lengthMm = piece[1] - piece[0];
+        const placed = (short ? shortWallBolts(piece[0], piece[1], blocked) : null) ?? placeSillBolts(piece[0], piece[1], blocked, criteria);
+        if ("why" in placed) { open = true; plates.push({ wallId, plate: key, lengthMm, bolts: 0, widestGapMm: 0, why: placed.why }); add("no-bolts", "warning", `A ${fine(lengthMm)} sill plate of ${wallId} gets no bolts: ${placed.why}. Detail it by hand.`, [wallId]); continue; }
+        for (const u of placed.at) laid.push({ u, piece, key });
+        plates.push({ wallId, plate: key, lengthMm, bolts: placed.at.length, widestGapMm: Math.max(0, ...placed.at.slice(1).map((p, i) => p - (placed.at[i] ?? p))), why: placed.at.length ? null : `No bolt needed: a wall 12 in or shorter between offset braced panels (${short?.source ?? ""}).` });
       }
-      if (missing.none) { open = true; add("no-concrete", "warning", `${missing.none} of ${placed.at.length} bolts in a plate of ${wallId} have no concrete wall or footing right under them.`, [wallId]); }
+      for (const [k, b] of laid.entries()) {
+        const at = toPlan(b.u);
+        const under = concreteUnder(bodies, at, plateBottomMm, a.embedIn * IN, a.monolithic !== undefined);
+        if (!under) missing.none++; else { deps.add(under.id); if (under.masonry) missing.block++; else if (!under.deep) missing.shallow++; }
+        const good = under?.deep && !under.masonry;
+        let checks: readonly AnchorItem[] = [];
+        if (a.design && loads && good) {
+          const seat = seatedNear(bodies, at, plateBottomMm, 3000).filter((o) => !o.masonry);
+          for (const o of seat) deps.add(o.id);
+          const reach = (x: number, y: number) => toEdgeMm(seat, at, { x, y }, 1800) / IN;
+          const sides = [reach(across.x, across.y), reach(-across.x, -across.y)];
+          const [before, after] = [laid[k - 1], laid[k + 1]];
+          // A bolt holds the plate half way to its neighbors, and all of its own piece past the last one.
+          const from = before && before.piece === b.piece ? (before.u + b.u) / 2 : b.piece[0], to = after && after.piece === b.piece ? (after.u + b.u) / 2 : b.piece[1];
+          const place: AnchorPlace = {
+            diameterIn: a.diameterIn, embedIn: a.embedIn, faceNearIn: Math.min(...sides), faceFarIn: Math.max(...sides), endLeftIn: reach(-d.x, -d.y), endRightIn: reach(d.x, d.y),
+            spacingLeftIn: before ? (b.u - before.u) / IN : Infinity, spacingRightIn: after ? (after.u - b.u) / IN : Infinity, depthIn: under.depthMm / IN, shareFt: (to - from) / 304.8,
+            plateThicknessIn: (whole.zTop - whole.zBottom) / IN, plateWidthIn: Math.abs(whole.v1 - whole.v0) / IN, plateEndIn: Math.min(b.u - b.piece[0], b.piece[1] - b.u) / IN, plateSideIn: Math.abs(whole.v1 - whole.v0) / 2 / IN,
+          };
+          checks = checkSillAnchor(a.design, place, loads, a.washer);
+        }
+        bolts.push({ wallId, plate: b.key, at, plateBottomMm, plateTopMm, intoId: good ? under.id : null, checks });
+      }
+      if (missing.none) { open = true; add("no-concrete", "warning", `${missing.none} of ${laid.length} bolts in a plate of ${wallId} have no concrete wall, footing or slab right under them.`, [wallId]); }
       if (missing.shallow) { open = true; add("thin-concrete", "error", `The concrete under ${missing.shallow} bolts of ${wallId} is not deep enough for ${fine(a.embedIn * IN)} embedment.`, [wallId]); }
-      plates.push({ wallId, plate: plate.key, lengthMm, bolts: placed.at.length, widestGapMm: Math.max(0, ...placed.at.slice(1).map((p, i) => p - (placed.at[i] ?? p))), why: null });
+      if (missing.block) { open = true; add("block-not-linked", "warning", `${missing.block} bolts of ${wallId} stand on a block wall that doesn't name it as the wall above. Name it in the masonry layout, which lays and checks bolts in grout.`, [wallId]); }
     }
+    const mine = bolts.filter((b) => b.wallId === wallId).flatMap((b) => b.checks.map((c) => ({ c, b })));
+    const over = mine.filter((x) => x.c.status === "over").sort((x, y) => (y.c.ratio ?? 9) - (x.c.ratio ?? 9))[0];
+    if (over) { open = true; add("bolt-over", "error", `A bolt of ${wallId} doesn't pass: ${over.c.label}${over.c.ratio === null ? "" : `, ${over.c.ratio.toFixed(2)} of its strength`} (${over.c.clause}).`, [wallId], over.b.at); }
+    const waits = [...new Set(mine.filter((x) => x.c.status === "not_checked").map((x) => x.c.label))];
+    if (waits.length) { open = true; add("bolt-open", "warning", `Bolts of ${wallId}, not checked: ${waits.join("; ")}.`, [wallId]); }
   }
-  return { plates, bolts, criteria, open };
+  return { plates, bolts, criteria, joints, open };
 }

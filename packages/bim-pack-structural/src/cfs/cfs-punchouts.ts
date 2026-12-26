@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { CfsPunchouts } from "./cfs-wall-members";
-import { cfsWebIn, parseCfsDesignation } from "./cfs-section";
+import { parseCfsDesignation, type CfsParse } from "./cfs-section";
 
 /**
  * Starting points for the holes a mill punches. Every maker sets its own, so a
@@ -13,10 +13,10 @@ import { cfsWebIn, parseCfsDesignation } from "./cfs-section";
  */
 export type CfsPunchoutPreset = "standard" | "largest";
 
-export function cfsPunchouts(preset: CfsPunchoutPreset, stud: string): CfsPunchouts | { readonly refused: string } {
-  const p = parseCfsDesignation(stud);
+export function cfsPunchouts(preset: CfsPunchoutPreset, stud: string | CfsParse): CfsPunchouts | { readonly refused: string } {
+  const p = typeof stud === "string" ? parseCfsDesignation(stud) : stud;
   if (!p.ok) return { refused: p.reason };
-  const web = cfsWebIn(p.shape);
+  const web = p.shape.webIn;
   const widthIn = preset === "standard" ? (web > 2.5 ? 1.5 : 0.75) : Math.min(web / 2, 2.5);
   return { widthIn, lengthIn: preset === "standard" ? 4 : 4.5, spacingIn: 24, firstIn: 24, endClearIn: 10 };
 }

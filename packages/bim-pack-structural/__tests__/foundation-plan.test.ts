@@ -91,7 +91,7 @@ describe("strips", () => {
 
 describe("what it won't lay", () => {
   it.each([
-    ["an angle", [wall("A", [0, 0], [100, 0]), wall("B", [100, 0], [180, 60])], "not-square"],
+    ["a very sharp angle", [wall("A", [0, 0], [100, 0]), wall("B", [100, 0], [0, 40])], "too-sharp"],
     ["different tops at a corner", [wall("A", [0, 0], [100, 0]), wall("B", [100, 0], [100, 80], { top: -28 })], "top-differs"],
     ["walls side by side", [wall("A", [0, 0], [100, 0]), wall("B", [0, 10], [100, 10])], "side-by-side"],
     ["one wall over another", [wall("A", [0, 0], [100, 0]), wall("B", [50, 0], [150, 0])], "same-line"],
@@ -106,8 +106,9 @@ describe("what it won't lay", () => {
     expect(codes(r)).toContain(code);
   });
 
-  it("refuses pads that leave no strip to run through", () => {
-    const r = plan(RING, [column("P", 120, 0, 36, { ped: 12 }), column("Q", 240, 72, 36, { ped: 12 })]);
+  it("refuses a crossing where no strip can run through", () => {
+    // Both strips are held by pads, and neither ends at the crossing.
+    const r = plan([wall("A", [-100, 0], [100, 0]), wall("B", [0, -100], [0, 100])], [column("P", 50, 0, 36, { ped: 12 }), column("Q", 0, 50, 36, { ped: 12 })]);
     expect(codes(r)).toContain("no-through");
   });
 });
@@ -174,7 +175,7 @@ describe("strength, through the existing footing calculations", () => {
     // 1,200 lb/ft on 16 in, plus 8 in of concrete at 150 pcf.
     expect(c.S!.bearingPsf).toBe(Math.round(1200 / (16 / 12) + 100));
     expect(c.P!.bearingPsf).toBe(Math.round(15_000 / 16 + 150));
-    expect(by(design({ allowableBearingPsf: 900 })).S).toMatchObject({ status: "over", why: expect.stringContaining("Soil pressure is 1000 psf against 900 psf") });
+    expect(by(design({ allowableBearingPsf: 900 })).S).toMatchObject({ status: "over", why: expect.stringContaining("Soil pressure is 1,000 psf against 900 psf") });
     expect(by(design({ allowableBearingPsf: 900, strip: undefined })).S).toMatchObject({ status: "over", concrete: "not_checked" });
     // 1 ft of soil at 120 pcf on the 8 in of strip the 8 in stem leaves uncovered.
     expect(by(design({ soilDepthFt: 1 })).S!.bearingPsf).toBe(1060);
@@ -192,9 +193,13 @@ describe("strength, through the existing footing calculations", () => {
     expect(run(design({ allowableBearingPsf: 900 })).P!.why).not.toMatch(/bearing \(service\)/i);
   });
 
-  it("does not check a strip under a framed wall with no stem", () => {
+  it("checks a strip under a framed wall from the wall's center line, and says so", () => {
     const bare = plan([wall("S", [0, 0], [240, 0], { top: 0, stem: false })]);
-    expect(checkFoundation(bare, design(), () => null)[0]!.status).toBe("not_checked");
-    expect(checkFoundation(bare, design(), () => "masonry")[0]!.bearingPsf).toBe(1000);
+    const framed = checkFoundation(bare, design(), () => null)[0]!, masonry = checkFoundation(bare, design(), () => "masonry")[0]!;
+    expect(framed.bearingPsf).toBe(1000);
+    expect(framed.concrete).not.toBe("not_checked");
+    expect(framed.open.join()).toContain("center line");
+    const bending = (c: typeof framed) => c.items.find((i) => i.key === "c:flexure")!.ratio!;
+    expect(bending(framed)).toBeGreaterThan(bending(masonry));
   });
 });
