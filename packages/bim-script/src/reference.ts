@@ -338,6 +338,27 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
     example: kitExampleSource("wood-header-stud-design"),
   },
   {
+    name: "structural.wallBracing",
+    summary: "Check a house's prescriptive wall bracing by IRC 2021 R602.10, under a confirmed IRC 2021 Code of Record. State basis { dwelling: { kind: detached | townhouse }, wind: { mph, exposure }, seismic: { sdc }, veneer: { kind }, dead? { wallPsf, roofPsf }, upliftPath? }, each with its source; stories [{ level, supports: roof | roof_1_floor | roof_2_floors, heightFt, eaveToRidgeFt, source }]; and lines [{ id, direction, walls: [{ wall, method, sides?, panels? }], wind: { ft, spacingFt, source }, seismic?: { ft, lineLengthFt, source }, minPanelIn?, gypsumInside, blocked, holdDown800?, gypsumAt4In?, ends? }]. wind.ft and seismic.ft are the lengths you read from Tables R602.10.3(1) and (3) before adjustment, with the spacing or line length you read them for: the tables are not bundled, and a length is refused once the walls pass what it was read for. The walls give the panels between openings, least lengths and partial credit, spacing, ends, gaps and the factors of Tables R602.10.3(2) and (4). Methods LIB, DWB, WSP, SFB, GB, PBS, PCP, HPS and CS-WSP; portal frames, alternate panels, veneer over the first story, SDC E and 140 mph or more are refused by name. Returns its id.",
+    topics: ["structural", "wood", "wall bracing", "braced wall line", "braced wall panel", "prescriptive", "WSP", "CS-WSP", "let-in bracing", "gypsum board", "wind", "seismic design category", "IRC", "IRC 2021", "R602.10", "residential"],
+    signature: "wallBracing(ctx: ScriptContext, spec: WallBracingSpec): string",
+    example: kitExampleSource("residential-wall-bracing"),
+  },
+  {
+    name: "structural.wallBracingOf",
+    summary: "Read a wall bracing set as the walls are now: each line's length, spacing, bracing needed and what governs it, bracing provided, adjustment factors, panels with what each counts for and why one doesn't, and findings with the line and clause. Read only. structural.wallBracings lists every set.",
+    topics: ["structural", "wood", "wall bracing", "braced wall line", "braced wall panel", "prescriptive", "WSP", "CS-WSP", "let-in bracing", "gypsum board", "wind", "seismic design category", "IRC", "IRC 2021", "R602.10", "residential"],
+    signature: "wallBracingOf(ctx: ScriptContext, id: string): WallBracingInfo",
+    example: kitExampleSource("residential-wall-bracing"),
+  },
+  {
+    name: "structural.wallBracings",
+    summary: "Every wall bracing set in the model, read as structural.wallBracingOf reads one. Read only.",
+    topics: ["structural", "wood", "wall bracing", "braced wall line", "braced wall panel", "prescriptive", "WSP", "CS-WSP", "let-in bracing", "gypsum board", "wind", "seismic design category", "IRC", "IRC 2021", "R602.10", "residential"],
+    signature: "wallBracings(ctx: ScriptContext): WallBracingInfo[]",
+    example: kitExampleSource("residential-wall-bracing"),
+  },
+  {
     name: "structural.designWallHeader",
     summary: "Design one opening's header from the wall framing (struct.wood_header_design, 2018 NDS ASD). The framing gives the clear span, bearing on the jacks, room under the top plates and wall depth; give the loads (dead_plf, live_plf, point_loads), load_duration_factor, self_weight, compression_edge bracing, deflection limits, ply counts and design value sets, each with its source (no design values are bundled). Every size the sets are made in is checked with struct.wood_beam for bending, shear, bearing and deflection, shallowest first: returns the selected size, its governing check, each rejected size and why, or none_passes, or incomplete with what is missing. The NDS edition comes from the project's confirmed NDS Code of Record (leave out nds): with none, a draft, or an edition other than 2018, the design is incomplete and says why. Changes nothing in the model.",
     topics: ["structural", "wood", "header", "design", "size", "select", "member selection", "NDS", "bending", "shear", "bearing", "deflection", "LVL", "PSL", "sawn lumber", "wall framing", "struct.wood_header_design"],
@@ -2615,6 +2636,46 @@ export interface ConnectorSetInfo {
   }[];
   readonly unconnected: readonly string[];
   readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly ids: readonly string[] }[];
+}
+export interface WallBracingSpec {
+  readonly basis: {
+    readonly dwelling: { readonly kind: "detached" | "townhouse"; readonly source: string };
+    readonly wind: { readonly mph: number; readonly exposure: "B" | "C" | "D"; readonly source: string };
+    readonly seismic: { readonly sdc: "A" | "B" | "C" | "D0" | "D1" | "D2" | "E"; readonly source: string };
+    readonly veneer: { readonly kind: "none" | "first_story" | "above"; readonly source: string };
+    readonly dead?: { readonly wallPsf: number; readonly roofPsf: number; readonly source: string };
+    readonly upliftPath?: { readonly text: string; readonly source: string };
+  };
+  readonly stories: readonly { readonly level: string; readonly supports: "roof" | "roof_1_floor" | "roof_2_floors"; readonly heightFt: number; readonly eaveToRidgeFt: number; readonly source: string }[];
+  readonly lines: readonly {
+    readonly id: string; readonly direction: "x" | "y";
+    /** panels: the braced stretches, feet from the wall's start; left out, every full-height piece between openings. sides: gypsum board on one or both. */
+    readonly walls: readonly { readonly wall: string; readonly method: string; readonly sides?: 1 | 2; readonly panels?: readonly { readonly from: number; readonly to: number }[] }[];
+    /** Table R602.10.3(1) before adjustment, and the line spacing it was read for. */
+    readonly wind?: { readonly ft: number; readonly spacingFt: number; readonly source: string };
+    /** Table R602.10.3(3), and the line length it was read for. */
+    readonly seismic?: { readonly ft: number; readonly lineLengthFt: number; readonly source: string };
+    /** CS-WSP: Table R602.10.5's least length for the opening beside the panel. */
+    readonly minPanelIn?: { readonly in: number; readonly source: string };
+    readonly gypsumInside: boolean; readonly blocked: boolean; readonly holdDown800?: boolean; readonly gypsumAt4In?: boolean;
+    readonly ends?: { readonly as: "panel_each_side" | "hold_down"; readonly source: string };
+  }[];
+  readonly id?: string;
+}
+export interface WallBracingLineInfo {
+  readonly id: string; readonly level: string; readonly direction: "x" | "y"; readonly length: Measure; readonly spacing: Measure | null;
+  readonly status: "ok" | "short" | "not_worked_out"; readonly required: Measure | null; readonly governs: "wind" | "seismic" | "minimum" | null; readonly provided: Measure;
+  readonly wind: Measure | null; readonly seismic: Measure | null;
+  /** The adjustment factors used, as "what: factor". */
+  readonly factors: { readonly wind: readonly string[]; readonly seismic: readonly string[] };
+  readonly panels: readonly { readonly wall: string; readonly method: string; readonly length: Measure; readonly countsFor: Measure; readonly counted: boolean; readonly why: string | null }[];
+}
+export interface WallBracingInfo {
+  readonly id: string;
+  readonly codeOfRecord: { readonly ok: boolean; readonly text: string };
+  readonly complete: boolean;
+  readonly lines: readonly WallBracingLineInfo[];
+  readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly line: string | null; readonly message: string; readonly ids: readonly string[] }[];
 }
 export interface FireBlockingSpec {
   /** Wall and floor framing sets, by id. */

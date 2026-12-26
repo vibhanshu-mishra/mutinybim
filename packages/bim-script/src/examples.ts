@@ -1289,6 +1289,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "wood", "gravity", "load path", "load transfer", "reactions", "foundation reactions", "equilibrium", "bearing wall", "header", "girder", "post", "concentrated load", "missing support", "multi-story", "review", "stale", "residential"],
   },
   {
+    name: "residential-wall-bracing",
+    title: "Prescriptive wall bracing of a two-story house (IRC 2021 R602.10)",
+    builds: "Builds a 30 ft x 24 ft two-story wood house with doors and windows and checks its braced wall lines with structural.wallBracing: four lines a story, WSP panels between the openings, table lengths stated with their source. Reads back each line's spacing, factors, length needed and provided; then cuts in a 12 ft garage door that leaves the last panel too far from the corner, and shows the finding with its clause. Table lengths are SAMPLE numbers; read your own.",
+    topics: ["structural", "wood", "wall bracing", "braced wall line", "braced wall panel", "prescriptive", "WSP", "wind", "seismic", "IRC 2021", "R602.10", "multi-story", "residential"],
+  },
+  {
     name: "residential-lateral-system",
     title: "Residential lateral system: shear walls and diaphragms of a two-story wood house",
     builds: "Builds a 30 ft x 24 ft two-story wood house on strip footings (a door and a window in the lower walls, the upper south wall stopping short of the corner so a chord lands mid-wall) and lays out its lateral system with structural.lateralSystem: a flexible roof and floor diaphragm with story forces in x and y for wind and seismic stated with their sources, four lines a storey, one shear wall type with its stated allowables. Reads back the segments between openings, line forces by case, collectors, diaphragm chords, unit shears, hold-down tensions stacked down through the floor, the footing reactions, equilibrium by case, the capacity checks and the findings (a chord through a wall below); then makes the roof rigid with 5% accidental eccentricity and reads the torsion. Forces and capacities are synthetic.",
