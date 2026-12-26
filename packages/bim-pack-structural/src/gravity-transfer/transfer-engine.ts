@@ -68,6 +68,8 @@ export interface SpanNode {
   readonly ownLoad: CaseForces;
   /** Where that load's centroid is, mm from `a` along the span (it can be past an end: an overhang). */
   readonly ownAt: number;
+  /** The stretch that load lies on, mm from `a`: from less than 0 where it overhangs. */
+  readonly loaded?: readonly [number, number];
   readonly loadIds: readonly string[];
   /** A rafter on a ridge board: its tributary load goes to its low bearing (the ties take the thrust). */
   readonly allToA?: boolean;

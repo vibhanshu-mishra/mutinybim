@@ -6,6 +6,7 @@ import { gravityTransferOf, type GravityTransferRead } from "../gravity-transfer
 import { inputDigest } from "../json-parts";
 import { lateralSystemOf, type LateralSystemRead } from "../lateral/lateral-from-model";
 import { roofUpliftOf, type RoofUpliftRead, type UpliftJoint } from "../roof-uplift/roof-uplift-from-model";
+import { chordUpliftOf, type ChordUplift } from "../roof-uplift/uplift-checks";
 import { roofFramingOf } from "../wood-roof/roof-framing-from-model";
 import { isRoofFraming } from "../wood-roof/roof-framing-settings";
 import { connectorChecks, gravityCombinations, loadFactorOf, type ConnectionPoint, type ConnectorCheck, type ConnectorDemand } from "./connector-design";
@@ -80,6 +81,8 @@ interface Source {
   readonly uplift: RoofUpliftRead | null;
   /** The uplift at each member end and post, by its point's id. */
   readonly up: ReadonlyMap<string, UpliftJoint>;
+  /** Shear wall chords with the roof's uplift added, when the uplift set is paired with this lateral system. */
+  readonly together: ReadonlyMap<string, ChordUplift> | null;
   readonly asce7: "2016" | "2022" | null;
   readonly byKey: ReadonlyMap<string, SpanNode | PostNode>;
 }
@@ -171,11 +174,16 @@ function chordPoint(src: Source, lateral: LateralSystemRead, chord: string): Pla
   if (!first) return null;
   const basis = lateral.settings.basis?.basis;
   const duration = src.settings.scope.duration;
-  const demands = !lateral.codeOfRecord.ok || !basis || (basis === "asd" && !duration) ? [] : own.filter((c) => c.tension > LB_N / 2).map((c): ConnectorDemand => ({
+  // With the roof's uplift where the engineer paired the two; at the uplift set's level.
+  const both = src.together?.get(chord), asd = src.uplift?.settings?.basis === "asd";
+  const combined = both && (!asd || duration) ? both.forces.filter((f) => f.net > LB_N / 2 && f.kind === "wind").map((f): ConnectorDemand => ({ name: f.name, direction: "up", lb: f.net / LB_N, basis: asd ? "asd" : "lrfd", duration: asd ? duration?.lateral ?? null : null, ...(asd ? {} : { timeEffect: 1 }), source: `lateral system ${lateral.id} with roof uplift ${src.uplift?.id ?? ""}`, combination: f.name })) : null;
+  const paired = new Set(both?.forces.filter((f) => f.kind === "wind").map((f) => f.name.replace(/^.* with /, "").replace(/ reversed$/, "")));
+  const alone = own.filter((c) => !combined || !paired.has(c.caseId));
+  const demands = !lateral.codeOfRecord.ok || !basis || (basis === "asd" && !duration) ? [] : [...(combined ?? []), ...alone.filter((c) => c.tension > LB_N / 2).map((c): ConnectorDemand => ({
     name: c.caseId, direction: "up", lb: c.tension / LB_N, basis: basis === "asd" ? "asd" : "lrfd", duration: basis === "asd" ? duration?.lateral ?? null : null,
     // NDS Table N3: every strength combination with 1.0W or 1.0E has a time effect factor of 1.0.
     ...(basis === "asd" ? {} : { timeEffect: 1 }), source: `lateral system ${lateral.id}`, combination: c.caseId,
-  }));
+  }))];
   const seg = lateral.segments.find((s) => chord.startsWith(`${s.id}:`));
   const dir = seg ? unit(chord.endsWith(":end") ? { x: seg.a.x - seg.b.x, y: seg.a.y - seg.b.y } : { x: seg.b.x - seg.a.x, y: seg.b.y - seg.a.y }) : { x: 1, y: 0 };
   const why = !lateral.codeOfRecord.ok ? "the lateral system has no confirmed ASCE 7 Code of Record" : !basis ? "the lateral system states no force basis" : basis === "asd" && !duration ? "the load duration factors are not stated" : "no case lifts this chord";
@@ -208,7 +216,8 @@ function sourceOf(elements: Elements, settings: ConnectorSettings, units: UnitSy
   const std = structuralLoadingStandardOfRecord({ elements });
   const byKey = new Map<string, SpanNode | PostNode>();
   for (const n of transfer?.nodes ?? []) for (const k of n.kind === "span" ? n.keys ?? [] : [n.label]) byKey.set(`${n.setId}/${k}`, n);
-  return { elements, units, settings, transfer, lateral: l ? lateralSystemOf(elements, l, units) : null, uplift, up: new Map((uplift?.joints ?? []).map((j) => [j.id, j])), asce7: std.status === "recorded" && (std.edition === "2016" || std.edition === "2022") ? std.edition : null, byKey };
+  const chords = r && l ? chordUpliftOf(elements, r, l.id, units) : null;
+  return { elements, units, settings, transfer, lateral: l ? lateralSystemOf(elements, l, units) : null, uplift, together: chords ? new Map(chords.map((c) => [c.chord, c])) : null, up: new Map((uplift?.joints ?? []).map((j) => [j.id, j])), asce7: std.status === "recorded" && (std.edition === "2016" || std.edition === "2022") ? std.edition : null, byKey };
 }
 
 function pointsOf(src: Source, c: Pick<ConnectorConnection, "at">): { readonly points: PlacedPoint[]; readonly lost: string[] } {
@@ -320,9 +329,9 @@ function readSet(elements: Elements, el: BimElement, units: UnitSystem): Connect
   if (roofUplift && !src.uplift) find({ code: "scope-lost", severity: "error", ids: [el.id], message: `${roofUplift} is not a roof uplift set in the model: connectors have no uplift to read.` });
   if (src.uplift && !src.uplift.complete) find({ code: "uplift-incomplete", severity: "error", ids: [el.id, src.uplift.id], message: `Roof uplift ${src.uplift.id} has errors, so uplift may be missing at some of these connections. Fix it first.` });
   if (src.uplift && gravityTransfer && src.uplift.settings && src.uplift.settings.gravityTransfer !== gravityTransfer) find({ code: "uplift-other-path", severity: "error", ids: [el.id, src.uplift.id], message: `Roof uplift ${src.uplift.id} runs down ${src.uplift.settings.gravityTransfer}, and this set reads ${gravityTransfer}: their members are not the same.` });
-  if (src.uplift && src.lateral) {
+  if (src.uplift && src.lateral && !src.together) {
     const both = [...new Set(src.lateral.segments.map((s) => s.wallId))].filter((w) => src.uplift?.joints.some((j) => j.in === w && j.worst.net > LB_N / 2));
-    if (both.length) find({ code: "uplift-and-overturning", severity: "warning", ids: [el.id, ...both], message: `${both.slice(0, 3).join(", ")}: a shear wall that also carries roof uplift. Its hold-down force here is overturning alone; add the uplift that reaches the same chord.` });
+    if (both.length) find({ code: "uplift-and-overturning", severity: "warning", ids: [el.id, ...both], message: `${both.slice(0, 3).join(", ")}: a shear wall that also carries roof uplift. Its hold-down force here is overturning alone. Pair the uplift with the lateral system (structural.roofUplift, lateral) so the two are added.` });
   }
   if (src.transfer && !src.asce7) find({ code: "no-loading-standard", severity: "error", ids: [el.id], message: "Gravity reactions are combined only under a confirmed ASCE 7-16 or ASCE 7-22 Code of Record, and the project has none. Connectors are not checked for them." });
   if ((src.transfer || (src.uplift && src.uplift.settings?.basis === "asd") || (src.lateral && src.lateral.settings.basis?.basis !== "strength")) && !settings.scope.duration) find({ code: "no-duration", severity: "error", ids: [el.id], message: "The load duration factors (NDS Table 2.3.2) are not stated, so no published ASD capacity can be matched to a load. State scope.duration with its source." });
@@ -339,7 +348,7 @@ function readSet(elements: Elements, el: BimElement, units: UnitSystem): Connect
   const on = new Set(connections.flatMap((c) => c.points.map((p) => p.id)));
   const open: PlacedPoint[] = [];
   for (const n of src.transfer?.nodes ?? []) if (n.kind === "span") for (const e of [0, 1] as const) if (n.vias[e] === "hung") open.push(spanEnd(src, n, e));
-  for (const chord of new Set(src.lateral?.chords.filter((c) => c.tension > LB_N / 2).map((c) => c.from) ?? [])) { const p = src.lateral ? chordPoint(src, src.lateral, chord) : null; if (p) open.push(p); }
+  for (const chord of new Set(src.lateral?.chords.filter((c) => c.tension > LB_N / 2 || (src.together?.get(c.from)?.worst.net ?? 0) > LB_N / 2).map((c) => c.from) ?? [])) { const p = src.lateral ? chordPoint(src, src.lateral, chord) : null; if (p) open.push(p); }
   // A joint that both hangs and lifts is one joint.
   const lifts = (src.uplift?.joints ?? []).filter((j) => j.worst.net > LB_N / 2 && j.kind !== "post_top");
   for (const j of lifts) {

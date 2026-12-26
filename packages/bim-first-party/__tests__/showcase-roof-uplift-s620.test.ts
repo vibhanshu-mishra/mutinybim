@@ -8,7 +8,7 @@ import { createShowcaseDemoModel } from "../src/seed/showcase";
 import { ROOF_UPLIFT_IDS as IDS, ROOF_UPLIFT_SHEET_S620 } from "../src/seed/showcase-roof-uplift";
 import { playCopy, sheetProof } from "@permitzip/bim-kernel";
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
-import { connectorSetOf, roofUpliftOf } from "@permitzip/bim-pack-structural";
+import { connectorSetOf, roofUpliftOf, upliftChecksOf, upliftLoadPathOf } from "@permitzip/bim-pack-structural";
 
 const model = createShowcaseDemoModel("showcase-s620");
 const inPack = <T>(f: () => T): T => withModelStatePacks(model, f);
@@ -21,15 +21,46 @@ describe("Showcase S-620", () => {
     const r = inPack(() => roofUpliftOf(model.elements, model.elements[IDS.uplift]!)!);
     expect(r.complete).toBe(true);
     for (const b of r.balance) expect(b.rows[1]!.wind).toBeCloseTo(b.rows[0]!.wind, 2);
-    expect(new Set(r.findings.map((f) => f.code))).toEqual(new Set(["footing-lifts"]));
+    expect(r.findings).toEqual([]);
   });
   it("has every connection chosen and passing", () => {
     const c = inPack(() => connectorSetOf(model.elements, model.elements[IDS.set]!)!);
-    expect(c.connections.map((x) => [x.id, x.status, x.choice])).toEqual([["UP1", "ok", "current"], ["UP2", "ok", "current"], ["UP3", "ok", "current"], ["UP4", "ok", "current"]]);
+    expect(c.connections.map((x) => [x.id, x.status, x.choice])).toEqual([["UP1", "ok", "current"], ["UP2", "ok", "current"], ["UP3", "ok", "current"], ["UP4", "ok", "current"], ["HD1", "ok", "current"]]);
     expect(c.findings.filter((f) => f.severity === "error")).toEqual([]);
+  });
+  it("adds the roof's uplift to the two stories' overturning and loses none of it", () => {
+    const c = inPack(() => upliftChecksOf(model.elements, model.elements[IDS.uplift]!)!);
+    expect(c.balance).toHaveLength(4);
+    for (const b of c.balance) expect(Math.abs(b.residual)).toBeLessThan(1);
+    expect(c.members.every((m) => m.status === "ok")).toBe(true);
+    // Its hold-downs are checked for the sum, not for overturning alone.
+    const hd = inPack(() => connectorSetOf(model.elements, model.elements[IDS.set]!)!).connections.find((x) => x.id === "HD1")!;
+    expect(hd.checks.length).toBeGreaterThan(8);
+    for (const x of c.chords) for (const k of hd.checks.filter((y) => y.point.endsWith(`/${x.chord}`))) expect(x.forces.some((f) => Math.abs(f.net / 4.4482216152605 - k.demand.lb) < 0.01)).toBe(true);
+  });
+  it("takes uplift round a framed roof opening: tails to header, header to trimmers, trimmers to their own ends", () => {
+    const r = inPack(() => roofUpliftOf(model.elements, model.elements[IDS.uplift]!)!), w1 = r.solved.find((c) => c.name === "W1")!.result;
+    const headers = w1.spans.filter((x) => x.role === "header" && x.setId === "s611-roof-framing");
+    expect(headers.length).toBeGreaterThan(1);
+    for (const h of headers) {
+      const tails = h.pointLoads.reduce((t, p) => t + p.load.snow, 0);
+      expect(tails).toBeGreaterThan(0);
+      expect(h.reactionA.snow + h.reactionB.snow).toBeCloseTo(tails + h.applied.snow, 3);
+      // Each end is a joint of its own, pulled up, with nothing on it until a connector is placed.
+      const ends = r.joints.filter((j) => j.kind === "member_end" && j.id.startsWith(`${h.id}/`));
+      expect(ends).toHaveLength(2);
+      for (const e of ends) expect(e.worst.net).toBeGreaterThan(0);
+      for (const [end, force] of [["a", h.reactionA], ["b", h.reactionB]] as const) expect(w1.spans.some((t) => t.id !== h.id && t.pointLoads.some((p) => p.from === `${h.id}|${end}` || Math.abs(p.load.snow - force.snow) < 1e-6))).toBe(true);
+    }
+  });
+  it("says what is not resolved, and does not call the path complete", () => {
+    const p = inPack(() => upliftLoadPathOf(model.elements, model.elements[IDS.uplift]!)!);
+    expect(p.complete).toBe(false);
+    expect(p.unresolved.join(" ")).toMatch(/no connector is on them/);
+    expect(new Set(p.links.map((l) => l.step))).toEqual(new Set(["load", "member", "joint", "hold_down", "footing"]));
   });
   it("gives a guest none of the stated loads or products", () => {
     const guest = inPack(() => playCopy(model)).model.elements;
-    expect(JSON.stringify([guest[IDS.uplift] ?? null, guest[IDS.set] ?? null])).not.toMatch(/SYN-|Synthetic|capacit|psf/);
+    expect(JSON.stringify([guest[IDS.uplift] ?? null, guest[IDS.set] ?? null])).not.toMatch(/SYN-|Synthetic|capacit|psf|speedMph/);
   });
 });
