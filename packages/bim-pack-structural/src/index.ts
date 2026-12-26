@@ -152,6 +152,7 @@ export * from "./connectors";
 export * from "./fire-blocking";
 export * from "./cfs";
 export * from "./masonry";
+export * from "./foundation-depth";
 export * from "./foundation-layout";
 export { otherWallMaterial, type WallMaterial, type WallMaterialConflict } from "./wall-material";
 export { ANCHOR_GEOMETRY_RULE, ANCHOR_REVIEW_RULE } from "./pack";
