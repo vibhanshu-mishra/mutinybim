@@ -3,6 +3,7 @@ import type { BimElement } from "@permitzip/bim-kernel";
 import type { PackParameterSet } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
 import { jsonParameters, readJson, writeJson, type JsonField } from "../json-parts";
+import { concealedSpace, repeatedSpace, type ConcealedSpace } from "./concealed-spaces";
 
 /**
  * Residential fire blocking: what is stored.
@@ -70,27 +71,33 @@ const FLOORS: JsonField<FireBlockingFloor[]> = {
   key: "struct.fire_blocking_floors", max: 1600, label: "Floor assemblies", property: "FloorAssemblies", schema: z.array(floor).max(20),
   description: "JSON list: { framing, members: solid | open_web, ceiling: direct | suspended, source }. What draftstopping (R302.12) turns on, for a floor over 1,000 sq ft.",
 };
+const SPACES: JsonField<ConcealedSpace[]> = {
+  key: "struct.fire_blocking_spaces", max: 8000, label: "Concealed spaces the model doesn't draw", property: "Spaces", schema: z.array(concealedSpace).max(30),
+  description: "JSON list, mm: { kind: soffit | stringers | chimney | chase | unit_separation, ..., source }. What the engineer states of a soffit, a stair's stringers, a chimney, a chase or the line between two dwelling units.",
+};
 const SAVED: JsonField<z.infer<typeof saved>> = { key: "struct.fire_blocking_saved", max: 200, label: "Saved as parts", property: "Saved", schema: saved, description: "Written when the blocks are saved as parts: what they were worked out from, and how many." };
 
 export const fireBlockingParameters = (): PackParameterSet["parameters"] => {
   const part = (key: string, label: string, property: string, copyReference?: "elementId") => ({ key, label, classes: ["struct.framing_part"], valueType: "text" as const, maxLength: 300, group: "Fire blocking", description: label, ifc: { pset: "MutinyBIM_FireBlocking", property }, ...(copyReference ? { copyReference } : {}) });
   return [
-    ...jsonParameters([SCOPE, DECISIONS, FLOORS, SAVED], { classId: FIRE_BLOCKING_CLASS, group: "Fire blocking", pset: "MutinyBIM_FireBlocking" }),
+    ...jsonParameters([SCOPE, DECISIONS, FLOORS, SPACES, SAVED], { classId: FIRE_BLOCKING_CLASS, group: "Fire blocking", pset: "MutinyBIM_FireBlocking" }),
     part(FIRE_BLOCK_PART_KEYS.set, "Fire blocking set this block was saved from", "BlockingSet", "elementId"),
     part(FIRE_BLOCK_PART_KEYS.block, "Which block of the set this is", "Block"),
   ];
 };
 export const isFireBlocking = (el: BimElement | undefined): boolean => el?.kind === "component" && el.classId === FIRE_BLOCKING_CLASS;
 
-export interface FireBlockingSettings { readonly scope: FireBlockingScope | null; readonly decisions: readonly FireBlockingDecision[]; readonly floors: readonly FireBlockingFloor[]; readonly saved: z.infer<typeof saved> | null }
+export interface FireBlockingSettings { readonly scope: FireBlockingScope | null; readonly decisions: readonly FireBlockingDecision[]; readonly floors: readonly FireBlockingFloor[]; readonly spaces: readonly ConcealedSpace[]; readonly saved: z.infer<typeof saved> | null }
 export function readFireBlockingSettings(el: BimElement): { readonly settings: FireBlockingSettings; readonly problems: readonly string[] } {
   const problems: string[] = [];
-  return { settings: { scope: readJson(el, SCOPE, problems) ?? null, decisions: readJson(el, DECISIONS, problems) ?? [], floors: readJson(el, FLOORS, problems) ?? [], saved: readJson(el, SAVED, problems) ?? null }, problems };
+  return { settings: { scope: readJson(el, SCOPE, problems) ?? null, decisions: readJson(el, DECISIONS, problems) ?? [], floors: readJson(el, FLOORS, problems) ?? [], spaces: readJson(el, SPACES, problems) ?? [], saved: readJson(el, SAVED, problems) ?? null }, problems };
 }
-export function fireBlockingValues(s: { readonly scope: FireBlockingScope; readonly decisions?: readonly FireBlockingDecision[]; readonly floors?: readonly FireBlockingFloor[] }): { readonly values: Readonly<Record<string, string | null>> } | { readonly refused: string } {
+export function fireBlockingValues(s: { readonly scope: FireBlockingScope; readonly decisions?: readonly FireBlockingDecision[]; readonly floors?: readonly FireBlockingFloor[]; readonly spaces?: readonly ConcealedSpace[] }): { readonly values: Readonly<Record<string, string | null>> } | { readonly refused: string } {
   const out: Record<string, string | null> = {};
-  const refused = writeJson(SCOPE, s.scope, out) ?? writeJson(DECISIONS, [...(s.decisions ?? [])], out) ?? writeJson(FLOORS, [...(s.floors ?? [])], out);
+  const refused = writeJson(SCOPE, s.scope, out) ?? writeJson(DECISIONS, [...(s.decisions ?? [])], out) ?? writeJson(FLOORS, [...(s.floors ?? [])], out) ?? writeJson(SPACES, [...(s.spaces ?? [])], out);
   if (refused) return { refused };
+  const twice = repeatedSpace(s.spaces ?? []);
+  if (twice) return { refused: `${twice.replace("_", " ")} is stated twice in spaces: give each its own id, or merge them.` };
   for (const d of s.decisions ?? []) if (d.do === "noted" && !d.note) return { refused: `the decision at ${d.at} is "noted" and has no note: say how the place is handled.` };
   return { values: out };
 }

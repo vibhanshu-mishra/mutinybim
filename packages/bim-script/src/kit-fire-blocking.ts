@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { BimElement, Command } from "@permitzip/bim-kernel";
-import { FIRE_BLOCKING_CATEGORY, FIRE_BLOCKING_CLASS, fireBlockCuts, fireBlockingOf, fireBlockingSets, fireBlockingValues, highestLevelOf, isFireBlocking, planFireBlockingSave, planFireBlockingUnsave, type FireBlockingDecision, type FireBlockingFloor, type FireBlockingScope } from "@permitzip/bim-pack-structural";
-import { measure, type Measure } from "@permitzip/bim-units";
+import { FIRE_BLOCKING_CATEGORY, FIRE_BLOCKING_CLASS, fireBlockCuts, fireBlockingOf, fireBlockingSets, fireBlockingValues, highestLevelOf, isFireBlocking, planFireBlockingSave, planFireBlockingUnsave, type ConcealedSpace, type FireBlockingDecision, type FireBlockingFloor, type FireBlockingScope } from "@permitzip/bim-pack-structural";
+import { measure, measureIn, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
 import { elementsOf } from "./kit-wall-framing";
 import { assertKnownOptions, knownOptionKeys } from "./option-keys";
@@ -13,9 +13,22 @@ import { assertKnownOptions, knownOptionKeys } from "./option-keys";
  * where the framing leaves no doubt, asks for the engineer's decision
  * everywhere else, and states no fire-resistance rating.
  */
+type SpacePoint = { readonly x: Measure; readonly y: Measure };
+type Stated<K extends ConcealedSpace["kind"], Mm extends string> = Omit<Extract<ConcealedSpace, { kind: K }>, Mm>;
+/** A concealed space the model doesn't draw. Heights are above the level's floor. */
+export type FireBlockingSpace =
+  | (Stated<"soffit", "outline" | "underMm" | "topMm"> & { readonly outline: readonly SpacePoint[]; readonly underside: Measure; readonly top?: Measure })
+  | Stated<"stringers", never>
+  | (Stated<"chimney", "outline" | "topMm"> & { readonly outline: readonly SpacePoint[]; readonly top?: Measure })
+  | (Stated<"chase", "outline" | "topMm"> & { readonly outline: readonly SpacePoint[]; readonly top?: Measure })
+  | (Stated<"unit_separation", "from" | "to"> & { readonly from: SpacePoint; readonly to: SpacePoint });
 export interface FireBlockingSpec extends FireBlockingScope {
   readonly decisions?: readonly FireBlockingDecision[];
   readonly floors?: readonly FireBlockingFloor[];
+  /** Soffits, stringers, chimneys, chases and the line between two dwelling units. */
+  readonly spaces?: readonly FireBlockingSpace[];
+  /** The level a new set stands on, whose plan draws its blocks and spaces. The highest of its framing's when left out. */
+  readonly level?: string;
   /** Change this set; leave out to create one. */
   readonly id?: string;
 }
@@ -23,9 +36,13 @@ export interface FireBlockingInfo {
   readonly id: string;
   readonly codeOfRecord: { readonly ok: boolean; readonly text: string };
   readonly complete: boolean;
-  readonly places: readonly { readonly at: string; readonly kind: string; readonly section: string; readonly status: "met" | "blocked" | "input" | "noted"; readonly text: string; readonly spaces: number }[];
+  readonly places: readonly { readonly at: string; readonly kind: string; readonly closure: "fireblocking" | "draftstopping" | "noncombustible" | "rated"; readonly section: string; readonly status: "met" | "blocked" | "input" | "noted"; readonly text: string; readonly spaces: number }[];
   readonly blocks: readonly { readonly id: string; readonly key: string; readonly place: string; readonly wall: string; readonly size: string; readonly length: Measure }[];
   readonly cutList: readonly { readonly size: string; readonly length: Measure; readonly count: number }[];
+  /** Blocks between stated stringers: counted and in the cut list, not placed or saved. */
+  readonly stringerBlocks: readonly { readonly place: string; readonly size: string; readonly length: Measure }[];
+  /** The space round each chimney at a floor or ceiling, and the noncombustible material stated for it. */
+  readonly chimneyRings: readonly { readonly place: string; readonly area: Measure; readonly material: string }[];
   /** Laid out beside the joists where the engineer decided "block" at a floor's draftstop place (R302.12). */
   readonly draftstops: readonly { readonly place: string; readonly length: Measure; readonly height: Measure }[];
   /** Face area of the fireblocking material over every place blocked. */
@@ -36,9 +53,21 @@ export interface FireBlockingInfo {
   readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly ids: readonly string[] }[];
 }
 
-const SPEC = knownOptionKeys<FireBlockingSpec>({ framing: true, dwelling: true, material: true, amendments: true, decisions: true, floors: true, id: true });
+const SPEC = knownOptionKeys<FireBlockingSpec>({ framing: true, dwelling: true, material: true, amendments: true, decisions: true, floors: true, spaces: true, level: true, id: true });
 const fail = (call: string, message: string): never => { throw new ScriptRunError(`${call}: ${message}`); };
 const mm = (v: number) => measure("length", Math.round(v * 10) / 10, "mm");
+const toMm = (v: Measure, what: string): number => { try { return Math.round(measureIn(v, "mm") * 10) / 10; } catch (e) { return fail("structural.fireBlocking", `${what}: ${e instanceof Error ? e.message : String(e)}`); } };
+const pair = (p: SpacePoint, what: string): [number, number] => [toMm(p.x, `${what} x`), toMm(p.y, `${what} y`)];
+function storedSpace(s: FireBlockingSpace, i: number): ConcealedSpace {
+  const what = `spaces[${i}]`;
+  if (s.kind === "stringers") return s;
+  if (s.kind === "unit_separation") return { ...s, from: pair(s.from, `${what}.from`), to: pair(s.to, `${what}.to`) };
+  const { outline, top, ...rest } = s;
+  const shared = { outline: outline.map((p, k) => pair(p, `${what}.outline[${k}]`)), ...(top ? { topMm: toMm(top, `${what}.top`) } : {}) };
+  if (rest.kind !== "soffit") return { ...rest, ...shared };
+  const { underside, ...soffit } = rest;
+  return { ...soffit, ...shared, underMm: toMm(underside, `${what}.underside`) };
+}
 function setElement(ctx: ScriptContext, call: string, id: string): BimElement {
   const el = elementsOf(ctx)[id];
   return el && isFireBlocking(el) ? el : fail(call, `there is no fire blocking set ${id}. Read components in the script's reads.`);
@@ -48,9 +77,11 @@ function info(ctx: ScriptContext, el: BimElement): FireBlockingInfo {
   return {
     id: r.id, complete: r.complete, saved: r.saved, stale: r.stale, structuralBlocking: r.structuralBlocking,
     codeOfRecord: { ok: r.record.ok, text: r.record.ok ? `IRC ${r.record.record.edition} (${r.record.record.source})` : r.record.reason },
-    places: r.places.map((p) => ({ at: p.key, kind: p.kind, section: p.section, status: p.status, text: p.text, spaces: p.spaces })),
+    places: r.places.map((p) => ({ at: p.key, kind: p.kind, closure: p.closure, section: p.section, status: p.status, text: p.text, spaces: p.spaces })),
     blocks: r.blocks.map((b) => ({ id: b.id, key: b.key, place: b.place, wall: b.wallId, size: b.size, length: mm(b.lengthMm) })),
-    cutList: fireBlockCuts(r.blocks).map((c) => ({ size: c.size, length: mm(c.lengthMm), count: c.count })),
+    cutList: fireBlockCuts([...r.blocks, ...r.stringerBlocks]).map((c) => ({ size: c.size, length: mm(c.lengthMm), count: c.count })),
+    stringerBlocks: r.stringerBlocks.map((b) => ({ place: b.place, size: b.size, length: mm(b.lengthMm) })),
+    chimneyRings: r.chimneyRings.map((c) => ({ place: c.place, area: measure("area", Math.round(c.areaMm2) / 1e6, "m2"), material: c.material })),
     draftstops: r.draftstops.map((d) => ({ place: d.place, length: mm(d.lengthMm), height: mm(d.top - d.under) })),
     materialArea: measure("area", Math.round(r.materialFaceMm2) / 1e6, "m2"),
     findings: r.findings.map((f) => ({ severity: f.severity, code: f.code, message: f.message, ids: f.ids })),
@@ -63,8 +94,8 @@ export const fireBlocking = {
   fireBlocking(ctx: ScriptContext, spec: FireBlockingSpec): string {
     const call = "structural.fireBlocking";
     assertKnownOptions(spec, SPEC, call);
-    const { decisions, floors, id: given, ...scope } = spec;
-    const encoded = fireBlockingValues({ scope, ...(decisions ? { decisions } : {}), ...(floors ? { floors } : {}) });
+    const { decisions, floors, spaces, level, id: given, ...scope } = spec;
+    const encoded = fireBlockingValues({ scope, ...(decisions ? { decisions } : {}), ...(floors ? { floors } : {}), ...(spaces ? { spaces: spaces.map(storedSpace) } : {}) });
     if ("refused" in encoded) return fail(call, encoded.refused);
     const elements = elementsOf(ctx);
     const had = given === undefined ? undefined : elements[given];
@@ -77,7 +108,7 @@ export const fireBlocking = {
     if (at?.kind !== "component" || at.placement?.kind !== "point") return fail(call, "framing names no wall, floor or roof framing set in the model. Frame it first, and read components.");
     const id = given ?? ctx.id("fire-blocking");
     ctx.edit({
-      type: "create_element", elementId: id, levelId: highestLevelOf(elements, spec.framing) ?? at.placement.levelId, kind: "component", category: FIRE_BLOCKING_CATEGORY, classId: FIRE_BLOCKING_CLASS,
+      type: "create_element", elementId: id, levelId: level ?? highestLevelOf(elements, spec.framing) ?? at.placement.levelId, kind: "component", category: FIRE_BLOCKING_CATEGORY, classId: FIRE_BLOCKING_CLASS,
       placement: { kind: "point", position: at.placement.position, rotationDeg: 0 }, size: { widthMm: 300, depthMm: 300 }, values: Object.fromEntries(Object.entries(encoded.values).filter(([, v]) => v !== null)),
     } as Parameters<ScriptContext["edit"]>[0]);
     return id;

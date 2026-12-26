@@ -4,7 +4,7 @@ import { elementKeys, elementsOfKind, unitSystemOf, lengthText, quantityText, ty
 import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import type { BlockDependencyDef, PlayValuesRow } from "@permitzip/bim-pack/runtime";
 import { printableCalcText as print } from "../calc-words";
-import { fireBlockCuts, fireBlockingOf, type FireBlock } from "./fire-blocking-from-model";
+import { areaBoth, fireBlockCuts, fireBlockingOf, type FireBlock } from "./fire-blocking-from-model";
 import { FIRE_BLOCKING_CLASS, FIRE_BLOCKS_DRAWN_KEY, FIREBLOCK_MATERIALS, isFireBlocking, readDrawnBlocks } from "./fire-blocking-settings";
 
 /**
@@ -51,6 +51,11 @@ export const FIRE_BLOCKING_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
     }
     // A draftstop hangs under its floor, drawn on that floor's own plan.
     for (const d of read.draftstops) if (d.top >= base - FRAMING_MM && d.top < next - FRAMING_MM) out.push({ form: "line", a: d.a, b: d.b, pen: "wide", dash: "8 3 2 3" }, { form: "text", at: { x: (d.a.x + d.b.x) / 2, y: (d.a.y + d.b.y) / 2 }, text: "DRAFTSTOP", heightMm: 2, rotationDeg: 0, anchor: "middle" });
+    // A stated space on its own level's plan, and on each floor's it passes through.
+    for (const s of read.outlines) if (Math.abs(s.z - base) < 1) {
+      const n = s.outline.length || 1;
+      out.push({ form: "polyline", points: s.outline, closed: true, pen: "medium", ...(s.word === "CHIMNEY" ? {} : { dash: "4 2" }) }, { form: "text", at: { x: s.outline.reduce((t, p) => t + p.x, 0) / n, y: s.outline.reduce((t, p) => t + p.y, 0) / n }, text: s.word, heightMm: 2, rotationDeg: 0, anchor: "middle" });
+    }
     return out;
   },
 };
@@ -77,9 +82,10 @@ export function fireBlockingSheetSpec(model: ModelState, request: CalcSheetBuild
   const open = read.places.filter((p) => p.status === "input").length;
   return {
     template: FIRE_BLOCKING_SHEET_ID, title: `Fire blocking ${el.id}: ${!read.record.ok ? "NOT WORKED OUT" : open || !read.complete ? `${open} PLACES TO DECIDE` : "every place found is met, blocked or noted"}`,
-    inputs: [{ key: "blocks", label: "Fire blocks", unit: "1", bind: { from: "typed", value: read.blocks.length }, basis: "one per open stud space" }], lookups: [], steps: [], checks: [],
+    inputs: [{ key: "blocks", label: "Fire blocks", unit: "1", bind: { from: "typed", value: read.blocks.length + read.stringerBlocks.length }, basis: "one per open stud or stringer space" }], lookups: [], steps: [], checks: [],
     citations: [
-      { section: "IRC 2021 R302.11, R302.11.1, R302.12", note: "Fireblocking locations 1, 2, 3 and 6, its materials, and draftstopping over 1,000 sq ft. Item 4 (openings around services) is the model check struct.fire_blocking_services; item 5 (chimneys, R1003.19) is not covered." },
+      { section: "IRC 2021 R302.11, R302.11.1, R302.12", note: "Fireblocking locations 1, 2, 3, 5 and 6, its materials, and draftstopping over 1,000 sq ft. Item 4 (openings around services) is the model check struct.fire_blocking_services." },
+      { section: "IRC 2021 R1003.18, R1003.19, R1005.1", note: "A chimney's clearance to the listed framing, and noncombustible fireblocking round it. A factory-built chimney goes by its listing, as stated. Soffits, stringers, chimneys and chases are stated by the engineer, not modeled." },
       { section: "Not a rating", note: "Fireblocking slows fire in concealed spaces. It is not a tested fire-resistance rating or a listed penetration firestop, and none is stated here." },
     ],
     sections: [
@@ -90,8 +96,9 @@ export function fireBlockingSheetSpec(model: ModelState, request: CalcSheetBuild
         ["Local amendments", print(scope?.amendments?.text ?? "NOT STATED: model code only"), print(scope?.amendments?.source ?? "-")],
         ["Structural blocking in the floors", `${read.structuralBlocking} pieces`, "not counted as fire blocking"],
       ] },
-      { title: "Places", headers: ["Place", "Section", "Status", "Spaces"], rows: read.places.slice(0, 60).map((p) => [print(p.text), p.section, p.status === "input" ? "TO DECIDE" : p.status, p.spaces ? String(p.spaces) : "-"]) },
-      { title: "Fire block cut list", headers: ["Size", "Length", "Count"], rows: read.blocks.length ? fireBlockCuts(read.blocks).map((r) => [r.size, lengthText(r.lengthMm, units), String(r.count)]) : [["-", read.materialFaceMm2 ? `${quantityText(units, "area", read.materialFaceMm2 / 1e6)} of material` : "none", "-"]] },
+      { title: "Places", headers: ["Place", "Section", "Closed by", "Status", "Spaces"], rows: read.places.slice(0, 60).map((p) => [print(p.text), p.section, p.closure === "rated" ? "rated assembly" : p.closure, p.status === "input" ? "TO DECIDE" : p.status, p.spaces ? String(p.spaces) : "-"]) },
+      { title: "Fire block cut list", headers: ["Size", "Length", "Count"], rows: read.blocks.length + read.stringerBlocks.length ? fireBlockCuts([...read.blocks, ...read.stringerBlocks]).map((r) => [r.size, lengthText(r.lengthMm, units), String(r.count)]) : [["-", read.materialFaceMm2 ? `${quantityText(units, "area", read.materialFaceMm2 / 1e6)} of material` : "none", "-"]] },
+      ...(read.chimneyRings.length ? [{ title: "Noncombustible fireblocking round chimneys (never lumber)", headers: ["Place", "Material", "Area"], rows: read.chimneyRings.map((r) => [print(r.place), print(r.material), r.areaMm2 ? areaBoth(r.areaMm2) : "NO OPENING FRAMED"]) }] : []),
       ...(read.draftstops.length ? [{ title: "Draftstops (1/2 in gypsum board, 3/8 in wood structural panel or another R302.12.1 material, fastened to the framing)", headers: ["Draftstop", "Floor framing", "Length", "Height"], rows: read.draftstops.map((d, i) => [`D${i + 1}`, print(d.place.split("/")[0] ?? ""), lengthText(d.lengthMm, units), lengthText(d.top - d.under, units)]) }] : []),
       { title: "Findings", headers: ["Severity", "Finding"], rows: read.findings.length ? read.findings.slice(0, 40).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },
     ],
@@ -108,5 +115,5 @@ export const FIRE_BLOCKING_BLOCK_DEPENDENCY: BlockDependencyDef = {
     for (const dep of fireBlockingOf(elements, el)?.dependsOn ?? []) if (elements[dep]) out.add(elements[dep].id);
     return true;
   },
-  couldRead: (elements, id, candidate) => isFireBlocking(elements[id]) && (candidate.kind === "determination" ? isCodeRecordOf(candidate, "irc") : ["wall", "ceiling", "architecture.stair", "component", "opening"].includes(candidate.kind)),
+  couldRead: (elements, id, candidate) => isFireBlocking(elements[id]) && (candidate.kind === "determination" ? isCodeRecordOf(candidate, "irc") : ["wall", "ceiling", "architecture.stair", "architecture.roof", "slab", "level", "component", "opening"].includes(candidate.kind)),
 };

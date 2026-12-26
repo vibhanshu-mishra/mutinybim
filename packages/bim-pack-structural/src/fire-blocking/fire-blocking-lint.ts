@@ -83,8 +83,8 @@ export const fireBlockingInputsRule = (pack: string): RuleDef => ({
   scope: "element", kinds: ["component"], reads: READS, dependencyIds, limits: "IRC 2021 R302.11 and R302.12 only. Other editions are refused, not approximated.", run: run("error", FIRE_BLOCKING_INPUTS_RULE_ID),
 });
 export const fireBlockingReviewRule = (pack: string): RuleDef => ({
-  id: FIRE_BLOCKING_REVIEW_RULE_ID, version: 1, pack, severity: "warning", title: "Fire blocking to decide: a dropped ceiling, parallel studs, stairs, a cornice or draftstopping the model can't settle, or saved blocks out of date",
-  scope: "element", kinds: ["component"], reads: READS, dependencyIds, limits: "Listed framing sets only. Chimneys, chases and soffits with no framing are not found, and no fire-resistance rating is checked.", run: run("warning", FIRE_BLOCKING_REVIEW_RULE_ID),
+  id: FIRE_BLOCKING_REVIEW_RULE_ID, version: 1, pack, severity: "warning", title: "Fire blocking to decide: a dropped ceiling, parallel studs, stairs, a soffit, a cornice, a chase or draftstopping the model can't settle, framing inside a chimney's clearance, or saved blocks out of date",
+  scope: "element", kinds: ["component"], reads: READS, dependencyIds, limits: "Listed framing sets only. A chimney, chase or soffit the model has no element for is checked only once it is stated, and no fire-resistance rating is checked.", run: run("warning", FIRE_BLOCKING_REVIEW_RULE_ID),
 });
 export const fireBlockingServicesRule = (pack: string): RuleDef => ({
   id: FIRE_BLOCKING_SERVICES_RULE_ID, version: 1, pack, coordinationGroup: "structure", pairsOnly: true, pairObstacles: { kinds: ["part", "component", "riser_segment"], paddingMm: 0 }, severity: "warning",
