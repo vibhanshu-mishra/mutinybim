@@ -3,7 +3,9 @@ import { lengthText, unitSystemOf, type ClassPlanGraphicsRow, type ClassSolidPar
 import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import type { BlockDependencyDef, PlayValuesRow } from "@permitzip/bim-pack/runtime";
 import { printableCalcText as print } from "../calc-words";
-import { cfsGross, parseCfsDesignation } from "./cfs-section";
+import { sectionFor, selectedProduct } from "./cfs-catalog";
+import { cfsGross } from "./cfs-section";
+import { cfsFasteners } from "./cfs-fasteners";
 import { CFS_NOT_CHECKED } from "./cfs-calcs";
 import { cfsSolids, cfsWallOf, type CfsWallRead } from "./cfs-wall-from-model";
 import { cfsCutList } from "./cfs-wall-members";
@@ -59,7 +61,7 @@ export interface CfsTakeoffRow { readonly designation: string; readonly pieces: 
 export function cfsTakeoff(read: CfsWallRead): CfsTakeoffRow[] {
   const rows = new Map<string, CfsTakeoffRow>();
   for (const m of read.members) {
-    const p = parseCfsDesignation(m.designation);
+    const p = sectionFor(read.settings.products, m.designation);
     const perFt = p.ok ? cfsGross(p.shape).weightLbPerFt : null;
     const was = rows.get(m.designation);
     rows.set(m.designation, {
@@ -81,30 +83,34 @@ export function cfsWallSheet(model: ModelState, request: CalcSheetBuildRequest):
   const l = read.settings.layout;
   const d = read.settings.design;
   const say = (mm: number) => lengthText(mm, units);
-  const over = read.design.some((r) => r.status === "over");
-  const open = !read.design.length || read.design.some((r) => r.status !== "ok");
+  const state = !read.complete ? "INCOMPLETE" : read.engineering === "over" ? "OVER STRENGTH" : read.engineering === "complete" ? "every member and item settled" : "strength not fully checked";
+  const accepted = read.choice === "current" ? (read.unresolved.length ? `ACCEPTED WITH ${read.unresolved.length} OPEN: ${read.despite ?? "no reason given"}` : "accepted for these loads") : read.choice === "stale" ? "ACCEPTED FOR OTHER LOADS OR GEOMETRY" : "not accepted";
+  const screws = cfsFasteners(read);
+  const made = (designation: string) => { const x = selectedProduct(read.settings.products, designation); return x ? `${print(designation)}, ${print(x.maker)}${x.productId ? ` ${print(x.productId)}` : ""} (${x.status})` : print(designation); };
   return {
     template: CFS_SHEET_ID,
-    title: `Steel framing of wall ${read.wallId ?? "?"}: ${!read.complete ? "INCOMPLETE" : over ? "OVER STRENGTH" : open ? "strength not fully checked" : "every listed member checked"}`,
+    title: `Steel framing of wall ${read.wallId ?? "?"}: ${state}`,
     inputs: [{ key: "pieces", label: "Pieces", unit: "1", bind: { from: "typed", value: read.members.length }, basis: "worked out from the wall and its openings" }],
     lookups: [], steps: [], checks: [],
     citations: [
       { section: "Section sizes", note: "Dimensions follow the designation, with the trade's usual lip and bend radius unless a maker's are entered." },
-      { section: "AISI S100-16 (2020) with S2-20; S240-15 B3.2.5.1", note: `${d ? `${d.method}, ${print(d.combination)}. ` : ""}Effective Width Method. Punchout effects are included where punchouts are stated.` },
+      { section: "AISI S100-16 (2020) with S2-20; S240-15 B3.2.5, B3.4, C3.4.3", note: `${d ? `${d.method}, ${print(d.combination)}. ` : ""}Effective Width Method. Punchout effects are included where punchouts are stated.` },
       { section: "Not covered", note: CFS_NOT_CHECKED },
     ],
     sections: [
       { title: "Framing", headers: ["Item", "Stated"], rows: l ? [
-        ["Studs", `${l.stud} at ${say(l.spacingMm)}`], ["Track", l.track], ["Classification", pretty(l.bearing)], ["Coating", l.coating ? print(l.coating) : "NOT STATED"],
-        ["Bracing", l.bridging ? `${l.bridging.kind} bridging, longest gap ${say(read.bracedMm)}` : "none stated"], ["Top slip gap", say(l.slipGapMm)],
+        ["Studs", `${made(l.stud)} at ${say(l.spacingMm)}`], ["Track", made(l.track)], ["Acceptance", print(accepted)], ["Classification", pretty(l.bearing)], ["Coating", l.coating ? print(l.coating) : "NOT STATED"],
+        ["Bracing", l.bridging ? `${l.bridging.kind} bridging, rows ${say(read.bracedMm)} apart at most, ${read.settings.design?.bracing ? "checked as bracing" : "NOT COUNTED AS BRACING"}` : "none stated"], ["Top slip gap", say(l.slipGapMm)],
       ] : [["-", "NOT STATED"]] },
       { title: "Member checks", headers: ["Members", "Section", "Governs", "Ratio", "Result"], rows: read.design.length ? read.design.map((r) => {
-        const worst = [...(r.result?.checks ?? [])].sort((a, b) => (b.ratio ?? -1) - (a.ratio ?? -1))[0];
+        const worst = [...r.checks].sort((a, b) => (b.ratio ?? -1) - (a.ratio ?? -1))[0];
         return [print(r.target), r.designation, worst?.ratio != null ? worst.label : "-", worst?.ratio != null ? worst.ratio.toFixed(2) : "-", r.status === "ok" ? "OK" : r.status === "over" ? "OVER" : "NOT CHECKED"];
       }) : [["-", "-", "-", "-", "NO LOADS STATED"]] },
+      { title: "Settled elsewhere", headers: ["Item", "Where"], rows: read.items.length ? read.items.map((i) => [print(i.label), i.status === "stated" ? print(i.why) : "NOT STATED"]) : [["-", "-"]] },
       { title: "Cut list", headers: ["Section", "Use", "Length", "Pieces"], rows: cfsCutList(read.members).map((c) => [print(c.designation), pretty(c.role), say(c.lengthMm), String(c.count)]) },
       { title: "Takeoff (net)", headers: ["Section", "Pieces", "Total length", "Weight"], rows: cfsTakeoff(read).map((r) => [print(r.designation), String(r.pieces), say(r.lengthMm), r.weightLb === null ? "-" : `${Math.round(r.weightLb)} lb`]) },
-      { title: "Open items", headers: ["Severity", "Item"], rows: read.findings.length ? read.findings.slice(0, 30).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },
+      ...(screws.rows.length ? [{ title: "Screws (a count, not a connection check)", headers: ["Use", "Screw", "Net", "To order"], rows: screws.rows.map((r) => [print(r.use), print(r.screw), String(r.net), String(r.order)]) }] : []),
+      { title: "Open items", headers: ["Severity", "Item"], rows: read.findings.length ? [...read.findings.slice(0, 30).map((f) => [f.severity, print(f.message)]), ...(read.findings.length > 30 ? [["-", `AND ${read.findings.length - 30} MORE`]] : [])] : [["-", "none"]] },
     ],
     result: { key: "pieces", label: "Pieces of steel framing (a schedule, not a finding of compliance)" },
   };

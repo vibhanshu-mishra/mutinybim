@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { BimElement } from "@permitzip/bim-kernel";
 import {
-  cfsWallFramingIndex, checkMasonryLintel, checkMasonryShearWall, checkMasonryWall, framingSetsByWall, isMasonryWall, MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonryLintelSchema, masonryShearWallSchema, masonryWallIndex, masonryWallOf, masonryWallSchema, masonryWallValues, readMasonryWallSettings,
+  checkMasonryLintel, checkMasonryShearWall, checkMasonryWall, isMasonryWall, MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonryLintelSchema, masonryShearWallSchema, masonryWallIndex, masonryWallOf, masonryWallSchema, masonryWallValues, otherWallMaterial, readMasonryWallSettings,
   type MasonryCheck, type MasonryLintelInput, type MasonryQuantities, type MasonryResult, type MasonryShearWallInput, type MasonrySupport, type MasonryWallInput, type MasonryWallSettingsInput,
 } from "@permitzip/bim-pack-structural";
 import { ScriptRunError, type ScriptContext } from "./context";
@@ -79,8 +79,8 @@ export const masonry = {
     if (wall?.kind !== "wall") return fail(call, `${spec.wallId} is not a wall.`);
     const existing = masonryWallIndex(elements).get(wall.id)?.[0]?.id;
     if (existing && spec.id !== undefined && spec.id !== existing) fail(call, `wall ${wall.id} is already built by ${existing}. Change that set (leave id out), or delete it first.`);
-    const framed = framingSetsByWall(elements).get(wall.id)?.[0]?.id ?? cfsWallFramingIndex(elements).get(wall.id)?.setIds[0];
-    if (framed) fail(call, `wall ${wall.id} is framed in studs by ${framed}. Delete that set, or draw the framed part as its own wall on top.`);
+    const conflict = otherWallMaterial(elements, wall.id, "masonry");
+    if (conflict) fail(call, `${conflict.words}. To mix them, draw the framed part as its own wall on top.`);
     const had = elements[spec.id ?? existing ?? ""];
     if (had && !isMasonryWall(had)) fail(call, `${had.id} is a ${had.kind}, not a masonry wall set.`);
     // An earlier acceptance stays with the set, so new loads or bars make it stale instead of dropping it.

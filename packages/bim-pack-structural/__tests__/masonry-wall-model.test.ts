@@ -150,7 +150,7 @@ describe("masonry walls in a model", () => {
       framed = building.wall(ctx, { level: base.level, from: at(0, 400), to: at(160, 400), thickness: inch(5.5), height: ft(8) });
       structural.frameWall(ctx, { wall: framed, studSize: "2x6", studSpacing: inch(16), topPlates: 2, bearing: "bearing", headerSize: "2-2x10", jacksPerSide: 1 });
       structural.masonryWall(ctx, { wallId: framed, layout: LAYOUT });
-    })).rejects.toThrow(/framed in studs/);
+    })).rejects.toThrow(/framed in wood/);
   });
 
   it("flags the framed wall above when it floats, overhangs, or shares an opening across the joint", async () => {

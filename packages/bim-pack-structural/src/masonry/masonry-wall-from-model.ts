@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { lengthText, levelOf, lineMeetingsOf, wallBodyProfile, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
 import { footingPlanOutline, footingTopMm } from "../bodies";
-import { cfsWallFramingIndex } from "../cfs/cfs-wall-settings";
 import { codeRecordFor, codeRecordIds, type CodeRecordRead } from "../code-record";
 import { inputDigest } from "../json-parts";
 import { isWallFooting, overFooting } from "../stem-walls";
-import { framingSetsByWall, openingsOf } from "../wood-framing/wall-framing-from-model";
+import { otherWallMaterial } from "../wall-material";
+import { openingsOf } from "../wood-framing/wall-framing-from-model";
 import { isComplete, type FramingFinding, type FramingOpeningInput } from "../wood-framing/wall-framing-members";
 import { checkMasonryLintel, checkMasonryShearWall, checkMasonryWall, type MasonryResult } from "./masonry-strength";
 import { rebarOf } from "./masonry-units";
@@ -215,8 +215,8 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   const wall = wallAt(elements, settings.wallId);
   if (!wall) return fail("wall-missing", `Wall ${settings.wallId} is not in the model. Delete this masonry or point it at a wall.`);
   if (!l) return fail("no-layout", "State the masonry's units, grouting, bars and bearing classification.");
-  const framed = framingSetsByWall(elements).get(wall.id)?.[0]?.id ?? cfsWallFramingIndex(elements).get(wall.id)?.setIds[0];
-  if (framed) return fail("framed-wall", `Wall ${wall.id} is already framed in studs by ${framed}. Delete one of them, or draw the framed part as its own wall.`, [framed]);
+  const conflict = otherWallMaterial(elements, wall.id, "masonry");
+  if (conflict) return fail("framed-wall", `Not laid: ${conflict.words}.`, conflict.setIds);
   const first = masonryWallIndex(elements).get(wall.id)?.[0];
   if (first && first.id !== el.id) return fail("duplicate-set", `Wall ${wall.id} is already built by ${first.id}. This set lays nothing: delete it.`, [first.id]);
   const dir = dirOf(wall);
