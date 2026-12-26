@@ -87,7 +87,7 @@ const layout = z.strictObject({
   /** How this wall is joined to a wall that meets it, by that wall's id: at its side, or at a corner whose units or beams don't match. */
   junctions: z.record(z.string(), junction).default({}),
   lintel: lintel.optional(),
-  openings: z.record(z.string(), z.strictObject({ lintel: lintel.optional(), skip: z.boolean().optional() })).default({}),
+  openings: z.record(z.string(), z.strictObject({ lintel: lintel.optional(), /** A drawing label, so short and without words that could carry anything else. */ lintelMark: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9.-]{0,11}$/, "is a short mark such as L1 (letters, digits, - and .)").optional(), skip: z.boolean().optional() })).default({}),
   /** What it stands on: a footing or a wall, by id. */
   supportId: z.string().trim().min(1).max(80).optional(),
   dowels: z.strictObject({ size: barSizeSchema, embedIn: inches.max(60), projectIn: inches.max(120), /** A 90 degree hook on the end in what is underneath. */ hooked: z.boolean().optional() }).optional(),
@@ -253,9 +253,10 @@ export function masonryGuestValues(el: BimElement, elements: Readonly<Record<str
   const { unit: { maker: _m, productId: _p, revision: _r, densityPcf: _d, ...unit }, anchors, supportId, aboveId, openings, junctions, lintel: every, groutPcf: _g, wastePct: _w, movementJoints, jointReinforcement, bondSource, steps, veneer, ...rest } = storedMasonryLayout(l);
   // A precast lintel keeps its size, and none of its maker's words or strength.
   const bare = (p: NonNullable<typeof every>): NonNullable<typeof every> => (p.type === "precast" ? { type: "precast", courses: p.courses, bearingIn: p.bearingIn, product: UNSHARED, source: UNSHARED } : p);
+  // Lintel marks stay behind: they label drawings, and a guest is sent none.
   // Ids only of records that are there: a stored one could hold any words.
   const known = (id: string | undefined) => id !== undefined && elements[id] !== undefined;
-  const mine = Object.entries(openings).filter(([id]) => { const o = elements[id]; return o?.kind === "opening" && o.hostId === wall.id; }).map(([id, v]): [string, StoredLayout["openings"][string]] => [id, { ...v, ...(v.lintel ? { lintel: bare(v.lintel) } : {}) }]);
+  const mine = Object.entries(openings).filter(([id]) => { const o = elements[id]; return o?.kind === "opening" && o.hostId === wall.id; }).map(([id, { lintelMark: _mark, ...v }]): [string, StoredLayout["openings"][string]] => [id, { ...v, ...(v.lintel ? { lintel: bare(v.lintel) } : {}) }]);
   const out: Record<string, string | null> = { [MASONRY_WALL_ID_KEY]: wall.id };
   const refused = writeJson(LAYOUT, {
     ...rest, unit: { ...unit, source: UNSHARED }, openings: Object.fromEntries(mine), ...(every ? { lintel: bare(every) } : {}),

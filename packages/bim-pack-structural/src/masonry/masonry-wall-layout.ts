@@ -35,7 +35,7 @@ export interface MasonryLayout {
   readonly jambCells: number;
   readonly bondBeams: readonly { readonly at: "top" | number; readonly bars: MasonryBars }[];
   readonly lintel?: MasonryLintel | undefined;
-  readonly openings: Readonly<Record<string, { readonly lintel?: MasonryLintel | undefined; readonly skip?: boolean | undefined }>>;
+  readonly openings: Readonly<Record<string, { readonly lintel?: MasonryLintel | undefined; /** What the drawings call it: L1. */ readonly lintelMark?: string | undefined; readonly skip?: boolean | undefined }>>;
   readonly cornerBars?: { readonly legIn: number } | undefined;
   readonly dowels?: { readonly size: number; readonly embedIn: number; readonly projectIn: number; readonly hooked?: boolean | undefined } | undefined;
   readonly anchors?: { readonly diameterIn: number; readonly spacingIn: number; readonly embedIn: number; readonly projectIn: number; readonly endIn: number } | undefined;
@@ -81,7 +81,8 @@ export type MasonryBarRole = "vertical" | "jamb" | "end" | "corner" | "bond_beam
 export interface MasonryBar extends MasonryBox { readonly key: string; readonly role: MasonryBarRole; readonly size: number | null; readonly lengthIn: number; readonly openingId?: string; /** The rest of a bent bar, past the box above. */ readonly legs?: readonly MasonryBox[] }
 export interface MasonryGrout extends MasonryBox { readonly key: string; readonly kind: "cell" | "course"; readonly ft3: number }
 export interface MasonryLintelPlace {
-  readonly openingId: string; readonly mark: string; readonly u0: number; readonly u1: number; readonly z0: number; readonly z1: number;
+  /** `mark` is the opening's; `lintelMark` the lintel's own, there once stated. */
+  readonly openingId: string; readonly mark: string; readonly lintelMark?: string; readonly u0: number; readonly u1: number; readonly z0: number; readonly z1: number;
   readonly clearIn: number; readonly depthIn: number; readonly barDepthIn: number; readonly bearingIn: readonly [number, number]; /** Of that bearing, how much stands on grouted cells. */ readonly groutedIn: readonly [number, number];
   /** Null for a precast lintel: its bars are its maker's. */
   readonly bars: MasonryBars | null; readonly inBondBeam: boolean; readonly made: MasonryLintel;
@@ -269,11 +270,13 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
     if (Array.from({ length: s.courses }, (_, i) => k0 + i).some(halfHigh)) { findings.push({ code: "lintel-half-high", severity: "error", openingId: o.id, message: `The lintel over ${name} would take a half-high course. Put that course under the opening's head, or over the lintel.` }); continue; }
     const depth = Z(k0 + s.courses) - Z(k0) - J;
     lintels.push({
-      openingId: o.id, mark: name, u0: u0 * IN, u1: u1 * IN, z0: (Z(k0) + J) * IN, z1: Z(k0 + s.courses) * IN, clearIn: span[1] - span[0], depthIn: depth, barDepthIn: s.type === "precast" ? 0 : s.barDepthIn ?? depth - 2.5,
+      openingId: o.id, mark: name, ...(own?.lintelMark ? { lintelMark: own.lintelMark } : {}), u0: u0 * IN, u1: u1 * IN, z0: (Z(k0) + J) * IN, z1: Z(k0 + s.courses) * IN, clearIn: span[1] - span[0], depthIn: depth, barDepthIn: s.type === "precast" ? 0 : s.barDepthIn ?? depth - 2.5,
       bearingIn: [span[0] - u0, u1 - span[1]], groutedIn: [0, 0], bars: s.type === "precast" ? null : s.bars, made: s, inBondBeam: Array.from({ length: s.courses }, (_, i) => k0 + i).some((k) => beamAt.has(k)),
     });
     for (let k = k0; k < k0 + s.courses; k++) { const into = s.type === "precast" ? precastAt : lintelAt; into.set(k, [...(into.get(k) ?? []), [u0, u1]]); }
   }
+
+  if (lintels.some((p) => p.lintelMark)) for (const p of lintels) if (!p.lintelMark) findings.push({ code: "lintel-unmarked", severity: "info", openingId: p.openingId, message: `The lintel over ${p.mark} has no mark, and others in this wall do.` });
 
   // Movement joints, clear of what they must not cut.
   const spec = l.movementJoints;
