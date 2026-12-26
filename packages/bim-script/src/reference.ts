@@ -345,6 +345,27 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
     example: kitExampleSource("steel-stud-framing"),
   },
   {
+    name: "structural.foundationDepth",
+    summary: "State a review of how deep footings bear below the ground, and of the anchor bolts through sill plates. frost: { depthIn, status, source }; only status confirmed is a criterion, and an informational depth (a state climate table) checks nothing. minimum: { depthIn, source }, or left out to use IRC 2021 R403.1.4 where that is the confirmed Code of Record. grade: { surfaces } names one or two ground surfaces (finished and undisturbed; the lower counts) or { elevationIn, source }. footings: [{ id, place: exterior or interior, grade?, exception?: { kind, source } }]. jurisdiction and geotechnical are reported when missing. anchors: { rule: \"irc\" (R403.1.6) or your own spacing and end distances with a source, diameterIn, embedIn, walls: framed wall ids }. It moves no footing. Returns the review's id.",
+    topics: ["structural", "foundation", "frost depth", "frost line", "embedment", "footing depth", "depth below grade", "terrain", "grade", "anchor bolt", "sill plate", "sill anchorage", "IRC", "residential"],
+    signature: "foundationDepth(ctx: ScriptContext, spec: FoundationDepthSpec): string",
+    example: kitExampleSource("foundation-frost-depth"),
+  },
+  {
+    name: "structural.foundationDepthOf",
+    summary: "Read a foundation depth review as the model is now: for each footing its bottom, the lowest ground beside it, its depth, and the frost and least depths as met, short, excepted, not_applicable or not_checked with the reason; for each sill plate its bolts, widest gap or why it has none; each bolt's place and the concrete under it; and what is missing. complete means everything listed was checked, not that it passed.",
+    topics: ["structural", "foundation", "frost depth", "embedment", "footing depth", "anchor bolt", "sill plate"],
+    signature: "foundationDepthOf(ctx: ScriptContext, id: string): FoundationDepthInfo",
+    example: kitExampleSource("foundation-frost-depth"),
+  },
+  {
+    name: "structural.foundationDepthReviews",
+    summary: "Every foundation depth review in the model, read as structural.foundationDepthOf reads one.",
+    topics: ["structural", "foundation", "frost depth", "anchor bolt"],
+    signature: "foundationDepthReviews(ctx: ScriptContext): FoundationDepthInfo[]",
+    example: kitExampleSource("foundation-frost-depth"),
+  },
+  {
     name: "structural.masonryWall",
     summary: "Build a straight wall in reinforced concrete masonry (CMU). layout states the unit (nominalThicknessIn, faceShellIn, webIn, source, status), bearing (bearing or non_bearing: never assumed), grout (solid or partial), and optionally vertical bars, jambCells, bondBeams, lintel, openings by id, supportId (the footing or wall under it), dowels, aboveId and anchors (a framed wall on top), lapIn, longestBarFt, densities and wastePct. design states strengths and factored loads with sources. Units, cuts and bars follow the wall and its openings. A wall framed in studs is refused. Returns the set's id.",
     topics: ["structural", "masonry", "CMU", "concrete block", "concrete masonry unit", "TMS 402", "running bond", "lintel", "bond beam", "grouted cell", "rebar", "shear wall", "foundation", "takeoff", "anchor bolt", "commercial", "residential"],
@@ -2812,6 +2833,23 @@ export interface FoundationInfo {
 export interface LaidFoundation extends FoundationInfo {
   /** What was made, by the wall or column it is under. */
   readonly made: { readonly strips: Readonly<Record<string, string>>; readonly stems: Readonly<Record<string, string>>; readonly pads: Readonly<Record<string, string>>; readonly pedestals: Readonly<Record<string, string>> };
+}
+export type FoundationGradeSpec = { /** One or two ground surface ids; the lower counts. */ readonly surfaces: readonly string[] } | { /** On the levels' zero. */ readonly elevationIn: number; readonly source: string };
+export interface FoundationDepthSpec {
+  readonly id?: string;
+  readonly frost?: { readonly depthIn: number; readonly status: "confirmed" | "informational"; readonly source: string };
+  readonly minimum?: { readonly depthIn: number; readonly source: string };
+  readonly jurisdiction?: string; readonly geotechnical?: string; readonly grade?: FoundationGradeSpec;
+  readonly footings: readonly { readonly id: string; readonly place: "exterior" | "interior"; readonly grade?: FoundationGradeSpec; readonly exception?: { readonly kind: "heated_space" | "insulated_shallow" | "solid_rock" | "permanently_frozen" | "other"; readonly source: string } }[];
+  readonly anchors?: { readonly rule: "irc" | { readonly spacingIn: number; readonly endMinIn: number; readonly endMaxIn: number; readonly perPiece: number; readonly source: string }; readonly diameterIn: number; readonly embedIn: number; readonly clearIn?: number; readonly walls: readonly string[] };
+}
+export interface DepthResult { readonly status: "met" | "short" | "excepted" | "not_applicable" | "not_checked"; readonly required: Measure | null; readonly why: string }
+export interface FoundationDepthInfo {
+  readonly id: string; readonly codeOfRecord: { readonly ok: boolean; readonly text: string }; readonly complete: boolean;
+  readonly footings: readonly { readonly id: string; readonly mark: string; readonly place: "exterior" | "interior"; readonly bottom: Measure; readonly lowestGrade: Measure | null; readonly depth: Measure | null; readonly frost: DepthResult; readonly minimum: DepthResult }[];
+  readonly plates: readonly { readonly wall: string; readonly length: Measure; readonly bolts: number; readonly widestGap: Measure; readonly why: string | null }[];
+  readonly bolts: readonly { readonly wall: string; readonly x: Measure; readonly y: Measure; readonly into: string | null }[];
+  readonly boltRule: string | null; readonly findings: readonly FoundationFinding[];
 }
 export interface MasonryWallInfo {
   readonly id: string; readonly wallId: string | null; readonly complete: boolean; readonly courses: number; readonly code: string; readonly choice: "none" | "current" | "stale";

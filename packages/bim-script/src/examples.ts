@@ -1307,6 +1307,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "foundation", "footing", "strip footing", "continuous footing", "pad footing", "stem wall", "pedestal", "bearing wall", "stepped footing", "soil bearing", "concrete", "takeoff", "residential", "layout"],
   },
   {
+    name: "foundation-frost-depth",
+    title: "Footing depth against frost and grade, and sill bolts",
+    builds: "The foundation of a small house on sloping ground: each footing's depth below the lowest ground beside it, measured from the ground surfaces, against a confirmed frost depth and the IRC 2021 least depth, a heated-space exception stated with its source, and anchor bolts laid out through the sill plates by IRC 2021 R403.1.6, clear of the studs. Shows that an informational frost depth checks nothing and that a footing in low ground comes up short. SAMPLE depths.",
+    topics: ["structural", "foundation", "frost", "frost depth", "frost line", "embedment", "footing depth", "grade", "terrain", "anchor bolt", "sill plate", "IRC", "residential"],
+  },
+  {
     name: "residential-wood-design",
     title: "Residential wood design: SDPWS shear walls, connectors and fire blocking",
     builds: "Builds a 24 ft x 16 ft wood house (2x6 walls on strip footings, a framed second floor with a stair hole, a stair hall wall framed past the floor) and designs it under its own Codes of Record: shear walls and a floor diaphragm by SDPWS 2021 from a stated panel assembly and nominal unit shear, with aspect ratio, deflection and drift; a library of the engineer's own SAMPLE connectors matched to the reactions at hung headers, tail joists and hold-downs, each chosen explicitly and going stale when a load changes; and fire blocks by IRC 2021 R302.11 where the hall wall's stud spaces pass the floor, saved as parts. Every value is a sample.",
