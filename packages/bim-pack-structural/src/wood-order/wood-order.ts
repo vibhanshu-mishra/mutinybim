@@ -15,8 +15,9 @@ import { isWallFraming } from "../wood-framing/wall-framing-settings";
  * framing's own, so moving an opening or changing a joist changes the list.
  *
  * Sawn pieces are packed longest first, each into the board that leaves the
- * least over, and each board is the shortest stock that holds its cuts. That
- * is a good order, not proved the least. A piece longer than the longest
+ * least over, for each longest stock length in turn; the length that buys the
+ * least is kept, and each board is the shortest stock that holds its cuts.
+ * That is a good order, not proved the least. A piece longer than the longest
  * stock is listed apart, to be spliced or ordered; engineered wood is listed
  * by length, since its maker cuts it to order. No allowance is added for
  * waste, defects or damage.
@@ -63,6 +64,17 @@ function rows(pieces: readonly WoodPiece[]): WoodCutRow[] {
   return [...by.values()].map((r) => ({ ...r, uses: [...r.uses].sort() })).sort((a, b) => a.size.localeCompare(b.size, "en", { numeric: true }) || b.lengthMm - a.lengthMm);
 }
 
+/** Longest first, each into the fullest board that still has room: how much of each board is used. */
+function pack(sorted: readonly number[], boardMm: number, kerfMm: number): number[] {
+  const boards: number[] = [];
+  for (const mm of sorted) {
+    let best = -1;
+    for (const [i, used] of boards.entries()) if (used + kerfMm + mm <= boardMm + 0.5 && (best < 0 || used > (boards[best] ?? 0))) best = i;
+    if (best < 0) boards.push(mm); else boards[best] = (boards[best] ?? 0) + kerfMm + mm;
+  }
+  return boards;
+}
+
 export function woodOrderOf(elements: Elements, ids: readonly string[], options: { readonly stockFeet?: readonly number[]; readonly kerfMm?: number } = {}): WoodOrder {
   const pieces: WoodPiece[] = [];
   const notes: string[] = [];
@@ -98,12 +110,16 @@ export function woodOrderOf(elements: Elements, ids: readonly string[], options:
   let cut = 0, bought = 0;
   for (const size of [...new Set(fits.map((p) => p.size))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }))) {
     const [, b = "0", d = "0"] = SAWN.exec(size) ?? [];
-    const boards: number[] = [];
-    for (const p of fits.filter((x) => x.size === size).sort((x, y) => y.lengthMm - x.lengthMm)) {
-      cut += p.lengthMm;
-      let best = -1;
-      for (const [i, used] of boards.entries()) if (used + kerf + p.lengthMm <= longest + 0.5 && (best < 0 || used > (boards[best] ?? 0))) best = i;
-      if (best < 0) boards.push(p.lengthMm); else boards[best] = (boards[best] ?? 0) + kerf + p.lengthMm;
+    const sorted = fits.filter((x) => x.size === size).map((p) => p.lengthMm).sort((x, y) => y - x);
+    cut += sorted.reduce((t, v) => t + v, 0);
+    // Try each longest board there is room for, and keep the one that buys the least, the shorter board on a tie.
+    let boards: number[] = [];
+    let least = Infinity;
+    for (const ft of lengths) {
+      if (ft * FT + 0.5 < (sorted[0] ?? 0)) continue;
+      const tried = pack(sorted, ft * FT, kerf);
+      const feet = tried.reduce((t, used) => t + (lengths.find((v) => v * FT + 0.5 >= used) ?? 0), 0);
+      if (feet < least) { least = feet; boards = tried; }
     }
     for (const used of boards) {
       const ft = lengths.find((v) => v * FT + 0.5 >= used) ?? lengths[lengths.length - 1] ?? 0;

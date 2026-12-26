@@ -56,7 +56,7 @@ export const usesSdpws = (s: Pick<LateralSettings, "wallTypes" | "diaphragms">):
 
 /** A sloped chord's length over its plan: 1/cosθ. */
 const climb = (slope: number) => Math.hypot(1, slope);
-const wholeText = (s: LateralSegment): string => (s.whole?.method === "perforated" ? `; perforated wall, demand V/(Co ${s.whole.co.toFixed(2)} x Σb ${(s.whole.sumBMm / FT).toFixed(2)} ft) (Eq. 4.3-9)` : s.whole ? `; force transfer around openings, demand at ${s.whole.governs}` : "");
+const wholeText = (s: LateralSegment): string => (s.whole?.method === "perforated" ? `; perforated wall, demand V/(Co ${s.whole.co.toFixed(2)} x sum of b ${(s.whole.sumBMm / FT).toFixed(2)} ft) (Eq. 4.3-9)` : s.whole ? `; force transfer around openings, demand at ${s.whole.governs}` : "");
 const most = (xs: readonly number[]) => xs.reduce((m, x) => Math.max(m, x), 0);
 
 export function sdpwsDesign(input: Pick<LateralSystemRead, "id" | "settings" | "cases" | "diaphragms" | "lines" | "segments" | "demands" | "lineResults" | "spans"> & {

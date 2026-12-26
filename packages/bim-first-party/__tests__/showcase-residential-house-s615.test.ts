@@ -1,0 +1,146 @@
+/**
+ * @jest-environment node
+ *
+ * Showcase S-615 to S-618: one two-story wood house taken from its framing through member checks, gravity, lateral,
+ * connectors, fire blocking and clashes to its lumber list. Each answer is read off the model, so moving an opening,
+ * changing a load, a member or the code record changes it. The sheets print clean, inside the border, in both units.
+ */
+import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
+import { buildSheetBaseScene, buildViewScene, commandSchema, executeCommand, playCopy, sheetProof, withUpgradePolicy, type BimElement, type Command, type ModelState } from "@permitzip/bim-kernel";
+import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
+import { connectorSetOf, fireBlockingOf, floorFramingOf, framingCutsOf, gravityTransferOf, lateralSheetSpec, lateralSystemOf, roofFramingOf, wallBracingOf, wallFramingOf, woodOrderOf } from "@permitzip/bim-pack-structural";
+import { createShowcaseDemoModel } from "../src/seed/showcase";
+import { HOUSE_IDS, HOUSE_SHEETS, HOUSE_VIEWS, houseFloorFraming, houseTransfer } from "../src/seed/showcase-residential-house";
+
+const model = createShowcaseDemoModel("showcase-s615");
+const ids = HOUSE_IDS;
+const el = (m: ModelState, id: string): BimElement => { const e = m.elements[id]; if (!e) throw new Error(`${id} missing`); return e; };
+const run = (m: ModelState, ...cmds: Command[]): ModelState => withUpgradePolicy(() => true, () => cmds.reduce((acc, c) => {
+  const r = executeCommand(acc, commandSchema.parse(c));
+  if (!r.ok) throw new Error(r.error.message);
+  return r.model;
+}, m));
+const read = <T>(m: ModelState, f: (e: ModelState["elements"]) => T | null | undefined): T => withModelStatePacks(m, () => { const r = f(m.elements); if (!r) throw new Error("nothing read"); return r; });
+const lateral = (m: ModelState) => read(m, (e) => lateralSystemOf(e, el(m, ids.lateral), "imperial"));
+const gravity = (m: ModelState) => read(m, (e) => gravityTransferOf(e, el(m, ids.transfer)));
+const connectors = (m: ModelState) => read(m, (e) => connectorSetOf(e, el(m, ids.connectors)));
+const floor = (m: ModelState) => read(m, (e) => floorFramingOf(e, el(m, ids.floorFraming)));
+const bracing = (m: ModelState) => read(m, (e) => wallBracingOf(e, el(m, ids.bracing)));
+const fire = (m: ModelState) => read(m, (e) => fireBlockingOf(e, el(m, ids.fireBlocking)));
+const order = (m: ModelState) => read(m, (e) => woodOrderOf(e, [...ids.wallFraming, ids.floorFraming, ids.roofFraming, ids.fireBlocking]));
+const cuts = (m: ModelState) => [...ids.wallFraming, ids.floorFraming, ids.roofFraming].flatMap((id) => read(m, (e) => framingCutsOf(e, el(m, id))).groups);
+const without = (key: string) => {
+  const det = Object.values(model.elements).find((x) => x.kind === "determination" && x.determination.key === `code_of_record.structural.${key}`);
+  if (!det) throw new Error(`no ${key} record`);
+  return run(model, { type: "delete_elements", ids: [det.id], policy: "disconnect" } as Command);
+};
+const values = (id: string, v: Record<string, string | number>): Command => ({ type: "set_element_values", elementIds: [id], values: v } as Command);
+
+describe("Showcase S-615 to S-618: the house", () => {
+  it("frames every wall, the floor and the roof with nothing left open", () => {
+    for (const id of ids.wallFraming) expect(read(model, (e) => wallFramingOf(e, el(model, id))).complete).toBe(true);
+    expect(floor(model).complete).toBe(true);
+    expect(read(model, (e) => roofFramingOf(e, el(model, ids.roofFraming))).complete).toBe(true);
+  });
+  it("carries every load to a footing, and says what the gable posts still need under them", () => {
+    const g = gravity(model);
+    expect(g.complete).toBe(true);
+    expect(g.findings.filter((f) => f.severity !== "info").map((f) => f.message.slice(0, 10))).toEqual(["RB1-post-1", "RB1-post-5"]);
+  });
+  it("checks one perforated wall and one with force transfer; refuses only the deflections SDPWS gives no equation for", () => {
+    const r = lateral(model);
+    expect(r.segments.flatMap((s) => (s.whole ? [s.whole.method] : [])).sort()).toEqual(["ftao", "perforated"]);
+    expect(r.capacity.filter((c) => c.status === "over")).toEqual([]);
+    expect([...new Set(r.capacity.filter((c) => c.status === "refused").map((c) => c.what))].sort()).toEqual(["drift", "story_drift"]);
+  });
+  it("braces every line by R602.10, places every connector and closes every concealed space", () => {
+    expect(bracing(model).lines.map((l) => l.status)).toEqual(Array(8).fill("ok"));
+    const c = connectors(model);
+    expect([c.complete, c.unconnected]).toEqual([true, []]);
+    expect(c.connections.map((x) => [x.status, x.choice])).toEqual(c.connections.map(() => ["ok", "current"]));
+    const f = fire(model);
+    expect([f.complete, f.blocks.length]).toEqual([true, 12]);
+  });
+  it("finds the drain and the duct too big for the framing, and passes the water and sprinkler pipes", () => {
+    expect(Object.fromEntries(cuts(model).map((g) => [g.runId.replace(/-s\d+$/, ""), g.status]))).toEqual({ [ids.runs.drain]: "over", [ids.runs.water]: "ok", [ids.runs.duct]: "over", [ids.runs.sprinkler]: "ok" });
+  });
+  it("the full check's only errors are the four things the house leaves to settle", () => {
+    const ours = new Set<string>([ids.lateral, ids.connectors, ids.fireBlocking, ids.bracing, ids.transfer, ids.floor, ids.roof, ids.floorFraming, ids.roofFraming, ...ids.wallFraming, ...ids.lower, ...ids.upper, ids.hall]);
+    const found = withModelStatePacks(model, () => { const e = new LintEngine(); e.build(model, []); return e.check({ config: DEFAULT_LINT_CONFIG }).filter((f) => f.severity === "error" && f.elementIds.some((id) => ours.has(id))); });
+    const pairs = (rule: string) => found.filter((f) => f.rule === rule).map((f) => [...f.elementIds].sort().join(" + ")).sort();
+    // The drain and the duct cut too much; the girder's ends and the ridge's end posts stand in the end walls' studs and plates.
+    expect(pairs("struct.framing_cut_limits")).toEqual([`${ids.floorFraming} + ${ids.runs.duct}-s1`, `${ids.runs.drain}-s1 + ${ids.wallFraming[1]}`]);
+    expect(pairs("struct.floor_framing_clash")).toEqual([`${ids.floorFraming} + ${ids.wallFraming[3]}`, `${ids.floorFraming} + ${ids.wallFraming[2]}`].sort());
+    expect(pairs("struct.roof_framing_clash")).toEqual([`${ids.roofFraming} + ${ids.wallFraming[7]}`, `${ids.roofFraming} + ${ids.wallFraming[6]}`].sort());
+    // The shared service clash rule also names every run inside the framing, sized right or not.
+    expect([...new Set(found.map((f) => f.rule))].sort()).toEqual(["clash-hard", "struct.floor_framing_clash", "struct.framing_cut_limits", "struct.roof_framing_clash"]);
+    expect(found.filter((f) => f.rule === "struct.roof_framing_clash").every((f) => f.message.includes("(post, 6x6)"))).toBe(true);
+  });
+});
+
+describe("a change to the model changes each answer that reads it", () => {
+  it("a wider patio door shortens the wall that resists and the lumber follows", () => {
+    const wide = run(model, { type: "set_opening_size", elementIds: [ids.openings.patio], widthMm: 9 * 304.8 } as Command);
+    const whole = (m: ModelState) => lateral(m).segments.find((s) => s.whole?.method === "perforated")!;
+    expect(whole(wide).effectiveMm).toBeLessThan(whole(model).effectiveMm - 600);
+    expect(bracing(wide).lines.find((l) => l.id === "1B")!.providedFt).toBeCloseTo(bracing(model).lines.find((l) => l.id === "1B")!.providedFt - 3, 1);
+    expect(order(wide).boardFeet).not.toBe(order(model).boardFeet);
+  });
+  it("a heavier floor raises the footings' live load in proportion and makes the hanger choices stale", () => {
+    const heavy = run(model, values(ids.transfer, houseTransfer(100)));
+    const live = (m: ModelState) => gravity(m).result.foundations.reduce((sum, f) => sum + f.load.floor_live, 0);
+    expect(live(heavy) / live(model)).toBeCloseTo(2.5, 3);
+    expect(connectors(heavy).connections.some((c) => c.choice === "stale")).toBe(true);
+  });
+  it("deeper joists don't fit walls cut for shallower ones: the framing, path and lumber list all say so", () => {
+    const deep = run(model, values(ids.floorFraming, houseFloorFraming("2x12")));
+    expect(floor(deep).complete).toBe(false);
+    expect(gravity(deep).complete).toBe(false);
+    expect(order(deep).notes.length).toBeGreaterThan(0);
+  });
+  it("without its Code of Record each design is refused, and the others stand", () => {
+    const noSdpws = without("sdpws");
+    expect(lateral(noSdpws).capacity.filter((c) => c.what === "unit_shear").every((c) => c.status === "refused")).toBe(true);
+    expect(bracing(noSdpws).lines.every((l) => l.status === "ok")).toBe(true);
+    const noIrc = without("irc");
+    expect(bracing(noIrc).lines.some((l) => l.status === "ok")).toBe(false);
+    expect(fire(noIrc).complete).toBe(false);
+    expect(cuts(noIrc).some((g) => g.status === "ok")).toBe(false);
+    expect(lateral(noIrc).capacity.filter((c) => c.what === "unit_shear").every((c) => c.status === "ok")).toBe(true);
+  });
+});
+
+describe("the sheets", () => {
+  it("draw the services with the framing, and the joists cut by the duct", () => {
+    const n = (id: string) => withModelStatePacks(model, () => buildViewScene(model, id).scene.primitives);
+    expect(n(HOUSE_VIEWS.services).flatMap((p) => (p.kind === "text" ? [p.text] : []))).toEqual(expect.arrayContaining(["1\" copper", "4\" PVC"]));
+    expect(n(HOUSE_VIEWS.duct).length).toBeGreaterThan(40);
+  });
+  it.each(Object.values(HOUSE_SHEETS))("%s prints with nothing overlapping or outside the border, and no feet or pounds once metric", (sheet) => {
+    const proof = sheetProof(model, sheet, { projectName: "Showcase" });
+    expect(proof.findings.map((f) => f.message)).toEqual([]);
+    const ys: number[] = [];
+    const walk = (v: unknown): void => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { const o = v as Record<string, unknown>; if (typeof o.x === "number" && typeof o.y === "number") ys.push(o.y); Object.values(o).forEach(walk); } };
+    // The border itself is at 597 mm; a table that runs past it draws lines below it.
+    withModelStatePacks(model, () => walk(buildSheetBaseScene(model, sheet, { projectName: "Showcase" }).primitives));
+    expect(ys.filter((y) => y > 598 && y < 609)).toEqual([]);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(610);
+    const metric = run(model, { type: "set_model_unit_system", unitSystem: "metric", expected: "imperial" } as Command);
+    expect(sheetProof(metric, sheet, { projectName: "Showcase" }).findings.filter((f) => f.kind === "unit_leak" && f.source === "generated").map((f) => f.message)).toEqual([]);
+  });
+  it("list every check that isn't a pass first, claim no number for one not worked out, and say how many more pass", () => {
+    const section = (show: string) => withModelStatePacks(model, () => { const r = lateralSheetSpec(model, { subjectId: ids.lateral, options: { show } } as never); if ("refused" in r) throw new Error(r.refused); return r.sections!.find((x) => x.title.startsWith("Capacity checks"))!; });
+    const total = lateral(model).capacity.length;
+    for (const show of ["checks", "governing"]) {
+      const t = section(show);
+      expect(t.rows.slice(0, 5).map((r) => r[6])).toEqual(["refused", "refused", "refused", "refused", "ok"]);
+      expect(t.rows.slice(0, 4).map((r) => r[3])).toEqual(Array(4).fill("not worked out"));
+      expect(t.title).toContain(`${total - t.rows.length} more pass`);
+    }
+  });
+  it("give a guest nothing about loads, products or codes", () => {
+    const guest = playCopy(model).model;
+    const records = [ids.transfer, ids.lateral, ids.bracing, ids.connectors, ids.fireBlocking, ids.floorFraming, ids.roofFraming, ...ids.wallFraming];
+    expect(JSON.stringify(records.map((id) => guest.elements[id]))).not.toMatch(/Synthetic|HU210|IRC|SDPWS/);
+  });
+});

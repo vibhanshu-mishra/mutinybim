@@ -4,6 +4,7 @@ import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from 
 import type { BlockDependencyDef } from "@permitzip/bim-pack/runtime";
 import { printableCalcText as print } from "../calc-words";
 import type { LateralDirection } from "../lateral/lateral-geometry";
+import { feetIn } from "../feet-text";
 import type { Factor } from "./bracing-rules";
 import { wallBracingOf } from "./wall-bracing-from-model";
 import { BRACING_METHODS, isWallBracing, WALL_BRACING_CLASS } from "./wall-bracing-settings";
@@ -37,7 +38,7 @@ export const WALL_BRACING_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
 };
 
 export const WALL_BRACING_SHEET_ID = "struct.wall_bracing_schedule";
-const factorsText = (f: readonly Factor[]) => print(f.filter((x) => x.factor !== 1).map((x) => `${x.what} ${Math.round(x.factor * 1000) / 1000}`).join("; ") || "1.0");
+const factorsText = (f: readonly Factor[], units: UnitSystem) => print(feetIn(f.filter((x) => x.factor !== 1).map((x) => `${x.what} ${Math.round(x.factor * 1000) / 1000}`).join("; ") || "1.0", units));
 export function wallBracingSheetSpec(model: ModelState, request: CalcSheetBuildRequest): CalcSheetSpec | { readonly refused: string } {
   const el = request.subjectId ? model.elements[request.subjectId] : undefined;
   const read = el && isWallBracing(el) ? wallBracingOf(model.elements, el) : null;
@@ -66,11 +67,11 @@ export function wallBracingSheetSpec(model: ModelState, request: CalcSheetBuildR
       ] },
       { title: "Braced wall lines", headers: ["Line", "Story", "Length", "Spacing", "Needed", "Governs", "Provided", "Status"], rows: read.lines.map((l) => [l.id, print(levelName(l.levelId)), lengthText(l.to - l.from, units), l.spacingMm === null ? "-" : lengthText(l.spacingMm, units), ft(l.requiredFt), l.governs ?? "-", ft(l.providedFt), l.status === "ok" ? "OK" : l.status === "short" ? "SHORT" : "NOT WORKED OUT"]) },
       { title: "Length before adjustment, and factors", headers: ["Line", "Table", "Read as", "Factors other than 1", "Adjusted", "Source"], rows: read.settings.lines.flatMap((s) => { const l = read.lines.find((x) => x.id === s.id); return [
-        ...(s.wind ? [[s.id, "Wind", ft(s.wind.ft), factorsText(l?.windFactors ?? []), ft(l?.windFt ?? null), print(s.wind.source)]] : []),
-        ...(s.seismic ? [[s.id, "Seismic", ft(s.seismic.ft), factorsText(l?.seismicFactors ?? []), ft(l?.seismicFt ?? null), print(s.seismic.source)]] : []),
+        ...(s.wind ? [[s.id, "Wind", ft(s.wind.ft), factorsText(l?.windFactors ?? [], units), ft(l?.windFt ?? null), print(s.wind.source)]] : []),
+        ...(s.seismic ? [[s.id, "Seismic", ft(s.seismic.ft), factorsText(l?.seismicFactors ?? [], units), ft(l?.seismicFt ?? null), print(s.seismic.source)]] : []),
       ]; }) },
       { title: "Braced wall panels", headers: ["Line", "Wall", "Method", "Length", "Counts for", "Note"], rows: read.lines.flatMap((l) => l.panels.map((p) => [l.id, p.wallId, print(BRACING_METHODS[p.method]), lengthText(p.lengthMm, units), p.counted ? lengthText(p.creditMm, units) : "not counted", print(p.why ?? "-")])).slice(0, 120) },
-      { title: "Findings", headers: ["Severity", "Finding"], rows: read.findings.length ? read.findings.slice(0, 40).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },
+      { title: "Findings", headers: ["Severity", "Finding"], rows: read.findings.length ? read.findings.slice(0, 40).map((f) => [f.severity, print(feetIn(f.message, units))]) : [["-", "none"]] },
     ],
     result: { key: "worst", label: "Greatest length needed / provided (prescriptive bracing, not a designed lateral system)" },
   };

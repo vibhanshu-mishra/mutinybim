@@ -8,7 +8,7 @@
  */
 import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, KINDS_ADDON_OWNED_FEATURE, PARTS_PACK_VALUES_FEATURE, withUpgradePolicy, type Command, type ModelState, type Revision } from "@permitzip/bim-kernel";
 import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
-import { cutBoxesOf, cutOf, cutsTooClose, framingCutsOf, judgeCut, type CutBox, type CutMember, type MemberCut } from "@permitzip/bim-pack-structural";
+import { cutBoxesOf, cutOf, cutsTooClose, framingCutsOf, framingCutsSheetSpec, judgeCut, woodOrderOf, woodOrderSheetSpec, type CutBox, type CutMember, type MemberCut } from "@permitzip/bim-pack-structural";
 import { building, defineScript, routes, runScript, sliceModel, structural, units, type ScriptContext } from "@permitzip/bim-script";
 import { installFirstPartyAddOns } from "../src";
 
@@ -182,5 +182,32 @@ describe("a framed wall, floor and roof", () => {
     const p = { x: mid("x"), y: mid("y"), z: mid("z") };
     const hit = cutOf(rafter, { a: { ...p, x: p.x - 500 }, b: { ...p, x: p.x + 500 }, dir: { x: 1, y: 0, z: 0 }, round: true, w: 50.8, h: 50.8 })!;
     expect([hit.shape, hit.cut.to - hit.cut.from, (hit.cut.from + hit.cut.to) / 2]).toEqual(["bore", expect.closeTo(2, 5), expect.closeTo(3.625, 1)]);
+  });
+
+  it("prints each run with its result, and what each side can do about one that is over", async () => {
+    const bad = await run(house, (ctx) => { pipe(ctx, "B", 4, [2, 0, 40], [9, 0, 40]); });
+    const sheet = framingCutsSheetSpec(bad, { subjectId: ids.wall! } as never);
+    if ("refused" in sheet) throw new Error(sheet.refused);
+    expect(sheet.title).toBe("Services through wood framing: 1 runs, 1 OVER");
+    expect(sheet.sections?.[0]?.rows[0]?.slice(0, 2)).toEqual(["B", "OVER"]);
+    expect(new Set(sheet.sections?.[1]?.rows.map((r) => r[1]))).toEqual(new Set(["Trade", "Structural"]));
+    expect(framingCutsSheetSpec(bad, { subjectId: ids.l1! } as never)).toMatchObject({ refused: expect.any(String) });
+  });
+
+  it("lumber: two joists to a 24 ft board and one to a 12 ft, every piece counted once", () => {
+    const joists = (stockFeet: number[]) => woodOrderOf(house.elements, [ids.floor!], { stockFeet });
+    const lengths = joists([24]).pieces.map((p) => p.lengthMm / 25.4);
+    const [long, short] = [lengths.filter((v) => v > 144), lengths.filter((v) => v <= 144)];
+    // The 16 ft rims take a board each; the joists, under 12 ft, go two to a 24 ft board with an 1/8 in cut between.
+    expect([long.length, short.every((v) => v > 96 && v * 2 + 0.125 <= 288)]).toEqual([2, true]);
+    expect(joists([24]).stock.reduce((n, r) => n + r.count, 0)).toBe(2 + Math.ceil(short.length / 2));
+    expect(joists([12, 16]).stock.map((r) => [r.stockFt, r.count])).toEqual([[16, 2], [12, short.length]]);
+    // 2x10: 1.667 board feet to the foot.
+    expect(joists([12, 16]).boardFeet).toBeCloseTo(((2 * 16 + 12 * short.length) * 20) / 12, 6);
+    expect(joists([12]).tooLong).toMatchObject([{ size: "2x10", count: 2 }]);
+    const all = woodOrderOf(house.elements, [ids.wall!, ids.floor!]);
+    expect(all.cuts.reduce((n, r) => n + r.count, 0)).toBe(all.pieces.length);
+    expect(woodOrderOf(house.elements, [ids.l1!, "gone"]).notes).toHaveLength(2);
+    expect(woodOrderSheetSpec(house, { subjectId: ids.floor! } as never)).toMatchObject({ template: "struct.wood_cut_list" });
   });
 });
