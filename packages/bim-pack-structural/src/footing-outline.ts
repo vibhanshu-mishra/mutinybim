@@ -1,5 +1,5 @@
 import {
-  areaConvexPieces, planOutlineProblem as outlineProblem, unionPlanOutlines as unionPolygons, planOutlineContains as containsPoint,
+  areaConvexPieces, pathPieces, planOutlineProblem as outlineProblem, unionPlanOutlines as unionPolygons, planOutlineContains as containsPoint,
   PLAN_OUTLINE_SNAP_MM as SNAP_MM, signedPolygonArea, type Vec2,
 } from "@permitzip/bim-kernel";
 
@@ -19,6 +19,8 @@ export {
  * The outline is the footprint when stated. A footing made with one has its outline's bounding box as its `size`; a footing
  * changed by a join keeps the size it had (no command resizes a component) and every reader here takes its extent from the
  * outline, never `size`, so width and depth are read with `outlineExtent`.
+ * A corner may carry a third number, the bulge of the edge that leaves it (the tangent of a quarter of the arc's angle,
+ * positive turning left), for a footing curved in plan. Read back, a curved edge is short chords within 1 mm of the arc.
  * Outlines are simple polygons only: no repeated corners, no crossing edges, no zero area. Concave is fine.
  */
 
@@ -45,6 +47,30 @@ export const boundsOf = (p: readonly Pt[]) => {
   return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
 };
 
+/** A corner, and the bulge of the edge from it to the next. */
+export interface OutlineCorner { readonly x: number; readonly y: number; readonly bulge?: number }
+/** Corners with their curved edges in chords, each at most 1 mm off its arc (coarser only past 80 to an edge). */
+export function outlineChords(corners: readonly OutlineCorner[]): Pt[] {
+  return corners.flatMap((c, i) => {
+    const from = { x: c.x, y: c.y }, next = corners[i + 1] ?? corners[0];
+    if (!c.bulge || !next) return [from];
+    const arc = pathPieces({ start: from, segments: [{ kind: "arc", to: { x: next.x, y: next.y }, bulge: c.bulge }] })[0];
+    if (arc?.kind !== "arc") return [from];
+    const n = Math.min(80, Math.max(2, Math.ceil(Math.abs(arc.sweep) / (2 * Math.acos(Math.max(0, 1 - 1 / arc.radiusMm))))));
+    return Array.from({ length: n }, (_, k) => { if (k === 0) return from; const a = arc.startAngle + (arc.sweep * k) / n; return { x: arc.center.x + arc.radiusMm * Math.cos(a), y: arc.center.y + arc.radiusMm * Math.sin(a) }; });
+  });
+}
+/** Corners as stored text, counter-clockwise, rounded to 0.001 mm. Throws in words for ones that make no outline. */
+export function outlineCornersText(corners: readonly OutlineCorner[]): string {
+  const chords = outlineChords(corners), problem = outlineProblem(chords);
+  if (problem) throw new Error(`This footing outline can't be used: ${problem}.`);
+  const n = corners.length;
+  // Turned round, an edge is left from its other end and bends the other way.
+  const ccw = signedArea(chords) < 0 ? corners.map((_, i): OutlineCorner => { const at = corners[n - 1 - i], edge = corners[(2 * n - 2 - i) % n]; return { x: at?.x ?? 0, y: at?.y ?? 0, bulge: -(edge?.bulge ?? 0) }; }) : corners;
+  const r = (v: number) => Math.round(v * 1000) / 1000 + 0;
+  return JSON.stringify(ccw.map((c) => (c.bulge ? [r(c.x), r(c.y), Math.round(c.bulge * 1e9) / 1e9] : [r(c.x), r(c.y)])));
+}
+
 /** The stored outline of a footing's values: none, valid corners, or why the stored text can't be used. */
 export function readFootingOutline(values: unknown): OutlineRead {
   const raw = values && typeof values === "object" ? (values as Record<string, unknown>)[FOOTING_OUTLINE_KEY] : undefined;
@@ -55,8 +81,8 @@ export function readFootingOutline(values: unknown): OutlineRead {
   } catch {
     return { kind: "invalid", reason: "the stored outline is not valid JSON" };
   }
-  if (!Array.isArray(parsed) || !parsed.every((c) => Array.isArray(c) && c.length === 2 && typeof c[0] === "number" && typeof c[1] === "number")) return { kind: "invalid", reason: "the stored outline is not a list of [x, y] corners" };
-  const points = (parsed as [number, number][]).map(([x, y]) => ({ x, y }));
+  if (!Array.isArray(parsed) || !parsed.every((c) => Array.isArray(c) && (c.length === 2 || c.length === 3) && c.every((n) => typeof n === "number" && Number.isFinite(n)) && Math.abs((c as number[])[2] ?? 0) <= 1)) return { kind: "invalid", reason: "the stored outline is not a list of [x, y] corners" };
+  const points = outlineChords((parsed as [number, number, number?][]).map(([x, y, bulge]) => ({ x, y, ...(bulge ? { bulge } : {}) })));
   const problem = outlineProblem(points);
   return problem ? { kind: "invalid", reason: problem } : { kind: "ok", points };
 }
