@@ -58,7 +58,7 @@ describe("strength", () => {
     // Fcre = 39.86 ksi, Fn = 0.658^(50/39.86) x 50 = 29.58 ksi, Ae = 0.3999 sq in.
     expect(nominal(axialCompression(shape("600S162-54"), G50, { lxIn: 144, lyIn: 48, ltIn: 48 }))).toBeCloseTo(11.83, 1);
   });
-  it("web crippling matches the published table for all four cases", () => {
+  it("web crippling of an end bearing on one flange matches the published table", () => {
     const at = (c: Parameters<typeof webCrippling>[3]) => { const r = webCrippling(shape("350S162-54"), G50, 1, c); if (!r.ok) throw new Error(r.reason); return (r.nominal / r.safety) * 1000; };
     expect(at("end-one-flange")).toBeCloseTo(637, -1);
   });
