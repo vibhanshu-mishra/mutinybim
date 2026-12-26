@@ -139,6 +139,8 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   const unresolved = [
     ...(framed ? [] : [`framing incomplete: ${findings.find((f) => f.severity === "error" || f.incomplete)?.message ?? "see its findings"}`]),
     ...(settings.design ? [] : ["no loads are stated"]), ...design.filter((r) => r.status !== "ok").map((r) => `${r.target}: ${r.why}`), ...openItems.map((i) => `${i.label}: ${i.why}`),
+    // A product nobody compared with its maker's document has a size and a strength nobody confirmed.
+    ...settings.products.filter((x) => x.selected && x.status === "unverified" && members.some((m) => m.designation === x.designation)).map((x) => `The selected product for ${x.designation} is not verified against its maker's document`),
   ];
   const despite = settings.design?.acceptedDespite ?? null;
   if (choice === "current" && unresolved.length) findings.push({ code: "accepted-open", severity: "warning", message: `Accepted with ${unresolved.length} items open. Reason given: ${despite ?? "none"}` });
@@ -161,7 +163,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   }
   const neighbours = joins.met.flatMap((id) => [id, ...(framingSetsByWall(elements).get(id) ?? []).map((s) => s.id), ...(cfsWallFramingIndex(elements).get(id)?.setIds ?? [])]);
   return {
-    ...base, members, findings, complete: framed, design, items: designed.items, coverage: designed.coverage, engineering: designed.engineering, unresolved, choice, despite, digest, rolling, passages: result.passages, bracedMm: result.bracedMm, studMm: result.studMm, baseMm,
+    ...base, members, findings, complete: framed, design, items: designed.items, coverage: designed.coverage, engineering: designed.engineering === "complete" && unresolved.length ? "open" : designed.engineering, unresolved, choice, despite, digest, rolling, passages: result.passages, bracedMm: result.bracedMm, studMm: result.studMm, baseMm,
     dependsOn: [...new Set([...base.dependsOn, ...openings.map((o) => o.id), ...neighbours])].filter((id) => id !== el.id),
     toPlan: (u, v) => ({ x: wall.start.x + cos * u - sin * v, y: wall.start.y + sin * u + cos * v }),
   };
