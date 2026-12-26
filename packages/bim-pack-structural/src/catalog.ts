@@ -15,7 +15,7 @@ import { GRAVITY_TRANSFER_CLASS, gravityTransferParameters } from "./gravity-tra
 import { CONNECTOR_CLASS, connectorParameters } from "./connectors/connector-settings";
 import { FIRE_BLOCKING_CLASS, fireBlockingParameters } from "./fire-blocking/fire-blocking-settings";
 import { CFS_WALL_CLASS, cfsWallParameters } from "./cfs/cfs-wall-settings";
-import { foundationParameters } from "./foundation-layout/foundation-from-model";
+import { foundationParameters } from "./foundation-layout/foundation-parameters";
 import { MASONRY_WALL_CLASS, masonryWallParameters } from "./masonry/masonry-wall-settings";
 import { LATERAL_SYSTEM_CLASS, lateralSystemParameters } from "./lateral/lateral-settings";
 

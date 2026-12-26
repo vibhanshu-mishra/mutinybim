@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { z } from "zod";
 import type { BimElement } from "@permitzip/bim-kernel";
 
 /** On a footing or pedestal laid out for a wall or column: that element's id. */
@@ -8,11 +9,15 @@ export const FOUNDATION_WITH_KEY = "struct.foundation_with";
 /** "leg" or "infill", on the concrete of a step. */
 export const FOUNDATION_PART_KEY = "struct.foundation_part";
 
+const linksSchema: z.ZodType<{ ids: string[] }> = z.looseObject({ ids: z.array(z.string()) });
 const valueOf = (el: BimElement, key: string): unknown => ("values" in el ? (el.values as Readonly<Record<string, unknown>> | undefined)?.[key] : undefined);
 /** The element ids a footing keeps under one of these keys. */
 export function linkedIds(el: BimElement, key: string): readonly string[] {
   const v = valueOf(el, key);
   if (typeof v !== "string") return [];
-  try { const ids = (JSON.parse(v) as { ids?: unknown } | null)?.ids; return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : []; } catch { return []; }
+  try {
+    const read: unknown = JSON.parse(v), links = linksSchema.safeParse(read);
+    return links.success ? links.data.ids : [];
+  } catch { return []; }
 }
 export const foundationPart = (el: BimElement): string | null => { const v = valueOf(el, FOUNDATION_PART_KEY); return typeof v === "string" ? v : null; };

@@ -101,7 +101,7 @@ const ACI = "ACI 318-19";
 const n0 = (v: number) => Math.round(v).toLocaleString("en-US");
 const n2 = (v: number) => v.toFixed(2);
 const own = (v: Loads): CaseValues => Object.fromEntries(FOOTING_CASES.flatMap((c) => (v[c] ? [[c, v[c]]] : [])));
-const plus = (a: CaseValues, b: CaseValues | undefined, k = 1): CaseValues => Object.fromEntries(FOOTING_CASES.map((c) => [c, (a[c] ?? 0) + k * (b?.[c] ?? 0)]).filter(([, v]) => v !== 0));
+const plus = (a: CaseValues, b: CaseValues | undefined, k = 1): CaseValues => Object.fromEntries(FOOTING_CASES.map((c) => [c, (a[c] ?? 0) + k * (b?.[c] ?? 0)] as const).filter(([, v]) => v !== 0));
 
 interface Worst { ratio: number; combination: string; words: string }
 /** The worst of one check over its combinations. */
