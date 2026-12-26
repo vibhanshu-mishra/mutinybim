@@ -200,7 +200,7 @@ export function studTrackMisfit(stud: CfsShape, track: CfsShape): string | null 
   const over = stud.webIn - track.webIn;
   if (over <= TIGHT_IN + 1e-6 && over >= -LOOSE_IN - 1e-6) return null;
   const say = (s: CfsShape) => `${+s.webIn.toFixed(3)} in${s.basis.depth === "entered" ? " as entered" : ""}`;
-  return `${track.designation} track is not made for ${stud.designation} studs. The stud is ${say(stud)} deep and the track is ${say(track)} between its flanges`;
+  return `${track.designation} track is not made for ${stud.designation} studs. The stud is ${say(stud)} deep and the track is ${say(track)} between its flanges${track.basis.depth === "entered" && over < 0 ? ". A track's web printed outside to outside goes in less twice its thickness" : ""}`;
 }
 
 /**

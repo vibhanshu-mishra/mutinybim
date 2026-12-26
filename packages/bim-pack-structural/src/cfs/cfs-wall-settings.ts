@@ -2,6 +2,7 @@
 import { elementsOfKind, hostedOpenings, type BimElement } from "@permitzip/bim-kernel";
 import type { PackParameterSet } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
+import { cfsDrawnStrapSchema, cfsWallSystemsSchema, drawnStraps, type CfsDrawnStrap, type CfsWallSystems } from "./cfs-wall-systems";
 import { jsonParameters, partKeys, readJson, readJsonValues, writeJson, type JsonField } from "../json-parts";
 import { cfsDimensionsSchema, cfsProductSchema, cfsRollFormerSchema, sectionFor, selectedProduct, twiceSelected, type CfsProduct, type CfsRollFormer } from "./cfs-catalog";
 import { designationKey, parseCfsDesignation, studTrackMisfit, type CfsEnteredDimensions, type CfsParse } from "./cfs-section";
@@ -117,6 +118,10 @@ const FASTENERS: JsonField<CfsWallFasteners> = {
   key: "struct.cfs_fasteners", max: 2000, label: "Steel framing screws", property: "Fasteners", schema: fasteners,
   description: "JSON for counting screws: { studToTrack?: { size, perEnd, source }, layers?: [{ face, board, screw, sheetWidthIn, sheetHeightIn, edgeIn, fieldIn }], wastePercent? }. A count, not a connection check.",
 };
+const SYSTEMS: JsonField<CfsWallSystems> = {
+  key: "struct.cfs_systems", max: 7200, label: "Steel framing systems", property: "Systems", schema: cfsWallSystemsSchema,
+  description: "JSON: what is worked out from the wall besides its members, each with loads, connection strengths and sources the engineer states: landing (loads on the top track), openings (head and sill track), header (as assembled), uplift, anchors, panels (strap or sheathed bracing between two places along the wall). Heights, openings, studs and products are read from the wall.",
+};
 /**
  * Only in a guest's copy, and so not a parameter anyone can set: the sizes of
  * the selected products, by designation, where they change what is drawn.
@@ -125,12 +130,15 @@ const SHAPES: JsonField<Record<string, CfsEnteredDimensions>> = {
   key: "struct.cfs_shapes", max: 3200, label: "Steel framing sizes", property: "Sizes", schema: z.record(code, cfsDimensionsSchema),
   description: "JSON: the drawn dimensions of a designation, in inches.",
 };
+const CFS_DRAWING_ONLY_KEY = "struct.cfs_drawing_only";
+/** Also only in a guest's copy: the diagonal straps that are drawn, and nothing of the panels they belong to. */
+const STRAPS: JsonField<CfsDrawnStrap[]> = { key: "struct.cfs_straps", max: 800, label: "Steel framing straps", property: "Straps", schema: z.array(cfsDrawnStrapSchema).max(4), description: "JSON: diagonal straps as drawn." };
 
 export function cfsWallParameters(): PackParameterSet["parameters"] {
   const at = { classId: CFS_WALL_CLASS, group: "Steel wall framing", pset: "MutinyBIM_SteelWallFraming" };
   return [
     { key: CFS_WALL_ID_KEY, label: "Framed wall", classes: [CFS_WALL_CLASS], valueType: "text", maxLength: 80, group: at.group, description: "Element id of the wall this framing frames.", ifc: { pset: at.pset, property: "FramedWall" }, copyReference: "elementId" },
-    ...jsonParameters([LAYOUT, DESIGN, PRODUCTS, MACHINE, FASTENERS], at),
+    ...jsonParameters([LAYOUT, DESIGN, PRODUCTS, MACHINE, FASTENERS, SYSTEMS], at),
   ];
 }
 
@@ -143,8 +151,13 @@ export interface CfsWallSettings {
   readonly products: readonly CfsProduct[];
   readonly rollFormer: CfsRollFormer | null;
   readonly fasteners: CfsWallFasteners | null;
+  readonly systems: CfsWallSystems | null;
   /** A guest's copy holds these in place of the products. */
   readonly shapes: Readonly<Record<string, CfsEnteredDimensions>>;
+  /** Diagonal straps to draw: the stated panels' own, or what a guest was sent. */
+  readonly straps: readonly CfsDrawnStrap[];
+  /** Only in a guest's copy: the drawing was shared, and whatever loads, products and checks the set has were not. */
+  readonly drawingOnly: boolean;
 }
 
 /** A designation as this set draws it: the selected product's size, or what a guest was sent of it. */
@@ -160,13 +173,15 @@ export function readCfsWallSettings(el: BimElement): { readonly settings: CfsWal
   const raw = el.kind === "component" ? el.values?.[CFS_WALL_ID_KEY] : undefined;
   const design = readJson(el, DESIGN, problems) ?? null;
   const products = readJson(el, PRODUCTS, problems) ?? [];
+  const systems = readJson(el, SYSTEMS, problems) ?? null;
   const out = {
     settings: {
       wallId: typeof raw === "string" && raw.trim() ? raw.trim() : null,
       layout: readJson(el, LAYOUT, problems) ?? null, design, products,
       // Beside loads or products these would draw one size and check another.
       shapes: design || products.length ? {} : (readJson(el, SHAPES, problems) ?? {}),
-      rollFormer: readJson(el, MACHINE, problems) ?? null, fasteners: readJson(el, FASTENERS, problems) ?? null,
+      rollFormer: readJson(el, MACHINE, problems) ?? null, fasteners: readJson(el, FASTENERS, problems) ?? null, systems, straps: systems ? drawnStraps(systems) : (readJson(el, STRAPS, problems) ?? []),
+      drawingOnly: !design && !products.length && !systems && el.kind === "component" && el.values?.[CFS_DRAWING_ONLY_KEY] === "yes",
     },
     problems,
   };
@@ -181,6 +196,7 @@ export interface CfsWallSettingsInput {
   products?: readonly z.input<typeof cfsProductSchema>[];
   rollFormer?: z.input<typeof cfsRollFormerSchema>;
   fasteners?: z.input<typeof fasteners>;
+  systems?: z.input<typeof cfsWallSystemsSchema>;
 }
 
 /** The values to store, checked, or why not. */
@@ -193,7 +209,8 @@ export function cfsWallValues(s: CfsWallSettingsInput): { readonly values: Recor
     ?? (s.design ? writeJson(DESIGN, s.design as CfsWallDesign, values) : empty(DESIGN))
     ?? (s.products?.length ? writeJson(PRODUCTS, [...s.products] as CfsProduct[], values) : empty(PRODUCTS))
     ?? (s.rollFormer ? writeJson(MACHINE, s.rollFormer as CfsRollFormer, values) : empty(MACHINE))
-    ?? (s.fasteners ? writeJson(FASTENERS, s.fasteners as CfsWallFasteners, values) : empty(FASTENERS));
+    ?? (s.fasteners ? writeJson(FASTENERS, s.fasteners as CfsWallFasteners, values) : empty(FASTENERS))
+    ?? (s.systems ? writeJson(SYSTEMS, s.systems as CfsWallSystems, values) : empty(SYSTEMS));
   return refused ? { refused } : { values };
 }
 
@@ -204,7 +221,7 @@ export function trialCfsWallSettings(s: CfsWallSettingsInput): CfsWallSettings |
   const problems: string[] = [];
   const out = {
     wallId: s.wallId, layout: readJsonValues(encoded.values, LAYOUT, problems) ?? null, design: readJsonValues(encoded.values, DESIGN, problems) ?? null, products: readJsonValues(encoded.values, PRODUCTS, problems) ?? [],
-    rollFormer: readJsonValues(encoded.values, MACHINE, problems) ?? null, fasteners: readJsonValues(encoded.values, FASTENERS, problems) ?? null, shapes: {},
+    rollFormer: readJsonValues(encoded.values, MACHINE, problems) ?? null, fasteners: readJsonValues(encoded.values, FASTENERS, problems) ?? null, systems: readJsonValues(encoded.values, SYSTEMS, problems) ?? null, straps: drawnStraps((s.systems as CfsWallSystems | undefined) ?? null), drawingOnly: false, shapes: {},
   };
   return problems[0] ? { refused: problems[0] } : out;
 }
@@ -232,9 +249,10 @@ function drawnDimensions(designation: string, own: CfsEnteredDimensions, punched
  * What a guest's copy keeps: the wall, the layout its members are laid from,
  * and the selected products' sizes where they change what is drawn. A guest
  * can measure those from the drawing anyway. No maker, product, strength,
- * source, load or note goes with them.
+ * source, load or note goes with them, and the copy says so: a guest reads that
+ * loads and checks are not shared, never that there are none.
  */
-export const CFS_GUEST_KEYS: readonly string[] = [CFS_WALL_ID_KEY, ...partKeys(LAYOUT), ...partKeys(SHAPES)];
+export const CFS_GUEST_KEYS: readonly string[] = [CFS_WALL_ID_KEY, ...partKeys(LAYOUT), ...partKeys(SHAPES), ...partKeys(STRAPS), CFS_DRAWING_ONLY_KEY];
 export function cfsGuestValues(el: BimElement, elements: Readonly<Record<string, BimElement>>): Record<string, string> {
   if (!isCfsWall(el)) return {};
   const { settings } = readCfsWallSettings(el);
@@ -271,9 +289,10 @@ export function cfsGuestValues(el: BimElement, elements: Readonly<Record<string,
     const seen = Object.keys(elements).length > 0;
     if (!seen || !hostedOpenings(elements, wall.id).some((o) => !openings[o.id]?.header && !openings[o.id]?.skip)) delete shapes[designationKey(l.header)];
   }
-  const out: Record<string, string | null> = { [CFS_WALL_ID_KEY]: wall.id };
+  const out: Record<string, string | null> = { [CFS_WALL_ID_KEY]: wall.id, [CFS_DRAWING_ONLY_KEY]: "yes" };
   if (writeJson(LAYOUT, { ...rest, openings: Object.fromEntries(mine) }, out)) return {};
   if (Object.keys(shapes).length && writeJson(SHAPES, shapes, out)) return {};
+  if (settings.straps.length && writeJson(STRAPS, [...settings.straps], out)) return {};
   return Object.fromEntries(Object.entries(out).flatMap(([k, v]) => (v === null ? [] : [[k, v]])));
 }
 

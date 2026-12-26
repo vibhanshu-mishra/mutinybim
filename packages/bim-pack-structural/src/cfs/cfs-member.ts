@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
+import { availableStrength, factorText, type CfsCheck } from "./cfs-check";
+import { coldWorkYield } from "./cfs-cold-work";
 import { parseCfsDesignation, cfsGross, type CfsShape } from "./cfs-section";
 import {
   axialCompression, axialTension, CFS_E, endBearing, screwShear, screwTension, serviceInertia, strongAxisBending, studEndInTrack, studInSlipTrack, webCrippling, webShear,
   type CfsHole, type CfsMaterial, type CfsStrength,
 } from "./cfs-strength";
+
+import { flangeShear, twistFactor, weakAxisBending, weakSection } from "./cfs-weak-axis";
 
 /**
  * One cold-formed steel member checked against stated loads: a simply
@@ -71,22 +75,33 @@ export const cfsMemberSchema = z.strictObject({
   /** How each end is held, or the bottom one where the top differs. */
   end: cfsEndSchema.optional(),
   top: cfsEndSchema.optional(),
+  /** Load across the flanges, as on a girt or a wall stud racked along the wall. Supported every `spanIn`. */
+  weakAxis: z.strictObject({
+    uniformPlf: z.number().finite().nonnegative().default(0), spanIn: inches,
+    /** A moment besides the uniform load's, such as a frame's at a joint. */
+    momentLbFt: z.number().finite().nonnegative().default(0),
+    /** What the moment between supports compresses: the web, or the flanges' lipped edges. */
+    compresses: z.enum(["web", "lips"]),
+    /** Lips compressed: the elastic stress at which they buckle with their flanges, from an analysis. Left out, a lower bound stands in. */
+    fcrdKsi: inches.optional(), servicePlf: z.number().finite().nonnegative().optional(), source: words,
+  }).optional(),
+  /** Where the uniform load lands on the flange, from the middle of the web, positive toward the lips. It twists the member between the braces against twist. */
+  twist: z.strictObject({ offsetIn: z.number().finite().min(-6).max(6), source: words }).optional(),
+  /** Count the yield strength the bends gain in rolling, S100 A3.3.2, where the section is eligible. */
+  coldWork: z.strictObject({ source: words }).optional(),
+  /** Sheathing on both flanges as the brace, S240-15 B1.2.2: the same on both, or design for the weaker. */
+  sheathing: z.strictObject({
+    fastenerSpacingIn: inches.max(12),
+    /** The most axial load the sheathing's fasteners can brace, S240-15 Table B3.2-1 or their own calculation. */
+    maxAxialLb: z.number().finite().positive(), source: words,
+    /** The stud without its sheathing under 1.2D + (0.5L or 0.2S) + 0.2W, braced as `lyIn` and `ltIn` say. */
+    bare: z.strictObject({ axialLb: z.number().finite().nonnegative(), uniformPlf: z.number().finite().nonnegative(), source: words }).optional(),
+  }).optional(),
 });
 export type CfsMemberInput = z.input<typeof cfsMemberSchema>;
 export type CfsMemberParsed = z.output<typeof cfsMemberSchema>;
 
-export type CfsCheckStatus = "ok" | "over" | "not_checked" | "unsupported";
-export interface CfsCheck {
-  key: string;
-  label: string;
-  status: CfsCheckStatus;
-  demand: number | null;
-  capacity: number | null;
-  unit: "lbf" | "lbf.ft" | "in" | "1";
-  ratio: number | null;
-  clause: string;
-  how: string;
-}
+export { availableStrength, type CfsCheck, type CfsCheckStatus } from "./cfs-check";
 export interface CfsMemberResult {
   shape: CfsShape;
   checks: CfsCheck[];
@@ -98,14 +113,6 @@ export interface CfsMemberResult {
   external: string[];
 }
 
-/** Strength divided by its safety factor, or times its resistance factor. */
-export function availableStrength(s: Extract<CfsStrength, { ok: true }>, method: "ASD" | "LRFD"): number {
-  return method === "ASD" ? s.nominal / s.safety : s.nominal * s.phi;
-}
-
-const factor = (s: Extract<CfsStrength, { ok: true }>, method: "ASD" | "LRFD"): string =>
-  method === "ASD" ? `omega ${s.safety.toFixed(2)}` : `phi ${s.phi.toFixed(2)}`;
-
 export function shapeOf(input: Pick<CfsMemberParsed, "designation" | "dimensions">) {
   const { source: _source, ...entered } = input.dimensions ?? { source: "" };
   return parseCfsDesignation(input.designation, entered);
@@ -116,7 +123,7 @@ export function checkCfsMember(input: CfsMemberParsed): CfsMemberResult | { refu
   if (!parsed.ok) return { refused: parsed.reason };
   const { shape } = parsed;
   if (shape.kind !== "stud") return { refused: `${shape.designation} is a ${shape.kind}. This checks lipped C-sections only: track strength is not worked out here.` };
-  if (input.axialLb === 0 && input.uniformPlf === 0 && input.momentLbFt === 0) return { refused: "There is no load to check for strength. A member with no stated load is not a member that passes." };
+  if (input.axialLb === 0 && input.uniformPlf === 0 && input.momentLbFt === 0 && !input.weakAxis) return { refused: "There is no load to check for strength. A member with no stated load is not a member that passes." };
   if (input.fuKsi < input.fyKsi) return { refused: "Fu is less than Fy." };
   const m: CfsMaterial = { fyKsi: input.fyKsi, fuKsi: input.fuKsi };
   const { method, count } = input;
@@ -145,20 +152,71 @@ export function checkCfsMember(input: CfsMemberParsed): CfsMemberResult | { refu
     const ratio = demand / capacity;
     checks.push({
       key, label, status: ratio <= 1 ? "ok" : "over", demand: demand * scale * count, capacity: capacity * scale * count, unit, ratio, clause: s.clause,
-      how: [`${s.mode}, ${factor(s, method)}`, ...s.notes].join(". "),
+      how: [`${s.mode}, ${factorText(s, method)}`, ...s.notes].join(". "),
     });
     return capacity;
   };
 
-  const bending = strongAxisBending(shape, m, { lyIn: input.lyIn, ltIn: input.ltIn }, { hole, kPhi, braced: input.flangeBraced });
+  // Sheathing braces the stud at every second fastener, in case one is missing.
+  const sheet = input.sheathing;
+  const [lyIn, ltIn] = sheet ? [2 * sheet.fastenerSpacingIn, 2 * sheet.fastenerSpacingIn] : [input.lyIn, input.ltIn];
+  const cold = (use: "compression" | "bending"): { m: CfsMaterial; note: string[] } => {
+    if (!input.coldWork) return { m, note: [] };
+    const c = hole ? { refused: "a punched web is always reduced" } : coldWorkYield(shape, m, use);
+    return "refused" in c ? { m, note: [`cold work adds nothing: ${c.refused}`] } : { m: { ...m, fyKsi: c.fyaKsi }, note: [`Fya ${c.fyaKsi.toFixed(1)} ksi with cold work (A3.3.2)`] };
+  };
+  const noted = (s: CfsStrength, note: string[]): CfsStrength => (s.ok && note.length ? { ...s, notes: [...s.notes, ...note] } : s);
+  const [forBending, forAxial] = [cold("bending"), cold("compression")];
+  const bending = noted(strongAxisBending(shape, forBending.m, { lyIn, ltIn }, { hole, kPhi, braced: input.flangeBraced || !!sheet }), forBending.note);
   const bracedLocal = strongAxisBending(shape, m, { lyIn: 1, ltIn: 1 }, { hole, kPhi: 1e6, braced: true });
   const shearStrength = webShear(shape, m, hole);
   const ma = moment > 0 ? add("bending", "Strong-axis bending", "lbf.ft", moment, bending, 1000 / 12) : null;
   const va = shear > 0 ? add("shear", "Shear", "lbf", shear, shearStrength) : null;
+  if (input.twist && w > 0) {
+    const label = "Bending with twist";
+    const open = (reason: string): CfsStrength => ({ ok: false, clause: "H4", reason });
+    if (input.weakAxis) add("twist", label, "lbf.ft", moment, open("Section H4 does not cover twist with bending both ways. Load the member through its shear center, or analyze it."), 1000 / 12);
+    else if (axial !== 0) add("twist", label, "lbf.ft", moment, open("Section H4 does not cover twist with an axial load. Load the member through its shear center, or analyze it."), 1000 / 12);
+    else if (!bracedLocal.ok) add("twist", label, "lbf.ft", moment, bracedLocal, 1000 / 12);
+    else {
+      const at = twistFactor(shape, { momentKipIn: moment, perIn: w, offsetIn: input.twist.offsetIn, lengthIn: input.ltIn });
+      add("twist", label, "lbf.ft", moment, { ...bracedLocal, nominal: bracedLocal.nominal * at.factor, clause: "H4", mode: "bending with the stress twist adds", notes: [`strength times ${at.factor.toFixed(3)}, warping ${at.warpingKsi.toFixed(1)} ksi, held against twist every ${input.ltIn} in`] }, 1000 / 12);
+    }
+  }
+  // Across the flanges. Its own amplification, and a third term with the axial load and the strong axis.
+  const side = input.weakAxis;
+  let weak: { moment: number; ma: number | null; pe: number } | null = null;
+  if (side) {
+    const wy = side.uniformPlf / 12000 / count;
+    const held = (side.momentLbFt * 12) / 1000 / count;
+    const my = (wy * side.spanIn ** 2) / 8 + held;
+    const may = add("weak_bending", "Weak-axis bending", "lbf.ft", my, weakAxisBending(shape, m, { side: side.compresses === "web" ? "web" : "tips", lxIn: L, ltIn, ...(hole ? { hole } : {}), ...(side.fcrdKsi ? { fcrdKsi: side.fcrdKsi } : {}) }), 1000 / 12);
+    add("weak_shear", "Shear across the flanges", "lbf", (wy * side.spanIn) / 2 + held / side.spanIn, flangeShear(shape, m));
+    weak = { moment: my, ma: may, pe: (Math.PI ** 2 * CFS_E * g.iyIn4) / side.spanIn ** 2 };
+    if (side.servicePlf !== undefined && input.service) {
+      const ws = side.servicePlf / 12000 / count;
+      const Ms = (ws * side.spanIn ** 2) / 8;
+      const which = side.compresses === "web" ? "web" as const : "tips" as const;
+      const sy = weakSection(shape, 0, which, hole).sCompressionIn3;
+      const inertia = weakSection(shape, Ms / sy, which, hole).iyIn4;
+      const moved = (5 * ws * side.spanIn ** 4) / (384 * CFS_E * inertia);
+      const limit = side.spanIn / input.service.spanOver;
+      checks.push({ key: "weak_deflection", label: "Deflection across the flanges", status: moved <= limit ? "ok" : "over", demand: moved, capacity: limit, unit: "in", ratio: moved / limit, clause: "L2", how: `span over ${input.service.spanOver}` });
+    } else if (wy > 0) checks.push({ key: "weak_deflection", label: "Deflection across the flanges", status: "not_checked", demand: null, capacity: null, unit: "in", ratio: null, clause: "L2", how: "State the service load across the flanges, and the limit." });
+  }
 
   if (axial > 0) {
-    const pa = add("compression", "Axial compression", "lbf", axial, axialCompression(shape, m, { lxIn: L, lyIn: input.lyIn, ltIn: input.ltIn }, { hole, kPhi }));
-    if (pa !== null && ma !== null) {
+    const pa = add("compression", "Axial compression", "lbf", axial, noted(axialCompression(shape, forAxial.m, { lxIn: L, lyIn, ltIn }, { hole, kPhi }), forAxial.note));
+    if (sheet) checks.push({ key: "sheathing_fasteners", label: "Axial load the sheathing's fasteners can brace", status: input.axialLb / count <= sheet.maxAxialLb ? "ok" : "over", demand: input.axialLb / count, capacity: sheet.maxAxialLb, unit: "lbf", ratio: input.axialLb / count / sheet.maxAxialLb, clause: "S240-15 B3.2.1.1(b)", how: `as stated by ${sheet.source}` });
+    if (pa !== null && weak) {
+      const alpha = method === "ASD" ? 1.6 : 1;
+      const grown = (M: number, pe: number) => { const left = 1 - (alpha * axial) / pe; return left > 0 ? M / left : Infinity; };
+      if (weak.ma !== null && (moment === 0 || ma !== null)) {
+        const strong = moment > 0 ? grown(moment, (Math.PI ** 2 * CFS_E * g.ixIn4) / L ** 2) / (ma ?? 1) : 0;
+        const ratio = axial / pa + strong + grown(weak.moment, weak.pe) / weak.ma;
+        checks.push({ key: "axial_bending", label: "Compression with bending both ways", status: ratio <= 1 ? "ok" : "over", demand: ratio, capacity: 1, unit: "1", ratio, clause: "H1.2, C1.2.1.1", how: "each moment grown for the axial load on the bowed member" });
+      }
+    } else if (pa !== null && ma !== null) {
       const pe = (Math.PI ** 2 * CFS_E * g.ixIn4) / L ** 2;
       const alpha = method === "ASD" ? 1.6 : 1;
       const left = 1 - (alpha * axial) / pe;
@@ -174,11 +232,16 @@ export function checkCfsMember(input: CfsMemberParsed): CfsMemberResult | { refu
       ? { ok: false, clause: "D3", reason: "State the net area at the connection." }
       : axialTension(shape, m, input.netAreaIn2);
     const ta = add("tension", "Axial tension", "lbf", -axial, tension);
-    if (ta !== null && ma !== null) {
+    if (weak) checks.push({ key: "tension_bending", label: "Tension with bending both ways", status: "unsupported", demand: null, capacity: null, unit: "1", ratio: null, clause: "H1.1", how: "Not worked out here." });
+    else if (ta !== null && ma !== null) {
       const yieldMoment = (g.sxIn3 * m.fyKsi) * (method === "ASD" ? 1 / 1.67 : 0.9);
       const ratio = Math.max(moment / yieldMoment - axial / ta, moment / ma + axial / ta);
       checks.push({ key: "tension_bending", label: "Tension with bending", status: ratio <= 1 ? "ok" : "over", demand: ratio, capacity: 1, unit: "1", ratio, clause: "H1.1", how: "the larger of the tension-side and compression-side sums" });
     }
+  }
+  if (axial === 0 && weak && weak.ma !== null && ma !== null) {
+    const ratio = moment / ma + weak.moment / weak.ma;
+    checks.push({ key: "both_ways", label: "Bending both ways", status: ratio <= 1 ? "ok" : "over", demand: ratio, capacity: 1, unit: "1", ratio, clause: "H1.2", how: "the sum of the two, with no axial load" });
   }
   if (va !== null && bracedLocal.ok) {
     const mao = availableStrength(bracedLocal, method);
@@ -212,7 +275,7 @@ export function checkCfsMember(input: CfsMemberParsed): CfsMemberResult | { refu
       else add(key, label, "lbf", shear, webCrippling(shape, m, end.lengthIn, "end-one-flange", { hole }));
     }
     if (axial !== 0) {
-      const label = `Axial load through the ${where}`;
+      const label = `Axial load through ${where.startsWith("each") ? where : `the ${where}`}`;
       const suffix = "_axial";
       if (!end) open(suffix, label, Math.abs(axial), "S240-15 C3.4.3", "State how the axial load leaves the ends.");
       else if (end.kind === "connector") { external.push(`${label}: ${end.source}`); open(suffix, label, Math.abs(axial), "-", `The load leaves through a connector: ${end.source}. Check it there.`); }
@@ -231,6 +294,15 @@ export function checkCfsMember(input: CfsMemberParsed): CfsMemberResult | { refu
     checks.push({ key: "deflection", label: "Deflection", status: deflection <= limit ? "ok" : "over", demand: deflection, capacity: limit, unit: "in", ratio: deflection / limit, clause: "L2", how: `span over ${input.service.spanOver}, effective section at the service moment` });
   } else if (w > 0) {
     checks.push({ key: "deflection", label: "Deflection", status: "not_checked", demand: null, capacity: null, unit: "in", ratio: null, clause: "L2", how: "State the service load and the limit." });
+  }
+  if (sheet) {
+    if (!sheet.bare) checks.push({ key: "bare", label: "The stud with its sheathing gone", status: "not_checked", demand: null, capacity: null, unit: "1", ratio: null, clause: "S240-15 B1.2.2.4", how: "State the loads of 1.2D + (0.5L or 0.2S) + 0.2W." });
+    else if (sheet.bare.axialLb > 0 || sheet.bare.uniformPlf > 0) {
+      const { sheathing: _s, service: _v, twist: _t, weakAxis: _w, concentrated: _c, coldWork: _k, ...rest } = input;
+      const bare = checkCfsMember({ ...rest, method: "LRFD", axialLb: sheet.bare.axialLb, uniformPlf: sheet.bare.uniformPlf, momentLbFt: 0, flangeBraced: false, loadSource: sheet.bare.source });
+      if ("refused" in bare) checks.push({ key: "bare", label: "The stud with its sheathing gone", status: "unsupported", demand: null, capacity: null, unit: "1", ratio: null, clause: "S240-15 B1.2.2.4", how: bare.refused });
+      else for (const c of bare.checks) if (["bending", "compression", "axial_bending"].includes(c.key)) checks.push({ ...c, key: `bare_${c.key}`, label: `Without its sheathing: ${c.label.toLowerCase()}`, clause: `S240-15 B1.2.2.4, S100 ${c.clause}` });
+    }
   }
   const ratios = checks.flatMap((c) => (c.ratio === null ? [] : [c.ratio]));
   // A connector's own check belongs to the connector: it doesn't hold this member open, and `external` names it.
@@ -322,7 +394,7 @@ export function checkCfsScrews(input: z.output<typeof cfsScrewSchema>): CfsScrew
     if (!s.ok) c = { ...base, status: "unsupported", capacity: null, ratio: null, how: s.reason };
     else {
       const capacity = availableStrength(s, method) * 1000 * count;
-      c = { ...base, status: demand <= capacity ? "ok" : "over", capacity, ratio: demand / capacity, how: `${s.mode}, ${factor(s, method)}, ${count} screws` };
+      c = { ...base, status: demand <= capacity ? "ok" : "over", capacity, ratio: demand / capacity, how: `${s.mode}, ${factorText(s, method)}, ${count} screws` };
     }
     joint.push(c);
     return c;
