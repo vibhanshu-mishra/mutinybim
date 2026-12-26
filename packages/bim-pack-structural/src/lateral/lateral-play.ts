@@ -16,8 +16,6 @@ export const LATERAL_PLAY_VALUES: PlayValuesRow = {
     classId: LATERAL_SYSTEM_CLASS,
     keys: [LATERAL_HOLD_DOWNS_DRAWN_KEY],
     read(el, elements): Record<string, string> {
-      // Lists the ids itself, so this is read again after any edit. `elementKeys` can answer from an index another reader built, and then nothing is noted.
-      Object.keys(elements);
       const read = lateralSystemOf(elements, el);
       const at = read ? holdDownsOf(read).map((d) => [d.at.x, d.at.y, d.z]) : [];
       return at.length ? { [LATERAL_HOLD_DOWNS_DRAWN_KEY]: JSON.stringify(at) } : {};
