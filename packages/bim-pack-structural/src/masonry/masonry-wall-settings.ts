@@ -121,6 +121,26 @@ export function masonryWallValues(s: MasonryWallSettingsInput): { readonly value
   return refused ? { refused } : { values };
 }
 
+/** What a guest's copy keeps: the wall and the layout its units, grout and bars are laid from, and nothing stated about either. */
+export const MASONRY_GUEST_KEYS: readonly string[] = [MASONRY_WALL_ID_KEY, ...partKeys(LAYOUT)];
+const UNSHARED = "not shared";
+export function masonryGuestValues(el: BimElement, elements: Readonly<Record<string, BimElement>>): Record<string, string> {
+  if (!isMasonryWall(el)) return {};
+  const { wallId, layout: l } = readMasonryWallSettings(el).settings;
+  const wall = wallId ? elements[wallId] : undefined;
+  if (!l || wall?.kind !== "wall") return {};
+  const { unit: { maker: _m, productId: _p, revision: _r, densityPcf: _d, ...unit }, anchors, supportId, aboveId, openings, groutPcf: _g, wastePct: _w, ...rest } = l;
+  // Ids only of records that are there: a stored one could hold any words.
+  const known = (id: string | undefined) => id !== undefined && elements[id] !== undefined;
+  const mine = Object.entries(openings).filter(([id]) => { const o = elements[id]; return o?.kind === "opening" && o.hostId === wall.id; });
+  const out: Record<string, string | null> = { [MASONRY_WALL_ID_KEY]: wall.id };
+  const refused = writeJson(LAYOUT, {
+    ...rest, unit: { ...unit, source: UNSHARED }, openings: Object.fromEntries(mine),
+    ...(anchors ? { anchors: { ...anchors, source: UNSHARED } } : {}), ...(known(supportId) ? { supportId } : {}), ...(known(aboveId) ? { aboveId } : {}),
+  }, out);
+  return refused ? {} : Object.fromEntries(Object.entries(out).flatMap(([k, v]) => (v === null ? [] : [[k, v]])));
+}
+
 const index = new WeakMap<object, ReadonlyMap<string, readonly BimElement[]>>();
 /** Every wall built in masonry, with its sets in id order. The first one builds it. */
 export function masonryWallIndex(elements: Readonly<Record<string, BimElement>>): ReadonlyMap<string, readonly BimElement[]> {
