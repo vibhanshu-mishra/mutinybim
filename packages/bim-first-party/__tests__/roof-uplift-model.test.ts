@@ -121,7 +121,7 @@ describe("what is missing or wrong", () => {
     const m: ModelState = { ...house, elements: Object.fromEntries(Object.entries(house.elements).filter(([id]) => id !== pad.id)) };
     expect(read(m).findings.find((f) => f.code === "uplift-lost")?.severity).toBe("error");
     expect(rules(m)).toContain(ROOF_UPLIFT_PATH_RULE_ID);
-    expect(codes(house)).toContain("footing-lifts");
+    expect(codes(withInput({ footings: undefined } as never))).toContain("footing-lifts");
     expect(rules(house)).toEqual(new Set([ROOF_UPLIFT_REVIEW_RULE_ID]));
   });
   it("refuses settings that make no sense", async () => {

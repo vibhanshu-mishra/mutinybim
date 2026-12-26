@@ -3,6 +3,7 @@ import { unitSystemOf, type BimElement, type ModelState } from "@permitzip/bim-k
 import type { RuleContext, RuleDef } from "@permitzip/bim-pack/runtime";
 import { ROOF_UPLIFT_NOT_CHECKED, roofUpliftOf } from "./roof-uplift-from-model";
 import { isRoofUplift } from "./roof-uplift-settings";
+import { upliftChecksOf } from "./uplift-checks";
 
 export const ROOF_UPLIFT_PATH_RULE_ID = "struct.roof_uplift_path";
 export const ROOF_UPLIFT_REVIEW_RULE_ID = "struct.roof_uplift_review";
@@ -11,7 +12,8 @@ const run = (severity: "error" | "warning", rule: string) => (ctx: RuleContext, 
   if (!isRoofUplift(el)) return;
   const elements = ctx.model.elements;
   const home = el.kind === "component" && el.placement?.kind === "point" ? el.placement : null;
-  for (const f of roofUpliftOf(elements, el, unitSystemOf(ctx.model))?.findings ?? []) {
+  const units = unitSystemOf(ctx.model);
+  for (const f of [...(roofUpliftOf(elements, el, units)?.findings ?? []), ...(upliftChecksOf(elements, el, units)?.findings ?? [])]) {
     if (f.severity !== severity) continue;
     const at = f.at ?? home?.position ?? { x: 0, y: 0 };
     ctx.emit({
@@ -21,17 +23,17 @@ const run = (severity: "error" | "warning", rule: string) => (ctx: RuleContext, 
     });
   }
 };
-const dependencyIds = (model: ModelState, el: BimElement): readonly string[] => roofUpliftOf(model.elements, el, unitSystemOf(model))?.dependsOn ?? [];
+const dependencyIds = (model: ModelState, el: BimElement): readonly string[] => upliftChecksOf(model.elements, el, unitSystemOf(model))?.dependsOn ?? [];
 const reads = ["wall", "beam", "column", "component", "part", "part_type", "opening", "determination"] as const;
-const limits = `Uplift the engineer or the truss supplier states, down the gravity transfer's path. Not checked: ${ROOF_UPLIFT_NOT_CHECKED}`;
+const limits = `Uplift the engineer or the truss supplier states, or works out from a stated site, down the gravity transfer's path, with the overturning, members and footings the set names. Not checked: ${ROOF_UPLIFT_NOT_CHECKED}`;
 
 export const roofUpliftPathRule = (pack: string): RuleDef => ({
   id: ROOF_UPLIFT_PATH_RULE_ID, version: 1, pack, severity: "error",
-  title: "Roof uplift that is not carried to a foundation: a roof or truss with none stated, a support with nothing under it, or no confirmed loading standard",
+  title: "Roof uplift that is not carried to a foundation: a roof or truss with none stated, a support with nothing under it, overturning paired with the wrong wind, or no confirmed loading standard",
   scope: "element", kinds: ["component"], reads, dependencyIds, limits, run: run("error", ROOF_UPLIFT_PATH_RULE_ID),
 });
 export const roofUpliftReviewRule = (pack: string): RuleDef => ({
   id: ROOF_UPLIFT_REVIEW_RULE_ID, version: 1, pack, severity: "warning",
-  title: "Roof uplift to look at: into floor framing, steel or concrete, across a ridge board, or enough to lift a footing",
+  title: "Roof uplift to look at: more than a hold-down, member or footing can take, into floor framing, steel or concrete, or across a ridge board",
   scope: "element", kinds: ["component"], reads, dependencyIds, limits, run: run("warning", ROOF_UPLIFT_REVIEW_RULE_ID),
 });

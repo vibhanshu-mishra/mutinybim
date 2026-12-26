@@ -5,6 +5,8 @@ import type { BlockDependencyDef } from "@permitzip/bim-pack/runtime";
 import { printableCalcText as print } from "../calc-words";
 import { ROOF_UPLIFT_NOT_CHECKED, roofUpliftOf, type RoofUpliftRead, type UpliftForce, type UpliftJoint } from "./roof-uplift-from-model";
 import { isRoofUplift, ROOF_UPLIFT_CLASS } from "./roof-uplift-settings";
+import type { UpliftItem } from "./uplift-checks";
+import { upliftLoadPathOf } from "./uplift-load-path";
 
 /** A force under this prints as none, N. */
 const LEAST_N = 2.2;
@@ -32,14 +34,20 @@ export const ROOF_UPLIFT_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
       const k = j.jamb || j.kind === "post_base" ? 90 : 45;
       out.push({ form: "line", a: { x: j.at.x - k, y: j.at.y - k }, b: { x: j.at.x + k, y: j.at.y + k }, pen: "medium" }, { form: "line", a: { x: j.at.x - k, y: j.at.y + k }, b: { x: j.at.x + k, y: j.at.y - k }, pen: "medium" });
     }
+    // A wall's text goes on the side away from the rest, clear of the framing over the rooms.
+    const middle = { x: shown.reduce((n, j) => n + j.at.x, 0) / (shown.length || 1), y: shown.reduce((n, j) => n + j.at.y, 0) / (shown.length || 1) };
     for (const wall of new Set(shown.filter((j) => j.kind === "wall_base").map((j) => j.in))) {
       const w = ctx.elements[wall];
       if (w?.kind !== "wall") continue;
       const of = (kind: UpliftJoint["kind"]) => most(read.joints.filter((j) => j.in === wall && j.kind === kind));
       const rot = (Math.atan2(w.end.y - w.start.y, w.end.x - w.start.x) * 180) / Math.PI;
-      out.push({ form: "text", at: { x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 }, text: `UPLIFT, MOST AT ONE STUD LINE: TOP ${lb(of("wall_top"))}, BASE ${lb(of("wall_base"))}`, heightMm: 1.6, rotationDeg: rot > 90 || rot <= -90 ? rot + 180 : rot, anchor: "middle", paperOffsetMm: { x: 0, y: -5 } });
+      const mid = { x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 }, len = Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y) || 1;
+      const n = { x: -(w.end.y - w.start.y) / len, y: (w.end.x - w.start.x) / len }, side = n.x * (mid.x - middle.x) + n.y * (mid.y - middle.y) < 0 ? -1 : 1;
+      const turn = rot > 90 || rot <= -90 ? rot + 180 : rot, up = { x: -Math.sin((turn * Math.PI) / 180), y: Math.cos((turn * Math.PI) / 180) };
+      const clear = up.x * n.x * side + up.y * n.y * side > 0 ? 5 : 6.6;
+      out.push({ form: "text", at: mid, text: `UPLIFT, MOST AT ONE STUD LINE: TOP ${lb(of("wall_top"))}, BASE ${lb(of("wall_base"))}`, heightMm: 1.6, rotationDeg: turn, anchor: "middle", paperOffsetMm: { x: n.x * side * clear, y: -n.y * side * clear } });
     }
-    for (const j of shown) if (j.kind === "post_base") out.push({ form: "text", at: j.at, text: `UPLIFT ${lb(j)}`, heightMm: 1.6, rotationDeg: 0, anchor: "middle", paperOffsetMm: { x: 0, y: 4 } });
+    for (const j of shown) if (j.kind === "post_base") out.push({ form: "text", at: j.at, text: `UPLIFT ${lb(j)}`, heightMm: 1.6, rotationDeg: 0, anchor: "middle", paperOffsetMm: { x: 0, y: 5.5 } });
     return out;
   },
 };
@@ -77,8 +85,8 @@ export function roofUpliftSheet(model: ModelState, request: CalcSheetBuildReques
       { section: "Not covered", note: ROOF_UPLIFT_NOT_CHECKED },
     ],
     sections: [
-      { title: "Stated uplift (strength level, on the roof's horizontal projection)", headers: ["Case", "On", "Uplift", "Source"], rows: [
-        ...(s?.cases ?? []).flatMap((c) => c.roofs.map((r) => [print(c.name), print(r.members ? `${r.framing}: ${r.members.join(", ")}` : r.framing), load(r.psf), print(r.source)])),
+      { title: "Uplift (strength level, on the roof's horizontal projection)", headers: ["Case", "On", "Uplift", "Source"], rows: [
+        ...read.pressures.map((p) => [print(p.case), print(p.members ? `${p.framing}: ${p.members.join(", ")}` : p.framing), load(p.psf), print(p.how ? `${p.how}; ${p.source}` : p.source)]),
         ...(s?.trusses ? [["every case", print(s.trusses.framing.join(", ")), `each truss's own (${s.trusses.basis})`, print(s.trusses.source)]] : []),
       ] },
       { title: "Dead load taken against it", headers: ["On", "Load", "Source"], rows: [
@@ -88,19 +96,56 @@ export function roofUpliftSheet(model: ModelState, request: CalcSheetBuildReques
       ] },
       { title: "Net uplift, the worst of each kind of joint", headers: ["Joint", "On", "Pulled up", "Case", "Wind", "Truss net", "Dead", "Net uplift"], rows: groups(read).map((g) => [`${KIND[g.kind]}${g.jamb ? ", at jambs" : ""}`, print(g.in), `${g.up} of ${g.count}`, ...parts(g.worst.worst)]) },
       { title: "Into the foundations", headers: ["Foundation", "Case", "Wind", "Truss net", "Dead", "Net uplift"], rows: read.foundations.length ? read.foundations.map((f) => [print(f.id), ...parts(f.worst)]) : [["none", "-", "-", "-", "-", "-"]] },
-      { title: "Balance before factors", headers: ["Case", "", "Wind", "Truss net", "Dead"], rows: read.balance.flatMap((b) => b.rows.map((r) => [print(b.case), { applied: "put on", foundations: "at foundations", other: "steel and concrete", nothing: "NOWHERE", residual: "left over" }[r.what], lb(r.wind), lb(r.stated), lb(r.dead)])) },
+      { title: "Balance before factors", headers: ["Case", "", "Wind", "Truss net", "Dead"], rows: read.balance.flatMap((b) => b.rows.filter((r) => r.what === "applied" || r.what === "foundations" || Math.max(Math.abs(r.wind), Math.abs(r.stated), Math.abs(r.dead)) > LEAST_N).map((r) => [print(b.case), { applied: "put on", foundations: "at foundations", other: "steel and concrete", nothing: "NOWHERE", residual: "left over" }[r.what], lb(r.wind), lb(r.stated), lb(r.dead)])) },
       { title: "Open items", headers: ["Severity", "Item"], rows: read.findings.length ? read.findings.slice(0, 20).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },
     ],
     result: { key: "joints", label: "Joints with uplift (forces, not a check of any connection)" },
   };
 }
 export const ROOF_UPLIFT_SHEET: CalcSheetTemplateRow = { id: ROOF_UPLIFT_SHEET_ID, label: "Roof uplift load path", discipline: "structure", subjectKinds: ["component"], build: (model, request) => roofUpliftSheet(model, request) };
+/** What is checked with the uplift, and the path as one list of links: roof, member, joint, hold-down, footing. */
+export const ROOF_UPLIFT_CHECKS_SHEET_ID = "struct.roof_uplift_checks";
+export function roofUpliftChecksSheet(model: ModelState, request: CalcSheetBuildRequest): CalcSheetSpec | { readonly refused: string } {
+  const el = request.subjectId ? model.elements[request.subjectId] : undefined;
+  const units = unitSystemOf(model);
+  const path = el ? upliftLoadPathOf(model.elements, el, units) : null;
+  if (!path) return { refused: "Pick a roof uplift set for this block." };
+  const c = path.checks, read = c.uplift, s = read.settings;
+  const lb = (n: number) => quantityText(units, "force", n);
+  const share = (n: number | null) => (n === null ? "-" : n.toFixed(2)), word = { ok: "ok", over: "OVER", unresolved: "NOT RESOLVED", stated: "-" } as const;
+  const items = (l: readonly { readonly label: string; readonly items: readonly UpliftItem[]; readonly status: "ok" | "over" | "unresolved" }[]) => l.flatMap((m) => (m.items.length ? m.items.map((i) => [print(m.label), print(i.on), print(i.label), print(i.case || "-"), share(i.ratio), i.why ? print(`${word[i.status]}: ${i.why}`) : word[i.status]]) : [[print(m.label), "-", "-", "-", "-", word[m.status]]]));
+  // The links above already say which joints and hold-downs have nothing on them.
+  const count = (x: "over" | "unresolved") => path.links.filter((l) => l.status === x).length, open = count("unresolved"), short = count("over");
+  const more = path.unresolved.filter((x) => !/no connector is on them|nothing is stated or chosen/.test(x));
+  return {
+    template: ROOF_UPLIFT_CHECKS_SHEET_ID,
+    title: `Roof uplift, checked to the ground: ${path.complete ? "every link holds" : "NOT ALL RESOLVED"}`,
+    inputs: [{ key: "links", label: "Links not resolved or short", unit: "1", bind: { from: "typed", value: open + short }, basis: "of the load path below" }],
+    lookups: [], steps: [], checks: [],
+    citations: [
+      { section: "Combination", note: `${read.combination ?? "none"} (${read.standard}). Earthquake is never added to wind, nor components wind to the shear walls' forces.${s?.lateral ? ` The engineer pairs ${s.lateral.pairs.map((p) => `${p.case} with wind in ${p.direction}`).join(", ")} (${s.lateral.source}).` : ""}` },
+      ...(s?.members?.length ? [{ section: "Members", note: `Design values as stated: ${[...new Set(s.members.map((m) => m.source))].join("; ")}. Checked to NDS 2018 at allowable stress.` }] : []),
+      ...(s?.footings ? [{ section: "Footings", note: `Weights and soil as stated: ${s.footings.source}.` }] : []),
+      { section: "Not covered", note: ROOF_UPLIFT_NOT_CHECKED },
+    ],
+    sections: [
+      ...(c.chords.length ? [{ title: `Shear wall chords, overturning with the roof's uplift${c.chords.length > 10 ? ", the ten that lift most" : ""}`, headers: ["Chord", "Case", "Overturning", "Roof less dead", "Net uplift", "Hold-down", "Status"], rows: c.chords.filter((x) => x.worst.net > LEAST_N).sort((a, b) => b.worst.net - a.worst.net).slice(0, 10).map((x) => [print(x.chord), print(x.worst.name), lb(x.worst.overturning), x.worst.kind === "seismic" ? "in it" : lb(x.worst.uplift), lb(x.worst.net), x.holdDown ? lb(x.holdDown.n) : "not stated", word[x.status]]) }] : []),
+      ...(c.members.length ? [{ title: "Members bent or pulled up (NDS 2018, allowable stress)", headers: ["Check", "Worst at", "What", "Case", "Ratio", "Status"], rows: items(c.members.map((m) => ({ ...m, label: `${m.id}: ${m.turned} of ${m.count} turned` }))) }] : []),
+      ...(c.footings.some((f) => f.items.length) ? [{ title: "Footings under the uplift", headers: ["Footing", "What", "Case", "Ratio", "Status"], rows: items(c.footings).map((r) => r.filter((_, i) => i !== 1)) }] : []),
+      ...[{ title: `Load path, roof to ground: ${path.complete ? "every link holds" : `${open} not resolved${short ? `, ${short} short` : ""}`}`, headers: ["Link", "On", "Case", "Demand", "Capacity", "Ratio", "Status", "By"], rows: path.links.filter((l) => l.step !== "load").map((l) => [print(l.what), print(l.on), print(l.case || "-"), l.demand === null ? "-" : lb(l.demand), l.capacity === null ? "-" : lb(l.capacity), share(l.ratio), word[l.status], print(l.by || "-")]) }],
+      ...(more.length ? [{ title: "Also not resolved", headers: ["No.", "Item"], rows: more.slice(0, 20).map((x, i) => [String(i + 1), print(x)]) }] : []),
+      { title: "Open items", headers: ["Severity", "Item"], rows: c.findings.length ? c.findings.slice(0, 20).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },
+    ],
+    result: { key: "links", label: "Links not resolved or short (compared with stated values; not a design of the building)" },
+  };
+}
+export const ROOF_UPLIFT_CHECKS_SHEET: CalcSheetTemplateRow = { id: ROOF_UPLIFT_CHECKS_SHEET_ID, label: "Roof uplift, checked to the ground", discipline: "structure", subjectKinds: ["component"], build: (model, request) => roofUpliftChecksSheet(model, request) };
 export const ROOF_UPLIFT_BLOCK_DEPENDENCY: BlockDependencyDef = {
   id: ROOF_UPLIFT_SHEET_ID,
   collect(elements, id, out) {
     const el = elements[id];
     if (!el || !isRoofUplift(el)) return false;
-    for (const dep of roofUpliftOf(elements, el)?.dependsOn ?? []) { const other = elements[dep]; if (other) out.add(other.id); }
+    for (const dep of upliftLoadPathOf(elements, el)?.dependsOn ?? []) { const other = elements[dep]; if (other) out.add(other.id); }
     return true;
   },
   couldRead: (elements, id, candidate) => isRoofUplift(elements[id]) && ["wall", "beam", "column", "component", "part", "opening", "determination"].includes(candidate.kind),
