@@ -36,6 +36,9 @@ const without = (key: string) => {
 };
 const values = (id: string, v: Record<string, string | number>): Command => ({ type: "set_element_values", elementIds: [id], values: v } as Command);
 
+/** The house alone, which is quick to check and copy many times. */
+const house: ModelState = { ...model, connections: [], elements: Object.fromEntries(Object.entries(model.elements).filter(([id, e]) => id.includes("s615") || e.kind === "level" || e.kind === "determination")) };
+
 describe("Showcase S-615 to S-618: the house", () => {
   it("frames every wall, the floor and the roof with nothing left open", () => {
     for (const id of ids.wallFraming) expect(read(model, (e) => wallFramingOf(e, el(model, id))).complete).toBe(true);
@@ -144,13 +147,13 @@ describe("the sheets", () => {
   });
   it("name a wall line that comes up short, and a missing code record, in the model's own units", () => {
     const found = (m: ModelState) => { const e = new LintEngine(); e.build(m, []); return e.check({ config: DEFAULT_LINT_CONFIG }).filter((f) => f.rule.startsWith("struct.wall_bracing") && f.elementIds.includes(ids.bracing)); };
-    expect(found(model)).toEqual([]);
-    const short = run(model, { type: "set_opening_size", elementIds: [ids.openings.patio], widthMm: 25 * 304.8 } as Command);
+    expect(found(house)).toEqual([]);
+    const short = run(house, { type: "set_opening_size", elementIds: [ids.openings.patio], widthMm: 25 * 304.8 } as Command);
     expect(found(short).map((f) => f.message).join()).toMatch(/\d ft/);
     const metric = found(run(short, { type: "set_model_unit_system", unitSystem: "metric", expected: "imperial" } as Command)).map((f) => f.message).join();
     expect(metric).toMatch(/\d mm/);
     expect(metric).not.toMatch(/\d ft\b/);
-    expect(found(without("irc")).map((f) => f.rule)).toEqual(["struct.wall_bracing_inputs"]);
+    expect(found({ ...house, elements: Object.fromEntries(Object.entries(house.elements).filter(([, e]) => !(e.kind === "determination" && e.determination.key === "code_of_record.structural.irc"))) }).map((f) => f.rule)).toEqual(["struct.wall_bracing_inputs"]);
   });
   it("say what a duct cuts in the model's own units", () => {
     const why = (units: "imperial" | "metric") => withModelStatePacks(model, () => framingCutsOf(model.elements, el(model, ids.floorFraming), units)!.groups.flatMap((g) => [...g.cuts.map((c) => c.why), ...g.options.map((o) => o.text)]).join("; "));
@@ -163,14 +166,30 @@ describe("the sheets", () => {
     const records = [ids.transfer, ids.lateral, ids.bracing, ids.connectors, ids.fireBlocking, ids.floorFraming, ids.roofFraming, ...ids.wallFraming];
     expect(JSON.stringify(records.map((id) => guest.elements[id]))).not.toMatch(/Synthetic|HU210|IRC|SDPWS/);
   });
-  it.each([["a ground floor wall", ids.lower[3], 12], ["an upper wall", ids.upper[2], 12], ["the stair hall", ids.hall, 4.8]] as const)("move a guest's hold-downs, connectors and fire blocks when a door is cut in %s", (_name, hostId, alongFt) => {
-    const sets = [ids.lateral, ids.connectors, ids.fireBlocking, ids.floorFraming, ids.roofFraming, ...ids.wallFraming];
+  it("move a guest's drawings with every kind of edit, one after another on the same copy", () => {
+    const door = (elementId: string, hostId: string, alongFt: number) => ({ type: "create_hosted", elementId, kind: "opening", openingType: "door", hostId, s: Math.round(alongFt * 304.8), side: 1, mark: elementId, size: { widthMm: 914, heightMm: 2032 } } as Command);
+    const irc = Object.values(model.elements).find((x) => x.kind === "determination" && x.determination.key === "code_of_record.structural.irc")!;
+    const remove = (...gone: string[]) => ({ type: "delete_elements", ids: gone, policy: "disconnect" } as Command);
+    const edits: [string, Command][] = [
+      ["a door in a ground floor wall", door("s615-new-1", ids.lower[3], 12)], ["a door in an upper wall", door("s615-new-2", ids.upper[2], 12)], ["a door in the stair hall", door("s615-new-3", ids.hall, 4.8)],
+      ["a wider door", { type: "set_opening_size", elementIds: ["s615-new-1"], widthMm: 1500 } as Command], ["a door taken out", remove("s615-new-1")],
+      ["deeper joists", values(ids.floorFraming, houseFloorFraming("2x12"))], ["a heavier floor", values(ids.transfer, houseTransfer(100))],
+      ["no code record", remove(irc.id)], ["a wall's framing taken out", remove(ids.wallFraming[8])], ["the floor framing taken out", remove(ids.floorFraming)],
+    ];
+    const sets = [ids.lateral, ids.connectors, ids.fireBlocking, ids.floorFraming, ids.roofFraming, ids.bracing, ...ids.wallFraming];
     const drawn = (m: ModelState) => Object.fromEntries(sets.map((id) => [id, JSON.stringify(m.elements[id])]));
-    const start = playCopy(model), before = drawn(start.model);
-    const next = run(model, { type: "create_hosted", elementId: "s615-new-door", kind: "opening", openingType: "door", hostId, s: Math.round(alongFt * 304.8), side: 1, mark: "NEW", size: { widthMm: 914, heightMm: 2032 } } as Command);
-    const changed = [...new Set([...Object.keys(model.elements), ...Object.keys(next.elements)])].filter((id) => model.elements[id] !== next.elements[id]);
-    const fresh = drawn(playCopy(next).model);
-    expect(fresh).not.toEqual(before);
-    expect(drawn(updatePlayCopy(start, next, changed)!.copy.model)).toEqual(fresh);
-  });
+    let now = house, copy = playCopy(house);
+    const moved = new Set<string>(), stale: string[] = [];
+    for (const [name, edit] of edits) {
+      const next = run(now, edit);
+      const changed = [...new Set([...Object.keys(now.elements), ...Object.keys(next.elements)])].filter((id) => now.elements[id] !== next.elements[id]);
+      const before = drawn(copy.model), fresh = drawn(playCopy(next).model);
+      copy = updatePlayCopy(copy, next, changed)!.copy;
+      const after = drawn(copy.model);
+      for (const id of sets) { if (before[id] !== fresh[id]) moved.add(id); if (after[id] !== fresh[id]) stale.push(`${name}: ${id}`); }
+      now = next;
+    }
+    expect(stale).toEqual([]);
+    expect([...moved]).toEqual(expect.arrayContaining([ids.lateral, ids.connectors, ids.fireBlocking, ids.floorFraming]));
+  }, 120_000);
 });
