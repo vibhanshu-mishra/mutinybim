@@ -220,22 +220,22 @@ Steel and precast concrete beams, columns and pad footings, wide-flange and prec
 
 | What it contributes | Items |
 | --- | --- |
-| Add-on library rows | 16 |
+| Add-on library rows | 18 |
 | Block dependencies | 16 |
 | Bodies by class | 19 |
 | Calculation sheets | 18 |
-| Calculations | 19 |
+| Calculations | 32 |
 | Catalog record types | 1 |
 | Commands | 5 |
 | Derived-zone rules | 1 |
 | Element classes | 34 |
 | Element kinds | 3 |
-| Field providers | 2 |
-| Field resolvers | 3 |
+| Field providers | 3 |
+| Field resolvers | 4 |
 | IFC relationships | 1 |
 | Linked model categories in plans | 1 |
 | Linked model elements as reference geometry | 2 |
-| Lint rules | 45 |
+| Lint rules | 46 |
 | Materials | 8 |
 | Measure rules | 8 |
 | Network adapters | 1 |
@@ -250,7 +250,7 @@ Steel and precast concrete beams, columns and pad footings, wide-flange and prec
 | Space-use rates | 1 |
 | Surface faces | 1 |
 | Symbols | 17 |
-| Tag style presets | 4 |
+| Tag style presets | 6 |
 | Values a guest's walk reads | 9 |
 | View graphics | 1 |
 | Zone purposes | 1 |

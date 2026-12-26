@@ -15,7 +15,7 @@ import { MASONRY_IDS, MASONRY_SHEET } from "../src/seed/showcase-masonry";
 
 const model = createShowcaseDemoModel("showcase-s616");
 const ids = MASONRY_IDS;
-const [south, north, west, east] = ids.masonry;
+const [south, north, west, east, inside] = ids.masonry;
 const el = (m: ModelState, id: string): BimElement => { const e = m.elements[id]; if (!e) throw new Error(`${id} missing`); return e; };
 const run = (m: ModelState, ...cmds: Command[]): ModelState => withUpgradePolicy(() => true, () => cmds.reduce((acc, c) => {
   const r = executeCommand(acc, commandSchema.parse(c));
@@ -52,6 +52,37 @@ describe("Showcase S-616", () => {
     expect(lint(model).filter((f) => f.rule === "struct.masonry_wall_review").map((f) => f.message)).toEqual([]);
     // Everything is checked or stated but the unit, which nobody has compared with its maker's sheet.
     for (const id of ids.masonry) expect(read(model, id)).toMatchObject({ engineering: "open", unresolved: [expect.stringContaining("not verified against its maker")] });
+  });
+
+  it("breaks the north wall at its joint, bricks it, and ties the short wall to it", () => {
+    const r = read(model, north);
+    expect(r.joints.map((j) => Math.round(((j.u0 + j.u1) / 2 - r.startMm) / 25.4 * 1e4) / 1e4)).toEqual([191.8125]);
+    // No unit and no bond beam bar crosses the joint.
+    const [j] = r.joints;
+    for (const u of r.units) expect(u.u1 <= j!.u0 + 0.01 || u.u0 >= j!.u1 - 0.01).toBe(true);
+    for (const b of r.bars.filter((x) => x.role === "bond_beam")) expect(b.u1 <= j!.u0 + 0.01 || b.u0 >= j!.u1 - 0.01).toBe(true);
+    expect(r.quantities.jointReinforcement?.beds).toBeGreaterThan(5);
+    // Each unit with its mortar, so each side of the joint counts one joint more than its face.
+    expect(r.veneer?.quantities.areaFt2).toBeCloseTo(((287.625 - 0.375 + 2 * (5 / 12)) * 120) / 144, 1);
+    // 40 psf of brick, and none of it in the wall's own weight.
+    expect(r.veneer?.quantities.weightLb).toBeCloseTo(40 * r.veneer!.quantities.areaFt2, 0);
+    expect(r.quantities.weightLb! / 239.7).toBeLessThan(60);
+    const i = read(model, inside);
+    expect(i.junctions.map((x) => [x.otherId, x.how, x.laid, x.bars])).toEqual([[ids.walls[1], "tied", true, 4]]);
+    expect(r.junctions.find((x) => x.otherId === ids.walls[4])).toMatchObject({ countedOn: ids.walls[4], bars: 0 });
+  });
+
+  it("works out the dowels in the footing, the bolts and the junction, and opens each again when it fails", () => {
+    const status = (m: ModelState, id: string, target: RegExp) => read(m, id).design.find((d) => target.test(d.target))?.status;
+    const item = (m: ModelState, id: string, name: string) => read(m, id).items.find((i) => i.item === name)?.status;
+    expect([status(model, north, /in the footing/), item(model, north, "base")]).toEqual(["ok", "worked"]);
+    expect([status(model, east, /Anchor bolts/), item(model, east, "anchors")]).toEqual(["ok", "worked"]);
+    expect(status(model, inside, /Junction/)).toBe("ok");
+    // A footing bar moved under the dowels.
+    const moved = run(model, { type: "move_elements", ids: ["s616-f2-bar-2"], delta: { x: 0, y: 3 * 25.4 } } as Command);
+    expect([status(moved, north, /in the footing/), item(moved, north, "base")]).toEqual(["over", "open"]);
+    const lifted = change(model, (s) => ({ ...s, design: { ...s.design!, anchors: { ...s.design!.anchors!, upliftPlf: 3000 } } }), east);
+    expect([status(lifted, east, /Anchor bolts/), item(lifted, east, "anchors")]).toEqual(["over", "open"]);
   });
 
   it("carries the bond beams round each corner once, and bears the precast lintel on grout", () => {
@@ -122,6 +153,15 @@ describe("Showcase S-616", () => {
     expect(JSON.stringify(guest.elements[south] ?? null)).not.toMatch(/Synthetic|fmPsi|uniformPlf|masonry_design|wastePct/);
     // The guest still sees every unit, grouted cell and bar where it is.
     for (const id of ids.masonry) expect(masonrySolids(read(guest, id))).toEqual(masonrySolids(read(model, id)));
+  });
+
+  it("names each lintel in black where it is drawn, and sends the reader to the schedule on this sheet", () => {
+    const text = (view: string) => withModelStatePacks(model, () => buildViewScene(model, view).scene.primitives.flatMap((p) => (p.kind === "text" ? [{ text: p.text, tone: p.tone ?? "ink" }] : [])));
+    for (const [view, marks] of [[ids.section, ["L1", "L2"]], [ids.west, ["L3"]], [ids.lintel, ["L1"]]] as const) {
+      const shown = text(view);
+      for (const m of marks) expect(shown).toContainEqual({ text: m, tone: "ink" });
+      expect(shown.filter((t) => t.text === "SEE SCHEDULE S-616")).toHaveLength(marks.length);
+    }
   });
 
   it("prints with nothing overlapping or cut off", () => {

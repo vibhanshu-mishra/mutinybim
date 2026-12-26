@@ -63,19 +63,26 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`structural.steelScrews`](#structuralsteelscrews): Check a screwed joint through two steel sheets by AISI S100-16 J4.
 - [`structural.steelWallOptions`](#structuralsteelwalloptions): Try other studs, tracks, headers, jacks, kings, spacings or products on a steel wall, each framed and checked in full from the wall's own openings and loads: what fits, lightest first, then why each other doesn't, with weight and the governing check. rollFormer limits it to what a machine makes, and verifiedOnly to verified products.
 - [`structural.steelStrapWall`](#structuralsteelstrapwall): Check one story of a steel stud wall braced by flat diagonal tension straps: strap yielding, the strap's ends, chord studs, hold-down, track anchorage and drift. basis seismic follows AISI S400-15 E3, with everything but the strap holding the strap's expected strength; other follows S240-15 B5.3.
-- [`structural.steelPrescriptive`](#structuralsteelprescriptive): Say whether a building is inside the limits AISI S230-19 sets for prescriptive steel framing (stories, heights, wind, snow, seismic category, loads, roof slope), and whether the thicknesses the engineer read from its tables are met.
+- [`structural.steelSpans`](#structuralsteelspans): Check a lipped C-section joist, girt or stud over up to six spans, with overhangs, to AISI S100-16. patternPlf is placed on every combination of spans.
+- [`structural.steelBuiltUpColumn`](#structuralsteelbuiltupcolumn): Check two studs back to back as a column to AISI S100-16 I1.2. acts says whether the fasteners and tied ends make them one section; if not, they count as two side by side, and why says what was missing.
+- [`structural.steelHeader`](#structuralsteelheader): Check a box or back-to-back header to AISI S240-15 B3.3: bending, shear, webs under bearings and loads, the fasteners that join the pair, and deflection. detail names where the assembly is drawn as the standard shows it.
+- [`structural.steelTrack`](#structuralsteeltrack): Check a track in bending to AISI S100-16: use between_studs for a load that lands between two studs, between_anchors for a bottom track pulled up between its anchors, across_opening for a head or sill track.
+- [`structural.steelUplift`](#structuralsteeluplift): Follow net uplift down one stud: its screws, tear-out, the stud, the bottom track bending to its anchors, and the anchor or hold-down.
+- [`structural.steelShearWall`](#structuralsteelshearwall): Check one story of a sheathed steel stud shear wall, Type I or Type II, to AISI S400-15 E1, E2 or E6 (basis seismic) or S240-15 B5.2 (basis other). nominalPlf is typed in from the standard's table with the document, table, row and that row's limits; none is supplied here.
+- [`structural.steelPrescriptive`](#structuralsteelprescriptive): Say whether a building is inside the limits AISI S230-19 sets for prescriptive steel framing (stories, heights, wind, snow, seismic category, loads, roof slope, and the further limits for high seismic and high wind areas), and whether the thicknesses and spans the engineer read from its tables are met. scope adds floors and roof to the walls. picks names the lightest section long enough for each span, and missing lists what is still to state.
 - [`structural.steelProfiles`](#structuralsteelprofiles): The common cold-formed studs, tracks, channels and furring in the trade's designations, with dimensions, where each dimension comes from, gross area and inertia, and weight.
-- [`structural.steelRollFormers`](#structuralsteelrollformers): Published figures for roll formers by FRAMECAD, Howick, Scottsdale and Pinnacle, with their sources and, in read, the day a row was read from its maker's page.
+- [`structural.steelRollFormers`](#structuralsteelrollformers): Published figures for roll formers by FRAMECAD, Howick, Scottsdale and Pinnacle, with their sources and, in read, the day a row was read from its maker's page. tooling says what one machine is set up to make out of its range, and thicknessBasis whether the thickness counts the coating.
 - [`structural.steelPunchouts`](#structuralsteelpunchouts): A common punchout pattern for a stud, for layout.punchouts: standard (1-1/2 in x 4 in at 24 in) or largest (the most AISI S240-20 lets a mill leave unreinforced).
-- [`structural.foundationDepth`](#structuralfoundationdepth): State a review of how deep footings bear below the ground, and of the anchor bolts through sill plates. frost: { depthIn, status, source }; only status confirmed is a criterion, and an informational depth (a state climate table) checks nothing. minimum: { depthIn, source }, or left out to use IRC 2021 R403.1.4 where that is the confirmed Code of Record. grade: { surfaces } names one or two ground surfaces (finished and undisturbed; the lower counts) or { elevationIn, source }. footings: [{ id, place: exterior or interior, grade?, exception?: { kind, source } }]. jurisdiction and geotechnical are reported when missing. anchors: { rule: "irc" (R403.1.6) or your own spacing and end distances with a source, diameterIn, embedIn, walls: framed wall ids }.
-- [`structural.foundationDepthOf`](#structuralfoundationdepthof): Read a foundation depth review as the model is now: for each footing its bottom, the lowest ground beside it, its depth, and the frost and least depths as met, short, excepted, not_applicable or not_checked with the reason; for each sill plate its bolts, widest gap or why it has none; each bolt's place and the concrete under it; and what is missing. complete means everything listed was checked, not that it passed.
+- [`structural.foundationDepth`](#structuralfoundationdepth): State a review of how deep footings bear below the ground, and of the anchor bolts through sill plates. frost: { depthIn, status, source }; only status confirmed is a criterion, and an informational depth (a state climate table) checks nothing. minimum: { depthIn, source }, or left out to use IRC 2021 R403.1.4 where that is the confirmed Code of Record. grade: { surfaces } names one or two ground surfaces (finished and undisturbed; the lower counts) or { elevationIn, source }. footings: [{ id, place: exterior or interior, grade?, exception?: { kind, source }, slopeAlternate? }].
+- [`structural.foundationDepthOf`](#structuralfoundationdepthof): Read a foundation depth review as the model is now: for each footing its bottom, the lowest ground beside it, its depth, and the frost and least depths as met, short, excepted, not_applicable or not_checked with the reason; its slope reading and the nearest ground from the side; for each sill plate its bolts, widest gap or why it has none, and byMasonry where they are in block; plateJoints; each bolt's place, the concrete under it and its checks (key, demand, capacity, ratio, clause); unreviewed footings nearby; and what is missing. complete means every depth and bolt listed was checked, not that it passed.
 - [`structural.foundationDepthReviews`](#structuralfoundationdepthreviews): Every foundation depth review in the model, read as structural.foundationDepthOf reads one.
 - [`structural.masonryWall`](#structuralmasonrywall): Build a straight wall in reinforced concrete masonry (CMU). layout states the unit (nominalThicknessIn, faceShellIn, webIn, source, status), bearing (bearing or non_bearing: never assumed), grout (solid or partial), and optionally vertical bars, jambCells, bondBeams, lintel, openings by id, supportId (the footing or wall under it), dowels, aboveId and anchors (a framed wall on top), lapIn, longestBarFt, densities and wastePct. vertical: "preliminary" lays No. 5 at 48 in, marked as chosen by nobody.
 - [`structural.masonryWallOf`](#structuralmasonrywallof): Read a masonry wall as the model is now. complete says it could be laid; engineering says how far its design is settled (none, open, over, complete), and unresolved lists what is open.
 - [`structural.masonryWalls`](#structuralmasonrywalls): Every masonry wall set in the model, read as structural.masonryWallOf reads one.
+- [`structural.tagMasonryLintels`](#structuraltagmasonrylintels): Tag the lintels of one masonry wall in a section or elevation: mark (L1), depth and width, length, bearing, reinforcement and the sheet the lintel schedule is on, all read from the lintel as laid.
 - [`structural.acceptMasonryWall`](#structuralacceptmasonrywall): Record that a masonry wall is accepted for its loads and geometry, and what is under and over it, as they are now.
 - [`structural.masonryModule`](#structuralmasonrymodule): The nearest sizes on the 8 in masonry module, at or under and at or over the one asked for: a wall's height in courses, a length face to face, or an opening between two faces.
-- [`structural.masonryCheck`](#structuralmasonrycheck): Check reinforced masonry to TMS 402-16 by strength design: a wall strip out of plane (wall), a segment as a shear wall (shearWall) or a lintel (lintel).
+- [`structural.masonryCheck`](#structuralmasonrycheck): Check one part in masonry to TMS 402: wall, shearWall or lintel by strength design; wallAllowable, shearWallAllowable or lintelAllowable by allowable stress design with service loads; plainWall for unreinforced masonry by either method; anchor for a bolt in a grouted top; footingDowels to ACI 318-19; junction for two walls that share load. edition is 2013, 2016 (when left out) or 2022, and what an edition's text doesn't settle here is refused.
 - [`structural.foundationPlan`](#structuralfoundationplan): Work out a house's footings from the walls and columns you name as bearing; changes nothing.
 - [`structural.layFoundation`](#structurallayfoundation): Lay the plan structural.foundationPlan works out, as ordinary footings, stem walls and pedestals that can be edited, tagged and scheduled (mark, typeId).
 - [`structural.fireBlocking`](#structuralfireblocking): Coordinate residential fireblocking from the wall and floor framing, by IRC 2021 R302.11 and R302.12 under a confirmed IRC 2021 Code of Record.
@@ -6860,7 +6867,7 @@ export default defineScript({
 
 ## structural.steelMember
 
-Check one simply supported lipped C-section (stud, joist, rafter or header) to AISI S100-16 by the Effective Width Method: compression or tension, strong-axis bending, shear, their combinations, the web and the axial load at each end, a load at one place, and deflection, with or without punchouts. The same check as calc struct.cfs_member. external names what the member's own checks leave to a connector. Weak-axis bending, continuous spans and sheathing-braced design are not covered, and a check with no input is reported as not checked.
+Check one simply supported lipped C-section (stud, joist, rafter or header) to AISI S100-16 by the Effective Width Method: compression or tension, strong-axis bending, shear, their combinations, the web and the axial load at each end, a load at one place, and deflection, with or without punchouts. The same check as calc struct.cfs_member. external names what the member's own checks leave to a connector. weakAxis adds bending the other way, twist a load off the shear center, sheathing a stud its board braces, and coldWork the strength forming adds; each says what it can't combine. A check with no input is reported as not checked.
 
 ```ts
 steelMember(input: CfsMemberInput): SteelMemberResult
@@ -7516,7 +7523,7 @@ export default defineScript({
 
 ## structural.steelStrapWall
 
-Check one story of a steel stud wall braced by flat diagonal tension straps: strap yielding, the strap's ends, chord studs, hold-down, track anchorage and drift. basis seismic follows AISI S400-15 E3, with everything but the strap holding the strap's expected strength; other follows S240-15 B5.3. Walls over 1.9 (or 2) times as tall as long are refused, and external names what the wall still needs. The same check as calc struct.cfs_strap_wall.
+Check one story of a steel stud wall braced by flat diagonal tension straps: strap yielding, the strap's ends, chord studs, hold-down, track anchorage and drift. basis seismic follows AISI S400-15 E3, with everything but the strap holding the strap's expected strength; other follows S240-15 B5.3. Past 1.9 (or 2) times as tall as long it needs frame, and checks the chords bending as a rigid frame as well. external names what the wall still needs. The same check as calc struct.cfs_strap_wall.
 
 ```ts
 steelStrapWall(input: SteelStrapWallInput): SteelStrapWallResult
@@ -7678,9 +7685,1089 @@ export default defineScript({
 
 </details>
 
+## structural.steelSpans
+
+Check a lipped C-section joist, girt or stud over up to six spans, with overhangs, to AISI S100-16. patternPlf is placed on every combination of spans. Gives moments both ways, shear, the web at every support with the moment there, uplift at a support, deflection and each reaction. The same check as calc struct.cfs_spans.
+
+```ts
+steelSpans(input: SteelSpansInput): SteelSpansResult
+```
+
+Topics: structural, cold-formed steel, light gauge, steel stud, metal stud, track, CFS, AISI S100, AISI S240, framing, header, jack stud, king stud, cripple, bridging, strap, punchout, service penetration, cut list, takeoff, roll former, commercial, residential, continuous, cantilever, joist, girt
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * One cold-formed steel wall carried all the way: its members, and everything
+ * around them that a wall needs before it is a design.
+ *
+ * A 28 ft bearing wall with a window, joists that miss its studs, uplift, a
+ * tall strap-braced bay and a sheathed panel.
+ *
+ * 1. A selected stud product: its maker's dimensions and strength stand in for
+ *    the generic section in the drawing, the checks and the takeoff. It is
+ *    marked unverified, so the acceptance says so.
+ * 2. The wall's systems (structural.steelWall, systems): joists landing on the
+ *    top track, head and sill track, the header as assembled, uplift, anchors
+ *    and two bracing panels. Places, heights and sections come from the wall.
+ * 3. A change to the wall: joists moved in line, and a taller uplift, each
+ *    worked out again.
+ * 4. The same calculations on their own: a joist over three supports with a
+ *    cantilever (structural.steelSpans), two studs as one column
+ *    (structural.steelBuiltUpColumn), a header (structural.steelHeader), a
+ *    track (structural.steelTrack), an uplift path (structural.steelUplift)
+ *    and a Type II shear wall (structural.steelShearWall), then a stud bent
+ *    both ways and one under load off its shear center (structural.steelMember).
+ * 5. The prescriptive standard for a whole house, with what is still missing.
+ *
+ * Loads, connection strengths and table values are SAMPLE numbers. The table
+ * values are not the standards': read those yourself and cite the row.
+ *
+ * Run it: `npm run example -- steel-stud-systems`.
+ */
+import { building, defineScript, structural, units } from "@permitzip/bim-script";
+
+const { ft, in: inch } = units;
+const IN = 25.4;
+const X0 = 1560 * 12;
+const Y0 = -520 * 12;
+const at = (xIn: number, yIn: number) => ({ x: inch(X0 + xIn), y: inch(Y0 + yIn) });
+const L = 336;
+const H = 109;
+const SAMPLE = "SAMPLE: stated by the engineer for this example";
+const NOT_A_TABLE = "SAMPLE, not a standard's value";
+
+/** ClarkDietrich's published stud and track, as far as this wall needs them. Compare with the current page before use. */
+const CATALOG = "ClarkDietrich structural stud and track pages, read 2026-12-26";
+const products = [
+  { designation: "600S162-54", maker: "ClarkDietrich", productId: "600S162-54 (50 ksi)", fyKsi: 50, fuKsi: 65, source: CATALOG, status: "unverified" as const, selected: true, dimensions: { webIn: 6, flangeIn: 1.625, lipIn: 0.5, thicknessIn: 0.0566, radiusIn: 0.0849 } },
+  { designation: "600T125-54", maker: "ClarkDietrich", productId: "600T125-54 (50 ksi)", fyKsi: 50, fuKsi: 65, source: CATALOG, status: "unverified" as const, selected: true, // The maker prints 6.198 in outside to outside. A track's web is given between its flanges.
+    dimensions: { webIn: 6.198 - 2 * 0.0566, flangeIn: 1.25, thicknessIn: 0.0566, radiusIn: 0.0849 } },
+];
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["wall", "opening", "component", "determination"] },
+  parameters: {},
+  notes: { publicNote: "Take one steel stud wall through its track, header, uplift, anchors and bracing panels from stated SAMPLE loads, and run the steel system calculations on their own." },
+  run(ctx) {
+    for (const [key, instrument, edition, name] of [["aisi_s100", "AISI S100", "2016", "AISI S100-16"], ["aisi_s240", "AISI S240", "2015", "AISI S240-15"]] as const) {
+      const has = ctx.model.ofKind("determination").some((d) => "determination" in d && (d.determination as { readonly key?: unknown }).key === `code_of_record.structural.${key}`);
+      if (!has) ctx.edit({
+        type: "record_determination", determinationId: `det-code-structural-${key}-sample`, subject: { kind: "model" }, key: `code_of_record.structural.${key}`, title: `Structural Code of Record: ${name} (SAMPLE)`, value: name,
+        inputs: [{ key: "instrument", value: instrument }, { key: "edition", value: edition }, { key: "source_reference", value: "SAMPLE record for this example; replace with the project's adoption record" }],
+        reasoning: "SAMPLE record so the example runs on a model with none. Not an adoption finding.", decidedBy: "Example script", decidedAt: "2026-12-26T00:00:00Z", edition, confidence: "low",
+      });
+    }
+    const level = building.level(ctx, { name: "CFS Systems Level", elevation: ft(0) });
+    const wall = building.wall(ctx, { level, from: at(0, 0), to: at(L, 0), thickness: inch(6.125), height: inch(H) });
+    building.wallOpening(ctx, { wall, along: inch(168), sill: inch(36), width: inch(48), height: inch(44), mark: "N1" });
+
+    // 1 and 2. The wall, its product and its systems.
+    const chord = { gravityLb: 800, leastGravityLb: 300, lyIn: 48, ltIn: 48, bracingSource: "SAMPLE: bridging at 48 in", end: { kind: "connector" as const, source: "SAMPLE: hold-down on each chord" } };
+    const spec = (joistsFromIn: number, upliftLb: number) => ({
+      wallId: wall, products,
+      layout: { stud: "600S162-54", track: "600T125-54", spacingMm: 16 * IN, bearing: "bearing" as const, header: "800S162-54", jacks: 1, kings: 1, punchouts: structural.steelPunchouts("standard", "600S162-54", products), bridging: { kind: "channel" as const, designation: "150U050-54", maxSpacingMm: 48 * IN } },
+      design: {
+        method: "ASD" as const, combination: "SAMPLE: D + L, and D + 0.6W taken together", loadSource: SAMPLE, fyKsi: 50, fuKsi: 65, trackFuKsi: 65, trackFyKsi: 50, materialSource: "SAMPLE: ASTM A1003 ST50H",
+        studAxialLb: 600, transversePsf: 18, servicePsf: 12, spanOver: 240, headerPlf: { "*": 450 }, headerServicePlf: { "*": 360 }, seat: { gapIn: 0.125, source: SAMPLE },
+        bracing: { perStudLb: 200, anchorLb: 1500, stiffnessLbPerIn: 2000, anchored: ["*"], source: SAMPLE },
+        separately: { connections: "SAMPLE: clip and sheathing screws, calculation C-4" },
+      },
+      systems: {
+        landing: { spacingMm: 16 * IN, firstMm: joistsFromIn * IN, loadLb: 120, source: "SAMPLE: joist reactions" },
+        openings: { bracedIn: "held" as const, bracingSource: "SAMPLE: board screwed to the track's legs at 12 in", end: { availableLb: 400, source: "SAMPLE: detail 2/S-900" } },
+        header: { assembly: "box" as const, detail: "SAMPLE: detail 4/S-900", topTrackFlanges: "down_over_header" as const, ends: { availableLb: 1600, source: "SAMPLE: detail 4/S-900" } },
+        uplift: {
+          combination: "SAMPLE: 0.6D + 0.6W", source: "SAMPLE: roof uplift less dead load", studLb: upliftLb, headerPlf: 60, offAnchorIn: 4,
+          screws: { size: "No. 10", diameterIn: 0.19, nominalShearLb: 1400, count: 2, edgeIn: 0.6, source: "SAMPLE, from no maker" }, opening: { headerTieLb: 500, holdDownLb: 900, kingNetAreaIn2: 0.3, source: "SAMPLE: detail 6/S-900" },
+        },
+        anchors: { spacingMm: 32 * IN, shearLb: 900, tensionLb: 1200, bearingLb: 4000, source: "SAMPLE: detail 5/S-900, least of anchor, concrete and washer" },
+        panels: [
+          {
+            kind: "strap" as const, name: "A", fromMm: 0, toMm: 48.8125 * IN, shearLb: 420, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, basis: "other" as const, chord: { ...chord, count: 1 as const },
+            strap: { widthIn: 2, thicknessIn: 0.0451, fyKsi: 33, fuKsi: 45, faces: 1 as const, source: "SAMPLE: 43 mil, Grade 33" }, strapEnd: { kind: "welded" as const, availableLb: 2500, source: "SAMPLE: detail 3/S-900" },
+            // Over twice as tall as long, so the chords bend as a frame with the top track lying flat between them.
+            frame: { topInertiaIn4: 0.05, topAreaIn2: 0.48, holdDownHeightIn: 10, source: "SAMPLE: top track, and a 10 in hold-down" },
+            holdDown: { availableLb: 3500, stretchIn: 0.1, source: "SAMPLE, from no maker" }, shearAnchorage: { availableLb: 1500, source: SAMPLE }, drift: { amplify: 1, limitIn: H / 200, source: "SAMPLE: height over 200" },
+          },
+          {
+            kind: "sheathed" as const, name: "B", fromMm: 239.1875 * IN, toMm: L * IN, shearLb: 1200, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, basis: "other" as const, chord: { ...chord, count: 1 as const },
+            sheathing: { material: "wood" as const, nominalPlf: 900, table: { document: NOT_A_TABLE, table: "SAMPLE table", row: "SAMPLE row, 6 in edges", maxAspect: 2, minMils: 33 }, blocked: true, edgeScrewIn: 6, stiffness: { thicknessIn: 0.4375, panel: "osb" as const, gKsi: 200, source: SAMPLE }, detail: "SAMPLE: detail 7/S-900" },
+            holdDown: { availableLb: 3500, stretchIn: 0.1, source: "SAMPLE, from no maker" }, shearAnchorage: { availableLb: 2000, source: SAMPLE }, collector: { share: 0.6, availableLb: 1500, source: SAMPLE }, drift: { amplify: 1, limitIn: H / 200, source: "SAMPLE: height over 200" },
+          },
+        ],
+      },
+    });
+    const framing = structural.steelWall(ctx, spec(5, 150));
+    const read = structural.steelWallOf(ctx, framing);
+    ctx.report("2. The wall", {
+      framed: read.complete, engineering: read.engineering, studs: read.members.filter((m) => m.role.endsWith("stud")).length,
+      checks: read.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), items: read.separate.map((i) => `${i.label}: ${i.status}, ${i.why}`), panels: read.panels.map((p) => `${p.name}: ${p.made}, ${p.status}, hold-down ${Math.round(p.holdDownLb ?? 0)} lb`), open: read.unresolved,
+    });
+    structural.acceptSteelWall(ctx, framing, { despite: "SAMPLE: products still to be compared with the maker's current sheets" });
+
+    // 3. The wall changes, and so does the answer.
+    const top = (r: ReturnType<typeof structural.steelWallOf>) => r.design.find((d) => d.target.startsWith("Top track"));
+    const before = top(read);
+    structural.steelWall(ctx, spec(0.8125, 150));
+    const inLine = structural.steelWallOf(ctx, framing);
+    structural.steelWall(ctx, spec(5, 1500));
+    const pulled = structural.steelWallOf(ctx, framing);
+    structural.steelWall(ctx, spec(5, 150));
+    ctx.report("3. Changes", {
+      joistsBetweenStuds: before?.why, joistsInLine: top(inLine)?.why, acceptanceThen: inLine.choice, tenTimesTheUplift: pulled.design.filter((d) => d.status === "over").map((d) => `${d.target}: ${d.why}`), putBack: structural.steelWallOf(ctx, framing).choice,
+    });
+
+    // 4. The calculations on their own.
+    const steel = { fyKsi: 50, fuKsi: 65, materialSource: "SAMPLE: ASTM A1003 ST50H", method: "ASD" as const, combination: "SAMPLE: D + L", loadSource: SAMPLE };
+    const say = (r: { readonly passes: boolean; readonly checks: readonly { readonly label: string; readonly ratio: number | null; readonly status: string }[] }) => `${r.passes ? "passes" : "does not pass"}: ${r.checks.map((c) => `${c.label} ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`).join(", ")}`;
+    const joist = structural.steelSpans({
+      ...steel, designation: "1000S162-54", spansFt: [12, 14], rightOverhangFt: 2, bearingIn: [1.5, 3.5, 3.5], steadyPlf: 13.3, patternPlf: 53.3, braces: { topIn: "held", bottomIn: 48, source: SAMPLE }, freeEndHeld: true, holdDown: { availableLb: 300, source: SAMPLE },
+      service: { steadyPlf: 0, patternPlf: 53.3, spanOver: 360, source: "SAMPLE: L/360" },
+    });
+    const pair = { ...steel, designation: "600S162-54", heightFt: 9, lyIn: 54, ltIn: 54, bracingSource: SAMPLE, axialLb: 9000, ends: { kind: "seated" as const, gapIn: 0.0625, source: SAMPLE } };
+    const together = structural.steelBuiltUpColumn({ ...pair, fasteners: { spacingIn: 12, availableLb: 900, source: "SAMPLE, from no maker" } });
+    const apart = structural.steelBuiltUpColumn({ ...pair, fasteners: { spacingIn: 48, availableLb: 900, source: "SAMPLE, from no maker" } });
+    const header = structural.steelHeader({ ...steel, designation: "1000S162-54", assembly: "box", detail: "SAMPLE: detail 4/S-900", spanFt: 6.25, uniformPlf: 450, bearingIn: 3, concentrated: { loadLb: 600, lengthIn: 1.625 }, topTrack: { thicknessIn: 0.0566, flangeIn: 1.25, flanges: "down_over_header" }, service: { uniformPlf: 600, spanOver: 360, source: SAMPLE } });
+    const track = structural.steelTrack({ ...steel, designation: "600T150-54", use: "between_studs", spanIn: 16, spans: 3, points: [{ atIn: 5, loadLb: 250 }] });
+    const uplift = structural.steelUplift({
+      method: "ASD", combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, materialSource: SAMPLE, upliftLb: 220, stud: { designation: "600S162-54", fyKsi: 50, fuKsi: 65 }, track: { designation: "600T150-54", fyKsi: 50, fuKsi: 65 },
+      screws: { size: "No. 10", diameterIn: 0.19, nominalShearLb: 1400, count: 2, source: "SAMPLE, from no maker", edgeIn: 0.6 }, base: { kind: "track", anchorSpacingIn: 32, studSpacingIn: 16, offAnchorIn: 4, anchorLb: 1500, source: SAMPLE },
+    });
+    const perforated = structural.steelShearWall({
+      basis: "other", method: "ASD", type: "II", heightFt: 9, lengthFt: 16, segmentsFt: [5, 6], openingHeightFt: 4, shearLb: 2400, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE,
+      sheathing: { material: "wood", nominalPlf: 900, table: { document: NOT_A_TABLE, table: "SAMPLE table", row: "SAMPLE row, 6 in edges", maxAspect: 2, minMils: 33 }, blocked: true, edgeScrewIn: 6, detail: "SAMPLE: detail 7/S-900" }, framing: { stud: "600S162-54", track: "600T125-54", fyKsi: 50, spacingIn: 16 },
+      chord: { ...chord, designation: "600S162-54", count: 2, fyKsi: 50, fuKsi: 65, materialSource: SAMPLE }, holdDown: { availableLb: 4500, stretchIn: 0.1, source: SAMPLE }, shearAnchorage: { availableLb: 4000, source: SAMPLE }, collector: { share: 0.5, availableLb: 2000, source: SAMPLE }, anchorageUplift: { availablePlf: 500, source: SAMPLE },
+    });
+    const stud = { ...steel, designation: "600S162-54", lengthFt: 9, lyIn: 54, ltIn: 54, bracingSource: SAMPLE, uniformPlf: 24, service: { uniformPlf: 16, spanOver: 240, source: SAMPLE }, end: { kind: "connector" as const, source: SAMPLE } };
+    const bothWays = structural.steelMember({ ...stud, axialLb: 800, weakAxis: { uniformPlf: 5, spanIn: 54, compresses: "lips", servicePlf: 5, source: SAMPLE } });
+    const offCenter = structural.steelMember({ ...stud, axialLb: 0, twist: { offsetIn: 0.8, source: SAMPLE } });
+    ctx.report("4. On their own", {
+      joist: say(joist), columnTiedAt12: `${together.acts}, ${say(together)}`, columnTiedAt48: `${apart.acts}: ${apart.why[0] ?? ""}`, header: say(header), track: say(track), uplift: say(uplift),
+      typeTwoWall: `opening factor ${perforated.openingFactor.toFixed(3)}, ${say(perforated)}`, studBothWays: say(bothWays), studOffCenter: say(offCenter),
+    });
+
+    // 5. The prescriptive standard. It says what is missing, and a value outside a limit ends it.
+    const house = {
+      scope: ["walls", "floors"] as const, stories: 2, storyHeightFt: 9.1, studLengthFt: H / 12, meanRoofHeightFt: 24, wind: { mph: 115, exposure: "B" as const }, groundSnowPsf: 25, seismicCategory: "B" as const, floorDeadPsf: 10, floorLivePsf: 40, roofDeadPsf: 12, wallDeadPsf: 10, roofSlopePer12: 6,
+      members: [{ member: "First floor studs", requiredMils: 43, providedMils: 54, source: "SAMPLE: the table for these loads, read by the engineer", designation: "550S162-54", fyKsi: 50, trackMils: 54 }],
+      spans: [{ member: "Floor joists", use: "floor_joist" as const, table: "SAMPLE: table D3-1", row: "SAMPLE: 16 in, 40 psf", spanFt: 14, bearing: { lengthIn: 1.5, interior: false }, allowed: [{ designation: "800S162-54", spanFt: 13 }, { designation: "1000S162-43", spanFt: 14.5 }, { designation: "1000S162-54", spanFt: 17 }] }],
+    };
+    const first = structural.steelPrescriptive(house);
+    ctx.report("5. Prescriptive", { verdict: first.verdict, joist: first.picks[0]?.lightest, missing: first.missing, withFourStories: structural.steelPrescriptive({ ...house, stories: 4 }).verdict });
+    ctx.label(`Steel wall and its systems: ${read.engineering}. SAMPLE values, not for construction.`);
+  },
+});
+```
+
+</details>
+
+## structural.steelBuiltUpColumn
+
+Check two studs back to back as a column to AISI S100-16 I1.2. acts says whether the fasteners and tied ends make them one section; if not, they count as two side by side, and why says what was missing. The same check as calc struct.cfs_built_up_column.
+
+```ts
+steelBuiltUpColumn(input: SteelBuiltUpColumnInput): SteelBuiltUpColumnResult
+```
+
+Topics: structural, cold-formed steel, light gauge, steel stud, metal stud, track, CFS, AISI S100, AISI S240, framing, header, jack stud, king stud, cripple, bridging, strap, punchout, service penetration, cut list, takeoff, roll former, commercial, residential, built-up, back-to-back, column
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * One cold-formed steel wall carried all the way: its members, and everything
+ * around them that a wall needs before it is a design.
+ *
+ * A 28 ft bearing wall with a window, joists that miss its studs, uplift, a
+ * tall strap-braced bay and a sheathed panel.
+ *
+ * 1. A selected stud product: its maker's dimensions and strength stand in for
+ *    the generic section in the drawing, the checks and the takeoff. It is
+ *    marked unverified, so the acceptance says so.
+ * 2. The wall's systems (structural.steelWall, systems): joists landing on the
+ *    top track, head and sill track, the header as assembled, uplift, anchors
+ *    and two bracing panels. Places, heights and sections come from the wall.
+ * 3. A change to the wall: joists moved in line, and a taller uplift, each
+ *    worked out again.
+ * 4. The same calculations on their own: a joist over three supports with a
+ *    cantilever (structural.steelSpans), two studs as one column
+ *    (structural.steelBuiltUpColumn), a header (structural.steelHeader), a
+ *    track (structural.steelTrack), an uplift path (structural.steelUplift)
+ *    and a Type II shear wall (structural.steelShearWall), then a stud bent
+ *    both ways and one under load off its shear center (structural.steelMember).
+ * 5. The prescriptive standard for a whole house, with what is still missing.
+ *
+ * Loads, connection strengths and table values are SAMPLE numbers. The table
+ * values are not the standards': read those yourself and cite the row.
+ *
+ * Run it: `npm run example -- steel-stud-systems`.
+ */
+import { building, defineScript, structural, units } from "@permitzip/bim-script";
+
+const { ft, in: inch } = units;
+const IN = 25.4;
+const X0 = 1560 * 12;
+const Y0 = -520 * 12;
+const at = (xIn: number, yIn: number) => ({ x: inch(X0 + xIn), y: inch(Y0 + yIn) });
+const L = 336;
+const H = 109;
+const SAMPLE = "SAMPLE: stated by the engineer for this example";
+const NOT_A_TABLE = "SAMPLE, not a standard's value";
+
+/** ClarkDietrich's published stud and track, as far as this wall needs them. Compare with the current page before use. */
+const CATALOG = "ClarkDietrich structural stud and track pages, read 2026-12-26";
+const products = [
+  { designation: "600S162-54", maker: "ClarkDietrich", productId: "600S162-54 (50 ksi)", fyKsi: 50, fuKsi: 65, source: CATALOG, status: "unverified" as const, selected: true, dimensions: { webIn: 6, flangeIn: 1.625, lipIn: 0.5, thicknessIn: 0.0566, radiusIn: 0.0849 } },
+  { designation: "600T125-54", maker: "ClarkDietrich", productId: "600T125-54 (50 ksi)", fyKsi: 50, fuKsi: 65, source: CATALOG, status: "unverified" as const, selected: true, // The maker prints 6.198 in outside to outside. A track's web is given between its flanges.
+    dimensions: { webIn: 6.198 - 2 * 0.0566, flangeIn: 1.25, thicknessIn: 0.0566, radiusIn: 0.0849 } },
+];
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["wall", "opening", "component", "determination"] },
+  parameters: {},
+  notes: { publicNote: "Take one steel stud wall through its track, header, uplift, anchors and bracing panels from stated SAMPLE loads, and run the steel system calculations on their own." },
+  run(ctx) {
+    for (const [key, instrument, edition, name] of [["aisi_s100", "AISI S100", "2016", "AISI S100-16"], ["aisi_s240", "AISI S240", "2015", "AISI S240-15"]] as const) {
+      const has = ctx.model.ofKind("determination").some((d) => "determination" in d && (d.determination as { readonly key?: unknown }).key === `code_of_record.structural.${key}`);
+      if (!has) ctx.edit({
+        type: "record_determination", determinationId: `det-code-structural-${key}-sample`, subject: { kind: "model" }, key: `code_of_record.structural.${key}`, title: `Structural Code of Record: ${name} (SAMPLE)`, value: name,
+        inputs: [{ key: "instrument", value: instrument }, { key: "edition", value: edition }, { key: "source_reference", value: "SAMPLE record for this example; replace with the project's adoption record" }],
+        reasoning: "SAMPLE record so the example runs on a model with none. Not an adoption finding.", decidedBy: "Example script", decidedAt: "2026-12-26T00:00:00Z", edition, confidence: "low",
+      });
+    }
+    const level = building.level(ctx, { name: "CFS Systems Level", elevation: ft(0) });
+    const wall = building.wall(ctx, { level, from: at(0, 0), to: at(L, 0), thickness: inch(6.125), height: inch(H) });
+    building.wallOpening(ctx, { wall, along: inch(168), sill: inch(36), width: inch(48), height: inch(44), mark: "N1" });
+
+    // 1 and 2. The wall, its product and its systems.
+    const chord = { gravityLb: 800, leastGravityLb: 300, lyIn: 48, ltIn: 48, bracingSource: "SAMPLE: bridging at 48 in", end: { kind: "connector" as const, source: "SAMPLE: hold-down on each chord" } };
+    const spec = (joistsFromIn: number, upliftLb: number) => ({
+      wallId: wall, products,
+      layout: { stud: "600S162-54", track: "600T125-54", spacingMm: 16 * IN, bearing: "bearing" as const, header: "800S162-54", jacks: 1, kings: 1, punchouts: structural.steelPunchouts("standard", "600S162-54", products), bridging: { kind: "channel" as const, designation: "150U050-54", maxSpacingMm: 48 * IN } },
+      design: {
+        method: "ASD" as const, combination: "SAMPLE: D + L, and D + 0.6W taken together", loadSource: SAMPLE, fyKsi: 50, fuKsi: 65, trackFuKsi: 65, trackFyKsi: 50, materialSource: "SAMPLE: ASTM A1003 ST50H",
+        studAxialLb: 600, transversePsf: 18, servicePsf: 12, spanOver: 240, headerPlf: { "*": 450 }, headerServicePlf: { "*": 360 }, seat: { gapIn: 0.125, source: SAMPLE },
+        bracing: { perStudLb: 200, anchorLb: 1500, stiffnessLbPerIn: 2000, anchored: ["*"], source: SAMPLE },
+        separately: { connections: "SAMPLE: clip and sheathing screws, calculation C-4" },
+      },
+      systems: {
+        landing: { spacingMm: 16 * IN, firstMm: joistsFromIn * IN, loadLb: 120, source: "SAMPLE: joist reactions" },
+        openings: { bracedIn: "held" as const, bracingSource: "SAMPLE: board screwed to the track's legs at 12 in", end: { availableLb: 400, source: "SAMPLE: detail 2/S-900" } },
+        header: { assembly: "box" as const, detail: "SAMPLE: detail 4/S-900", topTrackFlanges: "down_over_header" as const, ends: { availableLb: 1600, source: "SAMPLE: detail 4/S-900" } },
+        uplift: {
+          combination: "SAMPLE: 0.6D + 0.6W", source: "SAMPLE: roof uplift less dead load", studLb: upliftLb, headerPlf: 60, offAnchorIn: 4,
+          screws: { size: "No. 10", diameterIn: 0.19, nominalShearLb: 1400, count: 2, edgeIn: 0.6, source: "SAMPLE, from no maker" }, opening: { headerTieLb: 500, holdDownLb: 900, kingNetAreaIn2: 0.3, source: "SAMPLE: detail 6/S-900" },
+        },
+        anchors: { spacingMm: 32 * IN, shearLb: 900, tensionLb: 1200, bearingLb: 4000, source: "SAMPLE: detail 5/S-900, least of anchor, concrete and washer" },
+        panels: [
+          {
+            kind: "strap" as const, name: "A", fromMm: 0, toMm: 48.8125 * IN, shearLb: 420, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, basis: "other" as const, chord: { ...chord, count: 1 as const },
+            strap: { widthIn: 2, thicknessIn: 0.0451, fyKsi: 33, fuKsi: 45, faces: 1 as const, source: "SAMPLE: 43 mil, Grade 33" }, strapEnd: { kind: "welded" as const, availableLb: 2500, source: "SAMPLE: detail 3/S-900" },
+            // Over twice as tall as long, so the chords bend as a frame with the top track lying flat between them.
+            frame: { topInertiaIn4: 0.05, topAreaIn2: 0.48, holdDownHeightIn: 10, source: "SAMPLE: top track, and a 10 in hold-down" },
+            holdDown: { availableLb: 3500, stretchIn: 0.1, source: "SAMPLE, from no maker" }, shearAnchorage: { availableLb: 1500, source: SAMPLE }, drift: { amplify: 1, limitIn: H / 200, source: "SAMPLE: height over 200" },
+          },
+          {
+            kind: "sheathed" as const, name: "B", fromMm: 239.1875 * IN, toMm: L * IN, shearLb: 1200, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, basis: "other" as const, chord: { ...chord, count: 1 as const },
+            sheathing: { material: "wood" as const, nominalPlf: 900, table: { document: NOT_A_TABLE, table: "SAMPLE table", row: "SAMPLE row, 6 in edges", maxAspect: 2, minMils: 33 }, blocked: true, edgeScrewIn: 6, stiffness: { thicknessIn: 0.4375, panel: "osb" as const, gKsi: 200, source: SAMPLE }, detail: "SAMPLE: detail 7/S-900" },
+            holdDown: { availableLb: 3500, stretchIn: 0.1, source: "SAMPLE, from no maker" }, shearAnchorage: { availableLb: 2000, source: SAMPLE }, collector: { share: 0.6, availableLb: 1500, source: SAMPLE }, drift: { amplify: 1, limitIn: H / 200, source: "SAMPLE: height over 200" },
+          },
+        ],
+      },
+    });
+    const framing = structural.steelWall(ctx, spec(5, 150));
+    const read = structural.steelWallOf(ctx, framing);
+    ctx.report("2. The wall", {
+      framed: read.complete, engineering: read.engineering, studs: read.members.filter((m) => m.role.endsWith("stud")).length,
+      checks: read.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), items: read.separate.map((i) => `${i.label}: ${i.status}, ${i.why}`), panels: read.panels.map((p) => `${p.name}: ${p.made}, ${p.status}, hold-down ${Math.round(p.holdDownLb ?? 0)} lb`), open: read.unresolved,
+    });
+    structural.acceptSteelWall(ctx, framing, { despite: "SAMPLE: products still to be compared with the maker's current sheets" });
+
+    // 3. The wall changes, and so does the answer.
+    const top = (r: ReturnType<typeof structural.steelWallOf>) => r.design.find((d) => d.target.startsWith("Top track"));
+    const before = top(read);
+    structural.steelWall(ctx, spec(0.8125, 150));
+    const inLine = structural.steelWallOf(ctx, framing);
+    structural.steelWall(ctx, spec(5, 1500));
+    const pulled = structural.steelWallOf(ctx, framing);
+    structural.steelWall(ctx, spec(5, 150));
+    ctx.report("3. Changes", {
+      joistsBetweenStuds: before?.why, joistsInLine: top(inLine)?.why, acceptanceThen: inLine.choice, tenTimesTheUplift: pulled.design.filter((d) => d.status === "over").map((d) => `${d.target}: ${d.why}`), putBack: structural.steelWallOf(ctx, framing).choice,
+    });
+
+    // 4. The calculations on their own.
+    const steel = { fyKsi: 50, fuKsi: 65, materialSource: "SAMPLE: ASTM A1003 ST50H", method: "ASD" as const, combination: "SAMPLE: D + L", loadSource: SAMPLE };
+    const say = (r: { readonly passes: boolean; readonly checks: readonly { readonly label: string; readonly ratio: number | null; readonly status: string }[] }) => `${r.passes ? "passes" : "does not pass"}: ${r.checks.map((c) => `${c.label} ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`).join(", ")}`;
+    const joist = structural.steelSpans({
+      ...steel, designation: "1000S162-54", spansFt: [12, 14], rightOverhangFt: 2, bearingIn: [1.5, 3.5, 3.5], steadyPlf: 13.3, patternPlf: 53.3, braces: { topIn: "held", bottomIn: 48, source: SAMPLE }, freeEndHeld: true, holdDown: { availableLb: 300, source: SAMPLE },
+      service: { steadyPlf: 0, patternPlf: 53.3, spanOver: 360, source: "SAMPLE: L/360" },
+    });
+    const pair = { ...steel, designation: "600S162-54", heightFt: 9, lyIn: 54, ltIn: 54, bracingSource: SAMPLE, axialLb: 9000, ends: { kind: "seated" as const, gapIn: 0.0625, source: SAMPLE } };
+    const together = structural.steelBuiltUpColumn({ ...pair, fasteners: { spacingIn: 12, availableLb: 900, source: "SAMPLE, from no maker" } });
+    const apart = structural.steelBuiltUpColumn({ ...pair, fasteners: { spacingIn: 48, availableLb: 900, source: "SAMPLE, from no maker" } });
+    const header = structural.steelHeader({ ...steel, designation: "1000S162-54", assembly: "box", detail: "SAMPLE: detail 4/S-900", spanFt: 6.25, uniformPlf: 450, bearingIn: 3, concentrated: { loadLb: 600, lengthIn: 1.625 }, topTrack: { thicknessIn: 0.0566, flangeIn: 1.25, flanges: "down_over_header" }, service: { uniformPlf: 600, spanOver: 360, source: SAMPLE } });
+    const track = structural.steelTrack({ ...steel, designation: "600T150-54", use: "between_studs", spanIn: 16, spans: 3, points: [{ atIn: 5, loadLb: 250 }] });
+    const uplift = structural.steelUplift({
+      method: "ASD", combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, materialSource: SAMPLE, upliftLb: 220, stud: { designation: "600S162-54", fyKsi: 50, fuKsi: 65 }, track: { designation: "600T150-54", fyKsi: 50, fuKsi: 65 },
+      screws: { size: "No. 10", diameterIn: 0.19, nominalShearLb: 1400, count: 2, source: "SAMPLE, from no maker", edgeIn: 0.6 }, base: { kind: "track", anchorSpacingIn: 32, studSpacingIn: 16, offAnchorIn: 4, anchorLb: 1500, source: SAMPLE },
+    });
+    const perforated = structural.steelShearWall({
+      basis: "other", method: "ASD", type: "II", heightFt: 9, lengthFt: 16, segmentsFt: [5, 6], openingHeightFt: 4, shearLb: 2400, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE,
+      sheathing: { material: "wood", nominalPlf: 900, table: { document: NOT_A_TABLE, table: "SAMPLE table", row: "SAMPLE row, 6 in edges", maxAspect: 2, minMils: 33 }, blocked: true, edgeScrewIn: 6, detail: "SAMPLE: detail 7/S-900" }, framing: { stud: "600S162-54", track: "600T125-54", fyKsi: 50, spacingIn: 16 },
+      chord: { ...chord, designation: "600S162-54", count: 2, fyKsi: 50, fuKsi: 65, materialSource: SAMPLE }, holdDown: { availableLb: 4500, stretchIn: 0.1, source: SAMPLE }, shearAnchorage: { availableLb: 4000, source: SAMPLE }, collector: { share: 0.5, availableLb: 2000, source: SAMPLE }, anchorageUplift: { availablePlf: 500, source: SAMPLE },
+    });
+    const stud = { ...steel, designation: "600S162-54", lengthFt: 9, lyIn: 54, ltIn: 54, bracingSource: SAMPLE, uniformPlf: 24, service: { uniformPlf: 16, spanOver: 240, source: SAMPLE }, end: { kind: "connector" as const, source: SAMPLE } };
+    const bothWays = structural.steelMember({ ...stud, axialLb: 800, weakAxis: { uniformPlf: 5, spanIn: 54, compresses: "lips", servicePlf: 5, source: SAMPLE } });
+    const offCenter = structural.steelMember({ ...stud, axialLb: 0, twist: { offsetIn: 0.8, source: SAMPLE } });
+    ctx.report("4. On their own", {
+      joist: say(joist), columnTiedAt12: `${together.acts}, ${say(together)}`, columnTiedAt48: `${apart.acts}: ${apart.why[0] ?? ""}`, header: say(header), track: say(track), uplift: say(uplift),
+      typeTwoWall: `opening factor ${perforated.openingFactor.toFixed(3)}, ${say(perforated)}`, studBothWays: say(bothWays), studOffCenter: say(offCenter),
+    });
+
+    // 5. The prescriptive standard. It says what is missing, and a value outside a limit ends it.
+    const house = {
+      scope: ["walls", "floors"] as const, stories: 2, storyHeightFt: 9.1, studLengthFt: H / 12, meanRoofHeightFt: 24, wind: { mph: 115, exposure: "B" as const }, groundSnowPsf: 25, seismicCategory: "B" as const, floorDeadPsf: 10, floorLivePsf: 40, roofDeadPsf: 12, wallDeadPsf: 10, roofSlopePer12: 6,
+      members: [{ member: "First floor studs", requiredMils: 43, providedMils: 54, source: "SAMPLE: the table for these loads, read by the engineer", designation: "550S162-54", fyKsi: 50, trackMils: 54 }],
+      spans: [{ member: "Floor joists", use: "floor_joist" as const, table: "SAMPLE: table D3-1", row: "SAMPLE: 16 in, 40 psf", spanFt: 14, bearing: { lengthIn: 1.5, interior: false }, allowed: [{ designation: "800S162-54", spanFt: 13 }, { designation: "1000S162-43", spanFt: 14.5 }, { designation: "1000S162-54", spanFt: 17 }] }],
+    };
+    const first = structural.steelPrescriptive(house);
+    ctx.report("5. Prescriptive", { verdict: first.verdict, joist: first.picks[0]?.lightest, missing: first.missing, withFourStories: structural.steelPrescriptive({ ...house, stories: 4 }).verdict });
+    ctx.label(`Steel wall and its systems: ${read.engineering}. SAMPLE values, not for construction.`);
+  },
+});
+```
+
+</details>
+
+## structural.steelHeader
+
+Check a box or back-to-back header to AISI S240-15 B3.3: bending, shear, webs under bearings and loads, the fasteners that join the pair, and deflection. detail names where the assembly is drawn as the standard shows it. The same check as calc struct.cfs_header.
+
+```ts
+steelHeader(input: SteelHeaderInput): SteelHeaderResult
+```
+
+Topics: structural, cold-formed steel, light gauge, steel stud, metal stud, track, CFS, AISI S100, AISI S240, framing, header, jack stud, king stud, cripple, bridging, strap, punchout, service penetration, cut list, takeoff, roll former, commercial, residential, box header, built-up
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * One cold-formed steel wall carried all the way: its members, and everything
+ * around them that a wall needs before it is a design.
+ *
+ * A 28 ft bearing wall with a window, joists that miss its studs, uplift, a
+ * tall strap-braced bay and a sheathed panel.
+ *
+ * 1. A selected stud product: its maker's dimensions and strength stand in for
+ *    the generic section in the drawing, the checks and the takeoff. It is
+ *    marked unverified, so the acceptance says so.
+ * 2. The wall's systems (structural.steelWall, systems): joists landing on the
+ *    top track, head and sill track, the header as assembled, uplift, anchors
+ *    and two bracing panels. Places, heights and sections come from the wall.
+ * 3. A change to the wall: joists moved in line, and a taller uplift, each
+ *    worked out again.
+ * 4. The same calculations on their own: a joist over three supports with a
+ *    cantilever (structural.steelSpans), two studs as one column
+ *    (structural.steelBuiltUpColumn), a header (structural.steelHeader), a
+ *    track (structural.steelTrack), an uplift path (structural.steelUplift)
+ *    and a Type II shear wall (structural.steelShearWall), then a stud bent
+ *    both ways and one under load off its shear center (structural.steelMember).
+ * 5. The prescriptive standard for a whole house, with what is still missing.
+ *
+ * Loads, connection strengths and table values are SAMPLE numbers. The table
+ * values are not the standards': read those yourself and cite the row.
+ *
+ * Run it: `npm run example -- steel-stud-systems`.
+ */
+import { building, defineScript, structural, units } from "@permitzip/bim-script";
+
+const { ft, in: inch } = units;
+const IN = 25.4;
+const X0 = 1560 * 12;
+const Y0 = -520 * 12;
+const at = (xIn: number, yIn: number) => ({ x: inch(X0 + xIn), y: inch(Y0 + yIn) });
+const L = 336;
+const H = 109;
+const SAMPLE = "SAMPLE: stated by the engineer for this example";
+const NOT_A_TABLE = "SAMPLE, not a standard's value";
+
+/** ClarkDietrich's published stud and track, as far as this wall needs them. Compare with the current page before use. */
+const CATALOG = "ClarkDietrich structural stud and track pages, read 2026-12-26";
+const products = [
+  { designation: "600S162-54", maker: "ClarkDietrich", productId: "600S162-54 (50 ksi)", fyKsi: 50, fuKsi: 65, source: CATALOG, status: "unverified" as const, selected: true, dimensions: { webIn: 6, flangeIn: 1.625, lipIn: 0.5, thicknessIn: 0.0566, radiusIn: 0.0849 } },
+  { designation: "600T125-54", maker: "ClarkDietrich", productId: "600T125-54 (50 ksi)", fyKsi: 50, fuKsi: 65, source: CATALOG, status: "unverified" as const, selected: true, // The maker prints 6.198 in outside to outside. A track's web is given between its flanges.
+    dimensions: { webIn: 6.198 - 2 * 0.0566, flangeIn: 1.25, thicknessIn: 0.0566, radiusIn: 0.0849 } },
+];
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["wall", "opening", "component", "determination"] },
+  parameters: {},
+  notes: { publicNote: "Take one steel stud wall through its track, header, uplift, anchors and bracing panels from stated SAMPLE loads, and run the steel system calculations on their own." },
+  run(ctx) {
+    for (const [key, instrument, edition, name] of [["aisi_s100", "AISI S100", "2016", "AISI S100-16"], ["aisi_s240", "AISI S240", "2015", "AISI S240-15"]] as const) {
+      const has = ctx.model.ofKind("determination").some((d) => "determination" in d && (d.determination as { readonly key?: unknown }).key === `code_of_record.structural.${key}`);
+      if (!has) ctx.edit({
+        type: "record_determination", determinationId: `det-code-structural-${key}-sample`, subject: { kind: "model" }, key: `code_of_record.structural.${key}`, title: `Structural Code of Record: ${name} (SAMPLE)`, value: name,
+        inputs: [{ key: "instrument", value: instrument }, { key: "edition", value: edition }, { key: "source_reference", value: "SAMPLE record for this example; replace with the project's adoption record" }],
+        reasoning: "SAMPLE record so the example runs on a model with none. Not an adoption finding.", decidedBy: "Example script", decidedAt: "2026-12-26T00:00:00Z", edition, confidence: "low",
+      });
+    }
+    const level = building.level(ctx, { name: "CFS Systems Level", elevation: ft(0) });
+    const wall = building.wall(ctx, { level, from: at(0, 0), to: at(L, 0), thickness: inch(6.125), height: inch(H) });
+    building.wallOpening(ctx, { wall, along: inch(168), sill: inch(36), width: inch(48), height: inch(44), mark: "N1" });
+
+    // 1 and 2. The wall, its product and its systems.
+    const chord = { gravityLb: 800, leastGravityLb: 300, lyIn: 48, ltIn: 48, bracingSource: "SAMPLE: bridging at 48 in", end: { kind: "connector" as const, source: "SAMPLE: hold-down on each chord" } };
+    const spec = (joistsFromIn: number, upliftLb: number) => ({
+      wallId: wall, products,
+      layout: { stud: "600S162-54", track: "600T125-54", spacingMm: 16 * IN, bearing: "bearing" as const, header: "800S162-54", jacks: 1, kings: 1, punchouts: structural.steelPunchouts("standard", "600S162-54", products), bridging: { kind: "channel" as const, designation: "150U050-54", maxSpacingMm: 48 * IN } },
+      design: {
+        method: "ASD" as const, combination: "SAMPLE: D + L, and D + 0.6W taken together", loadSource: SAMPLE, fyKsi: 50, fuKsi: 65, trackFuKsi: 65, trackFyKsi: 50, materialSource: "SAMPLE: ASTM A1003 ST50H",
+        studAxialLb: 600, transversePsf: 18, servicePsf: 12, spanOver: 240, headerPlf: { "*": 450 }, headerServicePlf: { "*": 360 }, seat: { gapIn: 0.125, source: SAMPLE },
+        bracing: { perStudLb: 200, anchorLb: 1500, stiffnessLbPerIn: 2000, anchored: ["*"], source: SAMPLE },
+        separately: { connections: "SAMPLE: clip and sheathing screws, calculation C-4" },
+      },
+      systems: {
+        landing: { spacingMm: 16 * IN, firstMm: joistsFromIn * IN, loadLb: 120, source: "SAMPLE: joist reactions" },
+        openings: { bracedIn: "held" as const, bracingSource: "SAMPLE: board screwed to the track's legs at 12 in", end: { availableLb: 400, source: "SAMPLE: detail 2/S-900" } },
+        header: { assembly: "box" as const, detail: "SAMPLE: detail 4/S-900", topTrackFlanges: "down_over_header" as const, ends: { availableLb: 1600, source: "SAMPLE: detail 4/S-900" } },
+        uplift: {
+          combination: "SAMPLE: 0.6D + 0.6W", source: "SAMPLE: roof uplift less dead load", studLb: upliftLb, headerPlf: 60, offAnchorIn: 4,
+          screws: { size: "No. 10", diameterIn: 0.19, nominalShearLb: 1400, count: 2, edgeIn: 0.6, source: "SAMPLE, from no maker" }, opening: { headerTieLb: 500, holdDownLb: 900, kingNetAreaIn2: 0.3, source: "SAMPLE: detail 6/S-900" },
+        },
+        anchors: { spacingMm: 32 * IN, shearLb: 900, tensionLb: 1200, bearingLb: 4000, source: "SAMPLE: detail 5/S-900, least of anchor, concrete and washer" },
+        panels: [
+          {
+            kind: "strap" as const, name: "A", fromMm: 0, toMm: 48.8125 * IN, shearLb: 420, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, basis: "other" as const, chord: { ...chord, count: 1 as const },
+            strap: { widthIn: 2, thicknessIn: 0.0451, fyKsi: 33, fuKsi: 45, faces: 1 as const, source: "SAMPLE: 43 mil, Grade 33" }, strapEnd: { kind: "welded" as const, availableLb: 2500, source: "SAMPLE: detail 3/S-900" },
+            // Over twice as tall as long, so the chords bend as a frame with the top track lying flat between them.
+            frame: { topInertiaIn4: 0.05, topAreaIn2: 0.48, holdDownHeightIn: 10, source: "SAMPLE: top track, and a 10 in hold-down" },
+            holdDown: { availableLb: 3500, stretchIn: 0.1, source: "SAMPLE, from no maker" }, shearAnchorage: { availableLb: 1500, source: SAMPLE }, drift: { amplify: 1, limitIn: H / 200, source: "SAMPLE: height over 200" },
+          },
+          {
+            kind: "sheathed" as const, name: "B", fromMm: 239.1875 * IN, toMm: L * IN, shearLb: 1200, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, basis: "other" as const, chord: { ...chord, count: 1 as const },
+            sheathing: { material: "wood" as const, nominalPlf: 900, table: { document: NOT_A_TABLE, table: "SAMPLE table", row: "SAMPLE row, 6 in edges", maxAspect: 2, minMils: 33 }, blocked: true, edgeScrewIn: 6, stiffness: { thicknessIn: 0.4375, panel: "osb" as const, gKsi: 200, source: SAMPLE }, detail: "SAMPLE: detail 7/S-900" },
+            holdDown: { availableLb: 3500, stretchIn: 0.1, source: "SAMPLE, from no maker" }, shearAnchorage: { availableLb: 2000, source: SAMPLE }, collector: { share: 0.6, availableLb: 1500, source: SAMPLE }, drift: { amplify: 1, limitIn: H / 200, source: "SAMPLE: height over 200" },
+          },
+        ],
+      },
+    });
+    const framing = structural.steelWall(ctx, spec(5, 150));
+    const read = structural.steelWallOf(ctx, framing);
+    ctx.report("2. The wall", {
+      framed: read.complete, engineering: read.engineering, studs: read.members.filter((m) => m.role.endsWith("stud")).length,
+      checks: read.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), items: read.separate.map((i) => `${i.label}: ${i.status}, ${i.why}`), panels: read.panels.map((p) => `${p.name}: ${p.made}, ${p.status}, hold-down ${Math.round(p.holdDownLb ?? 0)} lb`), open: read.unresolved,
+    });
+    structural.acceptSteelWall(ctx, framing, { despite: "SAMPLE: products still to be compared with the maker's current sheets" });
+
+    // 3. The wall changes, and so does the answer.
+    const top = (r: ReturnType<typeof structural.steelWallOf>) => r.design.find((d) => d.target.startsWith("Top track"));
+    const before = top(read);
+    structural.steelWall(ctx, spec(0.8125, 150));
+    const inLine = structural.steelWallOf(ctx, framing);
+    structural.steelWall(ctx, spec(5, 1500));
+    const pulled = structural.steelWallOf(ctx, framing);
+    structural.steelWall(ctx, spec(5, 150));
+    ctx.report("3. Changes", {
+      joistsBetweenStuds: before?.why, joistsInLine: top(inLine)?.why, acceptanceThen: inLine.choice, tenTimesTheUplift: pulled.design.filter((d) => d.status === "over").map((d) => `${d.target}: ${d.why}`), putBack: structural.steelWallOf(ctx, framing).choice,
+    });
+
+    // 4. The calculations on their own.
+    const steel = { fyKsi: 50, fuKsi: 65, materialSource: "SAMPLE: ASTM A1003 ST50H", method: "ASD" as const, combination: "SAMPLE: D + L", loadSource: SAMPLE };
+    const say = (r: { readonly passes: boolean; readonly checks: readonly { readonly label: string; readonly ratio: number | null; readonly status: string }[] }) => `${r.passes ? "passes" : "does not pass"}: ${r.checks.map((c) => `${c.label} ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`).join(", ")}`;
+    const joist = structural.steelSpans({
+      ...steel, designation: "1000S162-54", spansFt: [12, 14], rightOverhangFt: 2, bearingIn: [1.5, 3.5, 3.5], steadyPlf: 13.3, patternPlf: 53.3, braces: { topIn: "held", bottomIn: 48, source: SAMPLE }, freeEndHeld: true, holdDown: { availableLb: 300, source: SAMPLE },
+      service: { steadyPlf: 0, patternPlf: 53.3, spanOver: 360, source: "SAMPLE: L/360" },
+    });
+    const pair = { ...steel, designation: "600S162-54", heightFt: 9, lyIn: 54, ltIn: 54, bracingSource: SAMPLE, axialLb: 9000, ends: { kind: "seated" as const, gapIn: 0.0625, source: SAMPLE } };
+    const together = structural.steelBuiltUpColumn({ ...pair, fasteners: { spacingIn: 12, availableLb: 900, source: "SAMPLE, from no maker" } });
+    const apart = structural.steelBuiltUpColumn({ ...pair, fasteners: { spacingIn: 48, availableLb: 900, source: "SAMPLE, from no maker" } });
+    const header = structural.steelHeader({ ...steel, designation: "1000S162-54", assembly: "box", detail: "SAMPLE: detail 4/S-900", spanFt: 6.25, uniformPlf: 450, bearingIn: 3, concentrated: { loadLb: 600, lengthIn: 1.625 }, topTrack: { thicknessIn: 0.0566, flangeIn: 1.25, flanges: "down_over_header" }, service: { uniformPlf: 600, spanOver: 360, source: SAMPLE } });
+    const track = structural.steelTrack({ ...steel, designation: "600T150-54", use: "between_studs", spanIn: 16, spans: 3, points: [{ atIn: 5, loadLb: 250 }] });
+    const uplift = structural.steelUplift({
+      method: "ASD", combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, materialSource: SAMPLE, upliftLb: 220, stud: { designation: "600S162-54", fyKsi: 50, fuKsi: 65 }, track: { designation: "600T150-54", fyKsi: 50, fuKsi: 65 },
+      screws: { size: "No. 10", diameterIn: 0.19, nominalShearLb: 1400, count: 2, source: "SAMPLE, from no maker", edgeIn: 0.6 }, base: { kind: "track", anchorSpacingIn: 32, studSpacingIn: 16, offAnchorIn: 4, anchorLb: 1500, source: SAMPLE },
+    });
+    const perforated = structural.steelShearWall({
+      basis: "other", method: "ASD", type: "II", heightFt: 9, lengthFt: 16, segmentsFt: [5, 6], openingHeightFt: 4, shearLb: 2400, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE,
+      sheathing: { material: "wood", nominalPlf: 900, table: { document: NOT_A_TABLE, table: "SAMPLE table", row: "SAMPLE row, 6 in edges", maxAspect: 2, minMils: 33 }, blocked: true, edgeScrewIn: 6, detail: "SAMPLE: detail 7/S-900" }, framing: { stud: "600S162-54", track: "600T125-54", fyKsi: 50, spacingIn: 16 },
+      chord: { ...chord, designation: "600S162-54", count: 2, fyKsi: 50, fuKsi: 65, materialSource: SAMPLE }, holdDown: { availableLb: 4500, stretchIn: 0.1, source: SAMPLE }, shearAnchorage: { availableLb: 4000, source: SAMPLE }, collector: { share: 0.5, availableLb: 2000, source: SAMPLE }, anchorageUplift: { availablePlf: 500, source: SAMPLE },
+    });
+    const stud = { ...steel, designation: "600S162-54", lengthFt: 9, lyIn: 54, ltIn: 54, bracingSource: SAMPLE, uniformPlf: 24, service: { uniformPlf: 16, spanOver: 240, source: SAMPLE }, end: { kind: "connector" as const, source: SAMPLE } };
+    const bothWays = structural.steelMember({ ...stud, axialLb: 800, weakAxis: { uniformPlf: 5, spanIn: 54, compresses: "lips", servicePlf: 5, source: SAMPLE } });
+    const offCenter = structural.steelMember({ ...stud, axialLb: 0, twist: { offsetIn: 0.8, source: SAMPLE } });
+    ctx.report("4. On their own", {
+      joist: say(joist), columnTiedAt12: `${together.acts}, ${say(together)}`, columnTiedAt48: `${apart.acts}: ${apart.why[0] ?? ""}`, header: say(header), track: say(track), uplift: say(uplift),
+      typeTwoWall: `opening factor ${perforated.openingFactor.toFixed(3)}, ${say(perforated)}`, studBothWays: say(bothWays), studOffCenter: say(offCenter),
+    });
+
+    // 5. The prescriptive standard. It says what is missing, and a value outside a limit ends it.
+    const house = {
+      scope: ["walls", "floors"] as const, stories: 2, storyHeightFt: 9.1, studLengthFt: H / 12, meanRoofHeightFt: 24, wind: { mph: 115, exposure: "B" as const }, groundSnowPsf: 25, seismicCategory: "B" as const, floorDeadPsf: 10, floorLivePsf: 40, roofDeadPsf: 12, wallDeadPsf: 10, roofSlopePer12: 6,
+      members: [{ member: "First floor studs", requiredMils: 43, providedMils: 54, source: "SAMPLE: the table for these loads, read by the engineer", designation: "550S162-54", fyKsi: 50, trackMils: 54 }],
+      spans: [{ member: "Floor joists", use: "floor_joist" as const, table: "SAMPLE: table D3-1", row: "SAMPLE: 16 in, 40 psf", spanFt: 14, bearing: { lengthIn: 1.5, interior: false }, allowed: [{ designation: "800S162-54", spanFt: 13 }, { designation: "1000S162-43", spanFt: 14.5 }, { designation: "1000S162-54", spanFt: 17 }] }],
+    };
+    const first = structural.steelPrescriptive(house);
+    ctx.report("5. Prescriptive", { verdict: first.verdict, joist: first.picks[0]?.lightest, missing: first.missing, withFourStories: structural.steelPrescriptive({ ...house, stories: 4 }).verdict });
+    ctx.label(`Steel wall and its systems: ${read.engineering}. SAMPLE values, not for construction.`);
+  },
+});
+```
+
+</details>
+
+## structural.steelTrack
+
+Check a track in bending to AISI S100-16: use between_studs for a load that lands between two studs, between_anchors for a bottom track pulled up between its anchors, across_opening for a head or sill track. A load within 3/4 in of a stud is in line and bends nothing. The same check as calc struct.cfs_track.
+
+```ts
+steelTrack(input: SteelTrackInput): SteelTrackResult
+```
+
+Topics: structural, cold-formed steel, light gauge, steel stud, metal stud, track, CFS, AISI S100, AISI S240, framing, header, jack stud, king stud, cripple, bridging, strap, punchout, service penetration, cut list, takeoff, roll former, commercial, residential, track bending, misaligned, in-line framing
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * One cold-formed steel wall carried all the way: its members, and everything
+ * around them that a wall needs before it is a design.
+ *
+ * A 28 ft bearing wall with a window, joists that miss its studs, uplift, a
+ * tall strap-braced bay and a sheathed panel.
+ *
+ * 1. A selected stud product: its maker's dimensions and strength stand in for
+ *    the generic section in the drawing, the checks and the takeoff. It is
+ *    marked unverified, so the acceptance says so.
+ * 2. The wall's systems (structural.steelWall, systems): joists landing on the
+ *    top track, head and sill track, the header as assembled, uplift, anchors
+ *    and two bracing panels. Places, heights and sections come from the wall.
+ * 3. A change to the wall: joists moved in line, and a taller uplift, each
+ *    worked out again.
+ * 4. The same calculations on their own: a joist over three supports with a
+ *    cantilever (structural.steelSpans), two studs as one column
+ *    (structural.steelBuiltUpColumn), a header (structural.steelHeader), a
+ *    track (structural.steelTrack), an uplift path (structural.steelUplift)
+ *    and a Type II shear wall (structural.steelShearWall), then a stud bent
+ *    both ways and one under load off its shear center (structural.steelMember).
+ * 5. The prescriptive standard for a whole house, with what is still missing.
+ *
+ * Loads, connection strengths and table values are SAMPLE numbers. The table
+ * values are not the standards': read those yourself and cite the row.
+ *
+ * Run it: `npm run example -- steel-stud-systems`.
+ */
+import { building, defineScript, structural, units } from "@permitzip/bim-script";
+
+const { ft, in: inch } = units;
+const IN = 25.4;
+const X0 = 1560 * 12;
+const Y0 = -520 * 12;
+const at = (xIn: number, yIn: number) => ({ x: inch(X0 + xIn), y: inch(Y0 + yIn) });
+const L = 336;
+const H = 109;
+const SAMPLE = "SAMPLE: stated by the engineer for this example";
+const NOT_A_TABLE = "SAMPLE, not a standard's value";
+
+/** ClarkDietrich's published stud and track, as far as this wall needs them. Compare with the current page before use. */
+const CATALOG = "ClarkDietrich structural stud and track pages, read 2026-12-26";
+const products = [
+  { designation: "600S162-54", maker: "ClarkDietrich", productId: "600S162-54 (50 ksi)", fyKsi: 50, fuKsi: 65, source: CATALOG, status: "unverified" as const, selected: true, dimensions: { webIn: 6, flangeIn: 1.625, lipIn: 0.5, thicknessIn: 0.0566, radiusIn: 0.0849 } },
+  { designation: "600T125-54", maker: "ClarkDietrich", productId: "600T125-54 (50 ksi)", fyKsi: 50, fuKsi: 65, source: CATALOG, status: "unverified" as const, selected: true, // The maker prints 6.198 in outside to outside. A track's web is given between its flanges.
+    dimensions: { webIn: 6.198 - 2 * 0.0566, flangeIn: 1.25, thicknessIn: 0.0566, radiusIn: 0.0849 } },
+];
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["wall", "opening", "component", "determination"] },
+  parameters: {},
+  notes: { publicNote: "Take one steel stud wall through its track, header, uplift, anchors and bracing panels from stated SAMPLE loads, and run the steel system calculations on their own." },
+  run(ctx) {
+    for (const [key, instrument, edition, name] of [["aisi_s100", "AISI S100", "2016", "AISI S100-16"], ["aisi_s240", "AISI S240", "2015", "AISI S240-15"]] as const) {
+      const has = ctx.model.ofKind("determination").some((d) => "determination" in d && (d.determination as { readonly key?: unknown }).key === `code_of_record.structural.${key}`);
+      if (!has) ctx.edit({
+        type: "record_determination", determinationId: `det-code-structural-${key}-sample`, subject: { kind: "model" }, key: `code_of_record.structural.${key}`, title: `Structural Code of Record: ${name} (SAMPLE)`, value: name,
+        inputs: [{ key: "instrument", value: instrument }, { key: "edition", value: edition }, { key: "source_reference", value: "SAMPLE record for this example; replace with the project's adoption record" }],
+        reasoning: "SAMPLE record so the example runs on a model with none. Not an adoption finding.", decidedBy: "Example script", decidedAt: "2026-12-26T00:00:00Z", edition, confidence: "low",
+      });
+    }
+    const level = building.level(ctx, { name: "CFS Systems Level", elevation: ft(0) });
+    const wall = building.wall(ctx, { level, from: at(0, 0), to: at(L, 0), thickness: inch(6.125), height: inch(H) });
+    building.wallOpening(ctx, { wall, along: inch(168), sill: inch(36), width: inch(48), height: inch(44), mark: "N1" });
+
+    // 1 and 2. The wall, its product and its systems.
+    const chord = { gravityLb: 800, leastGravityLb: 300, lyIn: 48, ltIn: 48, bracingSource: "SAMPLE: bridging at 48 in", end: { kind: "connector" as const, source: "SAMPLE: hold-down on each chord" } };
+    const spec = (joistsFromIn: number, upliftLb: number) => ({
+      wallId: wall, products,
+      layout: { stud: "600S162-54", track: "600T125-54", spacingMm: 16 * IN, bearing: "bearing" as const, header: "800S162-54", jacks: 1, kings: 1, punchouts: structural.steelPunchouts("standard", "600S162-54", products), bridging: { kind: "channel" as const, designation: "150U050-54", maxSpacingMm: 48 * IN } },
+      design: {
+        method: "ASD" as const, combination: "SAMPLE: D + L, and D + 0.6W taken together", loadSource: SAMPLE, fyKsi: 50, fuKsi: 65, trackFuKsi: 65, trackFyKsi: 50, materialSource: "SAMPLE: ASTM A1003 ST50H",
+        studAxialLb: 600, transversePsf: 18, servicePsf: 12, spanOver: 240, headerPlf: { "*": 450 }, headerServicePlf: { "*": 360 }, seat: { gapIn: 0.125, source: SAMPLE },
+        bracing: { perStudLb: 200, anchorLb: 1500, stiffnessLbPerIn: 2000, anchored: ["*"], source: SAMPLE },
+        separately: { connections: "SAMPLE: clip and sheathing screws, calculation C-4" },
+      },
+      systems: {
+        landing: { spacingMm: 16 * IN, firstMm: joistsFromIn * IN, loadLb: 120, source: "SAMPLE: joist reactions" },
+        openings: { bracedIn: "held" as const, bracingSource: "SAMPLE: board screwed to the track's legs at 12 in", end: { availableLb: 400, source: "SAMPLE: detail 2/S-900" } },
+        header: { assembly: "box" as const, detail: "SAMPLE: detail 4/S-900", topTrackFlanges: "down_over_header" as const, ends: { availableLb: 1600, source: "SAMPLE: detail 4/S-900" } },
+        uplift: {
+          combination: "SAMPLE: 0.6D + 0.6W", source: "SAMPLE: roof uplift less dead load", studLb: upliftLb, headerPlf: 60, offAnchorIn: 4,
+          screws: { size: "No. 10", diameterIn: 0.19, nominalShearLb: 1400, count: 2, edgeIn: 0.6, source: "SAMPLE, from no maker" }, opening: { headerTieLb: 500, holdDownLb: 900, kingNetAreaIn2: 0.3, source: "SAMPLE: detail 6/S-900" },
+        },
+        anchors: { spacingMm: 32 * IN, shearLb: 900, tensionLb: 1200, bearingLb: 4000, source: "SAMPLE: detail 5/S-900, least of anchor, concrete and washer" },
+        panels: [
+          {
+            kind: "strap" as const, name: "A", fromMm: 0, toMm: 48.8125 * IN, shearLb: 420, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, basis: "other" as const, chord: { ...chord, count: 1 as const },
+            strap: { widthIn: 2, thicknessIn: 0.0451, fyKsi: 33, fuKsi: 45, faces: 1 as const, source: "SAMPLE: 43 mil, Grade 33" }, strapEnd: { kind: "welded" as const, availableLb: 2500, source: "SAMPLE: detail 3/S-900" },
+            // Over twice as tall as long, so the chords bend as a frame with the top track lying flat between them.
+            frame: { topInertiaIn4: 0.05, topAreaIn2: 0.48, holdDownHeightIn: 10, source: "SAMPLE: top track, and a 10 in hold-down" },
+            holdDown: { availableLb: 3500, stretchIn: 0.1, source: "SAMPLE, from no maker" }, shearAnchorage: { availableLb: 1500, source: SAMPLE }, drift: { amplify: 1, limitIn: H / 200, source: "SAMPLE: height over 200" },
+          },
+          {
+            kind: "sheathed" as const, name: "B", fromMm: 239.1875 * IN, toMm: L * IN, shearLb: 1200, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, basis: "other" as const, chord: { ...chord, count: 1 as const },
+            sheathing: { material: "wood" as const, nominalPlf: 900, table: { document: NOT_A_TABLE, table: "SAMPLE table", row: "SAMPLE row, 6 in edges", maxAspect: 2, minMils: 33 }, blocked: true, edgeScrewIn: 6, stiffness: { thicknessIn: 0.4375, panel: "osb" as const, gKsi: 200, source: SAMPLE }, detail: "SAMPLE: detail 7/S-900" },
+            holdDown: { availableLb: 3500, stretchIn: 0.1, source: "SAMPLE, from no maker" }, shearAnchorage: { availableLb: 2000, source: SAMPLE }, collector: { share: 0.6, availableLb: 1500, source: SAMPLE }, drift: { amplify: 1, limitIn: H / 200, source: "SAMPLE: height over 200" },
+          },
+        ],
+      },
+    });
+    const framing = structural.steelWall(ctx, spec(5, 150));
+    const read = structural.steelWallOf(ctx, framing);
+    ctx.report("2. The wall", {
+      framed: read.complete, engineering: read.engineering, studs: read.members.filter((m) => m.role.endsWith("stud")).length,
+      checks: read.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), items: read.separate.map((i) => `${i.label}: ${i.status}, ${i.why}`), panels: read.panels.map((p) => `${p.name}: ${p.made}, ${p.status}, hold-down ${Math.round(p.holdDownLb ?? 0)} lb`), open: read.unresolved,
+    });
+    structural.acceptSteelWall(ctx, framing, { despite: "SAMPLE: products still to be compared with the maker's current sheets" });
+
+    // 3. The wall changes, and so does the answer.
+    const top = (r: ReturnType<typeof structural.steelWallOf>) => r.design.find((d) => d.target.startsWith("Top track"));
+    const before = top(read);
+    structural.steelWall(ctx, spec(0.8125, 150));
+    const inLine = structural.steelWallOf(ctx, framing);
+    structural.steelWall(ctx, spec(5, 1500));
+    const pulled = structural.steelWallOf(ctx, framing);
+    structural.steelWall(ctx, spec(5, 150));
+    ctx.report("3. Changes", {
+      joistsBetweenStuds: before?.why, joistsInLine: top(inLine)?.why, acceptanceThen: inLine.choice, tenTimesTheUplift: pulled.design.filter((d) => d.status === "over").map((d) => `${d.target}: ${d.why}`), putBack: structural.steelWallOf(ctx, framing).choice,
+    });
+
+    // 4. The calculations on their own.
+    const steel = { fyKsi: 50, fuKsi: 65, materialSource: "SAMPLE: ASTM A1003 ST50H", method: "ASD" as const, combination: "SAMPLE: D + L", loadSource: SAMPLE };
+    const say = (r: { readonly passes: boolean; readonly checks: readonly { readonly label: string; readonly ratio: number | null; readonly status: string }[] }) => `${r.passes ? "passes" : "does not pass"}: ${r.checks.map((c) => `${c.label} ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`).join(", ")}`;
+    const joist = structural.steelSpans({
+      ...steel, designation: "1000S162-54", spansFt: [12, 14], rightOverhangFt: 2, bearingIn: [1.5, 3.5, 3.5], steadyPlf: 13.3, patternPlf: 53.3, braces: { topIn: "held", bottomIn: 48, source: SAMPLE }, freeEndHeld: true, holdDown: { availableLb: 300, source: SAMPLE },
+      service: { steadyPlf: 0, patternPlf: 53.3, spanOver: 360, source: "SAMPLE: L/360" },
+    });
+    const pair = { ...steel, designation: "600S162-54", heightFt: 9, lyIn: 54, ltIn: 54, bracingSource: SAMPLE, axialLb: 9000, ends: { kind: "seated" as const, gapIn: 0.0625, source: SAMPLE } };
+    const together = structural.steelBuiltUpColumn({ ...pair, fasteners: { spacingIn: 12, availableLb: 900, source: "SAMPLE, from no maker" } });
+    const apart = structural.steelBuiltUpColumn({ ...pair, fasteners: { spacingIn: 48, availableLb: 900, source: "SAMPLE, from no maker" } });
+    const header = structural.steelHeader({ ...steel, designation: "1000S162-54", assembly: "box", detail: "SAMPLE: detail 4/S-900", spanFt: 6.25, uniformPlf: 450, bearingIn: 3, concentrated: { loadLb: 600, lengthIn: 1.625 }, topTrack: { thicknessIn: 0.0566, flangeIn: 1.25, flanges: "down_over_header" }, service: { uniformPlf: 600, spanOver: 360, source: SAMPLE } });
+    const track = structural.steelTrack({ ...steel, designation: "600T150-54", use: "between_studs", spanIn: 16, spans: 3, points: [{ atIn: 5, loadLb: 250 }] });
+    const uplift = structural.steelUplift({
+      method: "ASD", combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, materialSource: SAMPLE, upliftLb: 220, stud: { designation: "600S162-54", fyKsi: 50, fuKsi: 65 }, track: { designation: "600T150-54", fyKsi: 50, fuKsi: 65 },
+      screws: { size: "No. 10", diameterIn: 0.19, nominalShearLb: 1400, count: 2, source: "SAMPLE, from no maker", edgeIn: 0.6 }, base: { kind: "track", anchorSpacingIn: 32, studSpacingIn: 16, offAnchorIn: 4, anchorLb: 1500, source: SAMPLE },
+    });
+    const perforated = structural.steelShearWall({
+      basis: "other", method: "ASD", type: "II", heightFt: 9, lengthFt: 16, segmentsFt: [5, 6], openingHeightFt: 4, shearLb: 2400, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE,
+      sheathing: { material: "wood", nominalPlf: 900, table: { document: NOT_A_TABLE, table: "SAMPLE table", row: "SAMPLE row, 6 in edges", maxAspect: 2, minMils: 33 }, blocked: true, edgeScrewIn: 6, detail: "SAMPLE: detail 7/S-900" }, framing: { stud: "600S162-54", track: "600T125-54", fyKsi: 50, spacingIn: 16 },
+      chord: { ...chord, designation: "600S162-54", count: 2, fyKsi: 50, fuKsi: 65, materialSource: SAMPLE }, holdDown: { availableLb: 4500, stretchIn: 0.1, source: SAMPLE }, shearAnchorage: { availableLb: 4000, source: SAMPLE }, collector: { share: 0.5, availableLb: 2000, source: SAMPLE }, anchorageUplift: { availablePlf: 500, source: SAMPLE },
+    });
+    const stud = { ...steel, designation: "600S162-54", lengthFt: 9, lyIn: 54, ltIn: 54, bracingSource: SAMPLE, uniformPlf: 24, service: { uniformPlf: 16, spanOver: 240, source: SAMPLE }, end: { kind: "connector" as const, source: SAMPLE } };
+    const bothWays = structural.steelMember({ ...stud, axialLb: 800, weakAxis: { uniformPlf: 5, spanIn: 54, compresses: "lips", servicePlf: 5, source: SAMPLE } });
+    const offCenter = structural.steelMember({ ...stud, axialLb: 0, twist: { offsetIn: 0.8, source: SAMPLE } });
+    ctx.report("4. On their own", {
+      joist: say(joist), columnTiedAt12: `${together.acts}, ${say(together)}`, columnTiedAt48: `${apart.acts}: ${apart.why[0] ?? ""}`, header: say(header), track: say(track), uplift: say(uplift),
+      typeTwoWall: `opening factor ${perforated.openingFactor.toFixed(3)}, ${say(perforated)}`, studBothWays: say(bothWays), studOffCenter: say(offCenter),
+    });
+
+    // 5. The prescriptive standard. It says what is missing, and a value outside a limit ends it.
+    const house = {
+      scope: ["walls", "floors"] as const, stories: 2, storyHeightFt: 9.1, studLengthFt: H / 12, meanRoofHeightFt: 24, wind: { mph: 115, exposure: "B" as const }, groundSnowPsf: 25, seismicCategory: "B" as const, floorDeadPsf: 10, floorLivePsf: 40, roofDeadPsf: 12, wallDeadPsf: 10, roofSlopePer12: 6,
+      members: [{ member: "First floor studs", requiredMils: 43, providedMils: 54, source: "SAMPLE: the table for these loads, read by the engineer", designation: "550S162-54", fyKsi: 50, trackMils: 54 }],
+      spans: [{ member: "Floor joists", use: "floor_joist" as const, table: "SAMPLE: table D3-1", row: "SAMPLE: 16 in, 40 psf", spanFt: 14, bearing: { lengthIn: 1.5, interior: false }, allowed: [{ designation: "800S162-54", spanFt: 13 }, { designation: "1000S162-43", spanFt: 14.5 }, { designation: "1000S162-54", spanFt: 17 }] }],
+    };
+    const first = structural.steelPrescriptive(house);
+    ctx.report("5. Prescriptive", { verdict: first.verdict, joist: first.picks[0]?.lightest, missing: first.missing, withFourStories: structural.steelPrescriptive({ ...house, stories: 4 }).verdict });
+    ctx.label(`Steel wall and its systems: ${read.engineering}. SAMPLE values, not for construction.`);
+  },
+});
+```
+
+</details>
+
+## structural.steelUplift
+
+Follow net uplift down one stud: its screws, tear-out, the stud, the bottom track bending to its anchors, and the anchor or hold-down. The screw's and the anchor's strengths are the engineer's to state. The same check as calc struct.cfs_uplift.
+
+```ts
+steelUplift(input: SteelUpliftInput): SteelUpliftResult
+```
+
+Topics: structural, cold-formed steel, light gauge, steel stud, metal stud, track, CFS, AISI S100, AISI S240, framing, header, jack stud, king stud, cripple, bridging, strap, punchout, service penetration, cut list, takeoff, roll former, commercial, residential, uplift, load path, anchor, hold-down
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * One cold-formed steel wall carried all the way: its members, and everything
+ * around them that a wall needs before it is a design.
+ *
+ * A 28 ft bearing wall with a window, joists that miss its studs, uplift, a
+ * tall strap-braced bay and a sheathed panel.
+ *
+ * 1. A selected stud product: its maker's dimensions and strength stand in for
+ *    the generic section in the drawing, the checks and the takeoff. It is
+ *    marked unverified, so the acceptance says so.
+ * 2. The wall's systems (structural.steelWall, systems): joists landing on the
+ *    top track, head and sill track, the header as assembled, uplift, anchors
+ *    and two bracing panels. Places, heights and sections come from the wall.
+ * 3. A change to the wall: joists moved in line, and a taller uplift, each
+ *    worked out again.
+ * 4. The same calculations on their own: a joist over three supports with a
+ *    cantilever (structural.steelSpans), two studs as one column
+ *    (structural.steelBuiltUpColumn), a header (structural.steelHeader), a
+ *    track (structural.steelTrack), an uplift path (structural.steelUplift)
+ *    and a Type II shear wall (structural.steelShearWall), then a stud bent
+ *    both ways and one under load off its shear center (structural.steelMember).
+ * 5. The prescriptive standard for a whole house, with what is still missing.
+ *
+ * Loads, connection strengths and table values are SAMPLE numbers. The table
+ * values are not the standards': read those yourself and cite the row.
+ *
+ * Run it: `npm run example -- steel-stud-systems`.
+ */
+import { building, defineScript, structural, units } from "@permitzip/bim-script";
+
+const { ft, in: inch } = units;
+const IN = 25.4;
+const X0 = 1560 * 12;
+const Y0 = -520 * 12;
+const at = (xIn: number, yIn: number) => ({ x: inch(X0 + xIn), y: inch(Y0 + yIn) });
+const L = 336;
+const H = 109;
+const SAMPLE = "SAMPLE: stated by the engineer for this example";
+const NOT_A_TABLE = "SAMPLE, not a standard's value";
+
+/** ClarkDietrich's published stud and track, as far as this wall needs them. Compare with the current page before use. */
+const CATALOG = "ClarkDietrich structural stud and track pages, read 2026-12-26";
+const products = [
+  { designation: "600S162-54", maker: "ClarkDietrich", productId: "600S162-54 (50 ksi)", fyKsi: 50, fuKsi: 65, source: CATALOG, status: "unverified" as const, selected: true, dimensions: { webIn: 6, flangeIn: 1.625, lipIn: 0.5, thicknessIn: 0.0566, radiusIn: 0.0849 } },
+  { designation: "600T125-54", maker: "ClarkDietrich", productId: "600T125-54 (50 ksi)", fyKsi: 50, fuKsi: 65, source: CATALOG, status: "unverified" as const, selected: true, // The maker prints 6.198 in outside to outside. A track's web is given between its flanges.
+    dimensions: { webIn: 6.198 - 2 * 0.0566, flangeIn: 1.25, thicknessIn: 0.0566, radiusIn: 0.0849 } },
+];
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["wall", "opening", "component", "determination"] },
+  parameters: {},
+  notes: { publicNote: "Take one steel stud wall through its track, header, uplift, anchors and bracing panels from stated SAMPLE loads, and run the steel system calculations on their own." },
+  run(ctx) {
+    for (const [key, instrument, edition, name] of [["aisi_s100", "AISI S100", "2016", "AISI S100-16"], ["aisi_s240", "AISI S240", "2015", "AISI S240-15"]] as const) {
+      const has = ctx.model.ofKind("determination").some((d) => "determination" in d && (d.determination as { readonly key?: unknown }).key === `code_of_record.structural.${key}`);
+      if (!has) ctx.edit({
+        type: "record_determination", determinationId: `det-code-structural-${key}-sample`, subject: { kind: "model" }, key: `code_of_record.structural.${key}`, title: `Structural Code of Record: ${name} (SAMPLE)`, value: name,
+        inputs: [{ key: "instrument", value: instrument }, { key: "edition", value: edition }, { key: "source_reference", value: "SAMPLE record for this example; replace with the project's adoption record" }],
+        reasoning: "SAMPLE record so the example runs on a model with none. Not an adoption finding.", decidedBy: "Example script", decidedAt: "2026-12-26T00:00:00Z", edition, confidence: "low",
+      });
+    }
+    const level = building.level(ctx, { name: "CFS Systems Level", elevation: ft(0) });
+    const wall = building.wall(ctx, { level, from: at(0, 0), to: at(L, 0), thickness: inch(6.125), height: inch(H) });
+    building.wallOpening(ctx, { wall, along: inch(168), sill: inch(36), width: inch(48), height: inch(44), mark: "N1" });
+
+    // 1 and 2. The wall, its product and its systems.
+    const chord = { gravityLb: 800, leastGravityLb: 300, lyIn: 48, ltIn: 48, bracingSource: "SAMPLE: bridging at 48 in", end: { kind: "connector" as const, source: "SAMPLE: hold-down on each chord" } };
+    const spec = (joistsFromIn: number, upliftLb: number) => ({
+      wallId: wall, products,
+      layout: { stud: "600S162-54", track: "600T125-54", spacingMm: 16 * IN, bearing: "bearing" as const, header: "800S162-54", jacks: 1, kings: 1, punchouts: structural.steelPunchouts("standard", "600S162-54", products), bridging: { kind: "channel" as const, designation: "150U050-54", maxSpacingMm: 48 * IN } },
+      design: {
+        method: "ASD" as const, combination: "SAMPLE: D + L, and D + 0.6W taken together", loadSource: SAMPLE, fyKsi: 50, fuKsi: 65, trackFuKsi: 65, trackFyKsi: 50, materialSource: "SAMPLE: ASTM A1003 ST50H",
+        studAxialLb: 600, transversePsf: 18, servicePsf: 12, spanOver: 240, headerPlf: { "*": 450 }, headerServicePlf: { "*": 360 }, seat: { gapIn: 0.125, source: SAMPLE },
+        bracing: { perStudLb: 200, anchorLb: 1500, stiffnessLbPerIn: 2000, anchored: ["*"], source: SAMPLE },
+        separately: { connections: "SAMPLE: clip and sheathing screws, calculation C-4" },
+      },
+      systems: {
+        landing: { spacingMm: 16 * IN, firstMm: joistsFromIn * IN, loadLb: 120, source: "SAMPLE: joist reactions" },
+        openings: { bracedIn: "held" as const, bracingSource: "SAMPLE: board screwed to the track's legs at 12 in", end: { availableLb: 400, source: "SAMPLE: detail 2/S-900" } },
+        header: { assembly: "box" as const, detail: "SAMPLE: detail 4/S-900", topTrackFlanges: "down_over_header" as const, ends: { availableLb: 1600, source: "SAMPLE: detail 4/S-900" } },
+        uplift: {
+          combination: "SAMPLE: 0.6D + 0.6W", source: "SAMPLE: roof uplift less dead load", studLb: upliftLb, headerPlf: 60, offAnchorIn: 4,
+          screws: { size: "No. 10", diameterIn: 0.19, nominalShearLb: 1400, count: 2, edgeIn: 0.6, source: "SAMPLE, from no maker" }, opening: { headerTieLb: 500, holdDownLb: 900, kingNetAreaIn2: 0.3, source: "SAMPLE: detail 6/S-900" },
+        },
+        anchors: { spacingMm: 32 * IN, shearLb: 900, tensionLb: 1200, bearingLb: 4000, source: "SAMPLE: detail 5/S-900, least of anchor, concrete and washer" },
+        panels: [
+          {
+            kind: "strap" as const, name: "A", fromMm: 0, toMm: 48.8125 * IN, shearLb: 420, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, basis: "other" as const, chord: { ...chord, count: 1 as const },
+            strap: { widthIn: 2, thicknessIn: 0.0451, fyKsi: 33, fuKsi: 45, faces: 1 as const, source: "SAMPLE: 43 mil, Grade 33" }, strapEnd: { kind: "welded" as const, availableLb: 2500, source: "SAMPLE: detail 3/S-900" },
+            // Over twice as tall as long, so the chords bend as a frame with the top track lying flat between them.
+            frame: { topInertiaIn4: 0.05, topAreaIn2: 0.48, holdDownHeightIn: 10, source: "SAMPLE: top track, and a 10 in hold-down" },
+            holdDown: { availableLb: 3500, stretchIn: 0.1, source: "SAMPLE, from no maker" }, shearAnchorage: { availableLb: 1500, source: SAMPLE }, drift: { amplify: 1, limitIn: H / 200, source: "SAMPLE: height over 200" },
+          },
+          {
+            kind: "sheathed" as const, name: "B", fromMm: 239.1875 * IN, toMm: L * IN, shearLb: 1200, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, basis: "other" as const, chord: { ...chord, count: 1 as const },
+            sheathing: { material: "wood" as const, nominalPlf: 900, table: { document: NOT_A_TABLE, table: "SAMPLE table", row: "SAMPLE row, 6 in edges", maxAspect: 2, minMils: 33 }, blocked: true, edgeScrewIn: 6, stiffness: { thicknessIn: 0.4375, panel: "osb" as const, gKsi: 200, source: SAMPLE }, detail: "SAMPLE: detail 7/S-900" },
+            holdDown: { availableLb: 3500, stretchIn: 0.1, source: "SAMPLE, from no maker" }, shearAnchorage: { availableLb: 2000, source: SAMPLE }, collector: { share: 0.6, availableLb: 1500, source: SAMPLE }, drift: { amplify: 1, limitIn: H / 200, source: "SAMPLE: height over 200" },
+          },
+        ],
+      },
+    });
+    const framing = structural.steelWall(ctx, spec(5, 150));
+    const read = structural.steelWallOf(ctx, framing);
+    ctx.report("2. The wall", {
+      framed: read.complete, engineering: read.engineering, studs: read.members.filter((m) => m.role.endsWith("stud")).length,
+      checks: read.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), items: read.separate.map((i) => `${i.label}: ${i.status}, ${i.why}`), panels: read.panels.map((p) => `${p.name}: ${p.made}, ${p.status}, hold-down ${Math.round(p.holdDownLb ?? 0)} lb`), open: read.unresolved,
+    });
+    structural.acceptSteelWall(ctx, framing, { despite: "SAMPLE: products still to be compared with the maker's current sheets" });
+
+    // 3. The wall changes, and so does the answer.
+    const top = (r: ReturnType<typeof structural.steelWallOf>) => r.design.find((d) => d.target.startsWith("Top track"));
+    const before = top(read);
+    structural.steelWall(ctx, spec(0.8125, 150));
+    const inLine = structural.steelWallOf(ctx, framing);
+    structural.steelWall(ctx, spec(5, 1500));
+    const pulled = structural.steelWallOf(ctx, framing);
+    structural.steelWall(ctx, spec(5, 150));
+    ctx.report("3. Changes", {
+      joistsBetweenStuds: before?.why, joistsInLine: top(inLine)?.why, acceptanceThen: inLine.choice, tenTimesTheUplift: pulled.design.filter((d) => d.status === "over").map((d) => `${d.target}: ${d.why}`), putBack: structural.steelWallOf(ctx, framing).choice,
+    });
+
+    // 4. The calculations on their own.
+    const steel = { fyKsi: 50, fuKsi: 65, materialSource: "SAMPLE: ASTM A1003 ST50H", method: "ASD" as const, combination: "SAMPLE: D + L", loadSource: SAMPLE };
+    const say = (r: { readonly passes: boolean; readonly checks: readonly { readonly label: string; readonly ratio: number | null; readonly status: string }[] }) => `${r.passes ? "passes" : "does not pass"}: ${r.checks.map((c) => `${c.label} ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`).join(", ")}`;
+    const joist = structural.steelSpans({
+      ...steel, designation: "1000S162-54", spansFt: [12, 14], rightOverhangFt: 2, bearingIn: [1.5, 3.5, 3.5], steadyPlf: 13.3, patternPlf: 53.3, braces: { topIn: "held", bottomIn: 48, source: SAMPLE }, freeEndHeld: true, holdDown: { availableLb: 300, source: SAMPLE },
+      service: { steadyPlf: 0, patternPlf: 53.3, spanOver: 360, source: "SAMPLE: L/360" },
+    });
+    const pair = { ...steel, designation: "600S162-54", heightFt: 9, lyIn: 54, ltIn: 54, bracingSource: SAMPLE, axialLb: 9000, ends: { kind: "seated" as const, gapIn: 0.0625, source: SAMPLE } };
+    const together = structural.steelBuiltUpColumn({ ...pair, fasteners: { spacingIn: 12, availableLb: 900, source: "SAMPLE, from no maker" } });
+    const apart = structural.steelBuiltUpColumn({ ...pair, fasteners: { spacingIn: 48, availableLb: 900, source: "SAMPLE, from no maker" } });
+    const header = structural.steelHeader({ ...steel, designation: "1000S162-54", assembly: "box", detail: "SAMPLE: detail 4/S-900", spanFt: 6.25, uniformPlf: 450, bearingIn: 3, concentrated: { loadLb: 600, lengthIn: 1.625 }, topTrack: { thicknessIn: 0.0566, flangeIn: 1.25, flanges: "down_over_header" }, service: { uniformPlf: 600, spanOver: 360, source: SAMPLE } });
+    const track = structural.steelTrack({ ...steel, designation: "600T150-54", use: "between_studs", spanIn: 16, spans: 3, points: [{ atIn: 5, loadLb: 250 }] });
+    const uplift = structural.steelUplift({
+      method: "ASD", combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, materialSource: SAMPLE, upliftLb: 220, stud: { designation: "600S162-54", fyKsi: 50, fuKsi: 65 }, track: { designation: "600T150-54", fyKsi: 50, fuKsi: 65 },
+      screws: { size: "No. 10", diameterIn: 0.19, nominalShearLb: 1400, count: 2, source: "SAMPLE, from no maker", edgeIn: 0.6 }, base: { kind: "track", anchorSpacingIn: 32, studSpacingIn: 16, offAnchorIn: 4, anchorLb: 1500, source: SAMPLE },
+    });
+    const perforated = structural.steelShearWall({
+      basis: "other", method: "ASD", type: "II", heightFt: 9, lengthFt: 16, segmentsFt: [5, 6], openingHeightFt: 4, shearLb: 2400, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE,
+      sheathing: { material: "wood", nominalPlf: 900, table: { document: NOT_A_TABLE, table: "SAMPLE table", row: "SAMPLE row, 6 in edges", maxAspect: 2, minMils: 33 }, blocked: true, edgeScrewIn: 6, detail: "SAMPLE: detail 7/S-900" }, framing: { stud: "600S162-54", track: "600T125-54", fyKsi: 50, spacingIn: 16 },
+      chord: { ...chord, designation: "600S162-54", count: 2, fyKsi: 50, fuKsi: 65, materialSource: SAMPLE }, holdDown: { availableLb: 4500, stretchIn: 0.1, source: SAMPLE }, shearAnchorage: { availableLb: 4000, source: SAMPLE }, collector: { share: 0.5, availableLb: 2000, source: SAMPLE }, anchorageUplift: { availablePlf: 500, source: SAMPLE },
+    });
+    const stud = { ...steel, designation: "600S162-54", lengthFt: 9, lyIn: 54, ltIn: 54, bracingSource: SAMPLE, uniformPlf: 24, service: { uniformPlf: 16, spanOver: 240, source: SAMPLE }, end: { kind: "connector" as const, source: SAMPLE } };
+    const bothWays = structural.steelMember({ ...stud, axialLb: 800, weakAxis: { uniformPlf: 5, spanIn: 54, compresses: "lips", servicePlf: 5, source: SAMPLE } });
+    const offCenter = structural.steelMember({ ...stud, axialLb: 0, twist: { offsetIn: 0.8, source: SAMPLE } });
+    ctx.report("4. On their own", {
+      joist: say(joist), columnTiedAt12: `${together.acts}, ${say(together)}`, columnTiedAt48: `${apart.acts}: ${apart.why[0] ?? ""}`, header: say(header), track: say(track), uplift: say(uplift),
+      typeTwoWall: `opening factor ${perforated.openingFactor.toFixed(3)}, ${say(perforated)}`, studBothWays: say(bothWays), studOffCenter: say(offCenter),
+    });
+
+    // 5. The prescriptive standard. It says what is missing, and a value outside a limit ends it.
+    const house = {
+      scope: ["walls", "floors"] as const, stories: 2, storyHeightFt: 9.1, studLengthFt: H / 12, meanRoofHeightFt: 24, wind: { mph: 115, exposure: "B" as const }, groundSnowPsf: 25, seismicCategory: "B" as const, floorDeadPsf: 10, floorLivePsf: 40, roofDeadPsf: 12, wallDeadPsf: 10, roofSlopePer12: 6,
+      members: [{ member: "First floor studs", requiredMils: 43, providedMils: 54, source: "SAMPLE: the table for these loads, read by the engineer", designation: "550S162-54", fyKsi: 50, trackMils: 54 }],
+      spans: [{ member: "Floor joists", use: "floor_joist" as const, table: "SAMPLE: table D3-1", row: "SAMPLE: 16 in, 40 psf", spanFt: 14, bearing: { lengthIn: 1.5, interior: false }, allowed: [{ designation: "800S162-54", spanFt: 13 }, { designation: "1000S162-43", spanFt: 14.5 }, { designation: "1000S162-54", spanFt: 17 }] }],
+    };
+    const first = structural.steelPrescriptive(house);
+    ctx.report("5. Prescriptive", { verdict: first.verdict, joist: first.picks[0]?.lightest, missing: first.missing, withFourStories: structural.steelPrescriptive({ ...house, stories: 4 }).verdict });
+    ctx.label(`Steel wall and its systems: ${read.engineering}. SAMPLE values, not for construction.`);
+  },
+});
+```
+
+</details>
+
+## structural.steelShearWall
+
+Check one story of a sheathed steel stud shear wall, Type I or Type II, to AISI S400-15 E1, E2 or E6 (basis seismic) or S240-15 B5.2 (basis other). nominalPlf is typed in from the standard's table with the document, table, row and that row's limits; none is supplied here. Checks shape and framing limits, wall shear, chords, hold-downs, track anchorage, collector and, for blocked Type I walls of wood or steel, drift. The same check as calc struct.cfs_shear_wall.
+
+```ts
+steelShearWall(input: SteelShearWallInput): SteelShearWallResult
+```
+
+Topics: structural, cold-formed steel, light gauge, steel stud, metal stud, track, CFS, AISI S100, AISI S240, framing, header, jack stud, king stud, cripple, bridging, strap, punchout, service penetration, cut list, takeoff, roll former, commercial, residential, shear wall, Type I, Type II, perforated, sheathing, hold-down, collector, drift, AISI S400
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * One cold-formed steel wall carried all the way: its members, and everything
+ * around them that a wall needs before it is a design.
+ *
+ * A 28 ft bearing wall with a window, joists that miss its studs, uplift, a
+ * tall strap-braced bay and a sheathed panel.
+ *
+ * 1. A selected stud product: its maker's dimensions and strength stand in for
+ *    the generic section in the drawing, the checks and the takeoff. It is
+ *    marked unverified, so the acceptance says so.
+ * 2. The wall's systems (structural.steelWall, systems): joists landing on the
+ *    top track, head and sill track, the header as assembled, uplift, anchors
+ *    and two bracing panels. Places, heights and sections come from the wall.
+ * 3. A change to the wall: joists moved in line, and a taller uplift, each
+ *    worked out again.
+ * 4. The same calculations on their own: a joist over three supports with a
+ *    cantilever (structural.steelSpans), two studs as one column
+ *    (structural.steelBuiltUpColumn), a header (structural.steelHeader), a
+ *    track (structural.steelTrack), an uplift path (structural.steelUplift)
+ *    and a Type II shear wall (structural.steelShearWall), then a stud bent
+ *    both ways and one under load off its shear center (structural.steelMember).
+ * 5. The prescriptive standard for a whole house, with what is still missing.
+ *
+ * Loads, connection strengths and table values are SAMPLE numbers. The table
+ * values are not the standards': read those yourself and cite the row.
+ *
+ * Run it: `npm run example -- steel-stud-systems`.
+ */
+import { building, defineScript, structural, units } from "@permitzip/bim-script";
+
+const { ft, in: inch } = units;
+const IN = 25.4;
+const X0 = 1560 * 12;
+const Y0 = -520 * 12;
+const at = (xIn: number, yIn: number) => ({ x: inch(X0 + xIn), y: inch(Y0 + yIn) });
+const L = 336;
+const H = 109;
+const SAMPLE = "SAMPLE: stated by the engineer for this example";
+const NOT_A_TABLE = "SAMPLE, not a standard's value";
+
+/** ClarkDietrich's published stud and track, as far as this wall needs them. Compare with the current page before use. */
+const CATALOG = "ClarkDietrich structural stud and track pages, read 2026-12-26";
+const products = [
+  { designation: "600S162-54", maker: "ClarkDietrich", productId: "600S162-54 (50 ksi)", fyKsi: 50, fuKsi: 65, source: CATALOG, status: "unverified" as const, selected: true, dimensions: { webIn: 6, flangeIn: 1.625, lipIn: 0.5, thicknessIn: 0.0566, radiusIn: 0.0849 } },
+  { designation: "600T125-54", maker: "ClarkDietrich", productId: "600T125-54 (50 ksi)", fyKsi: 50, fuKsi: 65, source: CATALOG, status: "unverified" as const, selected: true, // The maker prints 6.198 in outside to outside. A track's web is given between its flanges.
+    dimensions: { webIn: 6.198 - 2 * 0.0566, flangeIn: 1.25, thicknessIn: 0.0566, radiusIn: 0.0849 } },
+];
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["wall", "opening", "component", "determination"] },
+  parameters: {},
+  notes: { publicNote: "Take one steel stud wall through its track, header, uplift, anchors and bracing panels from stated SAMPLE loads, and run the steel system calculations on their own." },
+  run(ctx) {
+    for (const [key, instrument, edition, name] of [["aisi_s100", "AISI S100", "2016", "AISI S100-16"], ["aisi_s240", "AISI S240", "2015", "AISI S240-15"]] as const) {
+      const has = ctx.model.ofKind("determination").some((d) => "determination" in d && (d.determination as { readonly key?: unknown }).key === `code_of_record.structural.${key}`);
+      if (!has) ctx.edit({
+        type: "record_determination", determinationId: `det-code-structural-${key}-sample`, subject: { kind: "model" }, key: `code_of_record.structural.${key}`, title: `Structural Code of Record: ${name} (SAMPLE)`, value: name,
+        inputs: [{ key: "instrument", value: instrument }, { key: "edition", value: edition }, { key: "source_reference", value: "SAMPLE record for this example; replace with the project's adoption record" }],
+        reasoning: "SAMPLE record so the example runs on a model with none. Not an adoption finding.", decidedBy: "Example script", decidedAt: "2026-12-26T00:00:00Z", edition, confidence: "low",
+      });
+    }
+    const level = building.level(ctx, { name: "CFS Systems Level", elevation: ft(0) });
+    const wall = building.wall(ctx, { level, from: at(0, 0), to: at(L, 0), thickness: inch(6.125), height: inch(H) });
+    building.wallOpening(ctx, { wall, along: inch(168), sill: inch(36), width: inch(48), height: inch(44), mark: "N1" });
+
+    // 1 and 2. The wall, its product and its systems.
+    const chord = { gravityLb: 800, leastGravityLb: 300, lyIn: 48, ltIn: 48, bracingSource: "SAMPLE: bridging at 48 in", end: { kind: "connector" as const, source: "SAMPLE: hold-down on each chord" } };
+    const spec = (joistsFromIn: number, upliftLb: number) => ({
+      wallId: wall, products,
+      layout: { stud: "600S162-54", track: "600T125-54", spacingMm: 16 * IN, bearing: "bearing" as const, header: "800S162-54", jacks: 1, kings: 1, punchouts: structural.steelPunchouts("standard", "600S162-54", products), bridging: { kind: "channel" as const, designation: "150U050-54", maxSpacingMm: 48 * IN } },
+      design: {
+        method: "ASD" as const, combination: "SAMPLE: D + L, and D + 0.6W taken together", loadSource: SAMPLE, fyKsi: 50, fuKsi: 65, trackFuKsi: 65, trackFyKsi: 50, materialSource: "SAMPLE: ASTM A1003 ST50H",
+        studAxialLb: 600, transversePsf: 18, servicePsf: 12, spanOver: 240, headerPlf: { "*": 450 }, headerServicePlf: { "*": 360 }, seat: { gapIn: 0.125, source: SAMPLE },
+        bracing: { perStudLb: 200, anchorLb: 1500, stiffnessLbPerIn: 2000, anchored: ["*"], source: SAMPLE },
+        separately: { connections: "SAMPLE: clip and sheathing screws, calculation C-4" },
+      },
+      systems: {
+        landing: { spacingMm: 16 * IN, firstMm: joistsFromIn * IN, loadLb: 120, source: "SAMPLE: joist reactions" },
+        openings: { bracedIn: "held" as const, bracingSource: "SAMPLE: board screwed to the track's legs at 12 in", end: { availableLb: 400, source: "SAMPLE: detail 2/S-900" } },
+        header: { assembly: "box" as const, detail: "SAMPLE: detail 4/S-900", topTrackFlanges: "down_over_header" as const, ends: { availableLb: 1600, source: "SAMPLE: detail 4/S-900" } },
+        uplift: {
+          combination: "SAMPLE: 0.6D + 0.6W", source: "SAMPLE: roof uplift less dead load", studLb: upliftLb, headerPlf: 60, offAnchorIn: 4,
+          screws: { size: "No. 10", diameterIn: 0.19, nominalShearLb: 1400, count: 2, edgeIn: 0.6, source: "SAMPLE, from no maker" }, opening: { headerTieLb: 500, holdDownLb: 900, kingNetAreaIn2: 0.3, source: "SAMPLE: detail 6/S-900" },
+        },
+        anchors: { spacingMm: 32 * IN, shearLb: 900, tensionLb: 1200, bearingLb: 4000, source: "SAMPLE: detail 5/S-900, least of anchor, concrete and washer" },
+        panels: [
+          {
+            kind: "strap" as const, name: "A", fromMm: 0, toMm: 48.8125 * IN, shearLb: 420, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, basis: "other" as const, chord: { ...chord, count: 1 as const },
+            strap: { widthIn: 2, thicknessIn: 0.0451, fyKsi: 33, fuKsi: 45, faces: 1 as const, source: "SAMPLE: 43 mil, Grade 33" }, strapEnd: { kind: "welded" as const, availableLb: 2500, source: "SAMPLE: detail 3/S-900" },
+            // Over twice as tall as long, so the chords bend as a frame with the top track lying flat between them.
+            frame: { topInertiaIn4: 0.05, topAreaIn2: 0.48, holdDownHeightIn: 10, source: "SAMPLE: top track, and a 10 in hold-down" },
+            holdDown: { availableLb: 3500, stretchIn: 0.1, source: "SAMPLE, from no maker" }, shearAnchorage: { availableLb: 1500, source: SAMPLE }, drift: { amplify: 1, limitIn: H / 200, source: "SAMPLE: height over 200" },
+          },
+          {
+            kind: "sheathed" as const, name: "B", fromMm: 239.1875 * IN, toMm: L * IN, shearLb: 1200, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, basis: "other" as const, chord: { ...chord, count: 1 as const },
+            sheathing: { material: "wood" as const, nominalPlf: 900, table: { document: NOT_A_TABLE, table: "SAMPLE table", row: "SAMPLE row, 6 in edges", maxAspect: 2, minMils: 33 }, blocked: true, edgeScrewIn: 6, stiffness: { thicknessIn: 0.4375, panel: "osb" as const, gKsi: 200, source: SAMPLE }, detail: "SAMPLE: detail 7/S-900" },
+            holdDown: { availableLb: 3500, stretchIn: 0.1, source: "SAMPLE, from no maker" }, shearAnchorage: { availableLb: 2000, source: SAMPLE }, collector: { share: 0.6, availableLb: 1500, source: SAMPLE }, drift: { amplify: 1, limitIn: H / 200, source: "SAMPLE: height over 200" },
+          },
+        ],
+      },
+    });
+    const framing = structural.steelWall(ctx, spec(5, 150));
+    const read = structural.steelWallOf(ctx, framing);
+    ctx.report("2. The wall", {
+      framed: read.complete, engineering: read.engineering, studs: read.members.filter((m) => m.role.endsWith("stud")).length,
+      checks: read.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), items: read.separate.map((i) => `${i.label}: ${i.status}, ${i.why}`), panels: read.panels.map((p) => `${p.name}: ${p.made}, ${p.status}, hold-down ${Math.round(p.holdDownLb ?? 0)} lb`), open: read.unresolved,
+    });
+    structural.acceptSteelWall(ctx, framing, { despite: "SAMPLE: products still to be compared with the maker's current sheets" });
+
+    // 3. The wall changes, and so does the answer.
+    const top = (r: ReturnType<typeof structural.steelWallOf>) => r.design.find((d) => d.target.startsWith("Top track"));
+    const before = top(read);
+    structural.steelWall(ctx, spec(0.8125, 150));
+    const inLine = structural.steelWallOf(ctx, framing);
+    structural.steelWall(ctx, spec(5, 1500));
+    const pulled = structural.steelWallOf(ctx, framing);
+    structural.steelWall(ctx, spec(5, 150));
+    ctx.report("3. Changes", {
+      joistsBetweenStuds: before?.why, joistsInLine: top(inLine)?.why, acceptanceThen: inLine.choice, tenTimesTheUplift: pulled.design.filter((d) => d.status === "over").map((d) => `${d.target}: ${d.why}`), putBack: structural.steelWallOf(ctx, framing).choice,
+    });
+
+    // 4. The calculations on their own.
+    const steel = { fyKsi: 50, fuKsi: 65, materialSource: "SAMPLE: ASTM A1003 ST50H", method: "ASD" as const, combination: "SAMPLE: D + L", loadSource: SAMPLE };
+    const say = (r: { readonly passes: boolean; readonly checks: readonly { readonly label: string; readonly ratio: number | null; readonly status: string }[] }) => `${r.passes ? "passes" : "does not pass"}: ${r.checks.map((c) => `${c.label} ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`).join(", ")}`;
+    const joist = structural.steelSpans({
+      ...steel, designation: "1000S162-54", spansFt: [12, 14], rightOverhangFt: 2, bearingIn: [1.5, 3.5, 3.5], steadyPlf: 13.3, patternPlf: 53.3, braces: { topIn: "held", bottomIn: 48, source: SAMPLE }, freeEndHeld: true, holdDown: { availableLb: 300, source: SAMPLE },
+      service: { steadyPlf: 0, patternPlf: 53.3, spanOver: 360, source: "SAMPLE: L/360" },
+    });
+    const pair = { ...steel, designation: "600S162-54", heightFt: 9, lyIn: 54, ltIn: 54, bracingSource: SAMPLE, axialLb: 9000, ends: { kind: "seated" as const, gapIn: 0.0625, source: SAMPLE } };
+    const together = structural.steelBuiltUpColumn({ ...pair, fasteners: { spacingIn: 12, availableLb: 900, source: "SAMPLE, from no maker" } });
+    const apart = structural.steelBuiltUpColumn({ ...pair, fasteners: { spacingIn: 48, availableLb: 900, source: "SAMPLE, from no maker" } });
+    const header = structural.steelHeader({ ...steel, designation: "1000S162-54", assembly: "box", detail: "SAMPLE: detail 4/S-900", spanFt: 6.25, uniformPlf: 450, bearingIn: 3, concentrated: { loadLb: 600, lengthIn: 1.625 }, topTrack: { thicknessIn: 0.0566, flangeIn: 1.25, flanges: "down_over_header" }, service: { uniformPlf: 600, spanOver: 360, source: SAMPLE } });
+    const track = structural.steelTrack({ ...steel, designation: "600T150-54", use: "between_studs", spanIn: 16, spans: 3, points: [{ atIn: 5, loadLb: 250 }] });
+    const uplift = structural.steelUplift({
+      method: "ASD", combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE, materialSource: SAMPLE, upliftLb: 220, stud: { designation: "600S162-54", fyKsi: 50, fuKsi: 65 }, track: { designation: "600T150-54", fyKsi: 50, fuKsi: 65 },
+      screws: { size: "No. 10", diameterIn: 0.19, nominalShearLb: 1400, count: 2, source: "SAMPLE, from no maker", edgeIn: 0.6 }, base: { kind: "track", anchorSpacingIn: 32, studSpacingIn: 16, offAnchorIn: 4, anchorLb: 1500, source: SAMPLE },
+    });
+    const perforated = structural.steelShearWall({
+      basis: "other", method: "ASD", type: "II", heightFt: 9, lengthFt: 16, segmentsFt: [5, 6], openingHeightFt: 4, shearLb: 2400, combination: "SAMPLE: 0.6D + 0.6W", loadSource: SAMPLE,
+      sheathing: { material: "wood", nominalPlf: 900, table: { document: NOT_A_TABLE, table: "SAMPLE table", row: "SAMPLE row, 6 in edges", maxAspect: 2, minMils: 33 }, blocked: true, edgeScrewIn: 6, detail: "SAMPLE: detail 7/S-900" }, framing: { stud: "600S162-54", track: "600T125-54", fyKsi: 50, spacingIn: 16 },
+      chord: { ...chord, designation: "600S162-54", count: 2, fyKsi: 50, fuKsi: 65, materialSource: SAMPLE }, holdDown: { availableLb: 4500, stretchIn: 0.1, source: SAMPLE }, shearAnchorage: { availableLb: 4000, source: SAMPLE }, collector: { share: 0.5, availableLb: 2000, source: SAMPLE }, anchorageUplift: { availablePlf: 500, source: SAMPLE },
+    });
+    const stud = { ...steel, designation: "600S162-54", lengthFt: 9, lyIn: 54, ltIn: 54, bracingSource: SAMPLE, uniformPlf: 24, service: { uniformPlf: 16, spanOver: 240, source: SAMPLE }, end: { kind: "connector" as const, source: SAMPLE } };
+    const bothWays = structural.steelMember({ ...stud, axialLb: 800, weakAxis: { uniformPlf: 5, spanIn: 54, compresses: "lips", servicePlf: 5, source: SAMPLE } });
+    const offCenter = structural.steelMember({ ...stud, axialLb: 0, twist: { offsetIn: 0.8, source: SAMPLE } });
+    ctx.report("4. On their own", {
+      joist: say(joist), columnTiedAt12: `${together.acts}, ${say(together)}`, columnTiedAt48: `${apart.acts}: ${apart.why[0] ?? ""}`, header: say(header), track: say(track), uplift: say(uplift),
+      typeTwoWall: `opening factor ${perforated.openingFactor.toFixed(3)}, ${say(perforated)}`, studBothWays: say(bothWays), studOffCenter: say(offCenter),
+    });
+
+    // 5. The prescriptive standard. It says what is missing, and a value outside a limit ends it.
+    const house = {
+      scope: ["walls", "floors"] as const, stories: 2, storyHeightFt: 9.1, studLengthFt: H / 12, meanRoofHeightFt: 24, wind: { mph: 115, exposure: "B" as const }, groundSnowPsf: 25, seismicCategory: "B" as const, floorDeadPsf: 10, floorLivePsf: 40, roofDeadPsf: 12, wallDeadPsf: 10, roofSlopePer12: 6,
+      members: [{ member: "First floor studs", requiredMils: 43, providedMils: 54, source: "SAMPLE: the table for these loads, read by the engineer", designation: "550S162-54", fyKsi: 50, trackMils: 54 }],
+      spans: [{ member: "Floor joists", use: "floor_joist" as const, table: "SAMPLE: table D3-1", row: "SAMPLE: 16 in, 40 psf", spanFt: 14, bearing: { lengthIn: 1.5, interior: false }, allowed: [{ designation: "800S162-54", spanFt: 13 }, { designation: "1000S162-43", spanFt: 14.5 }, { designation: "1000S162-54", spanFt: 17 }] }],
+    };
+    const first = structural.steelPrescriptive(house);
+    ctx.report("5. Prescriptive", { verdict: first.verdict, joist: first.picks[0]?.lightest, missing: first.missing, withFourStories: structural.steelPrescriptive({ ...house, stories: 4 }).verdict });
+    ctx.label(`Steel wall and its systems: ${read.engineering}. SAMPLE values, not for construction.`);
+  },
+});
+```
+
+</details>
+
 ## structural.steelPrescriptive
 
-Say whether a building is inside the limits AISI S230-19 sets for prescriptive steel framing (stories, heights, wind, snow, seismic category, loads, roof slope), and whether the thicknesses the engineer read from its tables are met. Outside any limit, the answer is an engineered design. The standard's tables are not included. The same check as calc struct.cfs_prescriptive.
+Say whether a building is inside the limits AISI S230-19 sets for prescriptive steel framing (stories, heights, wind, snow, seismic category, loads, roof slope, and the further limits for high seismic and high wind areas), and whether the thicknesses and spans the engineer read from its tables are met. scope adds floors and roof to the walls. picks names the lightest section long enough for each span, and missing lists what is still to state. Outside any limit, the answer is an engineered design. The standard's tables are not included. The same check as calc struct.cfs_prescriptive.
 
 ```ts
 steelPrescriptive(input: SteelPrescriptiveInput): SteelPrescriptiveResult
@@ -8008,7 +9095,7 @@ export default defineScript({
 
 ## structural.steelRollFormers
 
-Published figures for roll formers by FRAMECAD, Howick, Scottsdale and Pinnacle, with their sources and, in read, the day a row was read from its maker's page. Every one is unverified, and record is what structural.steelWall takes as rollFormer. What a maker doesn't publish is left out, so a section it might make reads unknown.
+Published figures for roll formers by FRAMECAD, Howick, Scottsdale and Pinnacle, with their sources and, in read, the day a row was read from its maker's page. tooling says what one machine is set up to make out of its range, and thicknessBasis whether the thickness counts the coating. Every one is unverified, and record is what structural.steelWall takes as rollFormer. What a maker doesn't publish is left out, so a section it might make reads unknown.
 
 ```ts
 steelRollFormers(): SteelRollFormerRow[]
@@ -8175,7 +9262,7 @@ export default defineScript({
 A common punchout pattern for a stud, for layout.punchouts: standard (1-1/2 in x 4 in at 24 in) or largest (the most AISI S240-20 lets a mill leave unreinforced). Makers differ: compare it with the maker's sheet.
 
 ```ts
-steelPunchouts(preset: "standard" | "largest", stud: string): NonNullable<SteelWallSpec["layout"]["punchouts"]>
+steelPunchouts(preset: "standard" | "largest", stud: string, products?: SteelWallSpec["products"]): NonNullable<SteelWallSpec["layout"]["punchouts"]>
 ```
 
 Topics: structural, cold-formed steel, light gauge, steel stud, metal stud, track, CFS, AISI S100, AISI S240, framing, header, jack stud, king stud, cripple, bridging, strap, punchout, service penetration, cut list, takeoff, roll former, commercial, residential
@@ -8336,13 +9423,13 @@ export default defineScript({
 
 ## structural.foundationDepth
 
-State a review of how deep footings bear below the ground, and of the anchor bolts through sill plates. frost: { depthIn, status, source }; only status confirmed is a criterion, and an informational depth (a state climate table) checks nothing. minimum: { depthIn, source }, or left out to use IRC 2021 R403.1.4 where that is the confirmed Code of Record. grade: { surfaces } names one or two ground surfaces (finished and undisturbed; the lower counts) or { elevationIn, source }. footings: [{ id, place: exterior or interior, grade?, exception?: { kind, source } }]. jurisdiction and geotechnical are reported when missing. anchors: { rule: "irc" (R403.1.6) or your own spacing and end distances with a source, diameterIn, embedIn, walls: framed wall ids }. It moves no footing. Returns the review's id.
+State a review of how deep footings bear below the ground, and of the anchor bolts through sill plates. frost: { depthIn, status, source }; only status confirmed is a criterion, and an informational depth (a state climate table) checks nothing. minimum: { depthIn, source }, or left out to use IRC 2021 R403.1.4 where that is the confirmed Code of Record. grade: { surfaces } names one or two ground surfaces (finished and undisturbed; the lower counts) or { elevationIn, source }. footings: [{ id, place: exterior or interior, grade?, exception?: { kind, source }, slopeAlternate? }]. An insulated_shallow exception gives depthIn, still checked; accessory_light_frame and accessory_other give areaFt2 and eaveFt, held to IRC 2021 R403.1.4.1. Slopes steeper than 1 in 3 are read from the ground surfaces against R403.1.7. A footing within 20 ft that is neither listed nor in leftOut: [{ id, reason }] is reported. anchors: { rule: "irc" (R403.1.6) or your own spacing and end distances with a source, diameterIn, embedIn, walls: framed wall ids, stockFt?, short?, washer?, seismic?: { category, townhouse, stories, source }, monolithic?, design?, loads? }. design (concrete strength, bolt kind and steel, head or hook, plate species) with loads (factored and service, on each foot of plate, by wall) checks every bolt where it stands to ACI 318-19 chapter 17 and the NDS 2018; post-installed kinds need their evaluation report. Bolts under a wall that stands on block are read from that wall's masonry design. It moves no footing. Returns the review's id.
 
 ```ts
 foundationDepth(ctx: ScriptContext, spec: FoundationDepthSpec): string
 ```
 
-Topics: structural, foundation, frost depth, frost line, embedment, footing depth, depth below grade, terrain, grade, anchor bolt, sill plate, sill anchorage, IRC, residential
+Topics: structural, foundation, frost depth, frost line, embedment, footing depth, depth below grade, terrain, grade, anchor bolt, sill plate, sill anchorage, slope setback, plate washer, concrete breakout, ACI 318, NDS, IRC, residential
 
 <details><summary>Example script</summary>
 
@@ -8359,13 +9446,15 @@ Topics: structural, foundation, frost depth, frost line, embedment, footing dept
  * 3. A frost depth from a state table is for information only: it checks nothing.
  * 4. A confirmed 22 in frost depth, to see which footings are too shallow.
  * 5. The confirmed 18 in frost depth, the least depth in IRC 2021 R403.1.4,
- *    an exception for the inside pad, and sill bolts by R403.1.6.
+ *    an exception for the inside pad, and sill bolts by R403.1.6, in plates
+ *    cut to 16 ft, each bolt checked where it stands to ACI 318-19 and the NDS.
+ * 6. What a bank close to the south wall, and twice the shear, would show.
  *
  * Every depth and source is a SAMPLE, not a design. Nothing is moved.
  *
  * Run it: `npm run example -- foundation-frost-depth`.
  */
-import { building, civil, defineScript, structural, units, type FoundationDepthSpec } from "@permitzip/bim-script";
+import { building, civil, defineScript, structural, units, type FoundationDepthInfo, type FoundationDepthSpec } from "@permitzip/bim-script";
 
 const { ft, in: inch } = units;
 const X0 = 1700;
@@ -8405,6 +9494,11 @@ export default defineScript({
     const ground = (id: string, name: string, role: "existing" | "proposed", west: number, east: number) => civil.buildGradingSurface(ctx, {
       id, name, role, level, featureLineIds: [], spotPoints: ([[-10, -10, west], [38, -10, east], [38, 30, east], [-10, 30, west]] as const).map(([x, y, z]) => ({ ...at(x, y), elevation: inch(z) })),
     });
+    // The same finished ground falling 12 ft at 1 in 1 from a foot south of the south wall. Used in step 6 alone.
+    const banked = civil.buildGradingSurface(ctx, {
+      id: "gs-frost-banked", name: "Finished ground with a bank", role: "proposed", level, featureLineIds: [],
+      spotPoints: [-60, 90].flatMap((x) => ([[-60, -150], [-13, -150], [-1, -6], [80, -6]] as const).map(([y, z]) => ({ ...at(x, y), elevation: inch(z) }))),
+    });
     const undisturbed = ground("gs-frost-undisturbed", "Undisturbed ground", "existing", -3, -13);
     const finished = ground("gs-frost-finished", "Finished ground", "proposed", -6, -6);
 
@@ -8413,6 +9507,8 @@ export default defineScript({
     const spec: FoundationDepthSpec = {
       jurisdiction: "SAMPLE County", grade: { surfaces: [undisturbed, finished] },
       footings: strips.map((id) => ({ id, place: "exterior" as const })),
+      // The pad inside is left out here on purpose. A footing nearby that is neither listed nor left out is reported.
+      leftOut: [{ id: laid.made.pads[post] ?? "", reason: "SAMPLE: reviewed in step 5" }],
       frost: { depthIn: 24, status: "informational", source: "SAMPLE: a state-wide climate table" },
     };
     const review = structural.foundationDepth(ctx, spec);
@@ -8432,14 +9528,33 @@ export default defineScript({
     report("4. If the confirmed frost depth were 22 in");
 
     // 5. The review as it stands, with the inside pad and the sill bolts.
-    structural.foundationDepth(ctx, {
-      ...spec, id: review, frost: { depthIn: 18, status: "confirmed", source: "SAMPLE: building official, by letter" }, geotechnical: "SAMPLE: soil report 0000",
-      footings: [...spec.footings, { id: laid.made.pads[post] ?? "", place: "interior", exception: { kind: "heated_space", source: "SAMPLE: the engineer's statement that this space stays heated" } }],
-      anchors: { rule: "irc", diameterIn: 0.5, embedIn: 7, walls },
+    const sample = { combination: "SAMPLE: 1.2D + 1.0W + L", source: "SAMPLE: the lateral design" }, service = { combination: "SAMPLE: D + 0.6W", source: "SAMPLE: the lateral design" };
+    const anchors = (alongPlf: number): NonNullable<FoundationDepthSpec["anchors"]> => ({
+      rule: "irc", diameterIn: 0.5, embedIn: 7, walls, stockFt: 16,
+      washer: { widthIn: 3, lengthIn: 3, thicknessIn: 0.229, holeIn: 0.5625 }, seismic: { category: "B", stories: 1, source: "SAMPLE: ground motion report" },
+      design: { fcPsi: 3000, kind: "headed", fyPsi: 36_000, fuPsi: 58_000, ductile: true, headAreaIn2: 0.291, plate: { specificGravity: 0.5, fcPerpPsi: 625, source: "SAMPLE: stamped lumber grade", cd: 1.6 } },
+      loads: [{ walls, strength: { alongPlf, acrossPlf: 60, ...sample }, service: { alongPlf: alongPlf * 0.6, acrossPlf: 36, ...service } }],
     });
+    const final: FoundationDepthSpec = {
+      ...spec, id: review, leftOut: undefined, frost: { depthIn: 18, status: "confirmed", source: "SAMPLE: building official, by letter" }, geotechnical: "SAMPLE: soil report 0000",
+      footings: [...spec.footings, { id: laid.made.pads[post] ?? "", place: "interior", exception: { kind: "heated_space", source: "SAMPLE: the engineer's statement that this space stays heated" } }],
+      anchors: anchors(250),
+    };
+    structural.foundationDepth(ctx, final);
     const r = report("5. The confirmed frost depth, 18 in");
     const names: Readonly<Record<string, string>> = { [south]: "south", [east]: "east", [north]: "north", [west]: "west" };
     ctx.report("5. Sill bolts", { rule: r.boltRule, plates: r.plates.map((p) => `${names[p.wall] ?? p.wall}, ${inches(p.length)} plate: ${p.why ?? `${p.bolts} bolts, widest gap ${inches(p.widestGap)}`}`), inConcrete: `${r.bolts.filter((b) => b.into !== null).length} of ${r.bolts.length}` });
+    const worst = (x: FoundationDepthInfo) => x.bolts.flatMap((bolt) => bolt.checks).filter((c) => c.ratio !== null).sort((c, d) => (d.ratio ?? 0) - (c.ratio ?? 0))[0];
+    const said = (x: FoundationDepthInfo) => { const c = worst(x); return c ? `${c.label}: ${(c.ratio ?? 0).toFixed(2)} of its strength (${c.clause})` : "none checked"; };
+    ctx.report("5. The bolt nearest its limit", said(r));
+
+    // 6. Two things that don't pass, then the review put back.
+    structural.foundationDepth(ctx, { ...final, grade: { surfaces: [banked] }, anchors: anchors(500) });
+    const wrong = structural.foundationDepthOf(ctx, review);
+    ctx.report("6. With a bank by the south wall and twice the shear", {
+      slopes: wrong.footings.filter((f) => f.slope.status !== "not_applicable").map((f) => `${f.mark}: ${f.slope.status}. ${f.slope.why}`), bolt: said(wrong),
+    });
+    structural.foundationDepth(ctx, final);
     ctx.label(`Foundation depth: ${r.footings.length} footings and ${r.bolts.length} sill bolts. SAMPLE depths, not for construction.`);
   },
 });
@@ -8449,7 +9564,7 @@ export default defineScript({
 
 ## structural.foundationDepthOf
 
-Read a foundation depth review as the model is now: for each footing its bottom, the lowest ground beside it, its depth, and the frost and least depths as met, short, excepted, not_applicable or not_checked with the reason; for each sill plate its bolts, widest gap or why it has none; each bolt's place and the concrete under it; and what is missing. complete means everything listed was checked, not that it passed.
+Read a foundation depth review as the model is now: for each footing its bottom, the lowest ground beside it, its depth, and the frost and least depths as met, short, excepted, not_applicable or not_checked with the reason; its slope reading and the nearest ground from the side; for each sill plate its bolts, widest gap or why it has none, and byMasonry where they are in block; plateJoints; each bolt's place, the concrete under it and its checks (key, demand, capacity, ratio, clause); unreviewed footings nearby; and what is missing. complete means every depth and bolt listed was checked, not that it passed. A slope past the ground given shows in slope.status.
 
 ```ts
 foundationDepthOf(ctx: ScriptContext, id: string): FoundationDepthInfo
@@ -8472,13 +9587,15 @@ Topics: structural, foundation, frost depth, embedment, footing depth, anchor bo
  * 3. A frost depth from a state table is for information only: it checks nothing.
  * 4. A confirmed 22 in frost depth, to see which footings are too shallow.
  * 5. The confirmed 18 in frost depth, the least depth in IRC 2021 R403.1.4,
- *    an exception for the inside pad, and sill bolts by R403.1.6.
+ *    an exception for the inside pad, and sill bolts by R403.1.6, in plates
+ *    cut to 16 ft, each bolt checked where it stands to ACI 318-19 and the NDS.
+ * 6. What a bank close to the south wall, and twice the shear, would show.
  *
  * Every depth and source is a SAMPLE, not a design. Nothing is moved.
  *
  * Run it: `npm run example -- foundation-frost-depth`.
  */
-import { building, civil, defineScript, structural, units, type FoundationDepthSpec } from "@permitzip/bim-script";
+import { building, civil, defineScript, structural, units, type FoundationDepthInfo, type FoundationDepthSpec } from "@permitzip/bim-script";
 
 const { ft, in: inch } = units;
 const X0 = 1700;
@@ -8518,6 +9635,11 @@ export default defineScript({
     const ground = (id: string, name: string, role: "existing" | "proposed", west: number, east: number) => civil.buildGradingSurface(ctx, {
       id, name, role, level, featureLineIds: [], spotPoints: ([[-10, -10, west], [38, -10, east], [38, 30, east], [-10, 30, west]] as const).map(([x, y, z]) => ({ ...at(x, y), elevation: inch(z) })),
     });
+    // The same finished ground falling 12 ft at 1 in 1 from a foot south of the south wall. Used in step 6 alone.
+    const banked = civil.buildGradingSurface(ctx, {
+      id: "gs-frost-banked", name: "Finished ground with a bank", role: "proposed", level, featureLineIds: [],
+      spotPoints: [-60, 90].flatMap((x) => ([[-60, -150], [-13, -150], [-1, -6], [80, -6]] as const).map(([y, z]) => ({ ...at(x, y), elevation: inch(z) }))),
+    });
     const undisturbed = ground("gs-frost-undisturbed", "Undisturbed ground", "existing", -3, -13);
     const finished = ground("gs-frost-finished", "Finished ground", "proposed", -6, -6);
 
@@ -8526,6 +9648,8 @@ export default defineScript({
     const spec: FoundationDepthSpec = {
       jurisdiction: "SAMPLE County", grade: { surfaces: [undisturbed, finished] },
       footings: strips.map((id) => ({ id, place: "exterior" as const })),
+      // The pad inside is left out here on purpose. A footing nearby that is neither listed nor left out is reported.
+      leftOut: [{ id: laid.made.pads[post] ?? "", reason: "SAMPLE: reviewed in step 5" }],
       frost: { depthIn: 24, status: "informational", source: "SAMPLE: a state-wide climate table" },
     };
     const review = structural.foundationDepth(ctx, spec);
@@ -8545,14 +9669,33 @@ export default defineScript({
     report("4. If the confirmed frost depth were 22 in");
 
     // 5. The review as it stands, with the inside pad and the sill bolts.
-    structural.foundationDepth(ctx, {
-      ...spec, id: review, frost: { depthIn: 18, status: "confirmed", source: "SAMPLE: building official, by letter" }, geotechnical: "SAMPLE: soil report 0000",
-      footings: [...spec.footings, { id: laid.made.pads[post] ?? "", place: "interior", exception: { kind: "heated_space", source: "SAMPLE: the engineer's statement that this space stays heated" } }],
-      anchors: { rule: "irc", diameterIn: 0.5, embedIn: 7, walls },
+    const sample = { combination: "SAMPLE: 1.2D + 1.0W + L", source: "SAMPLE: the lateral design" }, service = { combination: "SAMPLE: D + 0.6W", source: "SAMPLE: the lateral design" };
+    const anchors = (alongPlf: number): NonNullable<FoundationDepthSpec["anchors"]> => ({
+      rule: "irc", diameterIn: 0.5, embedIn: 7, walls, stockFt: 16,
+      washer: { widthIn: 3, lengthIn: 3, thicknessIn: 0.229, holeIn: 0.5625 }, seismic: { category: "B", stories: 1, source: "SAMPLE: ground motion report" },
+      design: { fcPsi: 3000, kind: "headed", fyPsi: 36_000, fuPsi: 58_000, ductile: true, headAreaIn2: 0.291, plate: { specificGravity: 0.5, fcPerpPsi: 625, source: "SAMPLE: stamped lumber grade", cd: 1.6 } },
+      loads: [{ walls, strength: { alongPlf, acrossPlf: 60, ...sample }, service: { alongPlf: alongPlf * 0.6, acrossPlf: 36, ...service } }],
     });
+    const final: FoundationDepthSpec = {
+      ...spec, id: review, leftOut: undefined, frost: { depthIn: 18, status: "confirmed", source: "SAMPLE: building official, by letter" }, geotechnical: "SAMPLE: soil report 0000",
+      footings: [...spec.footings, { id: laid.made.pads[post] ?? "", place: "interior", exception: { kind: "heated_space", source: "SAMPLE: the engineer's statement that this space stays heated" } }],
+      anchors: anchors(250),
+    };
+    structural.foundationDepth(ctx, final);
     const r = report("5. The confirmed frost depth, 18 in");
     const names: Readonly<Record<string, string>> = { [south]: "south", [east]: "east", [north]: "north", [west]: "west" };
     ctx.report("5. Sill bolts", { rule: r.boltRule, plates: r.plates.map((p) => `${names[p.wall] ?? p.wall}, ${inches(p.length)} plate: ${p.why ?? `${p.bolts} bolts, widest gap ${inches(p.widestGap)}`}`), inConcrete: `${r.bolts.filter((b) => b.into !== null).length} of ${r.bolts.length}` });
+    const worst = (x: FoundationDepthInfo) => x.bolts.flatMap((bolt) => bolt.checks).filter((c) => c.ratio !== null).sort((c, d) => (d.ratio ?? 0) - (c.ratio ?? 0))[0];
+    const said = (x: FoundationDepthInfo) => { const c = worst(x); return c ? `${c.label}: ${(c.ratio ?? 0).toFixed(2)} of its strength (${c.clause})` : "none checked"; };
+    ctx.report("5. The bolt nearest its limit", said(r));
+
+    // 6. Two things that don't pass, then the review put back.
+    structural.foundationDepth(ctx, { ...final, grade: { surfaces: [banked] }, anchors: anchors(500) });
+    const wrong = structural.foundationDepthOf(ctx, review);
+    ctx.report("6. With a bank by the south wall and twice the shear", {
+      slopes: wrong.footings.filter((f) => f.slope.status !== "not_applicable").map((f) => `${f.mark}: ${f.slope.status}. ${f.slope.why}`), bolt: said(wrong),
+    });
+    structural.foundationDepth(ctx, final);
     ctx.label(`Foundation depth: ${r.footings.length} footings and ${r.bolts.length} sill bolts. SAMPLE depths, not for construction.`);
   },
 });
@@ -8585,13 +9728,15 @@ Topics: structural, foundation, frost depth, anchor bolt
  * 3. A frost depth from a state table is for information only: it checks nothing.
  * 4. A confirmed 22 in frost depth, to see which footings are too shallow.
  * 5. The confirmed 18 in frost depth, the least depth in IRC 2021 R403.1.4,
- *    an exception for the inside pad, and sill bolts by R403.1.6.
+ *    an exception for the inside pad, and sill bolts by R403.1.6, in plates
+ *    cut to 16 ft, each bolt checked where it stands to ACI 318-19 and the NDS.
+ * 6. What a bank close to the south wall, and twice the shear, would show.
  *
  * Every depth and source is a SAMPLE, not a design. Nothing is moved.
  *
  * Run it: `npm run example -- foundation-frost-depth`.
  */
-import { building, civil, defineScript, structural, units, type FoundationDepthSpec } from "@permitzip/bim-script";
+import { building, civil, defineScript, structural, units, type FoundationDepthInfo, type FoundationDepthSpec } from "@permitzip/bim-script";
 
 const { ft, in: inch } = units;
 const X0 = 1700;
@@ -8631,6 +9776,11 @@ export default defineScript({
     const ground = (id: string, name: string, role: "existing" | "proposed", west: number, east: number) => civil.buildGradingSurface(ctx, {
       id, name, role, level, featureLineIds: [], spotPoints: ([[-10, -10, west], [38, -10, east], [38, 30, east], [-10, 30, west]] as const).map(([x, y, z]) => ({ ...at(x, y), elevation: inch(z) })),
     });
+    // The same finished ground falling 12 ft at 1 in 1 from a foot south of the south wall. Used in step 6 alone.
+    const banked = civil.buildGradingSurface(ctx, {
+      id: "gs-frost-banked", name: "Finished ground with a bank", role: "proposed", level, featureLineIds: [],
+      spotPoints: [-60, 90].flatMap((x) => ([[-60, -150], [-13, -150], [-1, -6], [80, -6]] as const).map(([y, z]) => ({ ...at(x, y), elevation: inch(z) }))),
+    });
     const undisturbed = ground("gs-frost-undisturbed", "Undisturbed ground", "existing", -3, -13);
     const finished = ground("gs-frost-finished", "Finished ground", "proposed", -6, -6);
 
@@ -8639,6 +9789,8 @@ export default defineScript({
     const spec: FoundationDepthSpec = {
       jurisdiction: "SAMPLE County", grade: { surfaces: [undisturbed, finished] },
       footings: strips.map((id) => ({ id, place: "exterior" as const })),
+      // The pad inside is left out here on purpose. A footing nearby that is neither listed nor left out is reported.
+      leftOut: [{ id: laid.made.pads[post] ?? "", reason: "SAMPLE: reviewed in step 5" }],
       frost: { depthIn: 24, status: "informational", source: "SAMPLE: a state-wide climate table" },
     };
     const review = structural.foundationDepth(ctx, spec);
@@ -8658,14 +9810,33 @@ export default defineScript({
     report("4. If the confirmed frost depth were 22 in");
 
     // 5. The review as it stands, with the inside pad and the sill bolts.
-    structural.foundationDepth(ctx, {
-      ...spec, id: review, frost: { depthIn: 18, status: "confirmed", source: "SAMPLE: building official, by letter" }, geotechnical: "SAMPLE: soil report 0000",
-      footings: [...spec.footings, { id: laid.made.pads[post] ?? "", place: "interior", exception: { kind: "heated_space", source: "SAMPLE: the engineer's statement that this space stays heated" } }],
-      anchors: { rule: "irc", diameterIn: 0.5, embedIn: 7, walls },
+    const sample = { combination: "SAMPLE: 1.2D + 1.0W + L", source: "SAMPLE: the lateral design" }, service = { combination: "SAMPLE: D + 0.6W", source: "SAMPLE: the lateral design" };
+    const anchors = (alongPlf: number): NonNullable<FoundationDepthSpec["anchors"]> => ({
+      rule: "irc", diameterIn: 0.5, embedIn: 7, walls, stockFt: 16,
+      washer: { widthIn: 3, lengthIn: 3, thicknessIn: 0.229, holeIn: 0.5625 }, seismic: { category: "B", stories: 1, source: "SAMPLE: ground motion report" },
+      design: { fcPsi: 3000, kind: "headed", fyPsi: 36_000, fuPsi: 58_000, ductile: true, headAreaIn2: 0.291, plate: { specificGravity: 0.5, fcPerpPsi: 625, source: "SAMPLE: stamped lumber grade", cd: 1.6 } },
+      loads: [{ walls, strength: { alongPlf, acrossPlf: 60, ...sample }, service: { alongPlf: alongPlf * 0.6, acrossPlf: 36, ...service } }],
     });
+    const final: FoundationDepthSpec = {
+      ...spec, id: review, leftOut: undefined, frost: { depthIn: 18, status: "confirmed", source: "SAMPLE: building official, by letter" }, geotechnical: "SAMPLE: soil report 0000",
+      footings: [...spec.footings, { id: laid.made.pads[post] ?? "", place: "interior", exception: { kind: "heated_space", source: "SAMPLE: the engineer's statement that this space stays heated" } }],
+      anchors: anchors(250),
+    };
+    structural.foundationDepth(ctx, final);
     const r = report("5. The confirmed frost depth, 18 in");
     const names: Readonly<Record<string, string>> = { [south]: "south", [east]: "east", [north]: "north", [west]: "west" };
     ctx.report("5. Sill bolts", { rule: r.boltRule, plates: r.plates.map((p) => `${names[p.wall] ?? p.wall}, ${inches(p.length)} plate: ${p.why ?? `${p.bolts} bolts, widest gap ${inches(p.widestGap)}`}`), inConcrete: `${r.bolts.filter((b) => b.into !== null).length} of ${r.bolts.length}` });
+    const worst = (x: FoundationDepthInfo) => x.bolts.flatMap((bolt) => bolt.checks).filter((c) => c.ratio !== null).sort((c, d) => (d.ratio ?? 0) - (c.ratio ?? 0))[0];
+    const said = (x: FoundationDepthInfo) => { const c = worst(x); return c ? `${c.label}: ${(c.ratio ?? 0).toFixed(2)} of its strength (${c.clause})` : "none checked"; };
+    ctx.report("5. The bolt nearest its limit", said(r));
+
+    // 6. Two things that don't pass, then the review put back.
+    structural.foundationDepth(ctx, { ...final, grade: { surfaces: [banked] }, anchors: anchors(500) });
+    const wrong = structural.foundationDepthOf(ctx, review);
+    ctx.report("6. With a bank by the south wall and twice the shear", {
+      slopes: wrong.footings.filter((f) => f.slope.status !== "not_applicable").map((f) => `${f.mark}: ${f.slope.status}. ${f.slope.why}`), bolt: said(wrong),
+    });
+    structural.foundationDepth(ctx, final);
     ctx.label(`Foundation depth: ${r.footings.length} footings and ${r.bolts.length} sill bolts. SAMPLE depths, not for construction.`);
   },
 });
@@ -8675,7 +9846,7 @@ export default defineScript({
 
 ## structural.masonryWall
 
-Build a straight wall in reinforced concrete masonry (CMU). layout states the unit (nominalThicknessIn, faceShellIn, webIn, source, status), bearing (bearing or non_bearing: never assumed), grout (solid or partial), and optionally vertical bars, jambCells, bondBeams, lintel, openings by id, supportId (the footing or wall under it), dowels, aboveId and anchors (a framed wall on top), lapIn, longestBarFt, densities and wastePct. vertical: "preliminary" lays No. 5 at 48 in, marked as chosen by nobody. A lintel is masonry or precast (product, source, capacityPlf as its maker states it). cornerBars carries bond beams round a corner, beamHooks says shear bars are hooked, junctions says how a wall that meets this one is tied or kept apart. Dowels are laid only over what carries the wall, and anchors only under the wall above. design states strengths and factored loads with sources, strips the width beside an opening that takes its load, and separately where the base, the top, anchors, movement joints and the lateral system are worked out. Units, cuts and bars follow the wall and its openings. A wall framed in wood or steel is refused. Returns the set's id.
+Build a straight wall in reinforced concrete masonry (CMU). layout states the unit (nominalThicknessIn, faceShellIn, webIn, source, status), bearing (bearing or non_bearing: never assumed), grout (solid or partial), and optionally vertical bars, jambCells, bondBeams, lintel, openings by id, supportId (the footing or wall under it), dowels, aboveId and anchors (a framed wall on top), lapIn, longestBarFt, densities and wastePct. vertical: "preliminary" lays No. 5 at 48 in, marked as chosen by nobody. A lintel is masonry or precast (product, source, capacityPlf as its maker states it). cornerBars carries bond beams round a corner, beamHooks says shear bars are hooked, junctions says how a wall that meets this one is tied or kept apart. Dowels are laid only over what carries the wall, and anchors only under the wall above. design states strengths and factored loads with sources, strips the width beside an opening that takes its load, and separately where the base, the top, anchors, movement joints and the lateral system are worked out. layout also takes movementJoints, halfHigh courses, bond: "stack", jointReinforcement (never counted for strength), steps in the base and a veneer. Curved walls, corners that aren't square and three masonry walls at a point are refused. design works by strength or allowable stress, takes anchors, base and junctions to work out bolts, dowels in the modeled footing and walls that share load, and unreinforced for a wall with no bars. Units, cuts and bars follow the wall and its openings. A wall framed in wood or steel is refused. Returns the set's id.
 
 ```ts
 masonryWall(ctx: ScriptContext, spec: MasonryWallSpec): string
@@ -8693,7 +9864,9 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *
  * A 24 ft x 16 ft garage in 8 in concrete masonry, 10 ft high. The south wall
  * has a door and a window, the west wall a window under a precast lintel. The
- * east wall is 4 ft of masonry with a wood wall bolted on top.
+ * east wall is 4 ft of masonry with a wood wall bolted on top. The north wall
+ * has a movement joint, joint reinforcement, brick outside and a short masonry
+ * wall tied to its inside face.
  *
  * 1. Record: TMS 402-16, a SAMPLE one where the model has none. Without it the
  *    walls are laid and nothing is checked.
@@ -8701,8 +9874,14 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *    lines, so their outside faces land on the 8 in module.
  * 3. Masonry (structural.masonryWall): the engineer states units, grout,
  *    bars, lintels, support, bearing and loads. Units and cuts follow.
- *    masonryModule gives the sizes that need no cut unit.
- * 4. A lintel, a taller wall and a special shear wall compared
+ *    masonryModule gives the sizes that need no cut unit. The north wall's
+ *    dowels are worked out in its footing, clear of the footing's bars, the
+ *    east wall's bolts under the plate, and the junction with the short wall.
+ *    Each lintel has a mark (ML1 to ML3). Tags in the elevations and one lintel
+ *    schedule read its size, bearing and bars from the lintel as laid
+ *    (structural.tagMasonryLintels).
+ * 4. A lintel, a taller wall and a special shear wall by strength design, then
+ *    a lintel by allowable stress and a wall with no bars
  *    (structural.masonryCheck).
  * 5. The south wall is accepted (structural.acceptMasonryWall). It takes
  *    a reason, because the unit is not compared with its maker yet. More wind
@@ -8712,9 +9891,9 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *
  * Run it: `npm run example -- reinforced-masonry-walls`.
  */
-import { building, defineScript, structural, units } from "@permitzip/bim-script";
+import { building, defineScript, documents, structural, units } from "@permitzip/bim-script";
 
-const { ft, in: inch } = units;
+const { ft, in: inch, mm } = units;
 const IN = 25.4;
 // Away from anything else, so it also runs on a model that already has a building (the Showcase).
 const X0 = 1500 * 12;
@@ -8724,11 +9903,13 @@ const at = (xIn: number, yIn: number) => ({ x: inch(X0 + xIn), y: inch(Y0 + yIn)
 const W = 287.625;
 const D = 191.625;
 const T = 7.625 / 2;
+/** The short wall inside, by its middle. */
+const INSIDE = 99.8125;
 const SAMPLE = "SAMPLE: stated by the engineer for this example";
 
 export default defineScript({
   kind: "layout",
-  reads: { levels: true, kinds: ["wall", "opening", "slab", "beam", "column", "component", "part", "determination"] },
+  reads: { levels: true, kinds: ["wall", "opening", "slab", "beam", "column", "component", "part", "determination", "view", "sheet", "viewport", "drawing_item"] },
   parameters: {},
   notes: { publicNote: "Build a small garage in reinforced concrete masonry on strip footings, with a low wall under a wood-framed one, and check it to TMS 402-16 from stated SAMPLE loads." },
   run(ctx) {
@@ -8744,19 +9925,23 @@ export default defineScript({
     const l1 = building.level(ctx, { name: "Masonry Level 1", elevation: ft(0) });
     const footing = (mark: string, x: number, y: number, long: number, turn: boolean) => building.footing(ctx, { level: l1, at: at(x, y), width: inch(long), depth: inch(24), thickness: inch(12), rotationDeg: turn ? 90 : 0, mark });
     const fSouth = footing("MF1", W / 2, T, W + 16, false);
-    const fNorth = footing("MF2", W / 2, D - T, W + 16, false);
+    const fNorth = footing("MF2", W / 2, D - T, W + 24, false);
     const fWest = footing("MF3", T, D / 2, D + 16, true);
     const fEast = footing("MF4", W - T, D / 2, D + 16, true);
+    const fInside = footing("MF5", INSIDE, D - 2 * T - 42, 84, true);
+    // The north footing's bars, 3 in clear of its bottom, for the dowels to be laid out against.
+    building.rebarMat(ctx, { level: l1, at: at(W / 2, D - T), xLength: inch(W + 18), yLength: inch(20), xCount: 4, yCount: 1, spacing: inch(5.5), diameter: inch(0.625), bottomCenter: inch(-8.6875), clearGap: inch(0), lower: "x", mark: "MF2" });
     const wall = (from: [number, number], to: [number, number], heightIn: number) => building.wall(ctx, { level: l1, from: at(...from), to: at(...to), thickness: inch(2 * T), height: inch(heightIn), material: "architecture.cmu" });
     const south = wall([T, T], [W - T, T], 120);
     const north = wall([T, D - T], [W - T, D - T], 120);
     const west = wall([T, T], [T, D - T], 120);
     const east = wall([W - T, T], [W - T, D - T], 48);
+    const inside = wall([INSIDE, D - 2 * T], [INSIDE, D - 2 * T - 72], 64);
     const wood = building.wall(ctx, { level: l1, from: at(W - T, 2 * T), to: at(W - T, D - 2 * T), thickness: inch(5.5), height: inch(72), base: { offset: inch(48) } });
-    const door = building.wallOpening(ctx, { wall: south, along: inch(68), sill: inch(0), width: inch(40.375), height: inch(88), mark: "MD1" });
-    const window = building.wallOpening(ctx, { wall: south, along: inch(188), sill: inch(40), width: inch(48.375), height: inch(48), mark: "MN1" });
+    const door = building.door(ctx, { wall: south, along: inch(68), width: inch(40.375), height: inch(88), mark: "MD1" });
+    const window = building.window(ctx, { wall: south, along: inch(188), sill: inch(40), width: inch(48.375), height: inch(48), mark: "MN1" });
 
-    const small = building.wallOpening(ctx, { wall: west, along: inch(72), sill: inch(64), width: inch(24.375), height: inch(24), mark: "MN2" });
+    const small = building.window(ctx, { wall: west, along: inch(72), sill: inch(64), width: inch(24.375), height: inch(24), mark: "MN2" });
     const module = structural.masonryModule("height", ft(9));
     ctx.report("2. A 9 ft wall in courses", { on: module.onModule, under: module.under, over: module.over });
 
@@ -8764,7 +9949,7 @@ export default defineScript({
     const layout = {
       unit: { nominalThicknessIn: 8 as const, faceShellIn: 1.25, webIn: 1, densityPcf: 115, source: "SAMPLE: a unit data sheet", status: "unverified" as const },
       bearing: "bearing" as const, grout: "partial" as const, vertical: { size: 5, spacingIn: 32 }, jambCells: 1, bondBeams: [{ at: "top" as const, bars: { size: 5, count: 2 } }], cornerBars: { legIn: 30 },
-      lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24 }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
+      lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24, hooked: true }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
     };
     const design = (transversePsf: number) => ({
       method: "strength" as const, combination: "SAMPLE: 0.9D + 1.0W and 1.2D + 1.0W + L taken together", loadSource: SAMPLE, material: { fmPsi: 2000, fyPsi: 60_000, ruptureFrPsi: 84, source: "SAMPLE: strengths stated for this example" },
@@ -8779,28 +9964,57 @@ export default defineScript({
     });
     // The low wall's top beam has none to meet in the tall walls, so how it is tied there is stated.
     const junctions = { [east]: { how: "tied" as const, detail: "SAMPLE: bent dowels lap the low wall's top beam" } };
+    // What the drawings call each lintel. Nothing numbers them: a number that moved with the openings would name the wrong one.
+    const named = { [door]: { lintelMark: "ML1" }, [window]: { lintelMark: "ML2" } };
     const masonry = structural.masonryWall(ctx, {
-      wallId: south, layout: { ...layout, supportId: fSouth, junctions },
+      wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named },
       design: {
         ...design(25),
         segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }],
         lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } },
       },
     });
-    structural.masonryWall(ctx, { wallId: north, layout: { ...layout, supportId: fNorth, junctions }, design: design(25) });
-    structural.masonryWall(ctx, {
+    const stated = design(25).separately;
+    const northSet = structural.masonryWall(ctx, {
+      wallId: north,
+      layout: {
+        ...layout, supportId: fNorth, junctions: { ...junctions, [west]: { how: "tied", detail: "SAMPLE: the two lower beams' bars are hooked at the corner" } },
+        // Beams at the heights the short wall has them too, so bent bars can tie the two.
+        bondBeams: ["top" as const, 64, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })),
+        movementJoints: { widthIn: 0.375, at: [191.8125], source: SAMPLE, beamBars: "cut", cells: 1 },
+        jointReinforcement: { product: "SAMPLE ladder wire", wireIn: 0.148, widthIn: 6, everyCourses: 2, lengthIn: 120, lapIn: 6, source: SAMPLE },
+        // Three courses of brick to a course of block, so the ties meet a bed joint of each.
+        veneer: {
+          side: "left", unit: { thicknessIn: 3.625, highIn: 2.25, lengthIn: 7.625, weightPsf: 40, source: SAMPLE }, jointIn: 5 / 12, cavityIn: 2, ties: { product: "SAMPLE adjustable tie", acrossIn: 24, upIn: 16, attachment: "bed_joint", source: SAMPLE },
+          support: "SAMPLE: stands on the footing", flashing: { detail: "SAMPLE: detail 5 on S-501", weepIn: 24 }, jointsAt: [191.8125], jointWidthIn: 0.375, pastStartIn: 0, pastEndIn: 0,
+        },
+      },
+      design: {
+        ...design(25), base: { concrete: "ACI 318-19", fcPsi: 4000, coverIn: 3, source: SAMPLE },
+        separately: { top: stated.top, movement_joints: "SAMPLE: one joint, note 4 on S-501", lateral: stated.lateral },
+      },
+    });
+    const insideSet = structural.masonryWall(ctx, {
+      wallId: inside,
+      layout: { ...layout, bearing: "non_bearing", supportId: fInside, bondBeams: ["top" as const, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })), junctions: { [north]: { how: "tied", detail: "SAMPLE: bent bars at both beams", bars: { legIn: 30 } } } },
+      design: {
+        ...design(5), wall: { axialPlf: 0, wallPsf: 55, transversePsf: 5, ductilityAxialPlf: 0, service: { axialPlf: 0, wallPsf: 46, transversePsf: 5 }, ends: "pinned" },
+        junctions: { [north]: { bars: { size: 5, count: 2 }, legIn: 30, factoredShearLb: 1500, source: SAMPLE } },
+      },
+    });
+    const westSet = structural.masonryWall(ctx, {
       // Solid, with its bars clear of the lintel's bearings: a precast piece can't take a bar through it.
       wallId: west,
       layout: {
         ...layout, grout: "solid", vertical: { size: 5, spacingIn: 48 }, jambCells: 0, supportId: fWest,
-        openings: { [small]: { lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SAMPLE 8 in precast lintel", source: "SAMPLE: its maker's load table", capacityPlf: 2000, weightPlf: 60 } } },
+        openings: { [small]: { lintelMark: "ML3", lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SAMPLE 8 in precast lintel", source: "SAMPLE: its maker's load table", capacityPlf: 2000, weightPlf: 60 } } },
       },
       design: { ...design(25), lintels: { "*": { uniformPlf: 1100 } } },
     });
     const low = structural.masonryWall(ctx, {
       wallId: east,
       layout: { ...layout, supportId: fEast, aboveId: wood, anchors: { diameterIn: 0.5, spacingIn: 48, embedIn: 7, projectIn: 2.5, endIn: 10, source: "SAMPLE: bolts stated by the engineer" } },
-      design: design(25),
+      design: { ...design(25), anchors: { type: "headed", fyPsi: 36_000, upliftPlf: 200, alongPlf: 100, acrossPlf: 140, source: SAMPLE }, separately: { base: stated.base, top: stated.top, movement_joints: stated.movement_joints, lateral: stated.lateral } },
     });
     structural.frameWall(ctx, { wall: wood, studSize: "2x6", studSpacing: inch(16), topPlates: 2, bearing: "bearing", headerSize: "2-2x10", jacksPerSide: 1 });
     const read = structural.masonryWallOf(ctx, masonry);
@@ -8810,11 +10024,37 @@ export default defineScript({
       units: q.units.map((u) => `${u.pieces} ${u.kind} (${u.sizeIn}), ${u.toOrder} to order`),
       bars: q.bars.map((b) => `No. ${b.size}: ${Math.round(b.lengthFt)} ft in ${b.pieces} pieces, ${Math.round(b.weightLb)} lb`),
       mortar: `${q.mortarFt3.toFixed(1)} cu ft`, grout: `${q.groutFt3.toFixed(1)} cu ft`, weight: `${Math.round(q.weightLb ?? 0)} lb, ${Math.round(q.facePsf ?? 0)} psf`,
-      lintels: read.lintels.map((p) => `${p.openingId === door ? "door" : p.openingId === window ? "window" : "other"}: ${(p.clearMm / IN).toFixed(1)} in clear, bears ${p.bearingMm.map((b) => (b / IN).toFixed(2)).join(" and ")} in`),
+      lintels: read.lintels.map((p) => `${p.mark ?? "no mark"}: ${(p.clearMm / IN).toFixed(1)} in clear, bears ${p.bearingMm.map((b) => (b / IN).toFixed(2)).join(" and ")} in`),
       engineering: read.engineering, checks: read.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: read.findings.map((f) => `${f.severity}: ${f.message}`),
     });
     const under = structural.masonryWallOf(ctx, low);
-    ctx.report("3. Low wall under the wood wall", { courses: under.courses, bolts: under.quantities.anchors, findings: under.findings.map((f) => `${f.severity}: ${f.message}`) });
+    ctx.report("3. Low wall under the wood wall", { courses: under.courses, bolts: under.quantities.anchors, checks: under.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: under.findings.map((f) => `${f.severity}: ${f.message}`) });
+
+    const n = structural.masonryWallOf(ctx, northSet);
+    const met = structural.masonryWallOf(ctx, insideSet);
+    ctx.report("3. North wall", {
+      joints: n.joints.map((j) => `${j.kind} at ${(j.atMm / IN).toFixed(1)} in`), wire: `${Math.round(n.quantities.jointReinforcement?.lengthFt ?? 0)} ft`,
+      brick: n.veneer && `${n.veneer.whole} whole, ${n.veneer.cut} cut, ${n.veneer.ties} ties, ${Math.round(n.veneer.weightLb ?? 0)} lb beside the wall's own ${Math.round(n.quantities.weightLb ?? 0)} lb`,
+      settled: n.separate.map((i) => `${i.label}: ${i.status}`), checks: [...n.design, ...met.design].map((d) => `${d.target}: ${d.status}, ${d.why}`),
+      junction: met.junctions.map((j) => `${j.how}, ${j.bars} bent bars, ${Math.round(j.barFt)} ft`), unresolved: n.unresolved,
+    });
+
+    // The lintels on the drawings: one schedule, and tags in the elevations that read the same lintels and name its sheet.
+    const elevation = (name: string, from: ReturnType<typeof at>, to: ReturnType<typeof at>, long: number) => {
+      const view = documents.elevationView(ctx, { name, from, to, direction: 1, depth: ft(2), scale: 32, discipline: "structure", crop: { from: { x: ft(-1), y: ft(-1) }, to: { x: inch(long + 12), y: ft(11) } } });
+      // With the plain walls and the openings hidden the units show. The openings keep black tags in a structure view.
+      documents.setView(ctx, view, { hideElements: [south, north, west, east, inside, wood, door, window, small], categoryOverrides: { "arch.door": { halftone: false }, "arch.window": { halftone: false } } });
+      return view;
+    };
+    const southView = elevation("Masonry South Elevation", at(0, -6), at(W, -6), W);
+    const westView = elevation("Masonry West Elevation", at(-6, D), at(-6, 0), D);
+    const lintels = documents.schedule(ctx, { template: "struct:schedule_template:masonry_lintel_schedule", name: "GARAGE MASONRY LINTELS" });
+    const sheet = documents.sheet(ctx, { number: "S-501M", name: "MASONRY ELEVATIONS" });
+    documents.place(ctx, sheet, southView, { x: mm(170), y: mm(100) });
+    documents.place(ctx, sheet, westView, { x: mm(430), y: mm(100) });
+    documents.place(ctx, sheet, lintels, { x: mm(200), y: mm(220) });
+    const tags = [...structural.tagMasonryLintels(ctx, masonry, { view: southView }), ...structural.tagMasonryLintels(ctx, westSet, { view: westView })];
+    ctx.report("3. Lintels", { tagged: tags.length, schedule: documents.scheduleRows(ctx, lintels, { units: "display" }).rows.map((r) => Object.values(r.display).join(" | ")) });
 
     // 4. The same checks by themselves.
     const words = { unit: layout.unit, material: design(0).material, combination: "SAMPLE: 1.2D + 1.6L", loadSource: SAMPLE };
@@ -8825,6 +10065,14 @@ export default defineScript({
       ...words, grout: "solid", lengthIn: 119.625, heightFt: 10, bars: [4, 28, 60, 92, 116].map((atIn) => ({ atIn, size: 5 })), horizontal: { size: 5, count: 2, spacingIn: 32, fromTopIn: 4, hooked: true },
       axialLb: 9000, shearLb: 20_000, momentLbFt: 200_000, ductilityAxialLb: 10_000, type: "special", frictionMu: 0.7,
     } });
+    // Allowable stress design takes service loads, and says so.
+    const asd = structural.masonryCheck({ lintelAllowable: { ...words, combination: "SAMPLE: D + L", loads: "service", clearSpanIn: 96, depthIn: 15.625, barDepthIn: 12.5, bar: 5, count: 1, bearingIn: 7.625, uniformPlf: 600, lateralSupportIn: 96 } });
+    const plain = structural.masonryCheck({ plainWall: {
+      method: "allowable", loads: "service", unit: layout.unit, grout: "none", fmPsi: 2000, tensionPsi: 20, tensionSource: "SAMPLE: read the edition's table for the mortar and unit", heightFt: 10,
+      wall: { axialPlf: 700, wallPsf: 46, transversePsf: 5 }, combination: "SAMPLE: D + 0.6W", loadSource: SAMPLE,
+    } });
+    const ratios = (r: typeof asd) => r.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`);
+    ctx.report("4. Other methods", { lintelByAllowableStress: ratios(asd), wallWithNoBars: ratios(plain) });
     ctx.report("4. A lintel, a taller wall and a special shear wall", {
       special: special.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`),
       lintel: lintel.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`), tallWall: tall.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`) });
@@ -8834,7 +10082,7 @@ export default defineScript({
     const reason = { despite: "SAMPLE: unit dimensions are compared with the maker's sheet before ordering" };
     structural.acceptMasonryWall(ctx, masonry, reason);
     const accepted = structural.masonryWallOf(ctx, masonry).choice;
-    const write = (psf: number) => structural.masonryWall(ctx, { wallId: south, layout: { ...layout, supportId: fSouth, junctions }, design: { ...design(psf), segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }], lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } } } });
+    const write = (psf: number) => structural.masonryWall(ctx, { wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named }, design: { ...design(psf), segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }], lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } } } });
     write(30);
     const moreWind = structural.masonryWallOf(ctx, masonry).choice;
     write(25);
@@ -8848,7 +10096,7 @@ export default defineScript({
 
 ## structural.masonryWallOf
 
-Read a masonry wall as the model is now. complete says it could be laid; engineering says how far its design is settled (none, open, over, complete), and unresolved lists what is open. Also every unit, cut piece and bar with a stable key, lintels with their bearing, bond beams, quantities (units by kind, mortar, grout, bars with laps, weight), whether it stands on its declared support, each strength and detailing check under a confirmed TMS 402-16 Code of Record, whether an acceptance is current or stale, and the findings.
+Read a masonry wall as the model is now. complete says it could be laid; engineering says how far its design is settled (none, open, over, complete), and unresolved lists what is open. Also every unit, cut piece and bar with a stable key, lintels with their bearing, bond beams, quantities (units by kind, mortar, grout, bars with laps, weight), whether it stands on its declared support, each strength and detailing check under a confirmed TMS 402 Code of Record (2013, 2016 or 2022), whether an acceptance is current or stale, and the findings.
 
 ```ts
 masonryWallOf(ctx: ScriptContext, id: string): MasonryWallInfo
@@ -8866,7 +10114,9 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *
  * A 24 ft x 16 ft garage in 8 in concrete masonry, 10 ft high. The south wall
  * has a door and a window, the west wall a window under a precast lintel. The
- * east wall is 4 ft of masonry with a wood wall bolted on top.
+ * east wall is 4 ft of masonry with a wood wall bolted on top. The north wall
+ * has a movement joint, joint reinforcement, brick outside and a short masonry
+ * wall tied to its inside face.
  *
  * 1. Record: TMS 402-16, a SAMPLE one where the model has none. Without it the
  *    walls are laid and nothing is checked.
@@ -8874,8 +10124,14 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *    lines, so their outside faces land on the 8 in module.
  * 3. Masonry (structural.masonryWall): the engineer states units, grout,
  *    bars, lintels, support, bearing and loads. Units and cuts follow.
- *    masonryModule gives the sizes that need no cut unit.
- * 4. A lintel, a taller wall and a special shear wall compared
+ *    masonryModule gives the sizes that need no cut unit. The north wall's
+ *    dowels are worked out in its footing, clear of the footing's bars, the
+ *    east wall's bolts under the plate, and the junction with the short wall.
+ *    Each lintel has a mark (ML1 to ML3). Tags in the elevations and one lintel
+ *    schedule read its size, bearing and bars from the lintel as laid
+ *    (structural.tagMasonryLintels).
+ * 4. A lintel, a taller wall and a special shear wall by strength design, then
+ *    a lintel by allowable stress and a wall with no bars
  *    (structural.masonryCheck).
  * 5. The south wall is accepted (structural.acceptMasonryWall). It takes
  *    a reason, because the unit is not compared with its maker yet. More wind
@@ -8885,9 +10141,9 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *
  * Run it: `npm run example -- reinforced-masonry-walls`.
  */
-import { building, defineScript, structural, units } from "@permitzip/bim-script";
+import { building, defineScript, documents, structural, units } from "@permitzip/bim-script";
 
-const { ft, in: inch } = units;
+const { ft, in: inch, mm } = units;
 const IN = 25.4;
 // Away from anything else, so it also runs on a model that already has a building (the Showcase).
 const X0 = 1500 * 12;
@@ -8897,11 +10153,13 @@ const at = (xIn: number, yIn: number) => ({ x: inch(X0 + xIn), y: inch(Y0 + yIn)
 const W = 287.625;
 const D = 191.625;
 const T = 7.625 / 2;
+/** The short wall inside, by its middle. */
+const INSIDE = 99.8125;
 const SAMPLE = "SAMPLE: stated by the engineer for this example";
 
 export default defineScript({
   kind: "layout",
-  reads: { levels: true, kinds: ["wall", "opening", "slab", "beam", "column", "component", "part", "determination"] },
+  reads: { levels: true, kinds: ["wall", "opening", "slab", "beam", "column", "component", "part", "determination", "view", "sheet", "viewport", "drawing_item"] },
   parameters: {},
   notes: { publicNote: "Build a small garage in reinforced concrete masonry on strip footings, with a low wall under a wood-framed one, and check it to TMS 402-16 from stated SAMPLE loads." },
   run(ctx) {
@@ -8917,19 +10175,23 @@ export default defineScript({
     const l1 = building.level(ctx, { name: "Masonry Level 1", elevation: ft(0) });
     const footing = (mark: string, x: number, y: number, long: number, turn: boolean) => building.footing(ctx, { level: l1, at: at(x, y), width: inch(long), depth: inch(24), thickness: inch(12), rotationDeg: turn ? 90 : 0, mark });
     const fSouth = footing("MF1", W / 2, T, W + 16, false);
-    const fNorth = footing("MF2", W / 2, D - T, W + 16, false);
+    const fNorth = footing("MF2", W / 2, D - T, W + 24, false);
     const fWest = footing("MF3", T, D / 2, D + 16, true);
     const fEast = footing("MF4", W - T, D / 2, D + 16, true);
+    const fInside = footing("MF5", INSIDE, D - 2 * T - 42, 84, true);
+    // The north footing's bars, 3 in clear of its bottom, for the dowels to be laid out against.
+    building.rebarMat(ctx, { level: l1, at: at(W / 2, D - T), xLength: inch(W + 18), yLength: inch(20), xCount: 4, yCount: 1, spacing: inch(5.5), diameter: inch(0.625), bottomCenter: inch(-8.6875), clearGap: inch(0), lower: "x", mark: "MF2" });
     const wall = (from: [number, number], to: [number, number], heightIn: number) => building.wall(ctx, { level: l1, from: at(...from), to: at(...to), thickness: inch(2 * T), height: inch(heightIn), material: "architecture.cmu" });
     const south = wall([T, T], [W - T, T], 120);
     const north = wall([T, D - T], [W - T, D - T], 120);
     const west = wall([T, T], [T, D - T], 120);
     const east = wall([W - T, T], [W - T, D - T], 48);
+    const inside = wall([INSIDE, D - 2 * T], [INSIDE, D - 2 * T - 72], 64);
     const wood = building.wall(ctx, { level: l1, from: at(W - T, 2 * T), to: at(W - T, D - 2 * T), thickness: inch(5.5), height: inch(72), base: { offset: inch(48) } });
-    const door = building.wallOpening(ctx, { wall: south, along: inch(68), sill: inch(0), width: inch(40.375), height: inch(88), mark: "MD1" });
-    const window = building.wallOpening(ctx, { wall: south, along: inch(188), sill: inch(40), width: inch(48.375), height: inch(48), mark: "MN1" });
+    const door = building.door(ctx, { wall: south, along: inch(68), width: inch(40.375), height: inch(88), mark: "MD1" });
+    const window = building.window(ctx, { wall: south, along: inch(188), sill: inch(40), width: inch(48.375), height: inch(48), mark: "MN1" });
 
-    const small = building.wallOpening(ctx, { wall: west, along: inch(72), sill: inch(64), width: inch(24.375), height: inch(24), mark: "MN2" });
+    const small = building.window(ctx, { wall: west, along: inch(72), sill: inch(64), width: inch(24.375), height: inch(24), mark: "MN2" });
     const module = structural.masonryModule("height", ft(9));
     ctx.report("2. A 9 ft wall in courses", { on: module.onModule, under: module.under, over: module.over });
 
@@ -8937,7 +10199,7 @@ export default defineScript({
     const layout = {
       unit: { nominalThicknessIn: 8 as const, faceShellIn: 1.25, webIn: 1, densityPcf: 115, source: "SAMPLE: a unit data sheet", status: "unverified" as const },
       bearing: "bearing" as const, grout: "partial" as const, vertical: { size: 5, spacingIn: 32 }, jambCells: 1, bondBeams: [{ at: "top" as const, bars: { size: 5, count: 2 } }], cornerBars: { legIn: 30 },
-      lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24 }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
+      lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24, hooked: true }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
     };
     const design = (transversePsf: number) => ({
       method: "strength" as const, combination: "SAMPLE: 0.9D + 1.0W and 1.2D + 1.0W + L taken together", loadSource: SAMPLE, material: { fmPsi: 2000, fyPsi: 60_000, ruptureFrPsi: 84, source: "SAMPLE: strengths stated for this example" },
@@ -8952,28 +10214,57 @@ export default defineScript({
     });
     // The low wall's top beam has none to meet in the tall walls, so how it is tied there is stated.
     const junctions = { [east]: { how: "tied" as const, detail: "SAMPLE: bent dowels lap the low wall's top beam" } };
+    // What the drawings call each lintel. Nothing numbers them: a number that moved with the openings would name the wrong one.
+    const named = { [door]: { lintelMark: "ML1" }, [window]: { lintelMark: "ML2" } };
     const masonry = structural.masonryWall(ctx, {
-      wallId: south, layout: { ...layout, supportId: fSouth, junctions },
+      wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named },
       design: {
         ...design(25),
         segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }],
         lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } },
       },
     });
-    structural.masonryWall(ctx, { wallId: north, layout: { ...layout, supportId: fNorth, junctions }, design: design(25) });
-    structural.masonryWall(ctx, {
+    const stated = design(25).separately;
+    const northSet = structural.masonryWall(ctx, {
+      wallId: north,
+      layout: {
+        ...layout, supportId: fNorth, junctions: { ...junctions, [west]: { how: "tied", detail: "SAMPLE: the two lower beams' bars are hooked at the corner" } },
+        // Beams at the heights the short wall has them too, so bent bars can tie the two.
+        bondBeams: ["top" as const, 64, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })),
+        movementJoints: { widthIn: 0.375, at: [191.8125], source: SAMPLE, beamBars: "cut", cells: 1 },
+        jointReinforcement: { product: "SAMPLE ladder wire", wireIn: 0.148, widthIn: 6, everyCourses: 2, lengthIn: 120, lapIn: 6, source: SAMPLE },
+        // Three courses of brick to a course of block, so the ties meet a bed joint of each.
+        veneer: {
+          side: "left", unit: { thicknessIn: 3.625, highIn: 2.25, lengthIn: 7.625, weightPsf: 40, source: SAMPLE }, jointIn: 5 / 12, cavityIn: 2, ties: { product: "SAMPLE adjustable tie", acrossIn: 24, upIn: 16, attachment: "bed_joint", source: SAMPLE },
+          support: "SAMPLE: stands on the footing", flashing: { detail: "SAMPLE: detail 5 on S-501", weepIn: 24 }, jointsAt: [191.8125], jointWidthIn: 0.375, pastStartIn: 0, pastEndIn: 0,
+        },
+      },
+      design: {
+        ...design(25), base: { concrete: "ACI 318-19", fcPsi: 4000, coverIn: 3, source: SAMPLE },
+        separately: { top: stated.top, movement_joints: "SAMPLE: one joint, note 4 on S-501", lateral: stated.lateral },
+      },
+    });
+    const insideSet = structural.masonryWall(ctx, {
+      wallId: inside,
+      layout: { ...layout, bearing: "non_bearing", supportId: fInside, bondBeams: ["top" as const, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })), junctions: { [north]: { how: "tied", detail: "SAMPLE: bent bars at both beams", bars: { legIn: 30 } } } },
+      design: {
+        ...design(5), wall: { axialPlf: 0, wallPsf: 55, transversePsf: 5, ductilityAxialPlf: 0, service: { axialPlf: 0, wallPsf: 46, transversePsf: 5 }, ends: "pinned" },
+        junctions: { [north]: { bars: { size: 5, count: 2 }, legIn: 30, factoredShearLb: 1500, source: SAMPLE } },
+      },
+    });
+    const westSet = structural.masonryWall(ctx, {
       // Solid, with its bars clear of the lintel's bearings: a precast piece can't take a bar through it.
       wallId: west,
       layout: {
         ...layout, grout: "solid", vertical: { size: 5, spacingIn: 48 }, jambCells: 0, supportId: fWest,
-        openings: { [small]: { lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SAMPLE 8 in precast lintel", source: "SAMPLE: its maker's load table", capacityPlf: 2000, weightPlf: 60 } } },
+        openings: { [small]: { lintelMark: "ML3", lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SAMPLE 8 in precast lintel", source: "SAMPLE: its maker's load table", capacityPlf: 2000, weightPlf: 60 } } },
       },
       design: { ...design(25), lintels: { "*": { uniformPlf: 1100 } } },
     });
     const low = structural.masonryWall(ctx, {
       wallId: east,
       layout: { ...layout, supportId: fEast, aboveId: wood, anchors: { diameterIn: 0.5, spacingIn: 48, embedIn: 7, projectIn: 2.5, endIn: 10, source: "SAMPLE: bolts stated by the engineer" } },
-      design: design(25),
+      design: { ...design(25), anchors: { type: "headed", fyPsi: 36_000, upliftPlf: 200, alongPlf: 100, acrossPlf: 140, source: SAMPLE }, separately: { base: stated.base, top: stated.top, movement_joints: stated.movement_joints, lateral: stated.lateral } },
     });
     structural.frameWall(ctx, { wall: wood, studSize: "2x6", studSpacing: inch(16), topPlates: 2, bearing: "bearing", headerSize: "2-2x10", jacksPerSide: 1 });
     const read = structural.masonryWallOf(ctx, masonry);
@@ -8983,11 +10274,37 @@ export default defineScript({
       units: q.units.map((u) => `${u.pieces} ${u.kind} (${u.sizeIn}), ${u.toOrder} to order`),
       bars: q.bars.map((b) => `No. ${b.size}: ${Math.round(b.lengthFt)} ft in ${b.pieces} pieces, ${Math.round(b.weightLb)} lb`),
       mortar: `${q.mortarFt3.toFixed(1)} cu ft`, grout: `${q.groutFt3.toFixed(1)} cu ft`, weight: `${Math.round(q.weightLb ?? 0)} lb, ${Math.round(q.facePsf ?? 0)} psf`,
-      lintels: read.lintels.map((p) => `${p.openingId === door ? "door" : p.openingId === window ? "window" : "other"}: ${(p.clearMm / IN).toFixed(1)} in clear, bears ${p.bearingMm.map((b) => (b / IN).toFixed(2)).join(" and ")} in`),
+      lintels: read.lintels.map((p) => `${p.mark ?? "no mark"}: ${(p.clearMm / IN).toFixed(1)} in clear, bears ${p.bearingMm.map((b) => (b / IN).toFixed(2)).join(" and ")} in`),
       engineering: read.engineering, checks: read.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: read.findings.map((f) => `${f.severity}: ${f.message}`),
     });
     const under = structural.masonryWallOf(ctx, low);
-    ctx.report("3. Low wall under the wood wall", { courses: under.courses, bolts: under.quantities.anchors, findings: under.findings.map((f) => `${f.severity}: ${f.message}`) });
+    ctx.report("3. Low wall under the wood wall", { courses: under.courses, bolts: under.quantities.anchors, checks: under.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: under.findings.map((f) => `${f.severity}: ${f.message}`) });
+
+    const n = structural.masonryWallOf(ctx, northSet);
+    const met = structural.masonryWallOf(ctx, insideSet);
+    ctx.report("3. North wall", {
+      joints: n.joints.map((j) => `${j.kind} at ${(j.atMm / IN).toFixed(1)} in`), wire: `${Math.round(n.quantities.jointReinforcement?.lengthFt ?? 0)} ft`,
+      brick: n.veneer && `${n.veneer.whole} whole, ${n.veneer.cut} cut, ${n.veneer.ties} ties, ${Math.round(n.veneer.weightLb ?? 0)} lb beside the wall's own ${Math.round(n.quantities.weightLb ?? 0)} lb`,
+      settled: n.separate.map((i) => `${i.label}: ${i.status}`), checks: [...n.design, ...met.design].map((d) => `${d.target}: ${d.status}, ${d.why}`),
+      junction: met.junctions.map((j) => `${j.how}, ${j.bars} bent bars, ${Math.round(j.barFt)} ft`), unresolved: n.unresolved,
+    });
+
+    // The lintels on the drawings: one schedule, and tags in the elevations that read the same lintels and name its sheet.
+    const elevation = (name: string, from: ReturnType<typeof at>, to: ReturnType<typeof at>, long: number) => {
+      const view = documents.elevationView(ctx, { name, from, to, direction: 1, depth: ft(2), scale: 32, discipline: "structure", crop: { from: { x: ft(-1), y: ft(-1) }, to: { x: inch(long + 12), y: ft(11) } } });
+      // With the plain walls and the openings hidden the units show. The openings keep black tags in a structure view.
+      documents.setView(ctx, view, { hideElements: [south, north, west, east, inside, wood, door, window, small], categoryOverrides: { "arch.door": { halftone: false }, "arch.window": { halftone: false } } });
+      return view;
+    };
+    const southView = elevation("Masonry South Elevation", at(0, -6), at(W, -6), W);
+    const westView = elevation("Masonry West Elevation", at(-6, D), at(-6, 0), D);
+    const lintels = documents.schedule(ctx, { template: "struct:schedule_template:masonry_lintel_schedule", name: "GARAGE MASONRY LINTELS" });
+    const sheet = documents.sheet(ctx, { number: "S-501M", name: "MASONRY ELEVATIONS" });
+    documents.place(ctx, sheet, southView, { x: mm(170), y: mm(100) });
+    documents.place(ctx, sheet, westView, { x: mm(430), y: mm(100) });
+    documents.place(ctx, sheet, lintels, { x: mm(200), y: mm(220) });
+    const tags = [...structural.tagMasonryLintels(ctx, masonry, { view: southView }), ...structural.tagMasonryLintels(ctx, westSet, { view: westView })];
+    ctx.report("3. Lintels", { tagged: tags.length, schedule: documents.scheduleRows(ctx, lintels, { units: "display" }).rows.map((r) => Object.values(r.display).join(" | ")) });
 
     // 4. The same checks by themselves.
     const words = { unit: layout.unit, material: design(0).material, combination: "SAMPLE: 1.2D + 1.6L", loadSource: SAMPLE };
@@ -8998,6 +10315,14 @@ export default defineScript({
       ...words, grout: "solid", lengthIn: 119.625, heightFt: 10, bars: [4, 28, 60, 92, 116].map((atIn) => ({ atIn, size: 5 })), horizontal: { size: 5, count: 2, spacingIn: 32, fromTopIn: 4, hooked: true },
       axialLb: 9000, shearLb: 20_000, momentLbFt: 200_000, ductilityAxialLb: 10_000, type: "special", frictionMu: 0.7,
     } });
+    // Allowable stress design takes service loads, and says so.
+    const asd = structural.masonryCheck({ lintelAllowable: { ...words, combination: "SAMPLE: D + L", loads: "service", clearSpanIn: 96, depthIn: 15.625, barDepthIn: 12.5, bar: 5, count: 1, bearingIn: 7.625, uniformPlf: 600, lateralSupportIn: 96 } });
+    const plain = structural.masonryCheck({ plainWall: {
+      method: "allowable", loads: "service", unit: layout.unit, grout: "none", fmPsi: 2000, tensionPsi: 20, tensionSource: "SAMPLE: read the edition's table for the mortar and unit", heightFt: 10,
+      wall: { axialPlf: 700, wallPsf: 46, transversePsf: 5 }, combination: "SAMPLE: D + 0.6W", loadSource: SAMPLE,
+    } });
+    const ratios = (r: typeof asd) => r.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`);
+    ctx.report("4. Other methods", { lintelByAllowableStress: ratios(asd), wallWithNoBars: ratios(plain) });
     ctx.report("4. A lintel, a taller wall and a special shear wall", {
       special: special.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`),
       lintel: lintel.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`), tallWall: tall.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`) });
@@ -9007,7 +10332,7 @@ export default defineScript({
     const reason = { despite: "SAMPLE: unit dimensions are compared with the maker's sheet before ordering" };
     structural.acceptMasonryWall(ctx, masonry, reason);
     const accepted = structural.masonryWallOf(ctx, masonry).choice;
-    const write = (psf: number) => structural.masonryWall(ctx, { wallId: south, layout: { ...layout, supportId: fSouth, junctions }, design: { ...design(psf), segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }], lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } } } });
+    const write = (psf: number) => structural.masonryWall(ctx, { wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named }, design: { ...design(psf), segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }], lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } } } });
     write(30);
     const moreWind = structural.masonryWallOf(ctx, masonry).choice;
     write(25);
@@ -9039,7 +10364,9 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *
  * A 24 ft x 16 ft garage in 8 in concrete masonry, 10 ft high. The south wall
  * has a door and a window, the west wall a window under a precast lintel. The
- * east wall is 4 ft of masonry with a wood wall bolted on top.
+ * east wall is 4 ft of masonry with a wood wall bolted on top. The north wall
+ * has a movement joint, joint reinforcement, brick outside and a short masonry
+ * wall tied to its inside face.
  *
  * 1. Record: TMS 402-16, a SAMPLE one where the model has none. Without it the
  *    walls are laid and nothing is checked.
@@ -9047,8 +10374,14 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *    lines, so their outside faces land on the 8 in module.
  * 3. Masonry (structural.masonryWall): the engineer states units, grout,
  *    bars, lintels, support, bearing and loads. Units and cuts follow.
- *    masonryModule gives the sizes that need no cut unit.
- * 4. A lintel, a taller wall and a special shear wall compared
+ *    masonryModule gives the sizes that need no cut unit. The north wall's
+ *    dowels are worked out in its footing, clear of the footing's bars, the
+ *    east wall's bolts under the plate, and the junction with the short wall.
+ *    Each lintel has a mark (ML1 to ML3). Tags in the elevations and one lintel
+ *    schedule read its size, bearing and bars from the lintel as laid
+ *    (structural.tagMasonryLintels).
+ * 4. A lintel, a taller wall and a special shear wall by strength design, then
+ *    a lintel by allowable stress and a wall with no bars
  *    (structural.masonryCheck).
  * 5. The south wall is accepted (structural.acceptMasonryWall). It takes
  *    a reason, because the unit is not compared with its maker yet. More wind
@@ -9058,9 +10391,9 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *
  * Run it: `npm run example -- reinforced-masonry-walls`.
  */
-import { building, defineScript, structural, units } from "@permitzip/bim-script";
+import { building, defineScript, documents, structural, units } from "@permitzip/bim-script";
 
-const { ft, in: inch } = units;
+const { ft, in: inch, mm } = units;
 const IN = 25.4;
 // Away from anything else, so it also runs on a model that already has a building (the Showcase).
 const X0 = 1500 * 12;
@@ -9070,11 +10403,13 @@ const at = (xIn: number, yIn: number) => ({ x: inch(X0 + xIn), y: inch(Y0 + yIn)
 const W = 287.625;
 const D = 191.625;
 const T = 7.625 / 2;
+/** The short wall inside, by its middle. */
+const INSIDE = 99.8125;
 const SAMPLE = "SAMPLE: stated by the engineer for this example";
 
 export default defineScript({
   kind: "layout",
-  reads: { levels: true, kinds: ["wall", "opening", "slab", "beam", "column", "component", "part", "determination"] },
+  reads: { levels: true, kinds: ["wall", "opening", "slab", "beam", "column", "component", "part", "determination", "view", "sheet", "viewport", "drawing_item"] },
   parameters: {},
   notes: { publicNote: "Build a small garage in reinforced concrete masonry on strip footings, with a low wall under a wood-framed one, and check it to TMS 402-16 from stated SAMPLE loads." },
   run(ctx) {
@@ -9090,19 +10425,23 @@ export default defineScript({
     const l1 = building.level(ctx, { name: "Masonry Level 1", elevation: ft(0) });
     const footing = (mark: string, x: number, y: number, long: number, turn: boolean) => building.footing(ctx, { level: l1, at: at(x, y), width: inch(long), depth: inch(24), thickness: inch(12), rotationDeg: turn ? 90 : 0, mark });
     const fSouth = footing("MF1", W / 2, T, W + 16, false);
-    const fNorth = footing("MF2", W / 2, D - T, W + 16, false);
+    const fNorth = footing("MF2", W / 2, D - T, W + 24, false);
     const fWest = footing("MF3", T, D / 2, D + 16, true);
     const fEast = footing("MF4", W - T, D / 2, D + 16, true);
+    const fInside = footing("MF5", INSIDE, D - 2 * T - 42, 84, true);
+    // The north footing's bars, 3 in clear of its bottom, for the dowels to be laid out against.
+    building.rebarMat(ctx, { level: l1, at: at(W / 2, D - T), xLength: inch(W + 18), yLength: inch(20), xCount: 4, yCount: 1, spacing: inch(5.5), diameter: inch(0.625), bottomCenter: inch(-8.6875), clearGap: inch(0), lower: "x", mark: "MF2" });
     const wall = (from: [number, number], to: [number, number], heightIn: number) => building.wall(ctx, { level: l1, from: at(...from), to: at(...to), thickness: inch(2 * T), height: inch(heightIn), material: "architecture.cmu" });
     const south = wall([T, T], [W - T, T], 120);
     const north = wall([T, D - T], [W - T, D - T], 120);
     const west = wall([T, T], [T, D - T], 120);
     const east = wall([W - T, T], [W - T, D - T], 48);
+    const inside = wall([INSIDE, D - 2 * T], [INSIDE, D - 2 * T - 72], 64);
     const wood = building.wall(ctx, { level: l1, from: at(W - T, 2 * T), to: at(W - T, D - 2 * T), thickness: inch(5.5), height: inch(72), base: { offset: inch(48) } });
-    const door = building.wallOpening(ctx, { wall: south, along: inch(68), sill: inch(0), width: inch(40.375), height: inch(88), mark: "MD1" });
-    const window = building.wallOpening(ctx, { wall: south, along: inch(188), sill: inch(40), width: inch(48.375), height: inch(48), mark: "MN1" });
+    const door = building.door(ctx, { wall: south, along: inch(68), width: inch(40.375), height: inch(88), mark: "MD1" });
+    const window = building.window(ctx, { wall: south, along: inch(188), sill: inch(40), width: inch(48.375), height: inch(48), mark: "MN1" });
 
-    const small = building.wallOpening(ctx, { wall: west, along: inch(72), sill: inch(64), width: inch(24.375), height: inch(24), mark: "MN2" });
+    const small = building.window(ctx, { wall: west, along: inch(72), sill: inch(64), width: inch(24.375), height: inch(24), mark: "MN2" });
     const module = structural.masonryModule("height", ft(9));
     ctx.report("2. A 9 ft wall in courses", { on: module.onModule, under: module.under, over: module.over });
 
@@ -9110,7 +10449,7 @@ export default defineScript({
     const layout = {
       unit: { nominalThicknessIn: 8 as const, faceShellIn: 1.25, webIn: 1, densityPcf: 115, source: "SAMPLE: a unit data sheet", status: "unverified" as const },
       bearing: "bearing" as const, grout: "partial" as const, vertical: { size: 5, spacingIn: 32 }, jambCells: 1, bondBeams: [{ at: "top" as const, bars: { size: 5, count: 2 } }], cornerBars: { legIn: 30 },
-      lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24 }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
+      lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24, hooked: true }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
     };
     const design = (transversePsf: number) => ({
       method: "strength" as const, combination: "SAMPLE: 0.9D + 1.0W and 1.2D + 1.0W + L taken together", loadSource: SAMPLE, material: { fmPsi: 2000, fyPsi: 60_000, ruptureFrPsi: 84, source: "SAMPLE: strengths stated for this example" },
@@ -9125,28 +10464,57 @@ export default defineScript({
     });
     // The low wall's top beam has none to meet in the tall walls, so how it is tied there is stated.
     const junctions = { [east]: { how: "tied" as const, detail: "SAMPLE: bent dowels lap the low wall's top beam" } };
+    // What the drawings call each lintel. Nothing numbers them: a number that moved with the openings would name the wrong one.
+    const named = { [door]: { lintelMark: "ML1" }, [window]: { lintelMark: "ML2" } };
     const masonry = structural.masonryWall(ctx, {
-      wallId: south, layout: { ...layout, supportId: fSouth, junctions },
+      wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named },
       design: {
         ...design(25),
         segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }],
         lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } },
       },
     });
-    structural.masonryWall(ctx, { wallId: north, layout: { ...layout, supportId: fNorth, junctions }, design: design(25) });
-    structural.masonryWall(ctx, {
+    const stated = design(25).separately;
+    const northSet = structural.masonryWall(ctx, {
+      wallId: north,
+      layout: {
+        ...layout, supportId: fNorth, junctions: { ...junctions, [west]: { how: "tied", detail: "SAMPLE: the two lower beams' bars are hooked at the corner" } },
+        // Beams at the heights the short wall has them too, so bent bars can tie the two.
+        bondBeams: ["top" as const, 64, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })),
+        movementJoints: { widthIn: 0.375, at: [191.8125], source: SAMPLE, beamBars: "cut", cells: 1 },
+        jointReinforcement: { product: "SAMPLE ladder wire", wireIn: 0.148, widthIn: 6, everyCourses: 2, lengthIn: 120, lapIn: 6, source: SAMPLE },
+        // Three courses of brick to a course of block, so the ties meet a bed joint of each.
+        veneer: {
+          side: "left", unit: { thicknessIn: 3.625, highIn: 2.25, lengthIn: 7.625, weightPsf: 40, source: SAMPLE }, jointIn: 5 / 12, cavityIn: 2, ties: { product: "SAMPLE adjustable tie", acrossIn: 24, upIn: 16, attachment: "bed_joint", source: SAMPLE },
+          support: "SAMPLE: stands on the footing", flashing: { detail: "SAMPLE: detail 5 on S-501", weepIn: 24 }, jointsAt: [191.8125], jointWidthIn: 0.375, pastStartIn: 0, pastEndIn: 0,
+        },
+      },
+      design: {
+        ...design(25), base: { concrete: "ACI 318-19", fcPsi: 4000, coverIn: 3, source: SAMPLE },
+        separately: { top: stated.top, movement_joints: "SAMPLE: one joint, note 4 on S-501", lateral: stated.lateral },
+      },
+    });
+    const insideSet = structural.masonryWall(ctx, {
+      wallId: inside,
+      layout: { ...layout, bearing: "non_bearing", supportId: fInside, bondBeams: ["top" as const, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })), junctions: { [north]: { how: "tied", detail: "SAMPLE: bent bars at both beams", bars: { legIn: 30 } } } },
+      design: {
+        ...design(5), wall: { axialPlf: 0, wallPsf: 55, transversePsf: 5, ductilityAxialPlf: 0, service: { axialPlf: 0, wallPsf: 46, transversePsf: 5 }, ends: "pinned" },
+        junctions: { [north]: { bars: { size: 5, count: 2 }, legIn: 30, factoredShearLb: 1500, source: SAMPLE } },
+      },
+    });
+    const westSet = structural.masonryWall(ctx, {
       // Solid, with its bars clear of the lintel's bearings: a precast piece can't take a bar through it.
       wallId: west,
       layout: {
         ...layout, grout: "solid", vertical: { size: 5, spacingIn: 48 }, jambCells: 0, supportId: fWest,
-        openings: { [small]: { lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SAMPLE 8 in precast lintel", source: "SAMPLE: its maker's load table", capacityPlf: 2000, weightPlf: 60 } } },
+        openings: { [small]: { lintelMark: "ML3", lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SAMPLE 8 in precast lintel", source: "SAMPLE: its maker's load table", capacityPlf: 2000, weightPlf: 60 } } },
       },
       design: { ...design(25), lintels: { "*": { uniformPlf: 1100 } } },
     });
     const low = structural.masonryWall(ctx, {
       wallId: east,
       layout: { ...layout, supportId: fEast, aboveId: wood, anchors: { diameterIn: 0.5, spacingIn: 48, embedIn: 7, projectIn: 2.5, endIn: 10, source: "SAMPLE: bolts stated by the engineer" } },
-      design: design(25),
+      design: { ...design(25), anchors: { type: "headed", fyPsi: 36_000, upliftPlf: 200, alongPlf: 100, acrossPlf: 140, source: SAMPLE }, separately: { base: stated.base, top: stated.top, movement_joints: stated.movement_joints, lateral: stated.lateral } },
     });
     structural.frameWall(ctx, { wall: wood, studSize: "2x6", studSpacing: inch(16), topPlates: 2, bearing: "bearing", headerSize: "2-2x10", jacksPerSide: 1 });
     const read = structural.masonryWallOf(ctx, masonry);
@@ -9156,11 +10524,37 @@ export default defineScript({
       units: q.units.map((u) => `${u.pieces} ${u.kind} (${u.sizeIn}), ${u.toOrder} to order`),
       bars: q.bars.map((b) => `No. ${b.size}: ${Math.round(b.lengthFt)} ft in ${b.pieces} pieces, ${Math.round(b.weightLb)} lb`),
       mortar: `${q.mortarFt3.toFixed(1)} cu ft`, grout: `${q.groutFt3.toFixed(1)} cu ft`, weight: `${Math.round(q.weightLb ?? 0)} lb, ${Math.round(q.facePsf ?? 0)} psf`,
-      lintels: read.lintels.map((p) => `${p.openingId === door ? "door" : p.openingId === window ? "window" : "other"}: ${(p.clearMm / IN).toFixed(1)} in clear, bears ${p.bearingMm.map((b) => (b / IN).toFixed(2)).join(" and ")} in`),
+      lintels: read.lintels.map((p) => `${p.mark ?? "no mark"}: ${(p.clearMm / IN).toFixed(1)} in clear, bears ${p.bearingMm.map((b) => (b / IN).toFixed(2)).join(" and ")} in`),
       engineering: read.engineering, checks: read.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: read.findings.map((f) => `${f.severity}: ${f.message}`),
     });
     const under = structural.masonryWallOf(ctx, low);
-    ctx.report("3. Low wall under the wood wall", { courses: under.courses, bolts: under.quantities.anchors, findings: under.findings.map((f) => `${f.severity}: ${f.message}`) });
+    ctx.report("3. Low wall under the wood wall", { courses: under.courses, bolts: under.quantities.anchors, checks: under.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: under.findings.map((f) => `${f.severity}: ${f.message}`) });
+
+    const n = structural.masonryWallOf(ctx, northSet);
+    const met = structural.masonryWallOf(ctx, insideSet);
+    ctx.report("3. North wall", {
+      joints: n.joints.map((j) => `${j.kind} at ${(j.atMm / IN).toFixed(1)} in`), wire: `${Math.round(n.quantities.jointReinforcement?.lengthFt ?? 0)} ft`,
+      brick: n.veneer && `${n.veneer.whole} whole, ${n.veneer.cut} cut, ${n.veneer.ties} ties, ${Math.round(n.veneer.weightLb ?? 0)} lb beside the wall's own ${Math.round(n.quantities.weightLb ?? 0)} lb`,
+      settled: n.separate.map((i) => `${i.label}: ${i.status}`), checks: [...n.design, ...met.design].map((d) => `${d.target}: ${d.status}, ${d.why}`),
+      junction: met.junctions.map((j) => `${j.how}, ${j.bars} bent bars, ${Math.round(j.barFt)} ft`), unresolved: n.unresolved,
+    });
+
+    // The lintels on the drawings: one schedule, and tags in the elevations that read the same lintels and name its sheet.
+    const elevation = (name: string, from: ReturnType<typeof at>, to: ReturnType<typeof at>, long: number) => {
+      const view = documents.elevationView(ctx, { name, from, to, direction: 1, depth: ft(2), scale: 32, discipline: "structure", crop: { from: { x: ft(-1), y: ft(-1) }, to: { x: inch(long + 12), y: ft(11) } } });
+      // With the plain walls and the openings hidden the units show. The openings keep black tags in a structure view.
+      documents.setView(ctx, view, { hideElements: [south, north, west, east, inside, wood, door, window, small], categoryOverrides: { "arch.door": { halftone: false }, "arch.window": { halftone: false } } });
+      return view;
+    };
+    const southView = elevation("Masonry South Elevation", at(0, -6), at(W, -6), W);
+    const westView = elevation("Masonry West Elevation", at(-6, D), at(-6, 0), D);
+    const lintels = documents.schedule(ctx, { template: "struct:schedule_template:masonry_lintel_schedule", name: "GARAGE MASONRY LINTELS" });
+    const sheet = documents.sheet(ctx, { number: "S-501M", name: "MASONRY ELEVATIONS" });
+    documents.place(ctx, sheet, southView, { x: mm(170), y: mm(100) });
+    documents.place(ctx, sheet, westView, { x: mm(430), y: mm(100) });
+    documents.place(ctx, sheet, lintels, { x: mm(200), y: mm(220) });
+    const tags = [...structural.tagMasonryLintels(ctx, masonry, { view: southView }), ...structural.tagMasonryLintels(ctx, westSet, { view: westView })];
+    ctx.report("3. Lintels", { tagged: tags.length, schedule: documents.scheduleRows(ctx, lintels, { units: "display" }).rows.map((r) => Object.values(r.display).join(" | ")) });
 
     // 4. The same checks by themselves.
     const words = { unit: layout.unit, material: design(0).material, combination: "SAMPLE: 1.2D + 1.6L", loadSource: SAMPLE };
@@ -9171,6 +10565,14 @@ export default defineScript({
       ...words, grout: "solid", lengthIn: 119.625, heightFt: 10, bars: [4, 28, 60, 92, 116].map((atIn) => ({ atIn, size: 5 })), horizontal: { size: 5, count: 2, spacingIn: 32, fromTopIn: 4, hooked: true },
       axialLb: 9000, shearLb: 20_000, momentLbFt: 200_000, ductilityAxialLb: 10_000, type: "special", frictionMu: 0.7,
     } });
+    // Allowable stress design takes service loads, and says so.
+    const asd = structural.masonryCheck({ lintelAllowable: { ...words, combination: "SAMPLE: D + L", loads: "service", clearSpanIn: 96, depthIn: 15.625, barDepthIn: 12.5, bar: 5, count: 1, bearingIn: 7.625, uniformPlf: 600, lateralSupportIn: 96 } });
+    const plain = structural.masonryCheck({ plainWall: {
+      method: "allowable", loads: "service", unit: layout.unit, grout: "none", fmPsi: 2000, tensionPsi: 20, tensionSource: "SAMPLE: read the edition's table for the mortar and unit", heightFt: 10,
+      wall: { axialPlf: 700, wallPsf: 46, transversePsf: 5 }, combination: "SAMPLE: D + 0.6W", loadSource: SAMPLE,
+    } });
+    const ratios = (r: typeof asd) => r.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`);
+    ctx.report("4. Other methods", { lintelByAllowableStress: ratios(asd), wallWithNoBars: ratios(plain) });
     ctx.report("4. A lintel, a taller wall and a special shear wall", {
       special: special.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`),
       lintel: lintel.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`), tallWall: tall.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`) });
@@ -9180,7 +10582,257 @@ export default defineScript({
     const reason = { despite: "SAMPLE: unit dimensions are compared with the maker's sheet before ordering" };
     structural.acceptMasonryWall(ctx, masonry, reason);
     const accepted = structural.masonryWallOf(ctx, masonry).choice;
-    const write = (psf: number) => structural.masonryWall(ctx, { wallId: south, layout: { ...layout, supportId: fSouth, junctions }, design: { ...design(psf), segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }], lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } } } });
+    const write = (psf: number) => structural.masonryWall(ctx, { wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named }, design: { ...design(psf), segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }], lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } } } });
+    write(30);
+    const moreWind = structural.masonryWallOf(ctx, masonry).choice;
+    write(25);
+    ctx.report("5. Acceptance", { accepted, moreWind, putBack: structural.masonryWallOf(ctx, masonry).choice });
+    ctx.label(`Masonry: ${read.units.length} units in the south wall, ${q.groutFt3.toFixed(0)} cu ft of grout. SAMPLE values, not for construction.`);
+  },
+});
+```
+
+</details>
+
+## structural.tagMasonryLintels
+
+Tag the lintels of one masonry wall in a section or elevation: mark (L1), depth and width, length, bearing, reinforcement and the sheet the lintel schedule is on, all read from the lintel as laid. State each mark as lintelMark in the wall's openings. Schedule them with documents.schedule template struct:schedule_template:masonry_lintel_schedule, which reads the same fields. A precast lintel's product and strength are never in either.
+
+```ts
+tagMasonryLintels(ctx: ScriptContext, id: string, options: { readonly view: string; readonly styleId?: string }): string[]
+```
+
+Topics: structural, masonry, CMU, lintel, lintel mark, lintel schedule, tag, elevation, section, bearing, rebar, precast lintel
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Reinforced masonry walls on footings, laid block by block and checked from
+ * stated loads, with one low wall under a wood-framed one.
+ *
+ * A 24 ft x 16 ft garage in 8 in concrete masonry, 10 ft high. The south wall
+ * has a door and a window, the west wall a window under a precast lintel. The
+ * east wall is 4 ft of masonry with a wood wall bolted on top. The north wall
+ * has a movement joint, joint reinforcement, brick outside and a short masonry
+ * wall tied to its inside face.
+ *
+ * 1. Record: TMS 402-16, a SAMPLE one where the model has none. Without it the
+ *    walls are laid and nothing is checked.
+ * 2. Footings, walls and openings. The walls run between the corners' centre
+ *    lines, so their outside faces land on the 8 in module.
+ * 3. Masonry (structural.masonryWall): the engineer states units, grout,
+ *    bars, lintels, support, bearing and loads. Units and cuts follow.
+ *    masonryModule gives the sizes that need no cut unit. The north wall's
+ *    dowels are worked out in its footing, clear of the footing's bars, the
+ *    east wall's bolts under the plate, and the junction with the short wall.
+ *    Each lintel has a mark (ML1 to ML3). Tags in the elevations and one lintel
+ *    schedule read its size, bearing and bars from the lintel as laid
+ *    (structural.tagMasonryLintels).
+ * 4. A lintel, a taller wall and a special shear wall by strength design, then
+ *    a lintel by allowable stress and a wall with no bars
+ *    (structural.masonryCheck).
+ * 5. The south wall is accepted (structural.acceptMasonryWall). It takes
+ *    a reason, because the unit is not compared with its maker yet. More wind
+ *    makes the acceptance stale; the first load put back makes it current.
+ *
+ * Every load, strength and unit dimension is a SAMPLE number.
+ *
+ * Run it: `npm run example -- reinforced-masonry-walls`.
+ */
+import { building, defineScript, documents, structural, units } from "@permitzip/bim-script";
+
+const { ft, in: inch, mm } = units;
+const IN = 25.4;
+// Away from anything else, so it also runs on a model that already has a building (the Showcase).
+const X0 = 1500 * 12;
+const Y0 = -640 * 12;
+const at = (xIn: number, yIn: number) => ({ x: inch(X0 + xIn), y: inch(Y0 + yIn) });
+/** Outside to outside, 24 ft and 16 ft less one joint, and half a unit's thickness. */
+const W = 287.625;
+const D = 191.625;
+const T = 7.625 / 2;
+/** The short wall inside, by its middle. */
+const INSIDE = 99.8125;
+const SAMPLE = "SAMPLE: stated by the engineer for this example";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["wall", "opening", "slab", "beam", "column", "component", "part", "determination", "view", "sheet", "viewport", "drawing_item"] },
+  parameters: {},
+  notes: { publicNote: "Build a small garage in reinforced concrete masonry on strip footings, with a low wall under a wood-framed one, and check it to TMS 402-16 from stated SAMPLE loads." },
+  run(ctx) {
+    // 1. The Code of Record. Only a model without one gets a SAMPLE.
+    const has = ctx.model.ofKind("determination").some((d) => "determination" in d && (d.determination as { readonly key?: unknown }).key === "code_of_record.structural.tms402");
+    if (!has) ctx.edit({
+      type: "record_determination", determinationId: "det-code-structural-tms402-sample", subject: { kind: "model" }, key: "code_of_record.structural.tms402", title: "Structural Code of Record: TMS 402-16 (SAMPLE)", value: "TMS 402-16",
+      inputs: [{ key: "instrument", value: "TMS 402" }, { key: "edition", value: "2016" }, { key: "source_reference", value: "SAMPLE record for this example; replace with the project's adoption record" }],
+      reasoning: "SAMPLE record so the example runs on a model with none. Not an adoption finding.", decidedBy: "Example script", decidedAt: "2026-12-26T00:00:00Z", edition: "2016", confidence: "low",
+    });
+
+    // 2. Footings with their tops at the walls' base, then the walls.
+    const l1 = building.level(ctx, { name: "Masonry Level 1", elevation: ft(0) });
+    const footing = (mark: string, x: number, y: number, long: number, turn: boolean) => building.footing(ctx, { level: l1, at: at(x, y), width: inch(long), depth: inch(24), thickness: inch(12), rotationDeg: turn ? 90 : 0, mark });
+    const fSouth = footing("MF1", W / 2, T, W + 16, false);
+    const fNorth = footing("MF2", W / 2, D - T, W + 24, false);
+    const fWest = footing("MF3", T, D / 2, D + 16, true);
+    const fEast = footing("MF4", W - T, D / 2, D + 16, true);
+    const fInside = footing("MF5", INSIDE, D - 2 * T - 42, 84, true);
+    // The north footing's bars, 3 in clear of its bottom, for the dowels to be laid out against.
+    building.rebarMat(ctx, { level: l1, at: at(W / 2, D - T), xLength: inch(W + 18), yLength: inch(20), xCount: 4, yCount: 1, spacing: inch(5.5), diameter: inch(0.625), bottomCenter: inch(-8.6875), clearGap: inch(0), lower: "x", mark: "MF2" });
+    const wall = (from: [number, number], to: [number, number], heightIn: number) => building.wall(ctx, { level: l1, from: at(...from), to: at(...to), thickness: inch(2 * T), height: inch(heightIn), material: "architecture.cmu" });
+    const south = wall([T, T], [W - T, T], 120);
+    const north = wall([T, D - T], [W - T, D - T], 120);
+    const west = wall([T, T], [T, D - T], 120);
+    const east = wall([W - T, T], [W - T, D - T], 48);
+    const inside = wall([INSIDE, D - 2 * T], [INSIDE, D - 2 * T - 72], 64);
+    const wood = building.wall(ctx, { level: l1, from: at(W - T, 2 * T), to: at(W - T, D - 2 * T), thickness: inch(5.5), height: inch(72), base: { offset: inch(48) } });
+    const door = building.door(ctx, { wall: south, along: inch(68), width: inch(40.375), height: inch(88), mark: "MD1" });
+    const window = building.window(ctx, { wall: south, along: inch(188), sill: inch(40), width: inch(48.375), height: inch(48), mark: "MN1" });
+
+    const small = building.window(ctx, { wall: west, along: inch(72), sill: inch(64), width: inch(24.375), height: inch(24), mark: "MN2" });
+    const module = structural.masonryModule("height", ft(9));
+    ctx.report("2. A 9 ft wall in courses", { on: module.onModule, under: module.under, over: module.over });
+
+    // 3. The masonry. Bearing, support and every bar are stated.
+    const layout = {
+      unit: { nominalThicknessIn: 8 as const, faceShellIn: 1.25, webIn: 1, densityPcf: 115, source: "SAMPLE: a unit data sheet", status: "unverified" as const },
+      bearing: "bearing" as const, grout: "partial" as const, vertical: { size: 5, spacingIn: 32 }, jambCells: 1, bondBeams: [{ at: "top" as const, bars: { size: 5, count: 2 } }], cornerBars: { legIn: 30 },
+      lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24, hooked: true }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
+    };
+    const design = (transversePsf: number) => ({
+      method: "strength" as const, combination: "SAMPLE: 0.9D + 1.0W and 1.2D + 1.0W + L taken together", loadSource: SAMPLE, material: { fmPsi: 2000, fyPsi: 60_000, ruptureFrPsi: 84, source: "SAMPLE: strengths stated for this example" },
+      wall: { axialPlf: 900, eccentricityIn: 1, wallPsf: 55, transversePsf, ductilityAxialPlf: 1200, service: { axialPlf: 700, wallPsf: 46, transversePsf: 15 }, ends: "pinned" as const },
+      // Each strip beside an opening takes half of what the opening sheds.
+      strips: { widthIn: 48, source: SAMPLE },
+      // What this can't work out, and where it is worked out.
+      separately: {
+        base: "SAMPLE: footing and dowel calculation F-1", top: "SAMPLE: roof diaphragm calculation R-2", anchors: "SAMPLE: bolt calculation A-1",
+        movement_joints: "SAMPLE: none in walls this short, note 4 on S-501", lateral: "SAMPLE: lateral calculation L-1",
+      },
+    });
+    // The low wall's top beam has none to meet in the tall walls, so how it is tied there is stated.
+    const junctions = { [east]: { how: "tied" as const, detail: "SAMPLE: bent dowels lap the low wall's top beam" } };
+    // What the drawings call each lintel. Nothing numbers them: a number that moved with the openings would name the wrong one.
+    const named = { [door]: { lintelMark: "ML1" }, [window]: { lintelMark: "ML2" } };
+    const masonry = structural.masonryWall(ctx, {
+      wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named },
+      design: {
+        ...design(25),
+        segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }],
+        lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } },
+      },
+    });
+    const stated = design(25).separately;
+    const northSet = structural.masonryWall(ctx, {
+      wallId: north,
+      layout: {
+        ...layout, supportId: fNorth, junctions: { ...junctions, [west]: { how: "tied", detail: "SAMPLE: the two lower beams' bars are hooked at the corner" } },
+        // Beams at the heights the short wall has them too, so bent bars can tie the two.
+        bondBeams: ["top" as const, 64, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })),
+        movementJoints: { widthIn: 0.375, at: [191.8125], source: SAMPLE, beamBars: "cut", cells: 1 },
+        jointReinforcement: { product: "SAMPLE ladder wire", wireIn: 0.148, widthIn: 6, everyCourses: 2, lengthIn: 120, lapIn: 6, source: SAMPLE },
+        // Three courses of brick to a course of block, so the ties meet a bed joint of each.
+        veneer: {
+          side: "left", unit: { thicknessIn: 3.625, highIn: 2.25, lengthIn: 7.625, weightPsf: 40, source: SAMPLE }, jointIn: 5 / 12, cavityIn: 2, ties: { product: "SAMPLE adjustable tie", acrossIn: 24, upIn: 16, attachment: "bed_joint", source: SAMPLE },
+          support: "SAMPLE: stands on the footing", flashing: { detail: "SAMPLE: detail 5 on S-501", weepIn: 24 }, jointsAt: [191.8125], jointWidthIn: 0.375, pastStartIn: 0, pastEndIn: 0,
+        },
+      },
+      design: {
+        ...design(25), base: { concrete: "ACI 318-19", fcPsi: 4000, coverIn: 3, source: SAMPLE },
+        separately: { top: stated.top, movement_joints: "SAMPLE: one joint, note 4 on S-501", lateral: stated.lateral },
+      },
+    });
+    const insideSet = structural.masonryWall(ctx, {
+      wallId: inside,
+      layout: { ...layout, bearing: "non_bearing", supportId: fInside, bondBeams: ["top" as const, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })), junctions: { [north]: { how: "tied", detail: "SAMPLE: bent bars at both beams", bars: { legIn: 30 } } } },
+      design: {
+        ...design(5), wall: { axialPlf: 0, wallPsf: 55, transversePsf: 5, ductilityAxialPlf: 0, service: { axialPlf: 0, wallPsf: 46, transversePsf: 5 }, ends: "pinned" },
+        junctions: { [north]: { bars: { size: 5, count: 2 }, legIn: 30, factoredShearLb: 1500, source: SAMPLE } },
+      },
+    });
+    const westSet = structural.masonryWall(ctx, {
+      // Solid, with its bars clear of the lintel's bearings: a precast piece can't take a bar through it.
+      wallId: west,
+      layout: {
+        ...layout, grout: "solid", vertical: { size: 5, spacingIn: 48 }, jambCells: 0, supportId: fWest,
+        openings: { [small]: { lintelMark: "ML3", lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SAMPLE 8 in precast lintel", source: "SAMPLE: its maker's load table", capacityPlf: 2000, weightPlf: 60 } } },
+      },
+      design: { ...design(25), lintels: { "*": { uniformPlf: 1100 } } },
+    });
+    const low = structural.masonryWall(ctx, {
+      wallId: east,
+      layout: { ...layout, supportId: fEast, aboveId: wood, anchors: { diameterIn: 0.5, spacingIn: 48, embedIn: 7, projectIn: 2.5, endIn: 10, source: "SAMPLE: bolts stated by the engineer" } },
+      design: { ...design(25), anchors: { type: "headed", fyPsi: 36_000, upliftPlf: 200, alongPlf: 100, acrossPlf: 140, source: SAMPLE }, separately: { base: stated.base, top: stated.top, movement_joints: stated.movement_joints, lateral: stated.lateral } },
+    });
+    structural.frameWall(ctx, { wall: wood, studSize: "2x6", studSpacing: inch(16), topPlates: 2, bearing: "bearing", headerSize: "2-2x10", jacksPerSide: 1 });
+    const read = structural.masonryWallOf(ctx, masonry);
+    const q = read.quantities;
+    ctx.report("3. South wall", {
+      code: read.code, complete: read.complete, courses: read.courses, support: read.support.why,
+      units: q.units.map((u) => `${u.pieces} ${u.kind} (${u.sizeIn}), ${u.toOrder} to order`),
+      bars: q.bars.map((b) => `No. ${b.size}: ${Math.round(b.lengthFt)} ft in ${b.pieces} pieces, ${Math.round(b.weightLb)} lb`),
+      mortar: `${q.mortarFt3.toFixed(1)} cu ft`, grout: `${q.groutFt3.toFixed(1)} cu ft`, weight: `${Math.round(q.weightLb ?? 0)} lb, ${Math.round(q.facePsf ?? 0)} psf`,
+      lintels: read.lintels.map((p) => `${p.mark ?? "no mark"}: ${(p.clearMm / IN).toFixed(1)} in clear, bears ${p.bearingMm.map((b) => (b / IN).toFixed(2)).join(" and ")} in`),
+      engineering: read.engineering, checks: read.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: read.findings.map((f) => `${f.severity}: ${f.message}`),
+    });
+    const under = structural.masonryWallOf(ctx, low);
+    ctx.report("3. Low wall under the wood wall", { courses: under.courses, bolts: under.quantities.anchors, checks: under.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: under.findings.map((f) => `${f.severity}: ${f.message}`) });
+
+    const n = structural.masonryWallOf(ctx, northSet);
+    const met = structural.masonryWallOf(ctx, insideSet);
+    ctx.report("3. North wall", {
+      joints: n.joints.map((j) => `${j.kind} at ${(j.atMm / IN).toFixed(1)} in`), wire: `${Math.round(n.quantities.jointReinforcement?.lengthFt ?? 0)} ft`,
+      brick: n.veneer && `${n.veneer.whole} whole, ${n.veneer.cut} cut, ${n.veneer.ties} ties, ${Math.round(n.veneer.weightLb ?? 0)} lb beside the wall's own ${Math.round(n.quantities.weightLb ?? 0)} lb`,
+      settled: n.separate.map((i) => `${i.label}: ${i.status}`), checks: [...n.design, ...met.design].map((d) => `${d.target}: ${d.status}, ${d.why}`),
+      junction: met.junctions.map((j) => `${j.how}, ${j.bars} bent bars, ${Math.round(j.barFt)} ft`), unresolved: n.unresolved,
+    });
+
+    // The lintels on the drawings: one schedule, and tags in the elevations that read the same lintels and name its sheet.
+    const elevation = (name: string, from: ReturnType<typeof at>, to: ReturnType<typeof at>, long: number) => {
+      const view = documents.elevationView(ctx, { name, from, to, direction: 1, depth: ft(2), scale: 32, discipline: "structure", crop: { from: { x: ft(-1), y: ft(-1) }, to: { x: inch(long + 12), y: ft(11) } } });
+      // With the plain walls and the openings hidden the units show. The openings keep black tags in a structure view.
+      documents.setView(ctx, view, { hideElements: [south, north, west, east, inside, wood, door, window, small], categoryOverrides: { "arch.door": { halftone: false }, "arch.window": { halftone: false } } });
+      return view;
+    };
+    const southView = elevation("Masonry South Elevation", at(0, -6), at(W, -6), W);
+    const westView = elevation("Masonry West Elevation", at(-6, D), at(-6, 0), D);
+    const lintels = documents.schedule(ctx, { template: "struct:schedule_template:masonry_lintel_schedule", name: "GARAGE MASONRY LINTELS" });
+    const sheet = documents.sheet(ctx, { number: "S-501M", name: "MASONRY ELEVATIONS" });
+    documents.place(ctx, sheet, southView, { x: mm(170), y: mm(100) });
+    documents.place(ctx, sheet, westView, { x: mm(430), y: mm(100) });
+    documents.place(ctx, sheet, lintels, { x: mm(200), y: mm(220) });
+    const tags = [...structural.tagMasonryLintels(ctx, masonry, { view: southView }), ...structural.tagMasonryLintels(ctx, westSet, { view: westView })];
+    ctx.report("3. Lintels", { tagged: tags.length, schedule: documents.scheduleRows(ctx, lintels, { units: "display" }).rows.map((r) => Object.values(r.display).join(" | ")) });
+
+    // 4. The same checks by themselves.
+    const words = { unit: layout.unit, material: design(0).material, combination: "SAMPLE: 1.2D + 1.6L", loadSource: SAMPLE };
+    const lintel = structural.masonryCheck({ lintel: { ...words, clearSpanIn: 96, depthIn: 15.625, barDepthIn: 12.5, bar: 5, count: 1, bearingIn: 7.625, uniformPlf: 1100, lateralSupportIn: 96, service: { uniformPlf: 800, spanOver: 600 } } });
+    const tall = structural.masonryCheck({ wall: { ...words, grout: "partial", bar: 5, spacingIn: 32, lapIn: 24, heightFt: 20, ...design(25).wall } });
+    // A special shear wall is held to the shear that goes with 1.25 times its own bending strength.
+    const special = structural.masonryCheck({ shearWall: {
+      ...words, grout: "solid", lengthIn: 119.625, heightFt: 10, bars: [4, 28, 60, 92, 116].map((atIn) => ({ atIn, size: 5 })), horizontal: { size: 5, count: 2, spacingIn: 32, fromTopIn: 4, hooked: true },
+      axialLb: 9000, shearLb: 20_000, momentLbFt: 200_000, ductilityAxialLb: 10_000, type: "special", frictionMu: 0.7,
+    } });
+    // Allowable stress design takes service loads, and says so.
+    const asd = structural.masonryCheck({ lintelAllowable: { ...words, combination: "SAMPLE: D + L", loads: "service", clearSpanIn: 96, depthIn: 15.625, barDepthIn: 12.5, bar: 5, count: 1, bearingIn: 7.625, uniformPlf: 600, lateralSupportIn: 96 } });
+    const plain = structural.masonryCheck({ plainWall: {
+      method: "allowable", loads: "service", unit: layout.unit, grout: "none", fmPsi: 2000, tensionPsi: 20, tensionSource: "SAMPLE: read the edition's table for the mortar and unit", heightFt: 10,
+      wall: { axialPlf: 700, wallPsf: 46, transversePsf: 5 }, combination: "SAMPLE: D + 0.6W", loadSource: SAMPLE,
+    } });
+    const ratios = (r: typeof asd) => r.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`);
+    ctx.report("4. Other methods", { lintelByAllowableStress: ratios(asd), wallWithNoBars: ratios(plain) });
+    ctx.report("4. A lintel, a taller wall and a special shear wall", {
+      special: special.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`),
+      lintel: lintel.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`), tallWall: tall.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`) });
+
+    // 5. An acceptance is for these loads only. Anything still open needs a reason, which stays with the wall.
+    ctx.report("5. Open before acceptance", [...read.unresolved]);
+    const reason = { despite: "SAMPLE: unit dimensions are compared with the maker's sheet before ordering" };
+    structural.acceptMasonryWall(ctx, masonry, reason);
+    const accepted = structural.masonryWallOf(ctx, masonry).choice;
+    const write = (psf: number) => structural.masonryWall(ctx, { wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named }, design: { ...design(psf), segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }], lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } } } });
     write(30);
     const moreWind = structural.masonryWallOf(ctx, masonry).choice;
     write(25);
@@ -9212,7 +10864,9 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *
  * A 24 ft x 16 ft garage in 8 in concrete masonry, 10 ft high. The south wall
  * has a door and a window, the west wall a window under a precast lintel. The
- * east wall is 4 ft of masonry with a wood wall bolted on top.
+ * east wall is 4 ft of masonry with a wood wall bolted on top. The north wall
+ * has a movement joint, joint reinforcement, brick outside and a short masonry
+ * wall tied to its inside face.
  *
  * 1. Record: TMS 402-16, a SAMPLE one where the model has none. Without it the
  *    walls are laid and nothing is checked.
@@ -9220,8 +10874,14 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *    lines, so their outside faces land on the 8 in module.
  * 3. Masonry (structural.masonryWall): the engineer states units, grout,
  *    bars, lintels, support, bearing and loads. Units and cuts follow.
- *    masonryModule gives the sizes that need no cut unit.
- * 4. A lintel, a taller wall and a special shear wall compared
+ *    masonryModule gives the sizes that need no cut unit. The north wall's
+ *    dowels are worked out in its footing, clear of the footing's bars, the
+ *    east wall's bolts under the plate, and the junction with the short wall.
+ *    Each lintel has a mark (ML1 to ML3). Tags in the elevations and one lintel
+ *    schedule read its size, bearing and bars from the lintel as laid
+ *    (structural.tagMasonryLintels).
+ * 4. A lintel, a taller wall and a special shear wall by strength design, then
+ *    a lintel by allowable stress and a wall with no bars
  *    (structural.masonryCheck).
  * 5. The south wall is accepted (structural.acceptMasonryWall). It takes
  *    a reason, because the unit is not compared with its maker yet. More wind
@@ -9231,9 +10891,9 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *
  * Run it: `npm run example -- reinforced-masonry-walls`.
  */
-import { building, defineScript, structural, units } from "@permitzip/bim-script";
+import { building, defineScript, documents, structural, units } from "@permitzip/bim-script";
 
-const { ft, in: inch } = units;
+const { ft, in: inch, mm } = units;
 const IN = 25.4;
 // Away from anything else, so it also runs on a model that already has a building (the Showcase).
 const X0 = 1500 * 12;
@@ -9243,11 +10903,13 @@ const at = (xIn: number, yIn: number) => ({ x: inch(X0 + xIn), y: inch(Y0 + yIn)
 const W = 287.625;
 const D = 191.625;
 const T = 7.625 / 2;
+/** The short wall inside, by its middle. */
+const INSIDE = 99.8125;
 const SAMPLE = "SAMPLE: stated by the engineer for this example";
 
 export default defineScript({
   kind: "layout",
-  reads: { levels: true, kinds: ["wall", "opening", "slab", "beam", "column", "component", "part", "determination"] },
+  reads: { levels: true, kinds: ["wall", "opening", "slab", "beam", "column", "component", "part", "determination", "view", "sheet", "viewport", "drawing_item"] },
   parameters: {},
   notes: { publicNote: "Build a small garage in reinforced concrete masonry on strip footings, with a low wall under a wood-framed one, and check it to TMS 402-16 from stated SAMPLE loads." },
   run(ctx) {
@@ -9263,19 +10925,23 @@ export default defineScript({
     const l1 = building.level(ctx, { name: "Masonry Level 1", elevation: ft(0) });
     const footing = (mark: string, x: number, y: number, long: number, turn: boolean) => building.footing(ctx, { level: l1, at: at(x, y), width: inch(long), depth: inch(24), thickness: inch(12), rotationDeg: turn ? 90 : 0, mark });
     const fSouth = footing("MF1", W / 2, T, W + 16, false);
-    const fNorth = footing("MF2", W / 2, D - T, W + 16, false);
+    const fNorth = footing("MF2", W / 2, D - T, W + 24, false);
     const fWest = footing("MF3", T, D / 2, D + 16, true);
     const fEast = footing("MF4", W - T, D / 2, D + 16, true);
+    const fInside = footing("MF5", INSIDE, D - 2 * T - 42, 84, true);
+    // The north footing's bars, 3 in clear of its bottom, for the dowels to be laid out against.
+    building.rebarMat(ctx, { level: l1, at: at(W / 2, D - T), xLength: inch(W + 18), yLength: inch(20), xCount: 4, yCount: 1, spacing: inch(5.5), diameter: inch(0.625), bottomCenter: inch(-8.6875), clearGap: inch(0), lower: "x", mark: "MF2" });
     const wall = (from: [number, number], to: [number, number], heightIn: number) => building.wall(ctx, { level: l1, from: at(...from), to: at(...to), thickness: inch(2 * T), height: inch(heightIn), material: "architecture.cmu" });
     const south = wall([T, T], [W - T, T], 120);
     const north = wall([T, D - T], [W - T, D - T], 120);
     const west = wall([T, T], [T, D - T], 120);
     const east = wall([W - T, T], [W - T, D - T], 48);
+    const inside = wall([INSIDE, D - 2 * T], [INSIDE, D - 2 * T - 72], 64);
     const wood = building.wall(ctx, { level: l1, from: at(W - T, 2 * T), to: at(W - T, D - 2 * T), thickness: inch(5.5), height: inch(72), base: { offset: inch(48) } });
-    const door = building.wallOpening(ctx, { wall: south, along: inch(68), sill: inch(0), width: inch(40.375), height: inch(88), mark: "MD1" });
-    const window = building.wallOpening(ctx, { wall: south, along: inch(188), sill: inch(40), width: inch(48.375), height: inch(48), mark: "MN1" });
+    const door = building.door(ctx, { wall: south, along: inch(68), width: inch(40.375), height: inch(88), mark: "MD1" });
+    const window = building.window(ctx, { wall: south, along: inch(188), sill: inch(40), width: inch(48.375), height: inch(48), mark: "MN1" });
 
-    const small = building.wallOpening(ctx, { wall: west, along: inch(72), sill: inch(64), width: inch(24.375), height: inch(24), mark: "MN2" });
+    const small = building.window(ctx, { wall: west, along: inch(72), sill: inch(64), width: inch(24.375), height: inch(24), mark: "MN2" });
     const module = structural.masonryModule("height", ft(9));
     ctx.report("2. A 9 ft wall in courses", { on: module.onModule, under: module.under, over: module.over });
 
@@ -9283,7 +10949,7 @@ export default defineScript({
     const layout = {
       unit: { nominalThicknessIn: 8 as const, faceShellIn: 1.25, webIn: 1, densityPcf: 115, source: "SAMPLE: a unit data sheet", status: "unverified" as const },
       bearing: "bearing" as const, grout: "partial" as const, vertical: { size: 5, spacingIn: 32 }, jambCells: 1, bondBeams: [{ at: "top" as const, bars: { size: 5, count: 2 } }], cornerBars: { legIn: 30 },
-      lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24 }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
+      lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24, hooked: true }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
     };
     const design = (transversePsf: number) => ({
       method: "strength" as const, combination: "SAMPLE: 0.9D + 1.0W and 1.2D + 1.0W + L taken together", loadSource: SAMPLE, material: { fmPsi: 2000, fyPsi: 60_000, ruptureFrPsi: 84, source: "SAMPLE: strengths stated for this example" },
@@ -9298,28 +10964,57 @@ export default defineScript({
     });
     // The low wall's top beam has none to meet in the tall walls, so how it is tied there is stated.
     const junctions = { [east]: { how: "tied" as const, detail: "SAMPLE: bent dowels lap the low wall's top beam" } };
+    // What the drawings call each lintel. Nothing numbers them: a number that moved with the openings would name the wrong one.
+    const named = { [door]: { lintelMark: "ML1" }, [window]: { lintelMark: "ML2" } };
     const masonry = structural.masonryWall(ctx, {
-      wallId: south, layout: { ...layout, supportId: fSouth, junctions },
+      wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named },
       design: {
         ...design(25),
         segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }],
         lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } },
       },
     });
-    structural.masonryWall(ctx, { wallId: north, layout: { ...layout, supportId: fNorth, junctions }, design: design(25) });
-    structural.masonryWall(ctx, {
+    const stated = design(25).separately;
+    const northSet = structural.masonryWall(ctx, {
+      wallId: north,
+      layout: {
+        ...layout, supportId: fNorth, junctions: { ...junctions, [west]: { how: "tied", detail: "SAMPLE: the two lower beams' bars are hooked at the corner" } },
+        // Beams at the heights the short wall has them too, so bent bars can tie the two.
+        bondBeams: ["top" as const, 64, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })),
+        movementJoints: { widthIn: 0.375, at: [191.8125], source: SAMPLE, beamBars: "cut", cells: 1 },
+        jointReinforcement: { product: "SAMPLE ladder wire", wireIn: 0.148, widthIn: 6, everyCourses: 2, lengthIn: 120, lapIn: 6, source: SAMPLE },
+        // Three courses of brick to a course of block, so the ties meet a bed joint of each.
+        veneer: {
+          side: "left", unit: { thicknessIn: 3.625, highIn: 2.25, lengthIn: 7.625, weightPsf: 40, source: SAMPLE }, jointIn: 5 / 12, cavityIn: 2, ties: { product: "SAMPLE adjustable tie", acrossIn: 24, upIn: 16, attachment: "bed_joint", source: SAMPLE },
+          support: "SAMPLE: stands on the footing", flashing: { detail: "SAMPLE: detail 5 on S-501", weepIn: 24 }, jointsAt: [191.8125], jointWidthIn: 0.375, pastStartIn: 0, pastEndIn: 0,
+        },
+      },
+      design: {
+        ...design(25), base: { concrete: "ACI 318-19", fcPsi: 4000, coverIn: 3, source: SAMPLE },
+        separately: { top: stated.top, movement_joints: "SAMPLE: one joint, note 4 on S-501", lateral: stated.lateral },
+      },
+    });
+    const insideSet = structural.masonryWall(ctx, {
+      wallId: inside,
+      layout: { ...layout, bearing: "non_bearing", supportId: fInside, bondBeams: ["top" as const, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })), junctions: { [north]: { how: "tied", detail: "SAMPLE: bent bars at both beams", bars: { legIn: 30 } } } },
+      design: {
+        ...design(5), wall: { axialPlf: 0, wallPsf: 55, transversePsf: 5, ductilityAxialPlf: 0, service: { axialPlf: 0, wallPsf: 46, transversePsf: 5 }, ends: "pinned" },
+        junctions: { [north]: { bars: { size: 5, count: 2 }, legIn: 30, factoredShearLb: 1500, source: SAMPLE } },
+      },
+    });
+    const westSet = structural.masonryWall(ctx, {
       // Solid, with its bars clear of the lintel's bearings: a precast piece can't take a bar through it.
       wallId: west,
       layout: {
         ...layout, grout: "solid", vertical: { size: 5, spacingIn: 48 }, jambCells: 0, supportId: fWest,
-        openings: { [small]: { lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SAMPLE 8 in precast lintel", source: "SAMPLE: its maker's load table", capacityPlf: 2000, weightPlf: 60 } } },
+        openings: { [small]: { lintelMark: "ML3", lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SAMPLE 8 in precast lintel", source: "SAMPLE: its maker's load table", capacityPlf: 2000, weightPlf: 60 } } },
       },
       design: { ...design(25), lintels: { "*": { uniformPlf: 1100 } } },
     });
     const low = structural.masonryWall(ctx, {
       wallId: east,
       layout: { ...layout, supportId: fEast, aboveId: wood, anchors: { diameterIn: 0.5, spacingIn: 48, embedIn: 7, projectIn: 2.5, endIn: 10, source: "SAMPLE: bolts stated by the engineer" } },
-      design: design(25),
+      design: { ...design(25), anchors: { type: "headed", fyPsi: 36_000, upliftPlf: 200, alongPlf: 100, acrossPlf: 140, source: SAMPLE }, separately: { base: stated.base, top: stated.top, movement_joints: stated.movement_joints, lateral: stated.lateral } },
     });
     structural.frameWall(ctx, { wall: wood, studSize: "2x6", studSpacing: inch(16), topPlates: 2, bearing: "bearing", headerSize: "2-2x10", jacksPerSide: 1 });
     const read = structural.masonryWallOf(ctx, masonry);
@@ -9329,11 +11024,37 @@ export default defineScript({
       units: q.units.map((u) => `${u.pieces} ${u.kind} (${u.sizeIn}), ${u.toOrder} to order`),
       bars: q.bars.map((b) => `No. ${b.size}: ${Math.round(b.lengthFt)} ft in ${b.pieces} pieces, ${Math.round(b.weightLb)} lb`),
       mortar: `${q.mortarFt3.toFixed(1)} cu ft`, grout: `${q.groutFt3.toFixed(1)} cu ft`, weight: `${Math.round(q.weightLb ?? 0)} lb, ${Math.round(q.facePsf ?? 0)} psf`,
-      lintels: read.lintels.map((p) => `${p.openingId === door ? "door" : p.openingId === window ? "window" : "other"}: ${(p.clearMm / IN).toFixed(1)} in clear, bears ${p.bearingMm.map((b) => (b / IN).toFixed(2)).join(" and ")} in`),
+      lintels: read.lintels.map((p) => `${p.mark ?? "no mark"}: ${(p.clearMm / IN).toFixed(1)} in clear, bears ${p.bearingMm.map((b) => (b / IN).toFixed(2)).join(" and ")} in`),
       engineering: read.engineering, checks: read.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: read.findings.map((f) => `${f.severity}: ${f.message}`),
     });
     const under = structural.masonryWallOf(ctx, low);
-    ctx.report("3. Low wall under the wood wall", { courses: under.courses, bolts: under.quantities.anchors, findings: under.findings.map((f) => `${f.severity}: ${f.message}`) });
+    ctx.report("3. Low wall under the wood wall", { courses: under.courses, bolts: under.quantities.anchors, checks: under.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: under.findings.map((f) => `${f.severity}: ${f.message}`) });
+
+    const n = structural.masonryWallOf(ctx, northSet);
+    const met = structural.masonryWallOf(ctx, insideSet);
+    ctx.report("3. North wall", {
+      joints: n.joints.map((j) => `${j.kind} at ${(j.atMm / IN).toFixed(1)} in`), wire: `${Math.round(n.quantities.jointReinforcement?.lengthFt ?? 0)} ft`,
+      brick: n.veneer && `${n.veneer.whole} whole, ${n.veneer.cut} cut, ${n.veneer.ties} ties, ${Math.round(n.veneer.weightLb ?? 0)} lb beside the wall's own ${Math.round(n.quantities.weightLb ?? 0)} lb`,
+      settled: n.separate.map((i) => `${i.label}: ${i.status}`), checks: [...n.design, ...met.design].map((d) => `${d.target}: ${d.status}, ${d.why}`),
+      junction: met.junctions.map((j) => `${j.how}, ${j.bars} bent bars, ${Math.round(j.barFt)} ft`), unresolved: n.unresolved,
+    });
+
+    // The lintels on the drawings: one schedule, and tags in the elevations that read the same lintels and name its sheet.
+    const elevation = (name: string, from: ReturnType<typeof at>, to: ReturnType<typeof at>, long: number) => {
+      const view = documents.elevationView(ctx, { name, from, to, direction: 1, depth: ft(2), scale: 32, discipline: "structure", crop: { from: { x: ft(-1), y: ft(-1) }, to: { x: inch(long + 12), y: ft(11) } } });
+      // With the plain walls and the openings hidden the units show. The openings keep black tags in a structure view.
+      documents.setView(ctx, view, { hideElements: [south, north, west, east, inside, wood, door, window, small], categoryOverrides: { "arch.door": { halftone: false }, "arch.window": { halftone: false } } });
+      return view;
+    };
+    const southView = elevation("Masonry South Elevation", at(0, -6), at(W, -6), W);
+    const westView = elevation("Masonry West Elevation", at(-6, D), at(-6, 0), D);
+    const lintels = documents.schedule(ctx, { template: "struct:schedule_template:masonry_lintel_schedule", name: "GARAGE MASONRY LINTELS" });
+    const sheet = documents.sheet(ctx, { number: "S-501M", name: "MASONRY ELEVATIONS" });
+    documents.place(ctx, sheet, southView, { x: mm(170), y: mm(100) });
+    documents.place(ctx, sheet, westView, { x: mm(430), y: mm(100) });
+    documents.place(ctx, sheet, lintels, { x: mm(200), y: mm(220) });
+    const tags = [...structural.tagMasonryLintels(ctx, masonry, { view: southView }), ...structural.tagMasonryLintels(ctx, westSet, { view: westView })];
+    ctx.report("3. Lintels", { tagged: tags.length, schedule: documents.scheduleRows(ctx, lintels, { units: "display" }).rows.map((r) => Object.values(r.display).join(" | ")) });
 
     // 4. The same checks by themselves.
     const words = { unit: layout.unit, material: design(0).material, combination: "SAMPLE: 1.2D + 1.6L", loadSource: SAMPLE };
@@ -9344,6 +11065,14 @@ export default defineScript({
       ...words, grout: "solid", lengthIn: 119.625, heightFt: 10, bars: [4, 28, 60, 92, 116].map((atIn) => ({ atIn, size: 5 })), horizontal: { size: 5, count: 2, spacingIn: 32, fromTopIn: 4, hooked: true },
       axialLb: 9000, shearLb: 20_000, momentLbFt: 200_000, ductilityAxialLb: 10_000, type: "special", frictionMu: 0.7,
     } });
+    // Allowable stress design takes service loads, and says so.
+    const asd = structural.masonryCheck({ lintelAllowable: { ...words, combination: "SAMPLE: D + L", loads: "service", clearSpanIn: 96, depthIn: 15.625, barDepthIn: 12.5, bar: 5, count: 1, bearingIn: 7.625, uniformPlf: 600, lateralSupportIn: 96 } });
+    const plain = structural.masonryCheck({ plainWall: {
+      method: "allowable", loads: "service", unit: layout.unit, grout: "none", fmPsi: 2000, tensionPsi: 20, tensionSource: "SAMPLE: read the edition's table for the mortar and unit", heightFt: 10,
+      wall: { axialPlf: 700, wallPsf: 46, transversePsf: 5 }, combination: "SAMPLE: D + 0.6W", loadSource: SAMPLE,
+    } });
+    const ratios = (r: typeof asd) => r.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`);
+    ctx.report("4. Other methods", { lintelByAllowableStress: ratios(asd), wallWithNoBars: ratios(plain) });
     ctx.report("4. A lintel, a taller wall and a special shear wall", {
       special: special.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`),
       lintel: lintel.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`), tallWall: tall.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`) });
@@ -9353,7 +11082,7 @@ export default defineScript({
     const reason = { despite: "SAMPLE: unit dimensions are compared with the maker's sheet before ordering" };
     structural.acceptMasonryWall(ctx, masonry, reason);
     const accepted = structural.masonryWallOf(ctx, masonry).choice;
-    const write = (psf: number) => structural.masonryWall(ctx, { wallId: south, layout: { ...layout, supportId: fSouth, junctions }, design: { ...design(psf), segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }], lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } } } });
+    const write = (psf: number) => structural.masonryWall(ctx, { wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named }, design: { ...design(psf), segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }], lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } } } });
     write(30);
     const moreWind = structural.masonryWallOf(ctx, masonry).choice;
     write(25);
@@ -9385,7 +11114,9 @@ Topics: structural, masonry, CMU, concrete block, coursing, module, wall height,
  *
  * A 24 ft x 16 ft garage in 8 in concrete masonry, 10 ft high. The south wall
  * has a door and a window, the west wall a window under a precast lintel. The
- * east wall is 4 ft of masonry with a wood wall bolted on top.
+ * east wall is 4 ft of masonry with a wood wall bolted on top. The north wall
+ * has a movement joint, joint reinforcement, brick outside and a short masonry
+ * wall tied to its inside face.
  *
  * 1. Record: TMS 402-16, a SAMPLE one where the model has none. Without it the
  *    walls are laid and nothing is checked.
@@ -9393,8 +11124,14 @@ Topics: structural, masonry, CMU, concrete block, coursing, module, wall height,
  *    lines, so their outside faces land on the 8 in module.
  * 3. Masonry (structural.masonryWall): the engineer states units, grout,
  *    bars, lintels, support, bearing and loads. Units and cuts follow.
- *    masonryModule gives the sizes that need no cut unit.
- * 4. A lintel, a taller wall and a special shear wall compared
+ *    masonryModule gives the sizes that need no cut unit. The north wall's
+ *    dowels are worked out in its footing, clear of the footing's bars, the
+ *    east wall's bolts under the plate, and the junction with the short wall.
+ *    Each lintel has a mark (ML1 to ML3). Tags in the elevations and one lintel
+ *    schedule read its size, bearing and bars from the lintel as laid
+ *    (structural.tagMasonryLintels).
+ * 4. A lintel, a taller wall and a special shear wall by strength design, then
+ *    a lintel by allowable stress and a wall with no bars
  *    (structural.masonryCheck).
  * 5. The south wall is accepted (structural.acceptMasonryWall). It takes
  *    a reason, because the unit is not compared with its maker yet. More wind
@@ -9404,9 +11141,9 @@ Topics: structural, masonry, CMU, concrete block, coursing, module, wall height,
  *
  * Run it: `npm run example -- reinforced-masonry-walls`.
  */
-import { building, defineScript, structural, units } from "@permitzip/bim-script";
+import { building, defineScript, documents, structural, units } from "@permitzip/bim-script";
 
-const { ft, in: inch } = units;
+const { ft, in: inch, mm } = units;
 const IN = 25.4;
 // Away from anything else, so it also runs on a model that already has a building (the Showcase).
 const X0 = 1500 * 12;
@@ -9416,11 +11153,13 @@ const at = (xIn: number, yIn: number) => ({ x: inch(X0 + xIn), y: inch(Y0 + yIn)
 const W = 287.625;
 const D = 191.625;
 const T = 7.625 / 2;
+/** The short wall inside, by its middle. */
+const INSIDE = 99.8125;
 const SAMPLE = "SAMPLE: stated by the engineer for this example";
 
 export default defineScript({
   kind: "layout",
-  reads: { levels: true, kinds: ["wall", "opening", "slab", "beam", "column", "component", "part", "determination"] },
+  reads: { levels: true, kinds: ["wall", "opening", "slab", "beam", "column", "component", "part", "determination", "view", "sheet", "viewport", "drawing_item"] },
   parameters: {},
   notes: { publicNote: "Build a small garage in reinforced concrete masonry on strip footings, with a low wall under a wood-framed one, and check it to TMS 402-16 from stated SAMPLE loads." },
   run(ctx) {
@@ -9436,19 +11175,23 @@ export default defineScript({
     const l1 = building.level(ctx, { name: "Masonry Level 1", elevation: ft(0) });
     const footing = (mark: string, x: number, y: number, long: number, turn: boolean) => building.footing(ctx, { level: l1, at: at(x, y), width: inch(long), depth: inch(24), thickness: inch(12), rotationDeg: turn ? 90 : 0, mark });
     const fSouth = footing("MF1", W / 2, T, W + 16, false);
-    const fNorth = footing("MF2", W / 2, D - T, W + 16, false);
+    const fNorth = footing("MF2", W / 2, D - T, W + 24, false);
     const fWest = footing("MF3", T, D / 2, D + 16, true);
     const fEast = footing("MF4", W - T, D / 2, D + 16, true);
+    const fInside = footing("MF5", INSIDE, D - 2 * T - 42, 84, true);
+    // The north footing's bars, 3 in clear of its bottom, for the dowels to be laid out against.
+    building.rebarMat(ctx, { level: l1, at: at(W / 2, D - T), xLength: inch(W + 18), yLength: inch(20), xCount: 4, yCount: 1, spacing: inch(5.5), diameter: inch(0.625), bottomCenter: inch(-8.6875), clearGap: inch(0), lower: "x", mark: "MF2" });
     const wall = (from: [number, number], to: [number, number], heightIn: number) => building.wall(ctx, { level: l1, from: at(...from), to: at(...to), thickness: inch(2 * T), height: inch(heightIn), material: "architecture.cmu" });
     const south = wall([T, T], [W - T, T], 120);
     const north = wall([T, D - T], [W - T, D - T], 120);
     const west = wall([T, T], [T, D - T], 120);
     const east = wall([W - T, T], [W - T, D - T], 48);
+    const inside = wall([INSIDE, D - 2 * T], [INSIDE, D - 2 * T - 72], 64);
     const wood = building.wall(ctx, { level: l1, from: at(W - T, 2 * T), to: at(W - T, D - 2 * T), thickness: inch(5.5), height: inch(72), base: { offset: inch(48) } });
-    const door = building.wallOpening(ctx, { wall: south, along: inch(68), sill: inch(0), width: inch(40.375), height: inch(88), mark: "MD1" });
-    const window = building.wallOpening(ctx, { wall: south, along: inch(188), sill: inch(40), width: inch(48.375), height: inch(48), mark: "MN1" });
+    const door = building.door(ctx, { wall: south, along: inch(68), width: inch(40.375), height: inch(88), mark: "MD1" });
+    const window = building.window(ctx, { wall: south, along: inch(188), sill: inch(40), width: inch(48.375), height: inch(48), mark: "MN1" });
 
-    const small = building.wallOpening(ctx, { wall: west, along: inch(72), sill: inch(64), width: inch(24.375), height: inch(24), mark: "MN2" });
+    const small = building.window(ctx, { wall: west, along: inch(72), sill: inch(64), width: inch(24.375), height: inch(24), mark: "MN2" });
     const module = structural.masonryModule("height", ft(9));
     ctx.report("2. A 9 ft wall in courses", { on: module.onModule, under: module.under, over: module.over });
 
@@ -9456,7 +11199,7 @@ export default defineScript({
     const layout = {
       unit: { nominalThicknessIn: 8 as const, faceShellIn: 1.25, webIn: 1, densityPcf: 115, source: "SAMPLE: a unit data sheet", status: "unverified" as const },
       bearing: "bearing" as const, grout: "partial" as const, vertical: { size: 5, spacingIn: 32 }, jambCells: 1, bondBeams: [{ at: "top" as const, bars: { size: 5, count: 2 } }], cornerBars: { legIn: 30 },
-      lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24 }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
+      lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24, hooked: true }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
     };
     const design = (transversePsf: number) => ({
       method: "strength" as const, combination: "SAMPLE: 0.9D + 1.0W and 1.2D + 1.0W + L taken together", loadSource: SAMPLE, material: { fmPsi: 2000, fyPsi: 60_000, ruptureFrPsi: 84, source: "SAMPLE: strengths stated for this example" },
@@ -9471,28 +11214,57 @@ export default defineScript({
     });
     // The low wall's top beam has none to meet in the tall walls, so how it is tied there is stated.
     const junctions = { [east]: { how: "tied" as const, detail: "SAMPLE: bent dowels lap the low wall's top beam" } };
+    // What the drawings call each lintel. Nothing numbers them: a number that moved with the openings would name the wrong one.
+    const named = { [door]: { lintelMark: "ML1" }, [window]: { lintelMark: "ML2" } };
     const masonry = structural.masonryWall(ctx, {
-      wallId: south, layout: { ...layout, supportId: fSouth, junctions },
+      wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named },
       design: {
         ...design(25),
         segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }],
         lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } },
       },
     });
-    structural.masonryWall(ctx, { wallId: north, layout: { ...layout, supportId: fNorth, junctions }, design: design(25) });
-    structural.masonryWall(ctx, {
+    const stated = design(25).separately;
+    const northSet = structural.masonryWall(ctx, {
+      wallId: north,
+      layout: {
+        ...layout, supportId: fNorth, junctions: { ...junctions, [west]: { how: "tied", detail: "SAMPLE: the two lower beams' bars are hooked at the corner" } },
+        // Beams at the heights the short wall has them too, so bent bars can tie the two.
+        bondBeams: ["top" as const, 64, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })),
+        movementJoints: { widthIn: 0.375, at: [191.8125], source: SAMPLE, beamBars: "cut", cells: 1 },
+        jointReinforcement: { product: "SAMPLE ladder wire", wireIn: 0.148, widthIn: 6, everyCourses: 2, lengthIn: 120, lapIn: 6, source: SAMPLE },
+        // Three courses of brick to a course of block, so the ties meet a bed joint of each.
+        veneer: {
+          side: "left", unit: { thicknessIn: 3.625, highIn: 2.25, lengthIn: 7.625, weightPsf: 40, source: SAMPLE }, jointIn: 5 / 12, cavityIn: 2, ties: { product: "SAMPLE adjustable tie", acrossIn: 24, upIn: 16, attachment: "bed_joint", source: SAMPLE },
+          support: "SAMPLE: stands on the footing", flashing: { detail: "SAMPLE: detail 5 on S-501", weepIn: 24 }, jointsAt: [191.8125], jointWidthIn: 0.375, pastStartIn: 0, pastEndIn: 0,
+        },
+      },
+      design: {
+        ...design(25), base: { concrete: "ACI 318-19", fcPsi: 4000, coverIn: 3, source: SAMPLE },
+        separately: { top: stated.top, movement_joints: "SAMPLE: one joint, note 4 on S-501", lateral: stated.lateral },
+      },
+    });
+    const insideSet = structural.masonryWall(ctx, {
+      wallId: inside,
+      layout: { ...layout, bearing: "non_bearing", supportId: fInside, bondBeams: ["top" as const, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })), junctions: { [north]: { how: "tied", detail: "SAMPLE: bent bars at both beams", bars: { legIn: 30 } } } },
+      design: {
+        ...design(5), wall: { axialPlf: 0, wallPsf: 55, transversePsf: 5, ductilityAxialPlf: 0, service: { axialPlf: 0, wallPsf: 46, transversePsf: 5 }, ends: "pinned" },
+        junctions: { [north]: { bars: { size: 5, count: 2 }, legIn: 30, factoredShearLb: 1500, source: SAMPLE } },
+      },
+    });
+    const westSet = structural.masonryWall(ctx, {
       // Solid, with its bars clear of the lintel's bearings: a precast piece can't take a bar through it.
       wallId: west,
       layout: {
         ...layout, grout: "solid", vertical: { size: 5, spacingIn: 48 }, jambCells: 0, supportId: fWest,
-        openings: { [small]: { lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SAMPLE 8 in precast lintel", source: "SAMPLE: its maker's load table", capacityPlf: 2000, weightPlf: 60 } } },
+        openings: { [small]: { lintelMark: "ML3", lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SAMPLE 8 in precast lintel", source: "SAMPLE: its maker's load table", capacityPlf: 2000, weightPlf: 60 } } },
       },
       design: { ...design(25), lintels: { "*": { uniformPlf: 1100 } } },
     });
     const low = structural.masonryWall(ctx, {
       wallId: east,
       layout: { ...layout, supportId: fEast, aboveId: wood, anchors: { diameterIn: 0.5, spacingIn: 48, embedIn: 7, projectIn: 2.5, endIn: 10, source: "SAMPLE: bolts stated by the engineer" } },
-      design: design(25),
+      design: { ...design(25), anchors: { type: "headed", fyPsi: 36_000, upliftPlf: 200, alongPlf: 100, acrossPlf: 140, source: SAMPLE }, separately: { base: stated.base, top: stated.top, movement_joints: stated.movement_joints, lateral: stated.lateral } },
     });
     structural.frameWall(ctx, { wall: wood, studSize: "2x6", studSpacing: inch(16), topPlates: 2, bearing: "bearing", headerSize: "2-2x10", jacksPerSide: 1 });
     const read = structural.masonryWallOf(ctx, masonry);
@@ -9502,11 +11274,37 @@ export default defineScript({
       units: q.units.map((u) => `${u.pieces} ${u.kind} (${u.sizeIn}), ${u.toOrder} to order`),
       bars: q.bars.map((b) => `No. ${b.size}: ${Math.round(b.lengthFt)} ft in ${b.pieces} pieces, ${Math.round(b.weightLb)} lb`),
       mortar: `${q.mortarFt3.toFixed(1)} cu ft`, grout: `${q.groutFt3.toFixed(1)} cu ft`, weight: `${Math.round(q.weightLb ?? 0)} lb, ${Math.round(q.facePsf ?? 0)} psf`,
-      lintels: read.lintels.map((p) => `${p.openingId === door ? "door" : p.openingId === window ? "window" : "other"}: ${(p.clearMm / IN).toFixed(1)} in clear, bears ${p.bearingMm.map((b) => (b / IN).toFixed(2)).join(" and ")} in`),
+      lintels: read.lintels.map((p) => `${p.mark ?? "no mark"}: ${(p.clearMm / IN).toFixed(1)} in clear, bears ${p.bearingMm.map((b) => (b / IN).toFixed(2)).join(" and ")} in`),
       engineering: read.engineering, checks: read.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: read.findings.map((f) => `${f.severity}: ${f.message}`),
     });
     const under = structural.masonryWallOf(ctx, low);
-    ctx.report("3. Low wall under the wood wall", { courses: under.courses, bolts: under.quantities.anchors, findings: under.findings.map((f) => `${f.severity}: ${f.message}`) });
+    ctx.report("3. Low wall under the wood wall", { courses: under.courses, bolts: under.quantities.anchors, checks: under.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: under.findings.map((f) => `${f.severity}: ${f.message}`) });
+
+    const n = structural.masonryWallOf(ctx, northSet);
+    const met = structural.masonryWallOf(ctx, insideSet);
+    ctx.report("3. North wall", {
+      joints: n.joints.map((j) => `${j.kind} at ${(j.atMm / IN).toFixed(1)} in`), wire: `${Math.round(n.quantities.jointReinforcement?.lengthFt ?? 0)} ft`,
+      brick: n.veneer && `${n.veneer.whole} whole, ${n.veneer.cut} cut, ${n.veneer.ties} ties, ${Math.round(n.veneer.weightLb ?? 0)} lb beside the wall's own ${Math.round(n.quantities.weightLb ?? 0)} lb`,
+      settled: n.separate.map((i) => `${i.label}: ${i.status}`), checks: [...n.design, ...met.design].map((d) => `${d.target}: ${d.status}, ${d.why}`),
+      junction: met.junctions.map((j) => `${j.how}, ${j.bars} bent bars, ${Math.round(j.barFt)} ft`), unresolved: n.unresolved,
+    });
+
+    // The lintels on the drawings: one schedule, and tags in the elevations that read the same lintels and name its sheet.
+    const elevation = (name: string, from: ReturnType<typeof at>, to: ReturnType<typeof at>, long: number) => {
+      const view = documents.elevationView(ctx, { name, from, to, direction: 1, depth: ft(2), scale: 32, discipline: "structure", crop: { from: { x: ft(-1), y: ft(-1) }, to: { x: inch(long + 12), y: ft(11) } } });
+      // With the plain walls and the openings hidden the units show. The openings keep black tags in a structure view.
+      documents.setView(ctx, view, { hideElements: [south, north, west, east, inside, wood, door, window, small], categoryOverrides: { "arch.door": { halftone: false }, "arch.window": { halftone: false } } });
+      return view;
+    };
+    const southView = elevation("Masonry South Elevation", at(0, -6), at(W, -6), W);
+    const westView = elevation("Masonry West Elevation", at(-6, D), at(-6, 0), D);
+    const lintels = documents.schedule(ctx, { template: "struct:schedule_template:masonry_lintel_schedule", name: "GARAGE MASONRY LINTELS" });
+    const sheet = documents.sheet(ctx, { number: "S-501M", name: "MASONRY ELEVATIONS" });
+    documents.place(ctx, sheet, southView, { x: mm(170), y: mm(100) });
+    documents.place(ctx, sheet, westView, { x: mm(430), y: mm(100) });
+    documents.place(ctx, sheet, lintels, { x: mm(200), y: mm(220) });
+    const tags = [...structural.tagMasonryLintels(ctx, masonry, { view: southView }), ...structural.tagMasonryLintels(ctx, westSet, { view: westView })];
+    ctx.report("3. Lintels", { tagged: tags.length, schedule: documents.scheduleRows(ctx, lintels, { units: "display" }).rows.map((r) => Object.values(r.display).join(" | ")) });
 
     // 4. The same checks by themselves.
     const words = { unit: layout.unit, material: design(0).material, combination: "SAMPLE: 1.2D + 1.6L", loadSource: SAMPLE };
@@ -9517,6 +11315,14 @@ export default defineScript({
       ...words, grout: "solid", lengthIn: 119.625, heightFt: 10, bars: [4, 28, 60, 92, 116].map((atIn) => ({ atIn, size: 5 })), horizontal: { size: 5, count: 2, spacingIn: 32, fromTopIn: 4, hooked: true },
       axialLb: 9000, shearLb: 20_000, momentLbFt: 200_000, ductilityAxialLb: 10_000, type: "special", frictionMu: 0.7,
     } });
+    // Allowable stress design takes service loads, and says so.
+    const asd = structural.masonryCheck({ lintelAllowable: { ...words, combination: "SAMPLE: D + L", loads: "service", clearSpanIn: 96, depthIn: 15.625, barDepthIn: 12.5, bar: 5, count: 1, bearingIn: 7.625, uniformPlf: 600, lateralSupportIn: 96 } });
+    const plain = structural.masonryCheck({ plainWall: {
+      method: "allowable", loads: "service", unit: layout.unit, grout: "none", fmPsi: 2000, tensionPsi: 20, tensionSource: "SAMPLE: read the edition's table for the mortar and unit", heightFt: 10,
+      wall: { axialPlf: 700, wallPsf: 46, transversePsf: 5 }, combination: "SAMPLE: D + 0.6W", loadSource: SAMPLE,
+    } });
+    const ratios = (r: typeof asd) => r.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`);
+    ctx.report("4. Other methods", { lintelByAllowableStress: ratios(asd), wallWithNoBars: ratios(plain) });
     ctx.report("4. A lintel, a taller wall and a special shear wall", {
       special: special.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`),
       lintel: lintel.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`), tallWall: tall.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`) });
@@ -9526,7 +11332,7 @@ export default defineScript({
     const reason = { despite: "SAMPLE: unit dimensions are compared with the maker's sheet before ordering" };
     structural.acceptMasonryWall(ctx, masonry, reason);
     const accepted = structural.masonryWallOf(ctx, masonry).choice;
-    const write = (psf: number) => structural.masonryWall(ctx, { wallId: south, layout: { ...layout, supportId: fSouth, junctions }, design: { ...design(psf), segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }], lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } } } });
+    const write = (psf: number) => structural.masonryWall(ctx, { wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named }, design: { ...design(psf), segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }], lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } } } });
     write(30);
     const moreWind = structural.masonryWallOf(ctx, masonry).choice;
     write(25);
@@ -9540,7 +11346,7 @@ export default defineScript({
 
 ## structural.masonryCheck
 
-Check reinforced masonry to TMS 402-16 by strength design: a wall strip out of plane (wall), a segment as a shear wall (shearWall) or a lintel (lintel). The same checks as calcs struct.masonry_wall, struct.masonry_shear_wall and struct.masonry_lintel. Strength and detailing are told apart, and a check with no input is reported as not checked. Allowable stress design and unreinforced masonry are not covered.
+Check one part in masonry to TMS 402: wall, shearWall or lintel by strength design; wallAllowable, shearWallAllowable or lintelAllowable by allowable stress design with service loads; plainWall for unreinforced masonry by either method; anchor for a bolt in a grouted top; footingDowels to ACI 318-19; junction for two walls that share load. edition is 2013, 2016 (when left out) or 2022, and what an edition's text doesn't settle here is refused. The same checks as the struct.masonry calcs. Strength and detailing are told apart, and a check with no input is reported as not checked.
 
 ```ts
 masonryCheck(input: MasonryCheckInput): MasonryResult
@@ -9558,7 +11364,9 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *
  * A 24 ft x 16 ft garage in 8 in concrete masonry, 10 ft high. The south wall
  * has a door and a window, the west wall a window under a precast lintel. The
- * east wall is 4 ft of masonry with a wood wall bolted on top.
+ * east wall is 4 ft of masonry with a wood wall bolted on top. The north wall
+ * has a movement joint, joint reinforcement, brick outside and a short masonry
+ * wall tied to its inside face.
  *
  * 1. Record: TMS 402-16, a SAMPLE one where the model has none. Without it the
  *    walls are laid and nothing is checked.
@@ -9566,8 +11374,14 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *    lines, so their outside faces land on the 8 in module.
  * 3. Masonry (structural.masonryWall): the engineer states units, grout,
  *    bars, lintels, support, bearing and loads. Units and cuts follow.
- *    masonryModule gives the sizes that need no cut unit.
- * 4. A lintel, a taller wall and a special shear wall compared
+ *    masonryModule gives the sizes that need no cut unit. The north wall's
+ *    dowels are worked out in its footing, clear of the footing's bars, the
+ *    east wall's bolts under the plate, and the junction with the short wall.
+ *    Each lintel has a mark (ML1 to ML3). Tags in the elevations and one lintel
+ *    schedule read its size, bearing and bars from the lintel as laid
+ *    (structural.tagMasonryLintels).
+ * 4. A lintel, a taller wall and a special shear wall by strength design, then
+ *    a lintel by allowable stress and a wall with no bars
  *    (structural.masonryCheck).
  * 5. The south wall is accepted (structural.acceptMasonryWall). It takes
  *    a reason, because the unit is not compared with its maker yet. More wind
@@ -9577,9 +11391,9 @@ Topics: structural, masonry, CMU, concrete block, concrete masonry unit, TMS 402
  *
  * Run it: `npm run example -- reinforced-masonry-walls`.
  */
-import { building, defineScript, structural, units } from "@permitzip/bim-script";
+import { building, defineScript, documents, structural, units } from "@permitzip/bim-script";
 
-const { ft, in: inch } = units;
+const { ft, in: inch, mm } = units;
 const IN = 25.4;
 // Away from anything else, so it also runs on a model that already has a building (the Showcase).
 const X0 = 1500 * 12;
@@ -9589,11 +11403,13 @@ const at = (xIn: number, yIn: number) => ({ x: inch(X0 + xIn), y: inch(Y0 + yIn)
 const W = 287.625;
 const D = 191.625;
 const T = 7.625 / 2;
+/** The short wall inside, by its middle. */
+const INSIDE = 99.8125;
 const SAMPLE = "SAMPLE: stated by the engineer for this example";
 
 export default defineScript({
   kind: "layout",
-  reads: { levels: true, kinds: ["wall", "opening", "slab", "beam", "column", "component", "part", "determination"] },
+  reads: { levels: true, kinds: ["wall", "opening", "slab", "beam", "column", "component", "part", "determination", "view", "sheet", "viewport", "drawing_item"] },
   parameters: {},
   notes: { publicNote: "Build a small garage in reinforced concrete masonry on strip footings, with a low wall under a wood-framed one, and check it to TMS 402-16 from stated SAMPLE loads." },
   run(ctx) {
@@ -9609,19 +11425,23 @@ export default defineScript({
     const l1 = building.level(ctx, { name: "Masonry Level 1", elevation: ft(0) });
     const footing = (mark: string, x: number, y: number, long: number, turn: boolean) => building.footing(ctx, { level: l1, at: at(x, y), width: inch(long), depth: inch(24), thickness: inch(12), rotationDeg: turn ? 90 : 0, mark });
     const fSouth = footing("MF1", W / 2, T, W + 16, false);
-    const fNorth = footing("MF2", W / 2, D - T, W + 16, false);
+    const fNorth = footing("MF2", W / 2, D - T, W + 24, false);
     const fWest = footing("MF3", T, D / 2, D + 16, true);
     const fEast = footing("MF4", W - T, D / 2, D + 16, true);
+    const fInside = footing("MF5", INSIDE, D - 2 * T - 42, 84, true);
+    // The north footing's bars, 3 in clear of its bottom, for the dowels to be laid out against.
+    building.rebarMat(ctx, { level: l1, at: at(W / 2, D - T), xLength: inch(W + 18), yLength: inch(20), xCount: 4, yCount: 1, spacing: inch(5.5), diameter: inch(0.625), bottomCenter: inch(-8.6875), clearGap: inch(0), lower: "x", mark: "MF2" });
     const wall = (from: [number, number], to: [number, number], heightIn: number) => building.wall(ctx, { level: l1, from: at(...from), to: at(...to), thickness: inch(2 * T), height: inch(heightIn), material: "architecture.cmu" });
     const south = wall([T, T], [W - T, T], 120);
     const north = wall([T, D - T], [W - T, D - T], 120);
     const west = wall([T, T], [T, D - T], 120);
     const east = wall([W - T, T], [W - T, D - T], 48);
+    const inside = wall([INSIDE, D - 2 * T], [INSIDE, D - 2 * T - 72], 64);
     const wood = building.wall(ctx, { level: l1, from: at(W - T, 2 * T), to: at(W - T, D - 2 * T), thickness: inch(5.5), height: inch(72), base: { offset: inch(48) } });
-    const door = building.wallOpening(ctx, { wall: south, along: inch(68), sill: inch(0), width: inch(40.375), height: inch(88), mark: "MD1" });
-    const window = building.wallOpening(ctx, { wall: south, along: inch(188), sill: inch(40), width: inch(48.375), height: inch(48), mark: "MN1" });
+    const door = building.door(ctx, { wall: south, along: inch(68), width: inch(40.375), height: inch(88), mark: "MD1" });
+    const window = building.window(ctx, { wall: south, along: inch(188), sill: inch(40), width: inch(48.375), height: inch(48), mark: "MN1" });
 
-    const small = building.wallOpening(ctx, { wall: west, along: inch(72), sill: inch(64), width: inch(24.375), height: inch(24), mark: "MN2" });
+    const small = building.window(ctx, { wall: west, along: inch(72), sill: inch(64), width: inch(24.375), height: inch(24), mark: "MN2" });
     const module = structural.masonryModule("height", ft(9));
     ctx.report("2. A 9 ft wall in courses", { on: module.onModule, under: module.under, over: module.over });
 
@@ -9629,7 +11449,7 @@ export default defineScript({
     const layout = {
       unit: { nominalThicknessIn: 8 as const, faceShellIn: 1.25, webIn: 1, densityPcf: 115, source: "SAMPLE: a unit data sheet", status: "unverified" as const },
       bearing: "bearing" as const, grout: "partial" as const, vertical: { size: 5, spacingIn: 32 }, jambCells: 1, bondBeams: [{ at: "top" as const, bars: { size: 5, count: 2 } }], cornerBars: { legIn: 30 },
-      lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24 }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
+      lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24, hooked: true }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
     };
     const design = (transversePsf: number) => ({
       method: "strength" as const, combination: "SAMPLE: 0.9D + 1.0W and 1.2D + 1.0W + L taken together", loadSource: SAMPLE, material: { fmPsi: 2000, fyPsi: 60_000, ruptureFrPsi: 84, source: "SAMPLE: strengths stated for this example" },
@@ -9644,28 +11464,57 @@ export default defineScript({
     });
     // The low wall's top beam has none to meet in the tall walls, so how it is tied there is stated.
     const junctions = { [east]: { how: "tied" as const, detail: "SAMPLE: bent dowels lap the low wall's top beam" } };
+    // What the drawings call each lintel. Nothing numbers them: a number that moved with the openings would name the wrong one.
+    const named = { [door]: { lintelMark: "ML1" }, [window]: { lintelMark: "ML2" } };
     const masonry = structural.masonryWall(ctx, {
-      wallId: south, layout: { ...layout, supportId: fSouth, junctions },
+      wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named },
       design: {
         ...design(25),
         segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }],
         lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } },
       },
     });
-    structural.masonryWall(ctx, { wallId: north, layout: { ...layout, supportId: fNorth, junctions }, design: design(25) });
-    structural.masonryWall(ctx, {
+    const stated = design(25).separately;
+    const northSet = structural.masonryWall(ctx, {
+      wallId: north,
+      layout: {
+        ...layout, supportId: fNorth, junctions: { ...junctions, [west]: { how: "tied", detail: "SAMPLE: the two lower beams' bars are hooked at the corner" } },
+        // Beams at the heights the short wall has them too, so bent bars can tie the two.
+        bondBeams: ["top" as const, 64, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })),
+        movementJoints: { widthIn: 0.375, at: [191.8125], source: SAMPLE, beamBars: "cut", cells: 1 },
+        jointReinforcement: { product: "SAMPLE ladder wire", wireIn: 0.148, widthIn: 6, everyCourses: 2, lengthIn: 120, lapIn: 6, source: SAMPLE },
+        // Three courses of brick to a course of block, so the ties meet a bed joint of each.
+        veneer: {
+          side: "left", unit: { thicknessIn: 3.625, highIn: 2.25, lengthIn: 7.625, weightPsf: 40, source: SAMPLE }, jointIn: 5 / 12, cavityIn: 2, ties: { product: "SAMPLE adjustable tie", acrossIn: 24, upIn: 16, attachment: "bed_joint", source: SAMPLE },
+          support: "SAMPLE: stands on the footing", flashing: { detail: "SAMPLE: detail 5 on S-501", weepIn: 24 }, jointsAt: [191.8125], jointWidthIn: 0.375, pastStartIn: 0, pastEndIn: 0,
+        },
+      },
+      design: {
+        ...design(25), base: { concrete: "ACI 318-19", fcPsi: 4000, coverIn: 3, source: SAMPLE },
+        separately: { top: stated.top, movement_joints: "SAMPLE: one joint, note 4 on S-501", lateral: stated.lateral },
+      },
+    });
+    const insideSet = structural.masonryWall(ctx, {
+      wallId: inside,
+      layout: { ...layout, bearing: "non_bearing", supportId: fInside, bondBeams: ["top" as const, 24].map((top) => ({ at: top, bars: { size: 5, count: 2 } })), junctions: { [north]: { how: "tied", detail: "SAMPLE: bent bars at both beams", bars: { legIn: 30 } } } },
+      design: {
+        ...design(5), wall: { axialPlf: 0, wallPsf: 55, transversePsf: 5, ductilityAxialPlf: 0, service: { axialPlf: 0, wallPsf: 46, transversePsf: 5 }, ends: "pinned" },
+        junctions: { [north]: { bars: { size: 5, count: 2 }, legIn: 30, factoredShearLb: 1500, source: SAMPLE } },
+      },
+    });
+    const westSet = structural.masonryWall(ctx, {
       // Solid, with its bars clear of the lintel's bearings: a precast piece can't take a bar through it.
       wallId: west,
       layout: {
         ...layout, grout: "solid", vertical: { size: 5, spacingIn: 48 }, jambCells: 0, supportId: fWest,
-        openings: { [small]: { lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SAMPLE 8 in precast lintel", source: "SAMPLE: its maker's load table", capacityPlf: 2000, weightPlf: 60 } } },
+        openings: { [small]: { lintelMark: "ML3", lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SAMPLE 8 in precast lintel", source: "SAMPLE: its maker's load table", capacityPlf: 2000, weightPlf: 60 } } },
       },
       design: { ...design(25), lintels: { "*": { uniformPlf: 1100 } } },
     });
     const low = structural.masonryWall(ctx, {
       wallId: east,
       layout: { ...layout, supportId: fEast, aboveId: wood, anchors: { diameterIn: 0.5, spacingIn: 48, embedIn: 7, projectIn: 2.5, endIn: 10, source: "SAMPLE: bolts stated by the engineer" } },
-      design: design(25),
+      design: { ...design(25), anchors: { type: "headed", fyPsi: 36_000, upliftPlf: 200, alongPlf: 100, acrossPlf: 140, source: SAMPLE }, separately: { base: stated.base, top: stated.top, movement_joints: stated.movement_joints, lateral: stated.lateral } },
     });
     structural.frameWall(ctx, { wall: wood, studSize: "2x6", studSpacing: inch(16), topPlates: 2, bearing: "bearing", headerSize: "2-2x10", jacksPerSide: 1 });
     const read = structural.masonryWallOf(ctx, masonry);
@@ -9675,11 +11524,37 @@ export default defineScript({
       units: q.units.map((u) => `${u.pieces} ${u.kind} (${u.sizeIn}), ${u.toOrder} to order`),
       bars: q.bars.map((b) => `No. ${b.size}: ${Math.round(b.lengthFt)} ft in ${b.pieces} pieces, ${Math.round(b.weightLb)} lb`),
       mortar: `${q.mortarFt3.toFixed(1)} cu ft`, grout: `${q.groutFt3.toFixed(1)} cu ft`, weight: `${Math.round(q.weightLb ?? 0)} lb, ${Math.round(q.facePsf ?? 0)} psf`,
-      lintels: read.lintels.map((p) => `${p.openingId === door ? "door" : p.openingId === window ? "window" : "other"}: ${(p.clearMm / IN).toFixed(1)} in clear, bears ${p.bearingMm.map((b) => (b / IN).toFixed(2)).join(" and ")} in`),
+      lintels: read.lintels.map((p) => `${p.mark ?? "no mark"}: ${(p.clearMm / IN).toFixed(1)} in clear, bears ${p.bearingMm.map((b) => (b / IN).toFixed(2)).join(" and ")} in`),
       engineering: read.engineering, checks: read.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: read.findings.map((f) => `${f.severity}: ${f.message}`),
     });
     const under = structural.masonryWallOf(ctx, low);
-    ctx.report("3. Low wall under the wood wall", { courses: under.courses, bolts: under.quantities.anchors, findings: under.findings.map((f) => `${f.severity}: ${f.message}`) });
+    ctx.report("3. Low wall under the wood wall", { courses: under.courses, bolts: under.quantities.anchors, checks: under.design.map((d) => `${d.target}: ${d.status}, ${d.why}`), findings: under.findings.map((f) => `${f.severity}: ${f.message}`) });
+
+    const n = structural.masonryWallOf(ctx, northSet);
+    const met = structural.masonryWallOf(ctx, insideSet);
+    ctx.report("3. North wall", {
+      joints: n.joints.map((j) => `${j.kind} at ${(j.atMm / IN).toFixed(1)} in`), wire: `${Math.round(n.quantities.jointReinforcement?.lengthFt ?? 0)} ft`,
+      brick: n.veneer && `${n.veneer.whole} whole, ${n.veneer.cut} cut, ${n.veneer.ties} ties, ${Math.round(n.veneer.weightLb ?? 0)} lb beside the wall's own ${Math.round(n.quantities.weightLb ?? 0)} lb`,
+      settled: n.separate.map((i) => `${i.label}: ${i.status}`), checks: [...n.design, ...met.design].map((d) => `${d.target}: ${d.status}, ${d.why}`),
+      junction: met.junctions.map((j) => `${j.how}, ${j.bars} bent bars, ${Math.round(j.barFt)} ft`), unresolved: n.unresolved,
+    });
+
+    // The lintels on the drawings: one schedule, and tags in the elevations that read the same lintels and name its sheet.
+    const elevation = (name: string, from: ReturnType<typeof at>, to: ReturnType<typeof at>, long: number) => {
+      const view = documents.elevationView(ctx, { name, from, to, direction: 1, depth: ft(2), scale: 32, discipline: "structure", crop: { from: { x: ft(-1), y: ft(-1) }, to: { x: inch(long + 12), y: ft(11) } } });
+      // With the plain walls and the openings hidden the units show. The openings keep black tags in a structure view.
+      documents.setView(ctx, view, { hideElements: [south, north, west, east, inside, wood, door, window, small], categoryOverrides: { "arch.door": { halftone: false }, "arch.window": { halftone: false } } });
+      return view;
+    };
+    const southView = elevation("Masonry South Elevation", at(0, -6), at(W, -6), W);
+    const westView = elevation("Masonry West Elevation", at(-6, D), at(-6, 0), D);
+    const lintels = documents.schedule(ctx, { template: "struct:schedule_template:masonry_lintel_schedule", name: "GARAGE MASONRY LINTELS" });
+    const sheet = documents.sheet(ctx, { number: "S-501M", name: "MASONRY ELEVATIONS" });
+    documents.place(ctx, sheet, southView, { x: mm(170), y: mm(100) });
+    documents.place(ctx, sheet, westView, { x: mm(430), y: mm(100) });
+    documents.place(ctx, sheet, lintels, { x: mm(200), y: mm(220) });
+    const tags = [...structural.tagMasonryLintels(ctx, masonry, { view: southView }), ...structural.tagMasonryLintels(ctx, westSet, { view: westView })];
+    ctx.report("3. Lintels", { tagged: tags.length, schedule: documents.scheduleRows(ctx, lintels, { units: "display" }).rows.map((r) => Object.values(r.display).join(" | ")) });
 
     // 4. The same checks by themselves.
     const words = { unit: layout.unit, material: design(0).material, combination: "SAMPLE: 1.2D + 1.6L", loadSource: SAMPLE };
@@ -9690,6 +11565,14 @@ export default defineScript({
       ...words, grout: "solid", lengthIn: 119.625, heightFt: 10, bars: [4, 28, 60, 92, 116].map((atIn) => ({ atIn, size: 5 })), horizontal: { size: 5, count: 2, spacingIn: 32, fromTopIn: 4, hooked: true },
       axialLb: 9000, shearLb: 20_000, momentLbFt: 200_000, ductilityAxialLb: 10_000, type: "special", frictionMu: 0.7,
     } });
+    // Allowable stress design takes service loads, and says so.
+    const asd = structural.masonryCheck({ lintelAllowable: { ...words, combination: "SAMPLE: D + L", loads: "service", clearSpanIn: 96, depthIn: 15.625, barDepthIn: 12.5, bar: 5, count: 1, bearingIn: 7.625, uniformPlf: 600, lateralSupportIn: 96 } });
+    const plain = structural.masonryCheck({ plainWall: {
+      method: "allowable", loads: "service", unit: layout.unit, grout: "none", fmPsi: 2000, tensionPsi: 20, tensionSource: "SAMPLE: read the edition's table for the mortar and unit", heightFt: 10,
+      wall: { axialPlf: 700, wallPsf: 46, transversePsf: 5 }, combination: "SAMPLE: D + 0.6W", loadSource: SAMPLE,
+    } });
+    const ratios = (r: typeof asd) => r.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`);
+    ctx.report("4. Other methods", { lintelByAllowableStress: ratios(asd), wallWithNoBars: ratios(plain) });
     ctx.report("4. A lintel, a taller wall and a special shear wall", {
       special: special.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`),
       lintel: lintel.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`), tallWall: tall.checks.map((c) => `${c.label}: ${c.ratio === null ? c.status : c.ratio.toFixed(2)}`) });
@@ -9699,7 +11582,7 @@ export default defineScript({
     const reason = { despite: "SAMPLE: unit dimensions are compared with the maker's sheet before ordering" };
     structural.acceptMasonryWall(ctx, masonry, reason);
     const accepted = structural.masonryWallOf(ctx, masonry).choice;
-    const write = (psf: number) => structural.masonryWall(ctx, { wallId: south, layout: { ...layout, supportId: fSouth, junctions }, design: { ...design(psf), segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }], lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } } } });
+    const write = (psf: number) => structural.masonryWall(ctx, { wallId: south, layout: { ...layout, supportId: fSouth, junctions, openings: named }, design: { ...design(psf), segments: [{ name: "east of the window", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }], lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } } } });
     write(30);
     const moreWind = structural.masonryWallOf(ctx, masonry).choice;
     write(25);
@@ -9713,13 +11596,13 @@ export default defineScript({
 
 ## structural.foundationPlan
 
-Work out a house's footings from the walls and columns you name as bearing; changes nothing. Each wall states its strip (width, thickness, top as an elevation, optionally end past a free end) and the stem wall between strip and wall; each column states its pad, or on_strip, and its pedestal. A wall you don't name gets nothing. Returns lengths, which strip runs through and which butts at each corner, tee and crossing, steps in a straight run, concrete counted once, and what stops it: angles that aren't square, tops that differ at a junction, gaps, overlaps, footings already there. design states soil pressure, bars and service loads by wall or column id, with sources; soil pressure is worked out without bars, the concrete only with them, and what isn't stated is not_checked. Plain concrete footings, frost depth and settlement are not covered.
+Work out a house's footings from the walls and columns you name as bearing; changes nothing. Walls can be straight or one arc, meet at any angle from 30 degrees, and step: at a corner or tee the higher strip steps down on a leg (strip.leg). Each states its strip (width, thickness, top as an elevation, optionally end past a free end) and the stem wall on it; a curved stem is straight pieces along the curve. Each column states its pad, or on_strip, and its pedestal; combined puts two or more in a line on one pad. A wall you don't name gets nothing. Returns lengths, which strip runs through and which butts or is cut, concrete counted once, and what stops it: tops that differ with no leg, gaps, overlaps, footings already there. design states soil, bars and service loads by wall or column id, with sources, and checks soil pressure with moments and partial contact, uplift, sliding, overturning, bending, shear, punching, bar development, plain concrete (ACI 318-19 chapter 14), concentrated loads on a strip (needs subgrade), pedestal bearing and bars, and settlement (needs the soil profile). design.transfer takes loads from structural.gravityTransfer; a wall's own weight is still stated. Anything but dead and live load needs the ASCE 7 edition, stated or in the Code of Record. checks lists each item with its combination and clause; what isn't stated is not_checked, and open says what no check covers. A combined pad is taken as stiff, loaded along its length. Frost depth is a separate check. Not a review.
 
 ```ts
 foundationPlan(ctx: ScriptContext, spec: FoundationSpec): FoundationInfo
 ```
 
-Topics: structural, foundation, foundation layout, footing, strip footing, continuous footing, pad footing, isolated footing, stem wall, pedestal, bearing wall, stepped footing, footing step, soil bearing, concrete, takeoff, residential
+Topics: structural, foundation, foundation layout, footing, strip footing, continuous footing, pad footing, isolated footing, stem wall, pedestal, bearing wall, stepped footing, footing step, soil bearing, concrete, takeoff, residential, combined footing, plain concrete, settlement, sliding, overturning, angled wall, curved wall
 
 <details><summary>Example script</summary>
 
@@ -9791,7 +11674,7 @@ export default defineScript({
       columns: [{ column: inner, name: name(inner), pad: { ...pad, mark: "XP1" }, pedestal: { ...pedestal, mark: "XD1" } }, { column: porch, name: name(porch), pad: { ...pad, mark: "XP2" }, pedestal: { ...pedestal, mark: "XD2" } }],
       design: {
         allowableBearingPsf: 2000, soilSource: "SAMPLE: replace with the soil report", loadSource: "SAMPLE: loads on top of each footing, stem or pedestal included", soilDepthFt: 1, fcPsi: 3000,
-        // The strips are plain across their width, so no bars are given: their soil pressure is checked and their concrete isn't.
+        // No bars are given for the strips and they aren't said to be plain concrete: their soil pressure is checked and their concrete isn't.
         pad: { size: "#4", count: 6 },
         // The garden walls' loads aren't known yet, so they aren't given.
         loads: { [south]: { dead: 900, live: 600 }, [north]: { dead: 900, live: 600 }, [east]: { dead: 700 }, [west]: { dead: 700 }, [middle]: { dead: 800, live: 1100 }, [inner]: { dead: 3000, live: 4000 }, [porch]: { dead: 1200, live: 1800 } },
@@ -9823,7 +11706,7 @@ export default defineScript({
 
 ## structural.layFoundation
 
-Lay the plan structural.foundationPlan works out, as ordinary footings, stem walls and pedestals that can be edited, tagged and scheduled (mark, typeId). Strips butt to what runs through, stem walls stand on their strips and follow them. Refused while the plan has an error. Returns the plan and the ids made, by wall or column. Check struct.foundation_moved says when a wall or column has since moved off its footing.
+Lay the plan structural.foundationPlan works out, as ordinary footings, stem walls and pedestals that can be edited, tagged and scheduled (mark, typeId). Strips butt to what runs through, stem walls stand on their strips and follow them. Refused while the plan has an error. replace: true lays a new plan on the footings, stem walls and pedestals already there for these walls and columns, ids kept, and removes what no longer has a place. With a design each footing keeps its result (struct.foundation_soil_psf, struct.foundation_governs; schedule them with the Footing Check Schedule). Returns the plan and the ids made, by wall or column. Check struct.foundation_moved says when a wall or column has since moved off its footing, struct.foundation_check_stale when a footing's check is out of date or not met.
 
 ```ts
 layFoundation(ctx: ScriptContext, spec: FoundationSpec): LaidFoundation
@@ -9836,95 +11719,102 @@ Topics: structural, foundation, foundation layout, footing, strip footing, conti
 ```ts
 // SPDX-License-Identifier: Apache-2.0
 /**
- * A house's footings laid out from the walls and posts you say bear.
+ * Footings that take their loads from the framing above, then laid again wider.
  *
- * A 36 ft x 24 ft house on 8 in stem walls: four outside walls, a bearing wall
- * down the middle, a garden wall that carries on from the south wall and steps
- * its footing down 6 in, two posts and one partition. The partition isn't named, so it gets
- * nothing.
+ * A 20 ft x 14 ft floor of 2x10 joists on two walls, one with a 6 ft door; a
+ * wing wall that leaves the north-east corner at an angle, and two porch posts
+ * on one pad.
  *
- * 1. The walls and posts, 24 in above the footings.
- * 2. The plan (structural.foundationPlan): strips, stem walls, pads and
- *    pedestals, which strip runs through at each junction, the step, concrete
- *    counted once, and strength from the stated soil, bars and loads.
- * 3. A plan it refuses, and why.
- * 4. The plan laid (structural.layFoundation): ordinary footings, stem walls
- *    and pedestals you can edit, tag and schedule like any other.
+ * 1. The walls, posts and floor framing, and the gravity transfer that brings
+ *    the floor's load down to the walls.
+ * 2. The plan (structural.foundationPlan) with design.transfer: a line load
+ *    under the joists, a point load under each door jamb, each with the members
+ *    it came from. A wall's own weight isn't in the framing, so it is stated.
+ *    Wind on the porch posts is combined to ASCE 7-16.
+ * 3. What it says when a wall's own weight is left out: not checked, never
+ *    zero.
+ * 4. The plan laid, then laid again 4 in wider with replace: true: the same
+ *    footings, ids kept.
  *
  * Every size, load and soil value is a SAMPLE number, not a design.
  *
- * Run it: `npm run example -- residential-foundation-layout`.
+ * Run it: `npm run example -- foundation-under-framing`.
  */
 import { building, defineScript, structural, units, type FoundationSpec } from "@permitzip/bim-script";
 
 const { ft, in: inch } = units;
-const X0 = 1500;
+const X0 = 1600;
 const Y0 = -900;
 const at = (x: number, y: number) => ({ x: ft(X0 + x), y: ft(Y0 + y) });
-const CUBIC_YARD = 914.4 ** 3;
 
 export default defineScript({
   kind: "layout",
   reads: { all: true },
   parameters: {},
-  notes: { publicNote: "Lay out strip footings, stem walls, pads and pedestals under the walls and posts named as bearing, for a small house on SAMPLE soil and loads." },
+  notes: { publicNote: "Lay out footings under a small framed floor, taking their loads from the gravity transfer on SAMPLE soil and loads, then lay them again wider." },
   run(ctx) {
-    // 1. The house. Its walls stand on Level 1; the footings are 24 in below.
-    const level = building.level(ctx, { name: "Foundation example", elevation: ft(0) });
-    const wall = (a: [number, number], b: [number, number]) => building.wall(ctx, { level, from: at(...a), to: at(...b), thickness: inch(5.5), height: ft(9) });
-    const south = wall([0, 0], [36, 0]);
-    const east = wall([36, 0], [36, 24]);
-    const north = wall([36, 24], [0, 24]);
-    const west = wall([0, 24], [0, 0]);
-    const middle = wall([20, 0], [20, 24]);
-    const garden = wall([36, 0], [40, 0]);
-    const lower = wall([40, 0], [46, 0]);
-    wall([0, 10], [8, 10]);
-    const post = (label: string, x: number, y: number) => building.column(ctx, { level, at: at(x, y), width: inch(5.5), depth: inch(5.5), height: ft(9), material: "wood", mark: label });
-    const inner = post("Inside post", 28, 12);
-    const porch = post("Porch post", 10, -8);
+    // 1. The building and its load path.
+    const l1 = building.level(ctx, { name: "Foundation loads 1", elevation: ft(0) });
+    const l2 = building.level(ctx, { name: "Foundation loads 2", elevation: ft(10) });
+    const wall = (a: [number, number], b: [number, number], height = ft(9)) => building.wall(ctx, { level: l1, from: at(...a), to: at(...b), thickness: inch(5.5), height });
+    // The joists' underside is 10 ft less the 3/4 in deck and the 9-1/4 in 2x10.
+    const top = inch(110);
+    const south = wall([0, 0], [20, 0], top);
+    const north = wall([0, 14], [20, 14], top);
+    const wing = wall([20, 14], [28, 20]);
+    building.door(ctx, { wall: south, along: ft(10), width: inch(72), height: inch(80) });
+    const post = (x: number) => building.column(ctx, { level: l1, at: at(x, -6), width: inch(5.5), depth: inch(5.5), height: ft(9), material: "wood" });
+    const west = post(4), east = post(10);
+    const floor = building.floor(ctx, { level: l2, thickness: inch(0.75), points: [at(0, -0.23), at(20, -0.23), at(20, 14.23), at(0, 14.23)] });
+    const framing = structural.frameFloor(ctx, { floor, joistSize: "2x10", spacing: inch(16), direction: 90, supports: [south, north] });
+    const transfer = structural.gravityTransfer(ctx, { framing: [framing], floorLoads: { dead: { psf: 12, source: "SAMPLE dead load takeoff" }, live: { psf: 40, source: "SAMPLE residential live load" } } });
 
-    const NAMES: Readonly<Record<string, string>> = { [south]: "south wall", [east]: "east wall", [north]: "north wall", [west]: "west wall", [middle]: "middle wall", [garden]: "garden wall", [lower]: "lower garden wall", [inner]: "inside post", [porch]: "porch post" };
+    const NAMES: Readonly<Record<string, string>> = { [south]: "south wall", [north]: "north wall", [wing]: "wing wall", [west]: "west post", [east]: "east post" };
     const name = (id: string) => NAMES[id] ?? id;
 
-    // 2. What bears, and every size, stated.
-    const strip = { width: inch(16), thickness: inch(8), top: inch(-24) };
-    const stem = { thickness: inch(8), fc: units.of("stress", 3000, "psi") };
-    const pad = { width: inch(48), thickness: inch(12), top: inch(-24) };
+    // 2. The foundation, with its loads from the framing.
+    const stem = { thickness: inch(8) };
     const pedestal = { width: inch(12) };
-    const spec: FoundationSpec = {
-      level,
-      walls: [
-        ...[south, east, north, west, middle, garden].map((w, i) => ({ wall: w, name: name(w), strip: { ...strip, mark: `XF${i + 1}` }, stem: { ...stem, mark: `XS${i + 1}` } })),
-        { wall: lower, name: name(lower), strip: { ...strip, top: inch(-30), mark: "XF7" }, stem: { ...stem, mark: "XS7" } },
-      ],
-      columns: [{ column: inner, name: name(inner), pad: { ...pad, mark: "XP1" }, pedestal: { ...pedestal, mark: "XD1" } }, { column: porch, name: name(porch), pad: { ...pad, mark: "XP2" }, pedestal: { ...pedestal, mark: "XD2" } }],
-      design: {
-        allowableBearingPsf: 2000, soilSource: "SAMPLE: replace with the soil report", loadSource: "SAMPLE: loads on top of each footing, stem or pedestal included", soilDepthFt: 1, fcPsi: 3000,
-        // The strips are plain across their width, so no bars are given: their soil pressure is checked and their concrete isn't.
-        pad: { size: "#4", count: 6 },
-        // The garden walls' loads aren't known yet, so they aren't given.
-        loads: { [south]: { dead: 900, live: 600 }, [north]: { dead: 900, live: 600 }, [east]: { dead: 700 }, [west]: { dead: 700 }, [middle]: { dead: 800, live: 1100 }, [inner]: { dead: 3000, live: 4000 }, [porch]: { dead: 1200, live: 1800 } },
-      },
+    const spec = (width: number): FoundationSpec => {
+      const strip = { width: inch(width), thickness: inch(10), top: inch(-30) };
+      return {
+        level: l1,
+        walls: [{ wall: south, name: name(south), strip, stem }, { wall: north, name: name(north), strip, stem }, { wall: wing, name: name(wing), strip, stem }],
+        combined: [{ columns: [{ column: west, name: name(west), pedestal }, { column: east, name: name(east), pedestal }], pad: { width: ft(11), depth: ft(4), thickness: inch(14), top: inch(-30) } }],
+        design: {
+          transfer, allowableBearingPsf: 2000, soilSource: "SAMPLE: replace with the soil report", loadSource: "SAMPLE", soilDepthFt: 1, fcPsi: 3000,
+          loading: { edition: "2016", source: "SAMPLE: the project's adopted code" },
+          // Without bars the strips are plain concrete, which ACI 318-19 14.1.4 limits by seismic design category.
+          plain: { seismicCategory: "B" },
+          subgrade: { pci: 100, source: "SAMPLE soil report" }, stability: { friction: 0.35, factor: 1.5, source: "SAMPLE soil report" },
+          combined: { bottom: { size: "#4", count: 5 }, top: { size: "#4", count: 5 }, across: { size: "#4", spacingIn: 8 } },
+          loads: {
+            // The walls' own weight, a foot. The transfer brings the floor, and the stem wall is added from its size.
+            [south]: { dead: 90 }, [north]: { dead: 90 }, [wing]: { dead: 90 },
+            [west]: { dead: 1200, roofLive: 1500, wind: -600 }, [east]: { dead: 1200, roofLive: 1500, wind: -600 },
+          },
+        },
+      };
     };
-    const plan = structural.foundationPlan(ctx, spec);
-    const yards = (mm3: number) => `${(mm3 / CUBIC_YARD).toFixed(2)} cu yd`;
-    ctx.report("2. The plan", {
+    const plan = structural.foundationPlan(ctx, spec(20));
+    ctx.report("2. Loads and checks", {
       canBeLaid: plan.complete,
-      strips: plan.strips.map((s) => `${name(s.wall)}: ${(s.lengthMm / 304.8).toFixed(2)} ft${s.buttsTo.length ? `, butts to ${s.buttsTo.map(name).join(" and ")}` : ", runs through"}`),
-      concrete: { strips: yards(plan.concreteMm3.strips), stemWalls: yards(plan.concreteMm3.stems), pads: yards(plan.concreteMm3.pads), pedestals: yards(plan.concreteMm3.pedestals), total: yards(plan.concreteMm3.total) },
-      strength: plan.checks.map((c) => `${name(c.hostId)}: ${c.status}${c.bearingPsf === null ? "" : `, soil ${c.bearingPsf} psf`}${c.concreteRatio === null ? "" : `, concrete ${c.concreteRatio.toFixed(2)}`}. ${c.why}`),
-      findings: plan.findings.map((f) => `${f.severity}: ${f.message}`),
+      fromTheFraming: plan.demands.map((d) => `${name(d.hostId)}: D ${d.line.dead.toFixed(0)} + L ${d.line.live.toFixed(0)} lb/ft from ${d.from.length} members${d.points.map((p) => `, D ${p.dead.toFixed(0)} + L ${p.live.toFixed(0)} lb at ${p.atFt.toFixed(1)} ft`).join("")}`),
+      checks: plan.checks.map((c) => `${name(c.hostId)}: ${c.status}. ${c.why}`),
+      closest: plan.checks.map((c) => { const i = c.items.filter((x) => x.ratio !== null).sort((a, b) => (b.ratio ?? 0) - (a.ratio ?? 0))[0]; return i ? `${name(c.hostId)}: ${i.words} (${i.combination ?? ""}; ${i.basis})` : ""; }),
+      stillOpen: [...new Set(plan.checks.flatMap((c) => c.open))],
     });
 
-    // 3. Footing tops that don't match at a corner are refused, not averaged.
-    const wrong = structural.foundationPlan(ctx, { level, walls: [{ wall: south, name: name(south), strip, stem }, { wall: east, name: name(east), strip: { ...strip, top: inch(-28) }, stem }] });
-    ctx.report("3. A plan it refuses", { canBeLaid: wrong.complete, why: wrong.findings.map((f) => f.message) });
+    // 3. A wall whose own weight isn't stated isn't taken as weighing nothing.
+    const full = spec(20);
+    const short = structural.foundationPlan(ctx, { ...full, combined: [], design: full.design ? { ...full.design, loads: { [wing]: { dead: 90 } } } : undefined });
+    ctx.report("3. A load left out", short.checks.map((c) => `${name(c.hostId)}: ${c.status}. ${c.why}`));
 
-    // 4. Laid as ordinary elements.
-    const laid = structural.layFoundation(ctx, spec);
-    ctx.report("4. Laid", { strips: Object.keys(laid.made.strips).length, stemWalls: Object.keys(laid.made.stems).length, pads: Object.keys(laid.made.pads).length, pedestals: Object.keys(laid.made.pedestals).length, southStem: building.wallSupport(ctx, laid.made.stems[south] ?? "").state });
-    ctx.label(`Foundation: ${plan.strips.length} strips and ${plan.pads.length} pads, ${yards(plan.concreteMm3.total)}. SAMPLE values, not for construction.`);
+    // 4. Laid, then laid again wider on the same footings.
+    const first = structural.layFoundation(ctx, spec(20));
+    const second = structural.layFoundation(ctx, { ...spec(24), replace: true });
+    ctx.report("4. Laid, then wider", { sameFootings: Object.entries(first.made.strips).every(([w, id]) => second.made.strips[w] === id), soilPsf: { before: first.checks.map((c) => c.bearingPsf), after: second.checks.map((c) => c.bearingPsf) } });
+    ctx.label(`Foundation from framing loads: ${second.strips.length} strips and ${second.pads.length} pad. SAMPLE values, not for construction.`);
   },
 });
 ```

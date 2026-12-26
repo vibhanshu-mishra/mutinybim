@@ -2,7 +2,7 @@
 import type { BimElement } from "@permitzip/bim-kernel";
 import type { PackParameterSet } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
-import { cfsWebIn, parseCfsDesignation } from "../cfs/cfs-section";
+import { parseCfsDesignation } from "../cfs/cfs-section";
 import { headerOf, lumberOf } from "../wood-framing/wall-framing-members";
 import type { FloorJoistOverride, FloorStock } from "./floor-framing-members";
 
@@ -196,7 +196,7 @@ export function memberStock(label: string, kinds: readonly ("stud" | "track")[] 
   if (l) return { label: l.label, widthMm: l.thicknessMm, depthMm: l.depthMm, plies: 1, kind: "sawn" };
   const c = parseCfsDesignation(label);
   if (!c.ok || !(kinds as readonly string[]).includes(c.shape.kind)) return null;
-  return { label: c.shape.designation, widthMm: c.shape.flangeIn * 25.4, depthMm: cfsWebIn(c.shape) * 25.4, plies: 1, kind: "cfs" };
+  return { label: c.shape.designation, widthMm: c.shape.flangeIn * 25.4, depthMm: c.shape.webIn * 25.4, plies: 1, kind: "cfs" };
 }
 
 const wholeIn = (v: unknown, lo: number, hi: number): number | null => { const n = num(v); return n !== null && Number.isInteger(n) && n >= lo && n <= hi ? n : null; };

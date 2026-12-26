@@ -32,6 +32,21 @@ export interface AnchorCriteria {
   readonly source: string;
 }
 
+/** A plate cut into pieces no longer than the lumber it comes in, evenly, end to end from `u0`. */
+export function platePieces(u0: number, u1: number, stockMm: number | null): readonly (readonly [number, number])[] {
+  const n = stockMm === null ? 1 : Math.max(1, Math.ceil((u1 - u0) / stockMm - 1e-9));
+  return Array.from({ length: n }, (_, i) => [u0 + ((u1 - u0) * i) / n, u0 + ((u1 - u0) * (i + 1)) / n] as const);
+}
+
+/** IRC 2021 R403.1.6 exceptions, for a short wall joining offset braced panels: no bolt to 12 in, one in the middle third to 24 in. */
+export function shortWallBolts(u0: number, u1: number, blocked: readonly Span[]): { readonly at: readonly number[] } | { readonly why: string } | null {
+  const l = u1 - u0;
+  if (l <= 12 * 25.4 + EPS) return { at: [] };
+  if (l > 24 * 25.4 + EPS) return null;
+  const at = nearest(clearSpans(u0 + l / 3, u1 - l / 3, blocked), (u0 + u1) / 2);
+  return at === null ? { why: "a stud covers the middle third, where its one bolt goes" } : { at: [at] };
+}
+
 type Span = readonly [number, number];
 const EPS = 1e-6;
 
