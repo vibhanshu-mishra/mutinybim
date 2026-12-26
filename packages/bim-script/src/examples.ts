@@ -1297,8 +1297,8 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
   {
     name: "reinforced-masonry-walls",
     title: "Reinforced masonry walls on footings",
-    builds: "A small masonry garage on strip footings: concrete block in running bond with interlocked corners, grouted lintels and one precast, bond beams carried round the corners by bent bars, grouted cells, bars and dowels, and a low wall with a wood-framed wall bolted on top. Reads units, mortar, grout and bar quantities, checks the walls, the strips beside openings, a shear wall segment, the dowels and the lintels to TMS 402-16 from stated SAMPLE loads, and records an acceptance with the reason it was given while something was open.",
-    topics: ["structural", "masonry", "CMU", "concrete block", "TMS 402", "running bond", "lintel", "bond beam", "rebar", "footing", "shear wall", "anchor bolt", "takeoff", "residential", "commercial"],
+    builds: "A small masonry garage on strip footings: concrete block in running bond with interlocked corners, grouted lintels and one precast, bond beams carried round the corners by bent bars, grouted cells, bars and dowels, a low wall with a wood-framed wall bolted on top, and a wall with a movement joint, joint reinforcement, brick veneer and a short wall tied to it. Reads units, mortar, grout and bar quantities, checks the walls, the strips beside openings, a shear wall segment, the lintels, the bolts, the dowels in their footing and the junction to TMS 402-16, by strength and by allowable stress, from stated SAMPLE loads, and records an acceptance with the reason it was given while something was open.",
+    topics: ["structural", "masonry", "CMU", "concrete block", "TMS 402", "running bond", "lintel", "bond beam", "rebar", "footing", "shear wall", "anchor bolt", "movement joint", "brick veneer", "joint reinforcement", "takeoff", "residential", "commercial"],
   },
   {
     name: "steel-stud-systems",
