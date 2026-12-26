@@ -18,6 +18,11 @@ export const MAX_OFFSET_FT = 4;
 export const MAX_FROM_END_FT = 10;
 export const MAX_BETWEEN_PANELS_FT = 20;
 export const MIN_TOTAL_IN = 48;
+/** R602.10.1.4: the longest wall that may angle off a braced wall line and still be part of it, along the wall. */
+export const MAX_ANGLED_FT = 8;
+/** R602.10.2.2.1 exception 1: what stands at the corner where a line's end panel doesn't. */
+export const CORNER_PANEL_IN = 24;
+export const CORNER_HOLD_DOWN_LB = 1800;
 
 /** R602.10.3 items 1 to 4. */
 export const seismicTableApplies = (b: WallBracingBasis): boolean => isSdcD(b.seismic.sdc) || (b.seismic.sdc === "C" && b.dwelling.kind === "townhouse");
@@ -69,10 +74,10 @@ export function windFactors(i: FactorInput): Factors {
     { what: `${i.linesInDirection} braced wall lines`, factor: i.linesInDirection <= 2 ? 1 : i.linesInDirection === 3 ? 1.3 : i.linesInDirection === 4 ? 1.45 : 1.6 },
   ];
   // The reduction is for these methods on every panel of a line in the top story; the increases are for any of them.
-  if (l.holdDown800 && s.supports === "roof" && m.every((x) => SHEETS.includes(x))) f.push({ what: "800 lb hold-downs, top story", factor: 0.8 });
-  if (!l.gypsumInside && uses(m, [...SHEETS, "CS-WSP", "CS-G"])) f.push({ what: "no gypsum board inside", factor: 1.4 });
+  if (l.holdDown800 && s.supports === "roof" && m.every((x) => SHEETS.includes(x))) f.push({ what: HOLD_DOWN_800, factor: 0.8 });
+  if (!l.gypsumInside && uses(m, [...SHEETS, "CS-WSP", "CS-G"])) f.push({ what: NO_GYPSUM, factor: 1.4 });
   if (l.gypsumAt4In && m.every((x) => x === "GB")) f.push({ what: "gypsum fastened at 4 in", factor: 0.7 });
-  if (!l.blocked && uses(m, ["WSP", "PBS", "CS-WSP"])) f.push({ what: "horizontal joints not blocked", factor: 2 });
+  if (!l.blocked && uses(m, ["WSP", "PBS", "CS-WSP"])) f.push({ what: NOT_BLOCKED, factor: 2 });
   return product(f);
 }
 
@@ -88,9 +93,25 @@ export function seismicFactors(i: FactorInput): Factors {
   if (b.seismic.sdc === "C" && i.spacingFt > 35) f.push({ what: `lines ${i.spacingFt.toFixed(1)} ft apart`, factor: 1.43 });
   f.push({ what: `walls ${b.dead.wallPsf} psf`, factor: b.dead.wallPsf < 8 ? 0.85 : 1 });
   f.push({ what: `roof ${b.dead.roofPsf} psf`, factor: b.dead.roofPsf <= 15 ? 1 : s.supports === "roof" ? 1.2 : 1.1 });
-  if (!l.gypsumInside && uses(m, [...SHEETS, "CS-WSP", "CS-G"])) f.push({ what: "no gypsum board inside", factor: 1.5 });
-  if (!l.blocked && uses(m, ["WSP", "PBS", "CS-WSP"])) f.push({ what: "horizontal joints not blocked", factor: 2 });
+  if (!l.gypsumInside && uses(m, [...SHEETS, "CS-WSP", "CS-G"])) f.push({ what: NO_GYPSUM, factor: 1.5 });
+  if (!l.blocked && uses(m, ["WSP", "PBS", "CS-WSP"])) f.push({ what: NOT_BLOCKED, factor: 2 });
   return product(f);
+}
+
+const HOLD_DOWN_800 = "800 lb hold-downs, top story";
+const NO_GYPSUM = "no gypsum board inside";
+const NOT_BLOCKED = "horizontal joints not blocked";
+/**
+ * R602.10.10: a cripple wall's length is the wall above's, adjusted as that one is, times 1.15, and more where the
+ * cripple wall has no gypsum board inside. Read on the safe side: it keeps the wall above's increases, is not given
+ * the top story's hold-down reduction, and takes the increase for joints left unblocked if its own are.
+ */
+export function crippleFactors(above: readonly Factor[], line: WallBracingLine, methods: readonly BracingMethod[], kind: "wind" | "seismic"): Factors {
+  const f = above.filter((x) => x.what !== HOLD_DOWN_800);
+  const has = (what: string) => f.some((x) => x.what === what);
+  if (!line.gypsumInside && !has(NO_GYPSUM) && uses(methods, [...SHEETS, "CS-WSP", "CS-G"])) f.push({ what: NO_GYPSUM, factor: kind === "wind" ? 1.4 : 1.5 });
+  if (!line.blocked && !has(NOT_BLOCKED) && uses(methods, ["WSP", "PBS", "CS-WSP"])) f.push({ what: NOT_BLOCKED, factor: 2 });
+  return product([...f, { what: "cripple wall", factor: 1.15 }]);
 }
 
 export interface PanelInput { readonly method: BracingMethod; readonly lengthIn: number; readonly wallHeightFt: number; readonly sdc: Sdc; readonly sides?: 1 | 2; readonly minPanelIn?: number }

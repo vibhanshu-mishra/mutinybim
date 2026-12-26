@@ -190,7 +190,6 @@ export interface SpanResult {
   readonly reactionA: CaseForces;
   readonly reactionB: CaseForces;
   readonly supports: readonly [Target, Target];
-  readonly overhang?: readonly [number, number];
   /** A continuous member's supports between its ends. */
   readonly between: readonly { readonly station: number; readonly target: Target; readonly reaction: CaseForces }[];
 }

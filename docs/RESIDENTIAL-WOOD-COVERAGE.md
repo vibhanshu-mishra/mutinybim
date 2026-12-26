@@ -31,7 +31,7 @@ recorded.
 | Floor openings | `wood-floor/`; `floor-framing`, `gravity-cantilever` | Partial | Curved edges, sloped floors, edges nearly along the joists; framing to a skewed hole's own edges | |
 | Roof shapes | `wood-roof/`; `roof-framing` | Partial | Valleys and dormers | |
 | Hips, ties and purlins | None beyond geometry | Not started | | |
-| Prescriptive bracing | `wall-bracing/`; `wall-bracing`, `alternate-panels` | Partial | Veneer above the first story, cripple walls, angled walls | |
+| Prescriptive bracing | `wall-bracing/`; `wall-bracing`, `alternate-panels` | Partial | Veneer above the first story; veneer and cripple walls in SDC D; angled walls over 8 ft | |
 
 ## Connections, spaces and services
 

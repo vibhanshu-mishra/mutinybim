@@ -9,7 +9,7 @@
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
 import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, KINDS_ADDON_OWNED_FEATURE, PARTS_PACK_VALUES_FEATURE, unitSystemOf, withUpgradePolicy, type Command, type ModelState, type Revision } from "@permitzip/bim-kernel";
 import { building, defineScript, runScript, sliceModel, structural, units, type ScriptContext, type WallBracingSpec } from "@permitzip/bim-script";
-import { panelCredit, seismicFactors, spacingLimit, wallBracingOf, wallBracingSheetSpec, windFactors, type WallBracingBasis, type WallBracingLine, type WallBracingStory } from "../src";
+import { crippleFactors, panelCredit, seismicFactors, spacingLimit, wallBracingOf, wallBracingSheetSpec, windFactors, type WallBracingBasis, type WallBracingLine, type WallBracingStory } from "../src";
 import { WALL_BRACING_PLAN_GRAPHICS } from "../src/wall-bracing/wall-bracing-views";
 
 installFirstPartyAddOns();
@@ -201,5 +201,103 @@ describe("a house's braced wall lines", () => {
     const said = (m: ModelState) => read(m).findings.map((f) => f.message).join();
     expect(said(short)).toMatch(/22.50 ft of bracing, 28.00 ft needed/);
     expect(said(apply(short, [{ type: "set_model_unit_system", unitSystem: "metric", expected: "imperial" } as Command]))).toMatch(/6\D858 mm of bracing, 8\D534 mm needed/);
+  });
+});
+
+describe("walls at an angle to a braced wall line, R602.10.1.4", () => {
+  // The south wall stops short of the east one, and a diagonal closes the corner.
+  const cut = async (by: number, on: "S" | "E" | "both", south: Partial<WallBracingLine> = {}) => run(house, (ctx) => {
+    const wall = (a: [number, number], b: [number, number]) => building.wall(ctx, { level: id.level!, from: at(...a), to: at(...b), thickness: inch(5.5), height: ft(8) });
+    const [s, e, diagonal] = [wall([0, 0], [30 - by, 0]), wall([30, by], [30, 24]), wall([30 - by, 0], [30, by])];
+    const walls = (own: string, line: "S" | "E") => [{ wall: own, method: "WSP" }, ...(on === line || on === "both" ? [{ wall: diagonal, method: "WSP" }] : [])];
+    const full = spec();
+    structural.wallBracing(ctx, { ...full, id: id.set!, lines: [line("S", "x", s, { walls: walls(s, "S"), ...south }), full.lines[1]!, full.lines[2]!, line("E", "y", e, { walls: walls(e, "E") })] });
+  });
+  const lengths = (m: ModelState) => Object.fromEntries(read(m).lines.map((l) => [l.id, [Math.round((l.to - l.from) / 30.48) / 10, Math.round(l.providedFt * 100) / 100]]));
+
+  it("counts a panel on one for its length along the line, and measures the line to the projected corner", async () => {
+    // 5.66 ft at 45 degrees is 4 ft along either line. South: 26 + 4; east: 20 ft. Both lines run to the corner they'd have made.
+    const onSouth = await cut(4, "S");
+    expect(lengths(onSouth)).toMatchObject({ S: [30, 30], E: [24, 20] });
+    expect(errors(onSouth)).toEqual([]);
+    expect(read(onSouth).lines[0]!.panels.find((p) => p.angled)).toMatchObject({ counted: true, why: "at an angle: its length along the line (R602.10.3)" });
+    expect(lengths(await cut(4, "E"))).toMatchObject({ S: [30, 26], E: [24, 24] });
+  });
+  it("counts it on one of the two lines at the corner, not both", async () => {
+    const m = await cut(4, "both");
+    expect(lengths(m)).toMatchObject({ S: [30, 30], E: [24, 20] });
+    expect(errors(m)).toEqual(["panel-overlap"]);
+    expect(read(m).findings.find((f) => f.code === "panel-overlap")?.message).toMatch(/already counted on line S/);
+  });
+  it("holds it to the least length along the wall, not along the line", async () => {
+    // 2.83 ft of wall is under 36 in; 4.24 ft is over 48 in though only 3 ft along the line.
+    expect(lengths(await cut(2, "S"))).toMatchObject({ S: [30, 28] });
+    expect(lengths(await cut(3, "S"))).toMatchObject({ S: [30, 30] });
+  });
+  it("stops at 8 ft of wall: past that it is a line of its own", async () => {
+    const edge = 8 / Math.SQRT2;
+    expect(errors(await cut(edge, "S"))).toEqual([]);
+    const over = await cut(edge + 0.1, "S");
+    expect(errors(over)).toContain("wall-direction");
+    expect(read(over).findings.find((f) => f.code === "wall-direction")?.message).toMatch(/Over 8 ft it is a braced wall line of its own/);
+  });
+});
+
+describe("corners and hold-downs in SDC D, R602.10.2.2.1", () => {
+  const d = { seismic: { sdc: "D1" as const, source } };
+  const inset = (ends: WallBracingLine["ends"]) => ({ walls: [{ wall: id.south!, method: "WSP", panels: [{ from: 2, to: 6 }, { from: 16.5, to: 30 }] }], seismic: { ft: 12, lineLengthFt: 30, source }, ends });
+  const south = (m: ModelState) => read(m).findings.filter((f) => f.line === "S" && f.severity !== "info").map((f) => `${f.severity}:${f.code}`);
+  it("reads the 24 in panel each side of a corner from the walls", async () => {
+    const m = await restate({ basis: d, south: inset({ as: "panel_each_side", source }) });
+    expect(south(m)).toEqual([]);
+    // A door 1 ft from the corner, round it on the west wall.
+    const door = await run(m, (ctx) => { building.door(ctx, { wall: id.west!, along: ft(2.5), width: ft(3), height: inch(80) }); });
+    expect(south(door)).toEqual(["error:corner-return"]);
+    expect(read(door).findings.find((f) => f.code === "corner-return")?.message).toMatch(/6.0 ft of full-height wall on this side and 1.0 ft round it/);
+  });
+  it("holds a stated hold-down to 1,800 lb", async () => {
+    const held = async (holdDownLb?: number) => south(await restate({ basis: d, south: inset({ as: "hold_down", source, ...(holdDownLb ? { holdDownLb } : {}) }) }));
+    expect([await held(), await held(1799), await held(1800)]).toEqual([["warning:end-hold-down"], ["error:end-hold-down"], []]);
+  });
+  it("refuses any veneer in SDC D, whose rules weren't read", async () => {
+    expect(errors(await restate({ basis: { ...d, veneer: { kind: "first_story", source } } }))).toContain("veneer-scope");
+    expect(errors(await restate({ basis: { veneer: { kind: "first_story", source } } }))).toEqual([]);
+  });
+});
+
+describe("cripple walls, R602.10.10", () => {
+  const crawl = (over: Partial<WallBracingLine> = {}, basis: Partial<WallBracingBasis> = {}, method = "WSP") => run(house, (ctx) => {
+    const level = building.level(ctx, { name: "Crawl space", elevation: ft(-3) });
+    const wall = (a: [number, number], b: [number, number]) => building.wall(ctx, { level, from: at(...a), to: at(...b), thickness: inch(5.5), height: ft(3) });
+    const under = (name: string, w: string, more: Partial<WallBracingLine> = {}): WallBracingLine => ({ id: `C${name}`, direction: name === "S" || name === "N" ? "x" : "y", walls: [{ wall: w, method: name === "S" ? method : "WSP" }], gypsumInside: true, blocked: true, cripple: { under: name, source }, ...more });
+    const full = spec({ basis });
+    // Listed before the lines above them: the order they are stated in doesn't matter.
+    structural.wallBracing(ctx, { ...full, id: id.set!, lines: [under("S", wall([0, 0], [30, 0]), over), under("N", wall([0, 24], [30, 24])), under("W", wall([0, 0], [0, 24])), under("E", wall([30, 0], [30, 24])), ...full.lines] });
+  });
+  it("takes the length above times 1.15, and more with no gypsum board inside", async () => {
+    const m = await crawl();
+    expect(errors(m)).toEqual([]);
+    expect(read(m).lines[0]).toMatchObject({ id: "CS", requiredFt: 11.5, status: "ok" });
+    // 10 x 1.4 x 1.15.
+    const own = read(await crawl({ gypsumInside: false })).lines[0]!;
+    expect(own.requiredFt).toBeCloseTo(16.1, 6);
+    const sheet = wallBracingSheetSpec(m, { subjectId: id.set! } as never);
+    if ("refused" in sheet) throw new Error(sheet.refused);
+    expect(sheet.sections?.find((x) => x.title.startsWith("Cripple"))?.rows[0]).toEqual(["CS", "S", "11'-6\"", "-", "cripple wall 1.15", source]);
+  });
+  it("keeps the increases of the wall above, and not its top story reduction", () => {
+    const wood = (over: Partial<WallBracingLine>) => ({ ...LINE, ...over });
+    const f = (above: { what: string; factor: number }[], line: WallBracingLine, kind: "wind" | "seismic") => { const r = crippleFactors(above, line, ["WSP"], kind); return r.ok ? Math.round(r.product * 1000) / 1000 : r.why; };
+    const up = windFactors(input({ line: { gypsumInside: false, holdDown800: true } }));
+    expect(up.ok && f([...up.factors], wood({ gypsumInside: false }), "wind")).toBe(1.61); // 1.4 once, 0.8 left out, 1.15
+    expect(f([], wood({ gypsumInside: false, blocked: false }), "seismic")).toBe(3.45); // 1.5 x 2 x 1.15
+  });
+  it("refuses another method, a length of its own, SDC D, and nothing above it", async () => {
+    const cs = async (over: Partial<WallBracingLine>, basis?: Partial<WallBracingBasis>, method?: string) => read(await crawl(over, basis, method)).findings.filter((x) => x.line === "CS" && x.severity === "error").map((x) => x.code);
+    expect(await cs({}, {}, "DWB")).toEqual(["cripple-method"]);
+    expect(await cs({ wind: { ft: 5, spacingFt: 30, source } })).toEqual(["cripple-length"]);
+    expect(await cs({ cripple: { under: "Q", source } })).toEqual(["cripple-above"]);
+    expect(await cs({ cripple: { under: "N", source } })).toEqual(["cripple-above"]);
+    expect(await cs({}, { seismic: { sdc: "D0", source } })).toContain("cripple-scope");
   });
 });

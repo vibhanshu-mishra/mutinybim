@@ -52,16 +52,17 @@ export function wallBracingSheetSpec(model: ModelState, request: CalcSheetBuildR
   const b = read.settings.basis;
   const levelName = (id: string) => { const l = model.elements[id]; return l?.kind === "level" ? l.name : id; };
   const alternates = read.lines.flatMap((l) => l.panels.filter((p) => p.alternate && (p.counted || p.alternate.problem))).slice(0, 60);
+  const cripples = read.settings.lines.flatMap((s) => { const l = read.lines.find((x) => x.id === s.id); return s.cripple ? [[s.id, print(s.cripple.under), ft(l?.windFt ?? null), ft(l?.seismicFt ?? null), factorsText(l?.windFactors ?? [], units), print(s.cripple.source)]] : []; });
   const open = read.lines.filter((l) => l.status !== "ok").length;
   const worst = Math.max(0, ...read.lines.map((l) => (l.requiredFt === null ? 0 : l.requiredFt / Math.max(l.providedFt, 0.001))));
   return {
     template: WALL_BRACING_SHEET_ID, title: `Wall bracing ${el.id}: ${!read.record.ok ? "NOT WORKED OUT" : open || !read.complete ? `${open} LINES SHORT OR NOT WORKED OUT` : "every line has the length needed"}`,
     inputs: [{ key: "worst", label: "Greatest length needed / provided", unit: "1", bind: { from: "typed", value: Math.round(worst * 1000) / 1000 }, basis: "over every line with a length" }], lookups: [], steps: [], checks: [],
     citations: [
-      { section: "IRC 2021 R602.10.1 to R602.10.5", note: "Line spacing, panel locations, least lengths and the adjustment factors of Tables R602.10.3(2) and (4)." },
+      { section: "IRC 2021 R602.10.1 to R602.10.5", note: "Line spacing, angled walls to 8 ft, panel locations, least lengths and the adjustment factors of Tables R602.10.3(2) and (4)." },
       { section: "Tables R602.10.3(1) and (3)", note: "Lengths before adjustment are the engineer's reading, with its source below. They are not checked against the tables." },
       { section: "IRC 2021 R602.10.6 and Table R602.10.5", note: "Portal frames and alternate panels: where each is allowed, least length, length counted. Hold-down and strap forces are the engineer's reading." },
-      { section: "Not covered", note: "How a portal frame or alternate panel is built (its figure), veneer above the first story, cripple walls (R602.10.10), panel connections and supports (R602.10.8, R602.10.9)." },
+      { section: "Not covered", note: "How a portal frame or alternate panel is built (its figure), stone or masonry veneer above the first story or in SDC D (R602.10.6.5), how a cripple wall is framed (R602.9) and cripple walls in SDC D, end conditions of continuous sheathing (R602.10.7), panel connections and supports (R602.10.8, R602.10.9)." },
     ],
     sections: [
       { title: "Basis (stated)", headers: ["Item", "Value", "Source"], rows: [
@@ -77,6 +78,7 @@ export function wallBracingSheetSpec(model: ModelState, request: CalcSheetBuildR
         ...(s.seismic ? [[s.id, "Seismic", ft(s.seismic.ft), factorsText(l?.seismicFactors ?? [], units), ft(l?.seismicFt ?? null), print(s.seismic.source)]] : []),
       ]; }) },
       { title: "Braced wall panels", headers: ["Line", "Wall", "Method", "Length", "Counts for", "Note"], rows: read.lines.flatMap((l) => l.panels.map((p) => [l.id, p.wallId, print(BRACING_METHODS[p.method]), lengthText(p.lengthMm, units), p.counted ? lengthText(p.creditMm, units) : "not counted", print(p.why ?? "-")])).slice(0, 120) },
+      ...(cripples.length ? [{ title: "Cripple walls (R602.10.10: the length above x 1.15)", headers: ["Line", "Under", "Wind", "Seismic", "Factors other than 1", "Source"], rows: cripples }] : []),
       ...(alternates.length ? [{ title: "Portal frames and alternate panels (R602.10.6)", headers: ["Line", "Method", "Length", "Least", "Opening", "Header top", "Hold-down, lb", "Strap, lb", "Counts"], rows: alternates.map((p) => { const a = p.alternate; const s = a?.stated; const pair = (x?: { readonly needLb: number; readonly haveLb: number }) => (x ? `${x.needLb} needed, ${x.haveLb} stated` : "-"); return [
         p.lineId, p.method, lengthText(p.lengthMm, units), a?.leastIn ? lengthText(a.leastIn * 25.4, units) : "-", a?.openingMm ? lengthText(a.openingMm, units) : "-", ft(s?.headerFt ?? null), pair(s?.holdDown), pair(s?.strap), p.counted ? lengthText(p.creditMm, units) : "NO"]; }) }] : []),
       { title: "Findings", headers: ["Severity", "Finding"], rows: read.findings.length ? read.findings.slice(0, 40).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },

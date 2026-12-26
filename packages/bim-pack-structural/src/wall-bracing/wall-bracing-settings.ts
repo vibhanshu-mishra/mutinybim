@@ -99,13 +99,15 @@ const line = z.strictObject({
   /** Gypsum board fastened at 4 in. with its joints blocked (item 7). */
   gypsumAt4In: z.boolean().optional(),
   /** How the line's ends are built, where the code turns on it: R602.10.2.2.1 in SDC D, R602.10.7 for continuous sheathing. */
-  ends: z.strictObject({ as: z.enum(["panel_each_side", "hold_down"]), source }).optional(),
+  ends: z.strictObject({ as: z.enum(["panel_each_side", "hold_down"]), holdDownLb: pounds.optional(), source }).optional(),
+  /** Cripple walls under another line (R602.10.10): their length is worked out from that line's, so none is stated here. */
+  cripple: z.strictObject({ under: z.string().trim().min(1).max(24), source }).optional(),
 });
 export type WallBracingLine = z.infer<typeof line>;
 
 const BASIS: JsonField<WallBracingBasis> = { key: "struct.wall_bracing_basis", max: 2000, label: "Wall bracing basis", property: "Basis", schema: basis, description: "JSON: dwelling, wind { mph, exposure }, seismic { sdc }, veneer, dead?, upliftPath?, each with its source." };
 const STORIES: JsonField<WallBracingStory[]> = { key: "struct.wall_bracing_stories", max: 1600, label: "Wall bracing stories", property: "Stories", schema: z.array(story).min(1).max(4), description: "JSON list: { level, supports: roof | roof_1_floor | roof_2_floors, heightFt, eaveToRidgeFt, source }." };
-const LINES: JsonField<WallBracingLine[]> = { key: "struct.wall_bracing_lines", max: 16000, label: "Braced wall lines", property: "Lines", schema: z.array(line).min(1).max(30), description: "JSON list: { id, direction, walls: [{ wall, method, sides?, panels? }], wind?, seismic?, minPanelIn?, gypsumInside, blocked, holdDown800?, gypsumAt4In?, ends? }. The table lengths are the engineer's reading, with their source." };
+const LINES: JsonField<WallBracingLine[]> = { key: "struct.wall_bracing_lines", max: 16000, label: "Braced wall lines", property: "Lines", schema: z.array(line).min(1).max(30), description: "JSON list: { id, direction, walls: [{ wall, method, sides?, panels? }], wind?, seismic?, minPanelIn?, gypsumInside, blocked, holdDown800?, gypsumAt4In?, ends?, cripple?: { under, source } }. The table lengths are the engineer's reading, with their source." };
 
 export const wallBracingParameters = (): PackParameterSet["parameters"] => jsonParameters([BASIS, STORIES, LINES], { classId: WALL_BRACING_CLASS, group: "Wall bracing", pset: "MutinyBIM_WallBracing" });
 export const isWallBracing = (el: BimElement | undefined): boolean => el?.kind === "component" && el.classId === WALL_BRACING_CLASS;
