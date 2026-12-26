@@ -1313,6 +1313,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "foundation", "frost", "frost depth", "frost line", "embedment", "footing depth", "grade", "terrain", "anchor bolt", "sill plate", "IRC", "residential"],
   },
   {
+    name: "lumber-order",
+    title: "Lumber to buy for a framed room, and how to cut it",
+    builds: "A 24 ft x 12 ft room of 2x6 walls with a door and a window, then the lumber order for it: lengths to buy of each size and wood, a cutting plan for every stick, the saw cuts and offcuts, and the least any plan could buy. Treated bottom plates stay on their own sticks, long plates are joined only because the engineer says so, and header wood that isn't stated is listed as left out. Compares it with buying 16 ft lengths alone. SAMPLE wood and lengths.",
+    topics: ["structural", "wood", "lumber", "cut list", "cutting plan", "stock length", "purchasing", "waste", "board feet", "takeoff", "framing", "residential"],
+  },
+  {
     name: "roof-uplift-to-connectors",
     title: "Roof uplift from the rafters to the footings, and the connectors for it",
     builds: "A small wood house with rafters, a ridge beam on posts and a window: the gravity path, then two SAMPLE wind uplift cases (one with an edge zone) carried down that path less the dead load allowed against them, with the net force at each rafter end, stud line, window jamb, post and footing. Checks rafter ties, wall straps and sole ties for it, finds the rafter tie short in the edge zone and chooses a stronger one. SAMPLE values throughout.",

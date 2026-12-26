@@ -227,6 +227,7 @@ import { showcaseFloorFraming, showcaseFloorFramingSheet } from "./showcase-floo
 import { showcaseRoofFraming, showcaseRoofFramingSheet } from "./showcase-roof-framing";
 import { showcaseGravityTransfer, showcaseGravityTransferSheet } from "./showcase-gravity-transfer";
 import { showcaseLateral, showcaseLateralSheet } from "./showcase-lateral";
+import { showcaseLumberOrder } from "./showcase-lumber-order";
 import { showcaseRoofUplift, showcaseRoofUpliftConnectors, showcaseRoofUpliftSheet } from "./showcase-roof-uplift";
 import { showcaseConnectorCatalog, showcaseConnectorCatalogChoices, showcaseConnectorCatalogSheet } from "./showcase-connector-catalog";
 import { showcaseFoundationDepth, showcaseFoundationDepthSheet } from "./showcase-foundation-depth";
@@ -8619,6 +8620,8 @@ function buildShowcase(modelId: string): ModelState {
   m = runCmds(m, showcaseRoofUplift());
   m = runCmds(m, showcaseRoofUpliftConnectors(m));
   m = runCmds(m, showcaseRoofUpliftSheet());
+  // S-621: the lumber to buy for S-613's house, and how to cut it.
+  m = runCmds(m, showcaseLumberOrder());
   // A-202: partitions whose tops stop short of the slab or flat roof over them (wall-top-structure-gap).
   m = runCmds(m, showcaseWallHeadGap());
   // A-203: a ceiling out through a roof, a truss through brick and one through a roof, each beside a clear one.

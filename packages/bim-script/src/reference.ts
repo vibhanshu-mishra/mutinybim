@@ -324,6 +324,27 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
     example: kitExampleSource("roof-uplift-to-connectors"),
   },
   {
+    name: "structural.lumberOrder",
+    summary: "State a lumber order for wood wall, floor and roof framing and fire blocking sets: the species, grade, treatment and lengths sold for each size, with a source, and the saw cut. A later material goes over an earlier one, by size, role or set. Members longer than any length are left out unless joined names their role. It assumes no wood or length, and never changes framing. Read the cutting plan with structural.lumberOrderOf.",
+    topics: ["structural", "wood", "lumber", "lumber order", "cut list", "cutting plan", "stock length", "purchasing", "offcut", "waste", "kerf", "board feet", "takeoff", "residential"],
+    signature: "lumberOrder(ctx: ScriptContext, spec: LumberOrderSpec): string",
+    example: kitExampleSource("lumber-order"),
+  },
+  {
+    name: "structural.lumberOrderOf",
+    summary: "Read a lumber order: the lengths to buy of each size and wood, how each stick is cut and which members come from it, net against bought with saw cuts and offcuts, board feet, the least any plan could buy and whether this plan reaches it, the members left out and why, and findings. Inches.",
+    topics: ["structural", "wood", "lumber", "lumber order", "cut list", "cutting plan", "stock length", "purchasing", "offcut", "waste", "kerf", "board feet", "takeoff", "residential"],
+    signature: "lumberOrderOf(ctx: ScriptContext, id: string): LumberOrderInfo",
+    example: kitExampleSource("lumber-order"),
+  },
+  {
+    name: "structural.lumberOrders",
+    summary: "Every lumber order in the model, read as structural.lumberOrderOf reads one.",
+    topics: ["structural", "wood", "lumber", "lumber order", "cut list", "cutting plan", "stock length", "purchasing", "offcut", "waste", "kerf", "board feet", "takeoff", "residential"],
+    signature: "lumberOrders(ctx: ScriptContext): LumberOrderInfo[]",
+    example: kitExampleSource("lumber-order"),
+  },
+  {
     name: "structural.connectorCatalog",
     summary: "Keep the records of one manufacturer's document in the model: source (maker, document, revision, and obtained: how the project came by the values and on what terms) and records by model number. No maker's values come with the kit. With the id of a catalog, rewrites it; no connector set changes by that. A new one needs a level.",
     topics: ["structural", "wood", "connector", "catalog", "manufacturer", "evaluation report", "hanger", "hold-down", "post base", "hardware", "capacity", "revision", "import", "CSV", "compare"],
@@ -2848,6 +2869,32 @@ export interface RoofUpliftInfo {
   readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly ids: readonly string[] }[];
 }
 export interface UpliftForceInfo { readonly case: string; readonly windLb: number; readonly trussNetLb: number; readonly deadLb: number; readonly netLb: number }
+export interface LumberOrderSpec {
+  /** Wall, floor and roof framing sets and fire blocking sets. */
+  readonly sets: readonly string[];
+  /** One saw cut, inches. */
+  readonly kerfIn: number;
+  /** By size as the framing lists it (2x6). roles (bottom_plate) and sets narrow one; a later entry goes over an earlier one. stockIn: lengths sold, inches. */
+  readonly materials: readonly { readonly id: string; readonly sizes: readonly string[]; readonly roles?: readonly string[]; readonly sets?: readonly string[]; readonly species: string; readonly grade: string; readonly treatment?: string; readonly stockIn: readonly number[]; readonly source: string }[];
+  /** Members that may be made of shorter pieces end to end when no length reaches. */
+  readonly joined?: { readonly roles: readonly string[]; readonly minPieceIn: number; readonly source: string };
+  readonly level?: string;
+  readonly id?: string;
+}
+export interface LumberOrderInfo {
+  readonly id: string; readonly complete: boolean; readonly groups: readonly LumberGroupInfo[];
+  readonly leftOut: readonly { readonly why: "no_material" | "too_long" | "not_sawn"; readonly set: string; readonly member: string; readonly role: string; readonly size: string; readonly lengthIn: number }[];
+  readonly count: { readonly framing: number; readonly whole: number; readonly joined: number; readonly leftOut: number };
+  readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly ids: readonly string[] }[];
+}
+export interface LumberGroupInfo {
+  readonly material: string; readonly size: string; readonly species: string; readonly grade: string; readonly treatment: string | null; readonly source: string; readonly pieces: number;
+  readonly buy: readonly { readonly lengthIn: number; readonly count: number }[];
+  readonly netIn: number; readonly sawCutsIn: number; readonly offcutsIn: number; readonly boughtIn: number; readonly boardFeet: number;
+  /** No plan from these lengths buys less than leastIn. */
+  readonly leastIn: number; readonly least: boolean;
+  readonly cuts: readonly { readonly sticks: number; readonly lengthIn: number; readonly each: readonly { readonly lengthIn: number; readonly count: number }[]; readonly offcutIn: number; readonly pieces: readonly string[] }[];
+}
 export interface ConnectorCatalogSource {
   readonly maker: string; readonly document: string; readonly revision: string; readonly validUntil?: string;
   readonly obtained: { readonly how: "typed_from_document" | "file_from_maker" | "licensed_dataset"; readonly statement: string };
