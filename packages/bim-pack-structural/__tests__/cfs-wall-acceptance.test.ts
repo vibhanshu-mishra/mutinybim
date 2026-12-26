@@ -259,14 +259,21 @@ describe("accepting a steel wall", () => {
     expect(r.screws[1]!.net).toBe(132);
   });
 
-  it("holds makers' machines as unverified, and none with a yield strength nobody published", () => {
+  it("holds makers' machines as unverified, and says which rows were read", () => {
     expect(new Set(CFS_ROLL_FORMERS.map((r) => r.maker)).size).toBe(4);
     for (const row of CFS_ROLL_FORMERS) {
       const rec = rollFormerRecord(row.id)!;
       expect(rec).toMatchObject({ status: "unverified" });
-      expect(rec.maxFyKsi).toBeUndefined();
+      expect(rec.revision).toBe(row.read ? `the page as read ${row.read}` : "as transcribed 2026-08-23");
       expect(canRoll("350S162-43", 33, rec).answer).toBe("unverified");
     }
+    // Only two pages name a steel grade.
+    expect(CFS_ROLL_FORMERS.filter((r) => r.maxFyKsi).map((r) => r.id)).toEqual(["howick-4200", "pinnacle-x80i"]);
+    expect(CFS_ROLL_FORMERS.filter((r) => !r.read).every((r) => r.maker === "FRAMECAD" || r.maker === "Scottsdale")).toBe(true);
+    // Webs the pages list in inches stay in reach when somebody verifies the row.
+    const verified = (id: string) => ({ ...rollFormerRecord(id)!, status: "verified" as const });
+    for (const [id, stud] of [["howick-5600", "600S162-54"], ["howick-3200", "550S162-43"], ["pinnacle-x1-18ga", "362S162-43"], ["pinnacle-x1-14ga", "800S200-68"]] as const) expect(canRoll(stud, 50, verified(id)).answer).not.toBe("cannot");
+    expect(canRoll("362S162-68", 50, verified("howick-3200")).answer).toBe("cannot");
     const checked = { ...rollFormerRecord("framecad-f325it")!, status: "verified" as const };
     expect(canRoll("550S162-43", 33, checked).answer).toBe("unknown");
     expect(canRoll("800S162-43", 33, checked).answer).toBe("cannot");

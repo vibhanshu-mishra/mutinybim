@@ -37,7 +37,7 @@ export const cfsRollFormerSchema = z.strictObject({
   kinds: z.array(z.enum(["stud", "track", "channel"])).min(1),
   /** Webs as a range, or as the list of webs it is tooled for. */
   depthsIn: range.optional(),
-  websIn: z.array(inches).min(1).max(12).optional(),
+  websIn: z.array(inches).min(1).max(24).optional(),
   flangesIn: z.array(inches).min(1).max(12).optional(),
   flangeRangeIn: range.optional(),
   lipIn: inches.optional(),
