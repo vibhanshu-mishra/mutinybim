@@ -227,6 +227,7 @@ import { showcaseFloorFraming, showcaseFloorFramingSheet } from "./showcase-floo
 import { showcaseRoofFraming, showcaseRoofFramingSheet } from "./showcase-roof-framing";
 import { showcaseGravityTransfer, showcaseGravityTransferSheet } from "./showcase-gravity-transfer";
 import { showcaseLateral, showcaseLateralSheet } from "./showcase-lateral";
+import { showcaseConnectorCatalog, showcaseConnectorCatalogChoices, showcaseConnectorCatalogSheet } from "./showcase-connector-catalog";
 import { showcaseFoundationDepth, showcaseFoundationDepthSheet } from "./showcase-foundation-depth";
 import { showcaseFoundationLayout, showcaseFoundationLayoutSheet } from "./showcase-foundation-layout";
 import { showcaseMasonry, showcaseMasonrySheet } from "./showcase-masonry";
@@ -8609,6 +8610,10 @@ function buildShowcase(modelId: string): ModelState {
   // S-618: how deep that foundation bears below sloping ground, against a stated frost depth, and its sill bolts.
   m = runCmds(m, showcaseFoundationDepth());
   m = runCmds(m, showcaseFoundationDepthSheet());
+  // S-619: a made-up maker's connector table kept as a catalog, its hangers compared on S-613's floor, copied and chosen.
+  m = runCmds(m, showcaseConnectorCatalog());
+  m = runCmds(m, showcaseConnectorCatalogChoices(m));
+  m = runCmds(m, showcaseConnectorCatalogSheet());
   // A-202: partitions whose tops stop short of the slab or flat roof over them (wall-top-structure-gap).
   m = runCmds(m, showcaseWallHeadGap());
   // A-203: a ceiling out through a roof, a truss through brick and one through a roof, each beside a clear one.
