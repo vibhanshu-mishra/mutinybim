@@ -4,7 +4,8 @@ import { drawnFootingThicknessMm, footingPlanOutline, footingTopMm } from "../bo
 import { codeRecordFor, codeRecordIds, type CodeRecordRead } from "../code-record";
 import { readFootingSteps } from "../footing-outline";
 import { isStructuralWall, isWallFooting, overFooting } from "../stem-walls";
-import { framingSetsByWall, wallFramingOf } from "../wood-framing/wall-framing-from-model";
+import { framingSetsByWall } from "../wall-material";
+import { wallFramingOf } from "../wood-framing/wall-framing-from-model";
 import { depthCheck, placeSillBolts, type AnchorCriteria, type CoverRead, type DepthCheck } from "./embedment";
 import { isFoundationDepth, readFoundationDepthSettings, type FoundationDepthSettings, type FoundationGrade } from "./foundation-depth-settings";
 

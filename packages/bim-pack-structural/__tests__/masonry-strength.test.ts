@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { checkMasonryLintel, checkMasonryShearWall, checkMasonryWall, masonryDevelopmentIn, masonryLintelSchema, masonryShearWallSchema, masonryWallSchema, type MasonryLintelInput, type MasonryResult, type MasonryShearWallInput, type MasonryWallInput } from "../src/masonry/masonry-strength";
+import { checkMasonryDowels, checkMasonryLintel, checkMasonryShearWall, checkMasonryWall, checkPrecastLintel, masonryDevelopmentIn, masonryLintelSchema, masonryShearWallSchema, masonryWallSchema, type MasonryLintelInput, type MasonryResult, type MasonryShearWallInput, type MasonryWallInput } from "../src/masonry/masonry-strength";
 import { masonrySection, masonryUnitSizes, rebarOf, type MasonryUnit } from "../src/masonry/masonry-units";
 
 const unit: MasonryUnit = { nominalThicknessIn: 8, faceShellIn: 1.25, webIn: 1, source: "test", status: "unverified" };
@@ -118,11 +118,61 @@ describe("a shear wall segment, TMS 402-16", () => {
     expect(run({ bars }).values["mnLbFt"]).toBeCloseTo(run({ bars: mirrored }).values["mnLbFt"]!, 3);
   });
 
-  it("keeps detailing apart from strength and leaves special walls incomplete", () => {
-    const r = run({ type: "special" });
+  it("holds a special wall to the shear that goes with 1.25 times its bending strength", () => {
+    const special = { type: "special" as const, horizontal: { size: 5, count: 1, spacingIn: 48, fromTopIn: 4, hooked: true } };
+    const r = run(special);
     expect(check(r, "vertical_spacing")).toMatchObject({ group: "detailing", status: "over" });
-    expect(check(r, "capacity_shear").status).toBe("not_checked");
-    expect(r.complete).toBe(false);
+    // Worked apart from this code: Mn 93,420 lb-ft and Vn 61,504 lb. 2.5 Vu is the lesser demand at 40,000 lb-ft.
+    expect(check(r, "capacity_shear")).toMatchObject({ status: "ok", demand: 12_500 });
+    expect(check(r, "capacity_shear").capacity).toBeCloseTo(61_504, 0);
+    // At 60,000 lb-ft it is 1.25 Mn: 1.25 (93,420) (5,000) / 60,000 = 9,731 against 0.8 Vn.
+    const bent = check(run({ ...special, momentLbFt: 60_000 }), "capacity_shear");
+    expect([bent.demand, bent.capacity].map((x) => Math.round(x!))).toEqual([9731, 49_203]);
+    // 2.5 (40,000) is more than the wall's nominal strength at a ratio of 0.19.
+    const hard = check(run({ ...special, shearLb: 40_000 }), "capacity_shear");
+    expect(hard).toMatchObject({ status: "over", demand: 100_000 });
+    expect(run({ ...special, momentLbFt: 0 }).complete).toBe(false);
+  });
+
+  it("counts no horizontal bar a 45 degree crack can miss", () => {
+    const r = run({ horizontal: { size: 5, count: 1, spacingIn: 65, fromTopIn: 4 } });
+    expect(r.values["vnsLb"]).toBe(0);
+    expect(check(r, "shear").how).toMatch(/not counted/);
+    expect(run({ horizontal: { size: 5, count: 1, spacingIn: 64, fromTopIn: 4 } }).values["vnsLb"]).toBeCloseTo(0.5 * 0.31 / 64 * 60_000 * 64, 0);
+  });
+
+  it("asks for hooks only where the bars are needed, and for a bar near the top", () => {
+    // The masonry alone carries 5,000 lb.
+    expect(run().checks.some((c) => c.key === "shear_hooks")).toBe(false);
+    const heavy = { shearLb: 65_000, momentLbFt: 100_000 };
+    expect(check(run(heavy), "shear_hooks").status).toBe("not_checked");
+    expect(check(run({ ...heavy, horizontal: { size: 5, spacingIn: 48, hooked: false } }), "shear_hooks").status).toBe("over");
+    expect(run({ ...heavy, horizontal: { size: 5, spacingIn: 48, hooked: true } }).checks.some((c) => c.key === "shear_hooks")).toBe(false);
+    const inter = (fromTopIn?: number) => check(run({ type: "intermediate", horizontal: { size: 5, spacingIn: 48, ...(fromTopIn === undefined ? {} : { fromTopIn }) } }), "top_bar").status;
+    expect([inter(), inter(16), inter(17)]).toEqual(["not_checked", "ok", "over"]);
+  });
+});
+
+describe("dowels and precast lintels", () => {
+  const material = { fmPsi: 2000, fyPsi: 60_000, source: "hand" };
+  it("laps a dowel by Eq. 6-1 for the larger bar", () => {
+    const r = got(checkMasonryDowels({ unit, material, bar: 5, dowel: 5, projectIn: 24 }));
+    // 0.13 (0.625)^2 (60,000) (1.0) / (3.5 sqrt 2,000) = 19.5 in.
+    expect(check(r, "dowel_lap").demand).toBeCloseTo(19.466, 2);
+    expect(r.passes).toBe(true);
+    expect(check(got(checkMasonryDowels({ unit, material, bar: 5, dowel: 4, projectIn: 24 })), "dowel_area").status).toBe("over");
+    expect(check(got(checkMasonryDowels({ unit, material, bar: 5, dowel: 5, projectIn: 19 })), "dowel_lap").status).toBe("over");
+  });
+
+  it("never gives a precast lintel a strength its maker didn't state", () => {
+    const base = { unit, material, clearSpanIn: 72, bearingIn: 7.625, uniformPlf: 900, source: "sheet" };
+    expect(check(checkPrecastLintel(base), "maker").status).toBe("not_checked");
+    const r = checkPrecastLintel({ ...base, capacityPlf: 1000 });
+    expect(r.passes).toBe(true);
+    // 75 lb an inch times 43.625 in, on 7.625 by 7.625 in.
+    expect(check(r, "bearing").demand).toBeCloseTo((75 * 43.625) / 7.625 ** 2, 6);
+    expect(check(checkPrecastLintel({ ...base, capacityPlf: 1000, groutedBearingIn: 0 }), "bearing").status).toBe("not_checked");
+    expect(check(checkPrecastLintel({ ...base, capacityPlf: 899 }), "maker").status).toBe("over");
   });
 });
 

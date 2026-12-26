@@ -43,7 +43,7 @@ export default defineScript({
     const walls = [wall([0, 0], [28, 0]), wall([28, 0], [28, 20]), wall([28, 20], [0, 20]), wall([0, 20], [0, 0])];
     const [south, east, north, west] = walls as [string, string, string, string];
     building.door(ctx, { wall: south, along: ft(9), width: inch(36), height: inch(80) });
-    const post = building.column(ctx, { level, at: at(14, 10), width: inch(5.5), depth: inch(5.5), height: ft(9), material: "wood", label: "Inside post" });
+    const post = building.column(ctx, { level, at: at(14, 10), width: inch(5.5), depth: inch(5.5), height: ft(9), material: "wood", mark: "Inside post" });
     const strip = { width: inch(16), thickness: inch(8), top: inch(-24) };
     const laid = structural.layFoundation(ctx, {
       level,

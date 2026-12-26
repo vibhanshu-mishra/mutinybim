@@ -27,9 +27,9 @@ export const masonryUnitSchema = z.strictObject({
 });
 export type MasonryUnit = z.output<typeof masonryUnitSchema>;
 
-export type MasonryUnitKind = "stretcher" | "corner" | "half" | "lintel" | "bond_beam" | "cut";
+export type MasonryUnitKind = "stretcher" | "corner" | "half" | "lintel" | "bond_beam" | "cut" | "precast_lintel";
 export interface MasonryUnitSize {
-  readonly kind: Exclude<MasonryUnitKind, "cut">;
+  readonly kind: Exclude<MasonryUnitKind, "cut" | "precast_lintel">;
   readonly label: string;
   readonly nominalIn: readonly [thickness: number, height: number, length: number];
   readonly actualIn: readonly [thickness: number, height: number, length: number];
@@ -52,6 +52,19 @@ export interface Rebar { readonly size: number; readonly diameterIn: number; rea
 const BARS: readonly Rebar[] = ([[3, 0.375, 0.11, 0.376], [4, 0.5, 0.2, 0.668], [5, 0.625, 0.31, 1.043], [6, 0.75, 0.44, 1.502], [7, 0.875, 0.6, 2.044], [8, 1, 0.79, 2.67], [9, 1.128, 1, 3.4], [10, 1.27, 1.27, 4.303], [11, 1.41, 1.56, 5.313]] as const)
   .map(([size, diameterIn, areaIn2, weightLbPerFt]) => ({ size, diameterIn, areaIn2, weightLbPerFt }));
 export const rebarOf = (size: number): Rebar | null => BARS.find((b) => b.size === size) ?? null;
+/** Length a standard hook adds to a bar, along its centre line: the bend and the straight past it. Bend diameters of 6 db to No. 8 and 8 db over it. */
+export function hookLengthIn(bar: Rebar, turnDeg: 90 | 180): number {
+  const bend = ((bar.size <= 8 ? 6 : 8) + 1) * bar.diameterIn;
+  return (Math.PI * bend * turnDeg) / 360 + (turnDeg === 90 ? 12 * bar.diameterIn : Math.max(4 * bar.diameterIn, 2.5));
+}
+
+/** The nearest sizes that land on the 8 in module, at or under and at or over the one asked for: a height in courses, a length face to face, or an opening between two faces. */
+export function masonryModule(kind: "height" | "length" | "opening", sizeIn: number, jointIn = 0.375): { readonly underIn: number | null; readonly overIn: number; readonly modules: number; readonly onModule: boolean } {
+  const add = kind === "height" ? 0 : kind === "length" ? -jointIn : jointIn;
+  const n = (sizeIn - add) / CELL_IN;
+  const [lo, hi] = [Math.floor(n + 1e-3), Math.max(1, Math.ceil(n - 1e-3))];
+  return { underIn: lo < 1 ? null : lo * CELL_IN + add, overIn: hi * CELL_IN + add, modules: Math.max(1, Math.round(n)), onModule: Math.abs(n - Math.round(n)) * CELL_IN < 0.05 };
+}
 export const barSizeSchema = z.number().int().min(3).max(11);
 
 /** A cell's clear length along the wall and across it, for a 16 in unit with three webs. */
