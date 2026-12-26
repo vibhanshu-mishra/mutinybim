@@ -49,7 +49,7 @@ describe("Showcase S-623: concealed spaces", () => {
     expect(sheetProof(model, CONCEALED_SPACES_SHEET, { projectName: "Showcase" }).findings.map((f) => f.message)).toEqual([]);
     // No column is so narrow that its heading breaks inside a word.
     const svg = withModelStatePacks(model, () => sceneToSvg(buildSheetSceneFor(model, CONCEALED_SPACES_SHEET, { projectName: "Showcase" })));
-    for (const head of ["PLACE", "SECTION", "CLOSED BY", "STATUS", "SPACES", "STAIR", "FACE", "WHERE", "COVERED BY"]) expect(svg).toContain(`>${head}<`);
+    for (const head of ["PLACE", "SECTION", "CLOSED BY", "STATUS", "SPACES", "SURFACE", "WHERE", "COVERED BY"]) expect(svg).toContain(`>${head}<`);
     const guest = playCopy(model).model;
     expect(JSON.stringify(guest)).not.toMatch(/26 gauge sheet steel|under_stair/);
     // The guest still sees the blocks, and a refreshed copy follows the stair.
