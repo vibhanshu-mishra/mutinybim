@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { lengthText, type UnitSystem } from "@permitzip/bim-kernel";
-import { cfsWebIn, parseCfsDesignation, type CfsParse, type CfsShape } from "./cfs-section";
+import { parseCfsDesignation, studTrackMisfit, type CfsParse, type CfsShape } from "./cfs-section";
 import { isComplete, type FramingEnd, type FramingFinding, type FramingOpeningInput, type FramingTee } from "../wood-framing/wall-framing-members";
 
 /**
@@ -116,8 +116,9 @@ export function frameCfsWall(input: CfsWallInput): CfsWallResult {
   const track = read(s.track, "track", "Track");
   if (typeof stud === "string") return stop("stud-unknown", `Not framed. ${stud}`);
   if (typeof track === "string") return stop("track-unknown", `Not framed. ${track}`);
-  if (Math.abs(cfsWebIn(stud) - cfsWebIn(track)) > 0.02) return stop("track-depth", `Not framed: ${track.designation} track is not made for ${stud.designation} studs. Their depths must match.`);
-  if (track.mils < stud.mils) findings.push({ code: "track-thinner", severity: "warning", message: `${track.designation} is thinner than the ${stud.designation} studs. The stud end check then includes the track tearing.` });
+  const misfit = studTrackMisfit(stud, track);
+  if (misfit) return stop("track-depth", `Not framed: ${misfit}.`);
+  if (track.thicknessIn < stud.thicknessIn - 1e-4) findings.push({ code: "track-thinner", severity: "warning", message: `${track.designation} is thinner than the ${stud.designation} studs. The stud end check then includes the track tearing.` });
 
   const D = stud.depthIn * IN;
   const B = stud.flangeIn * IN;

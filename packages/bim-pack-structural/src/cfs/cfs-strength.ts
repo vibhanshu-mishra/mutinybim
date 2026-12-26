@@ -14,7 +14,7 @@ import { cfsFlats, cfsGross, type CfsGross, type CfsShape } from "./cfs-section"
 export const CFS_E = 29500;
 export const CFS_G = 11300;
 const MU = 0.3;
-const PLATE = (Math.PI ** 2 * CFS_E) / (12 * (1 - MU ** 2));
+export const PLATE = (Math.PI ** 2 * CFS_E) / (12 * (1 - MU ** 2));
 
 /** A web hole at mid-depth, as the mill or the roll former punches it. */
 export interface CfsHole {
@@ -41,10 +41,11 @@ export function effectiveWidth(widthIn: number, thicknessIn: number, k: number, 
 
 interface LippedFlange { flange: number; lipFactor: number }
 
-/** A flange with a simple lip under uniform compression, Appendix 1 Section 1.3. */
-function lippedFlange(s: CfsShape, stress: number): LippedFlange {
+/** A flange with a simple lip under uniform compression, Appendix 1 Section 1.3, or a track's with none, Section 1.2.1. */
+export function lippedFlange(s: CfsShape, stress: number): LippedFlange {
   const f = cfsFlats(s);
   const t = s.thicknessIn;
+  if (!(s.lipIn > 0)) return { flange: effectiveWidth(f.flange, t, 0.43, stress), lipFactor: 0 };
   const slender = f.flange / t;
   const S = 1.28 * Math.sqrt(CFS_E / stress);
   if (slender <= 0.328 * S) return { flange: f.flange, lipFactor: 1 };
@@ -106,6 +107,7 @@ export function effectiveBending(s: CfsShape, stress: number, hole?: CfsHole): E
   const t = s.thicknessIn;
   const D = s.depthIn;
   const c = f.corner;
+  const arcs = f.corners / 2;
   const flange = lippedFlange(s, stress);
   let neutral = D / 2;
   let result!: EffectiveBending;
@@ -136,7 +138,7 @@ export function effectiveBending(s: CfsShape, stress: number, hole?: CfsHole): E
     /** length, middle from the compression face, own inertia */
     const lines: [number, number, number][] = [
       [flange.flange, t / 2, 0], [f.flange, D - t / 2, 0],
-      [2 * f.arc, bend, 2 * f.arcOwn], [2 * f.arc, D - bend, 2 * f.arcOwn],
+      [arcs * f.arc, bend, arcs * f.arcOwn], [arcs * f.arc, D - bend, arcs * f.arcOwn],
       [lip, c + lip / 2, lip ** 3 / 12], [f.lip, D - c - f.lip / 2, f.lip ** 3 / 12],
       [f.web, D / 2, f.web ** 3 / 12], [-gap, (gapFrom + gapTo) / 2, -(gap ** 3) / 12],
     ];
@@ -284,6 +286,9 @@ export function axialTension(s: CfsShape, m: CfsMaterial, netAreaIn2: number): C
     : { ok: true, nominal: rupture, mode: "rupture of the net section", clause: "D3", safety: 2, phi: 0.75, notes: [] };
 }
 
+/** The stress a flexural member reaches before it buckles sideways, Section F2.1. */
+export const lateralStress = (fy: number, fcre: number): number => (fcre <= 0.56 * fy ? fcre : fcre < 2.78 * fy ? (10 / 9) * fy * (1 - (10 * fy) / (36 * fcre)) : fy);
+
 /** Strong-axis bending: the least of F2 with F3.1, and F4. */
 export function strongAxisBending(
   s: CfsShape, m: CfsMaterial, l: Pick<CfsLengths, "lyIn" | "ltIn">, o: CfsOptions & { cb?: number; braced?: boolean } = {},
@@ -297,8 +302,7 @@ export function strongAxisBending(
     const ey = (Math.PI ** 2 * CFS_E) / (l.lyIn / g.ryIn) ** 2;
     const twist = (CFS_G * g.jIn4 + (Math.PI ** 2 * CFS_E * g.cwIn6) / l.ltIn ** 2) / (g.areaIn2 * g.roIn ** 2);
     const fcre = ((o.cb ?? 1) * g.roIn * g.areaIn2 * Math.sqrt(ey * twist)) / g.sxIn3;
-    if (fcre <= 0.56 * m.fyKsi) fn = fcre;
-    else if (fcre < 2.78 * m.fyKsi) fn = (10 / 9) * m.fyKsi * (1 - (10 * m.fyKsi) / (36 * fcre));
+    fn = lateralStress(m.fyKsi, fcre);
     if (fn < m.fyKsi) mode = "lateral-torsional buckling with local buckling";
   }
   const section = effectiveBending(s, fn, o.hole);
@@ -358,6 +362,9 @@ const CRIPPLING: Readonly<Record<CripplingCase, readonly [number, number, number
   "interior-two-flange": [20, 0.1, 0.08, 0.031, 1.75, 0.85, 12],
 };
 
+/** Table G5-1, two C-sections back to back, per web, fastened to the support. */
+const BUILT_UP = { end: [10, 0.14, 0.28, 0.001, 2, 0.75, 5], interior: [20.5, 0.17, 0.11, 0.001, 1.75, 0.85, 5] } as const;
+
 function cripplingForce(s: CfsShape, fy: number, bearing: number, c: number, cr: number, cn: number, ch: number): number {
   const t = s.thicknessIn;
   const h = cfsFlats(s).web;
@@ -369,12 +376,14 @@ function cripplingForce(s: CfsShape, fy: number, bearing: number, c: number, cr:
 const LOOSE_END = { safety: 1.85, phi: 0.8, bend: 5 } as const;
 
 /** Web crippling of one web on its support, Section G5, with G6 for a hole near an end. Fastened to it unless `loose`. */
-export function webCrippling(s: CfsShape, m: CfsMaterial, bearingIn: number, at: CripplingCase, o: { hole?: CfsHole; loose?: boolean } = {}): CfsStrength {
+export function webCrippling(s: CfsShape, m: CfsMaterial, bearingIn: number, at: CripplingCase, o: { hole?: CfsHole; loose?: boolean; builtUp?: boolean; /** Clear from a hole to the bearing, at an interior load. */ holeClearIn?: number } = {}): CfsStrength {
   const no = blocked(s, m, {}, "G5");
   if (no) return no;
   const t = s.thicknessIn;
   const h = cfsFlats(s).web;
-  const [c, cr, cn, ch, ...rest] = CRIPPLING[at];
+  if (o.builtUp && at !== "end-one-flange" && at !== "interior-one-flange") return { ok: false, clause: "G5", reason: "Two webs back to back are covered for loads on one flange." };
+  const [c, cr, cn, ch, ...rest] = o.builtUp ? BUILT_UP[at === "end-one-flange" ? "end" : "interior"] : CRIPPLING[at];
+  if (o.builtUp && bearingIn / h > 1) return { ok: false, clause: "G5", reason: "The bearing is longer than Table G5-1 covers." };
   if (o.loose && at !== "end-one-flange") return { ok: false, clause: "G5", reason: "A flange that is not fastened is covered for an end reaction only." };
   const [safety, phi, bend] = o.loose ? [LOOSE_END.safety, LOOSE_END.phi, LOOSE_END.bend] : rest;
   if (!(bearingIn >= 0.75)) return { ok: false, clause: "G5", reason: "The bearing length must be at least 3/4 in." };
@@ -387,9 +396,14 @@ export function webCrippling(s: CfsShape, m: CfsMaterial, bearingIn: number, at:
     if (bearingIn < 1 || o.hole.endClearIn < s.depthIn) return { ok: false, clause: "G6", reason: "The hole is closer to the end than the web is deep, or the bearing is under 1 in." };
     reduce = Math.min(1, 1.01 - (0.325 * o.hole.depthIn) / h + (0.083 * clear) / h);
   }
+  if (o.hole && at === "interior-one-flange" && o.holeClearIn !== undefined) {
+    if (o.holeClearIn < 0) return { ok: false, clause: "G6", reason: "A hole is over the bearing." };
+    if (bearingIn < 3) return { ok: false, clause: "G6", reason: "Beside a hole, an interior bearing under 3 in is not covered." };
+    reduce = Math.min(1, 0.9 - (0.047 * o.hole.depthIn) / h + (0.053 * o.holeClearIn) / h);
+  }
   return {
     ok: true, nominal: reduce * cripplingForce(s, m.fyKsi, bearingIn, c, cr, cn, ch), safety, phi, mode: "web crippling",
-    clause: o.hole ? "G5, Table G5-2, G6" : "G5, Table G5-2", notes: reduce < 1 ? [`Rc ${reduce.toFixed(3)} for the hole`] : [],
+    clause: `G5, Table ${o.builtUp ? "G5-1" : "G5-2"}${o.hole ? ", G6" : ""}`, notes: reduce < 1 ? [`Rc ${reduce.toFixed(3)} for the hole`] : [],
   };
 }
 
