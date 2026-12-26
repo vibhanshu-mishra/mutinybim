@@ -32,6 +32,8 @@ export interface MasonryQuantities {
   readonly anchors: number;
   /** Movement joints, their length up the wall, and the sleeves on bars that run through them. */
   readonly joints: { readonly count: number; readonly lengthFt: number; readonly sleeves: number };
+  /** Bed joint wire, net and with its laps. Null where none is stated. */
+  readonly jointReinforcement: { readonly beds: number; readonly pieces: number; readonly lengthFt: number; readonly laps: number; readonly lapFt: number; readonly toOrderFt: number } | null;
   /** Service weight of the laid wall, when the unit's and the grout's densities are stated. */
   readonly weightLb: number | null;
   readonly facePsf: number | null;
@@ -268,7 +270,16 @@ function neighbourWords(elements: Elements, id: string | undefined, local: (p: V
 /** Findings an acceptance has to answer for, beside every error and anything incomplete. */
 const OPEN_CODES: ReadonlySet<string> = new Set(["support-unknown", "preliminary", "unit-unverified", "tee", "corner-bars", "corner-leg", "corner-units", "corner-beams", "tie-beams", "tie-lap", "tie-cell", "junction-open", "junction-other", "above-off", "above-past", "no-anchors", "anchor-deep", "dowel-embed", "dowel-short", "precast-over-bars", "thickness"]);
 
-const NO_QUANTITIES: MasonryQuantities = { units: [], bars: [], mortarFt3: 0, mortarToOrderFt3: 0, groutFt3: 0, groutToOrderFt3: 0, anchors: 0, joints: { count: 0, lengthFt: 0, sleeves: 0 }, weightLb: null, facePsf: null };
+const NO_QUANTITIES: MasonryQuantities = { units: [], bars: [], mortarFt3: 0, mortarToOrderFt3: 0, groutFt3: 0, groutToOrderFt3: 0, anchors: 0, joints: { count: 0, lengthFt: 0, sleeves: 0 }, jointReinforcement: null, weightLb: null, facePsf: null };
+
+function wireOf(r: MasonryWallResult, l: NonNullable<MasonryWallSettings["layout"]>, wastePct: number): MasonryQuantities["jointReinforcement"] {
+  const s = l.jointReinforcement;
+  if (!s) return null;
+  const long = r.jointReinforcement.flatMap((b) => b.runs.map(([a, b2]) => b2 - a));
+  const laps = long.reduce((n, x) => n + barLaps(x, s.lengthIn, s.lapIn), 0);
+  const [lengthFt, lapFt] = [long.reduce((n, x) => n + x, 0) / 12, (laps * s.lapIn) / 12];
+  return { beds: r.jointReinforcement.length, pieces: long.length + laps, lengthFt, laps, lapFt, toOrderFt: (lengthFt + lapFt) * (1 + wastePct / 100) };
+}
 
 function quantitiesOf(r: MasonryWallResult, s: MasonryWallSettings): MasonryQuantities {
   const l = s.layout;
@@ -312,6 +323,7 @@ function quantitiesOf(r: MasonryWallResult, s: MasonryWallSettings): MasonryQuan
     bars: [...bySize.values()].sort((a, b) => a.size - b.size).map((b) => ({ ...b, toOrderFt: more(b.lengthFt + b.lapFt, waste.bars) })),
     mortarFt3: r.mortarFt3, mortarToOrderFt3: more(r.mortarFt3, waste.mortar), groutFt3, groutToOrderFt3: more(groutFt3, waste.grout), anchors: r.bars.filter((b) => b.role === "anchor").length,
     joints: { count: r.joints.filter((j) => j.kind === "movement").length, lengthFt: r.joints.filter((j) => j.kind === "movement").reduce((n, j) => n + (j.z1 - j.z0) / 304.8, 0), sleeves: r.parts.filter((p) => p.kind === "sleeve").length },
+    jointReinforcement: wireOf(r, l, waste.bars),
     weightLb, facePsf: weightLb === null || !(faceFt2 > 0) ? null : weightLb / faceFt2,
   };
 }
@@ -335,7 +347,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   const findings: FramingFinding[] = problems.map((p, i) => ({ code: "bad-setting", severity: "error", subject: String(i), message: `A stored masonry setting can't be read: ${p}.` }));
   const base = {
     id: el.id, wallId: settings.wallId, settings, code, design: [], support: { id: null, state: "unknown" as const, why: "" }, quantities: NO_QUANTITIES, items: [], engineering: "none" as const, unresolved: ["the wall is not laid"], despite: null, choice: "none" as const, digest: "", openings: [], baseMm: 0, lengthMm: 0,
-    units: [], bars: [], grout: [], lintels: [], bondBeams: [], joints: [], junctions: [], parts: [], mortarFt3: 0, courses: 0, courseLinesIn: [], startMm: 0, endMm: 0,
+    units: [], bars: [], grout: [], lintels: [], bondBeams: [], joints: [], junctions: [], parts: [], jointReinforcement: [], mortarFt3: 0, courses: 0, courseLinesIn: [], startMm: 0, endMm: 0,
     toPlan: (u: number, v: number): Vec2 => ({ x: u, y: v }), dependsOn: [...(settings.wallId ? [settings.wallId] : []), ...codeRecordIds(elements, "tms402")],
   };
   const fail = (why: string, message: string, more: readonly string[] = []): MasonryWallRead => {

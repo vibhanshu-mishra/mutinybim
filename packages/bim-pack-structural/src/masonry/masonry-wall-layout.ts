@@ -3,6 +3,7 @@ import { fineLengthText, type UnitSystem } from "@permitzip/bim-kernel";
 import { isComplete, type FramingFinding, type FramingOpeningInput } from "../wood-framing/wall-framing-members";
 import { courseLines, courseWithTop, cutOut, EPS, inside, LEAST_PIECE_IN, meets, splitRun, type HalfHighCourses, type Span } from "./masonry-coursing";
 import { tieBars, type JunctionStatement, type MasonryJunction, type TeeTie } from "./masonry-junctions";
+import { layJointReinforcement, type JointReinforcementBed, type JointReinforcementSpec } from "./masonry-joint-reinforcement";
 import { placeMovementJoints, type JointObstacle, type MovementJointSpec, type PlacedJoint } from "./masonry-movement-joints";
 import { CELL_IN, cellSize, COURSE_IN, HALF_COURSE_IN, hookLengthIn, rebarOf, type MasonryUnit, type MasonryUnitKind } from "./masonry-units";
 
@@ -38,6 +39,7 @@ export interface MasonryLayout {
   readonly dowels?: { readonly size: number; readonly embedIn: number; readonly projectIn: number; readonly hooked?: boolean | undefined } | undefined;
   readonly anchors?: { readonly diameterIn: number; readonly spacingIn: number; readonly embedIn: number; readonly projectIn: number; readonly endIn: number } | undefined;
   readonly movementJoints?: MovementJointSpec | undefined;
+  readonly jointReinforcement?: JointReinforcementSpec | undefined;
   /** Courses laid in 4 in units, to reach a height or an opening's head between 8 in lines. */
   readonly halfHigh?: HalfHighCourses | undefined;
 }
@@ -81,7 +83,7 @@ export interface MasonryBondBeamPlace { readonly key: string; readonly course: n
 /** A joint left open the height of the wall. */
 export interface MasonryJoint extends MasonryBox { readonly key: string; /** "isolation": between this wall's end and the wall it is kept apart from. */ readonly kind: "movement" | "isolation"; readonly otherId?: string; readonly widthIn: number; readonly beamBars: "cut" | "through" }
 /** Something laid in the wall that is not a unit, grout or a bar. */
-export interface MasonryPart extends MasonryBox { readonly key: string; readonly kind: "sleeve"; readonly lengthIn: number }
+export interface MasonryPart extends MasonryBox { readonly key: string; readonly kind: "sleeve" | "joint_reinforcement"; readonly lengthIn: number }
 export interface MasonryWallInputs {
   readonly lengthMm: number; readonly heightMm: number; readonly thicknessMm: number;
   readonly openings: readonly FramingOpeningInput[];
@@ -105,6 +107,7 @@ export interface MasonryWallResult {
   readonly joints: readonly MasonryJoint[];
   readonly junctions: readonly MasonryJunction[];
   readonly parts: readonly MasonryPart[];
+  readonly jointReinforcement: readonly JointReinforcementBed[];
   /** Bed and head joints on the face shells, net. */
   readonly mortarFt3: number;
   readonly courses: number;
@@ -127,7 +130,7 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
   const t = l.unit.nominalThicknessIn - 0.375;
   const shell = l.unit.faceShellIn;
   const cell = cellSize(l.unit, J);
-  const none = (code: string, message: string): MasonryWallResult => ({ units: [], bars: [], grout: [], lintels: [], bondBeams: [], joints: [], junctions: [], parts: [], mortarFt3: 0, courses: 0, courseLinesIn: [], findings: [...findings, { code, severity: "error", message }], complete: false, startMm: 0, endMm: 0 });
+  const none = (code: string, message: string): MasonryWallResult => ({ units: [], bars: [], grout: [], lintels: [], bondBeams: [], joints: [], junctions: [], parts: [], jointReinforcement: [], mortarFt3: 0, courses: 0, courseLinesIn: [], findings: [...findings, { code, severity: "error", message }], complete: false, startMm: 0, endMm: 0 });
 
   const thick = input.thicknessMm / IN;
   if (thick < t - 0.05) return none("too-thin", `The wall is ${say(thick)} thick and a ${l.unit.nominalThicknessIn} in unit is ${say(t)}. Not laid.`);
@@ -552,8 +555,12 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
       }
     }
   }
+  const jr = l.jointReinforcement;
+  const jointReinforcement = jr ? layJointReinforcement({ spec: jr, courseRuns, lines, thicknessIn: t, jointIn: J, endCoverIn: BAR_END_COVER_IN, corners: input.start.kind === "corner" || input.end.kind === "corner", say, findings }) : [];
+  // Its two side wires.
+  if (jr) for (const b of jointReinforcement) for (const [i, [s, e]] of b.runs.entries()) for (const side of [-1, 1]) parts.push({ key: `jr${b.onCourse}:${i}.${side < 0 ? 0 : 1}`, kind: "joint_reinforcement", lengthIn: e - s, ...alongBox(s, e, (side * (jr.widthIn - jr.wireIn)) / 2, b.zIn, jr.wireIn / 2) });
   if (spec && placed.length && v && !spec.cells) findings.push({ code: "joint-bars", severity: "info", message: "No bars are stated beside the movement joints." });
-  return { units, bars, grout, lintels, bondBeams, joints, junctions, parts, mortarFt3: mortarIn3 / 1728 + junctionMortar, courses, courseLinesIn: lines, findings, complete: isComplete(findings), startMm: first * IN, endMm: last * IN };
+  return { units, bars, grout, lintels, bondBeams, joints, junctions, parts, jointReinforcement, mortarFt3: mortarIn3 / 1728 + junctionMortar, courses, courseLinesIn: lines, findings, complete: isComplete(findings), startMm: first * IN, endMm: last * IN };
 }
 
 /** Lengths of a run that a stock bar can't make, and the laps they need: the engineer states the longest bar and the lap. */
