@@ -230,7 +230,7 @@ Steel and precast concrete beams, columns and pad footings, wide-flange and prec
 | Derived-zone rules | 1 |
 | Element classes | 31 |
 | Element kinds | 3 |
-| Field providers | 2 |
+| Field providers | 3 |
 | Field resolvers | 3 |
 | IFC relationships | 1 |
 | Linked model categories in plans | 1 |

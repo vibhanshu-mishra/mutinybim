@@ -98,6 +98,7 @@ import { GRAVITY_LOAD_SERVICE, STRUCT_CLASSES, STRUCT_PARAMETER_SET } from "./ca
 import { STRUCTURAL_CLASSES } from "./classes";
 import { COLUMN_HEAD_CONTACT_COMMAND, COLUMN_HEAD_CONTACT_ROW } from "./column-head-contact";
 import { COLUMN_HEAD_CONTACT_RULE } from "./column-head-check";
+import { CFS_DECK_FIELD_PROVIDER } from "./cfs/cfs-deck-fields";
 import { STRUCTURAL_FIELD_PROVIDER } from "./fields";
 import { STRUCTURAL_TAG_FIELD_RESOLVER } from "./tag-fields";
 import { STRUCTURAL_ANNOTATION_VIEW_GRAPHICS } from "./annotation-view-graphics";
@@ -328,7 +329,7 @@ export const STRUCTURAL_PACK = definePack(STRUCTURAL_MANIFEST, [
   contribute(CLASS_POINT, [...STRUCTURAL_CLASSES, ...STRUCT_CLASSES]),
   contribute(CATALOG_ENTRY_POINT, STRUCTURAL_CATALOG_ENTRY_ROWS),
   contribute(PACK_READ_POINT, [STRUCTURAL_LOAD_CRITERIA_READ]),
-  contribute(FIELD_PROVIDER_POINT, [{ id: "struct.members", provider: STRUCTURAL_FIELD_PROVIDER, rank: 10 }, { id: "struct.anchorage", provider: ANCHOR_FIELD_PROVIDER, rank: 20 }]),
+  contribute(FIELD_PROVIDER_POINT, [{ id: "struct.members", provider: STRUCTURAL_FIELD_PROVIDER, rank: 10 }, { id: "struct.anchorage", provider: ANCHOR_FIELD_PROVIDER, rank: 20 }, { id: "struct.cfs_deck", provider: CFS_DECK_FIELD_PROVIDER, rank: 30 }]),
   contribute(FIELD_RESOLVER_POINT, [STRUCTURAL_TAG_FIELD_RESOLVER, SLAB_TAG_FIELD_RESOLVER, FOUNDATION_TAG_FIELD_RESOLVER]),
   contribute(VIEW_GRAPHICS_POINT, [STRUCTURAL_ANNOTATION_VIEW_GRAPHICS]),
   contribute(TAG_STYLE_PRESET_POINT, STRUCTURAL_TAG_PRESETS),

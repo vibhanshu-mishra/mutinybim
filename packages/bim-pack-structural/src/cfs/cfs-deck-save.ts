@@ -27,7 +27,7 @@ const r = (v: number) => Math.round(v * 1000) / 1000;
 const deg = (x: number, y: number) => Math.round(((Math.atan2(y, x) * 180) / Math.PI) * 1e6) / 1e6;
 const material = STRUCTURAL_MATERIAL.galvanizedDeck;
 
-interface PartPlan { readonly name: string; readonly geometry: PartTypeDefinition["geometry"]; readonly size: readonly [number, number]; readonly centre: readonly [number, number]; readonly position: Vec2; readonly rotationDeg: number; readonly offsetMm: number; readonly mount?: "on_side" }
+interface PartPlan { readonly name: string; readonly geometry: PartTypeDefinition["geometry"]; readonly size: [number, number]; readonly centre: [number, number]; readonly position: Vec2; readonly rotationDeg: number; readonly offsetMm: number; readonly mount?: "on_side" }
 
 export function cfsDeckPartPlan(m: CfsDeckMember, levelMm: number): PartPlan {
   const h = m.widthMm / 2;
@@ -93,7 +93,7 @@ export function planCfsDeckSave(elements: Elements, set: BimElement, levelId: st
     const definition = {
       familyName: "Cold-formed steel framing member", typeName: p.name.slice(0, 80), category: "generic", hosting: "free", description: "A cold-formed steel member saved from steel floor or roof framing. Its bends are drawn square.",
       typeParams: [], typeValues: {}, instanceParams: [], connectors: [], geometry: p.geometry, symbol: [{ kind: "rect", pen: "thin", center: p.centre, size: p.size }], tagFields: [], source: { kind: "script" },
-    } as unknown as PartTypeDefinition;
+    } satisfies PartTypeDefinition;
     commands.push({ type: "place_part", partId: m.id, typeId, ...(first ? { partType: definition } : {}), levelId, position: p.position, rotationDeg: p.rotationDeg, offsetMm: p.offsetMm, ...(p.mount ? { mount: p.mount } : {}), mark: m.key.slice(0, 40) } as Command);
   }
   const placed = read.members.map((m) => m.id);

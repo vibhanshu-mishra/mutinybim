@@ -4,7 +4,8 @@
  * Steel floor framing read against a model, built with the script kit: a 16 ft x 12 ft floor on two 5-1/2 in walls,
  * with 1000S162-54 joists at 16 in and a 4 ft x 3 ft hole. Loads, sizes and strengths are synthetic.
  */
-import { playCopy } from "@permitzip/bim-kernel";
+import { fieldProviderRegistry, playCopy } from "@permitzip/bim-kernel";
+import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
 import { building, checks, routes, structural, type SteelFloorSpec } from "@permitzip/bim-script";
 import { cfsDeckMemberId, cfsGross, planCfsDeckSave, savedCfsDeckPartIds, parseCfsDesignation } from "../src";
 import { cfsDeckStrips } from "../src/cfs/cfs-deck-design";
@@ -354,6 +355,17 @@ describe("the model around it", () => {
     if ("refused" in sheet) throw new Error(sheet.refused);
     expect(sheet.title).toMatch(/strength not fully checked/);
     expect(JSON.stringify(sheet.sections)).toMatch(/NOT SETTLED/);
+  });
+
+  it("tells the Inspector what is framed and what is open", async () => {
+    const shown = (m: Awaited<ReturnType<typeof floor>>): Record<string, unknown> => withModelStatePacks(m, () => Object.fromEntries(
+      fieldProviderRegistry().fieldsFor("struct.cfs_floor_framing").filter((f) => f.group === "Steel framing").map((f) => [f.label, f.read!(m.elements.SF!, { elements: m.elements })])));
+    const m = await floor();
+    expect(shown(m)).toMatchObject({ Section: "1000S162-54", Pieces: read(m, "SF").members.length, Layout: "Complete", Acceptance: "Not accepted", "Saved parts": "None" });
+    const guest = shown(playCopy(m).model);
+    expect([guest.Section, guest["Open items"], guest.Acceptance]).toEqual(["1000S162-54", null, null]);
+    expect(guest.Engineering).toContain("this copy shares the drawing only");
+    expect(JSON.stringify(guest)).not.toMatch(/Synthetic/);
   });
 
   it("gives a guest the drawing and none of the loads, products or sources", async () => {
