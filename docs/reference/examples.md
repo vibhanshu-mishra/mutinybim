@@ -19806,7 +19806,7 @@ export default defineScript({
 
 ## Reinforced masonry walls on footings
 
-A small masonry garage on strip footings: concrete block in running bond with interlocked corners, a door and a window with grouted lintels, a bond beam, grouted cells, bars and dowels, and a low wall with a wood-framed wall bolted on top. Reads units, mortar, grout and bar quantities, checks the walls, a shear wall segment and the lintels to TMS 402-16 from stated SAMPLE loads, and records an acceptance.
+A small masonry garage on strip footings: concrete block in running bond with interlocked corners, grouted lintels and one precast, bond beams carried round the corners by bent bars, grouted cells, bars and dowels, and a low wall with a wood-framed wall bolted on top. Reads units, mortar, grout and bar quantities, checks the walls, the strips beside openings, a shear wall segment, the dowels and the lintels to TMS 402-16 from stated SAMPLE loads, and records an acceptance with the reason it was given while something was open.
 
 Run it: `npm run example -- reinforced-masonry-walls`, or paste it to an assistant connected to the tool server. Source: [`packages/bim-script/examples/reinforced-masonry-walls.ts`](../../packages/bim-script/examples/reinforced-masonry-walls.ts).
 

@@ -43,7 +43,7 @@ const layout = z.strictObject({
   beamHooks: z.boolean().optional(),
   /** Bent bars that carry the bond beams round a corner with another masonry wall: the leg each way from the corner. The wall that owns the corner lays them. */
   cornerBars: z.strictObject({ legIn: inches.min(8).max(120) }).optional(),
-  /** How this wall is joined to a wall that meets it other than at an interlocked corner, by that wall's id. */
+  /** How this wall is joined to a wall that meets it, by that wall's id: at its side, or at a corner whose units or beams don't match. */
   junctions: z.record(z.string(), z.strictObject({ how: z.enum(["tied", "isolated"]), detail: words })).default({}),
   lintel: lintel.optional(),
   openings: z.record(z.string(), z.strictObject({ lintel: lintel.optional(), skip: z.boolean().optional() })).default({}),
