@@ -95,7 +95,7 @@ export type { LateralSystemInfo, LateralSystemSpec } from "./kit-lateral";
 export type { ConnectorPointInfo, ConnectorSetInfo, ConnectorSetSpec } from "./kit-connectors";
 export type { FoundationColumnSpec, FoundationInfo, FoundationSpec, FoundationWallSpec, LaidFoundation } from "./kit-foundation-layout";
 export type { MasonryCheckInput, MasonryWallInfo, MasonryWallSpec } from "./kit-masonry";
-export type { SteelWallInfo, SteelWallSpec } from "./kit-steel-framing";
+export type { SteelProfile, SteelWallInfo, SteelWallSpec } from "./kit-steel-framing";
 export type { FireBlockingInfo, FireBlockingSpec } from "./kit-fire-blocking";
 export type { NdsCodeOfRecordInfo, WallHeaderDesignInfo, WallHeaderDesignSpec, WallStudDesignInfo, WallStudDesignSpec, WoodDesignCandidateInfo, WoodDesignRecordInfo } from "./kit-wood-design";
 export type { ServiceAmenityKind, ServiceAmenitySpec, ServiceDemandReport, ServiceDemandRow, ServiceDemandSpec, ServiceSewerRatesSpec, ServiceUnitTypeSpec, SewerRateBasis } from "./kit-service-demand";

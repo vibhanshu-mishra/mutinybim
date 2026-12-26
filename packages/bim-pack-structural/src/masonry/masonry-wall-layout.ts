@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { fineLengthText, type UnitSystem } from "@permitzip/bim-kernel";
 import { isComplete, type FramingFinding, type FramingOpeningInput } from "../wood-framing/wall-framing-members";
-import { CELL_IN, cellSize, COURSE_IN, rebarOf, type MasonryUnit, type MasonryUnitKind } from "./masonry-units";
+import { CELL_IN, cellSize, COURSE_IN, hookLengthIn, rebarOf, type MasonryUnit, type MasonryUnitKind } from "./masonry-units";
 
 /**
  * Lays one straight masonry wall in running bond, in the wall's own frame:
@@ -21,7 +21,9 @@ const EPS = 1e-4;
 const LEAST_PIECE_IN = 2;
 
 export interface MasonryBars { readonly size: number; readonly count: number }
-export interface MasonryLintel { readonly courses: number; readonly bearingIn: number; readonly bars: MasonryBars; /** From the lintel's top to its bars. */ readonly barDepthIn?: number }
+export type MasonryLintel =
+  | { readonly type?: "masonry" | undefined; readonly courses: number; readonly bearingIn: number; readonly bars: MasonryBars; /** From the lintel's top to its bars. */ readonly barDepthIn?: number | undefined; readonly hooked?: boolean | undefined }
+  | { readonly type: "precast"; readonly courses: number; readonly bearingIn: number; readonly product: string; readonly source: string; readonly capacityPlf?: number | undefined; readonly weightPlf?: number | undefined };
 export interface MasonryLayout {
   readonly unit: MasonryUnit;
   readonly jointIn: number;
@@ -32,14 +34,17 @@ export interface MasonryLayout {
   readonly bondBeams: readonly { readonly at: "top" | number; readonly bars: MasonryBars }[];
   readonly lintel?: MasonryLintel | undefined;
   readonly openings: Readonly<Record<string, { readonly lintel?: MasonryLintel | undefined; readonly skip?: boolean | undefined }>>;
-  readonly dowels?: { readonly size: number; readonly embedIn: number; readonly projectIn: number } | undefined;
+  readonly cornerBars?: { readonly legIn: number } | undefined;
+  readonly dowels?: { readonly size: number; readonly embedIn: number; readonly projectIn: number; readonly hooked?: boolean | undefined } | undefined;
   readonly anchors?: { readonly diameterIn: number; readonly spacingIn: number; readonly embedIn: number; readonly projectIn: number; readonly endIn: number } | undefined;
 }
 
 export type MasonryEnd =
   | { readonly kind: "free" }
   /** Another masonry wall at a right-angled corner. Each course, one of the two runs through; `leads`: this one does on the first course and owns the shared cell. */
-  | { readonly kind: "corner"; readonly otherId: string; readonly otherThicknessIn: number; readonly leads: boolean; /** Courses the other wall has. Over them this wall runs to the corner on every course. */ readonly otherCourses?: number }
+  | { readonly kind: "corner"; readonly otherId: string; readonly otherThicknessIn: number; readonly leads: boolean; /** Courses the other wall has. Over them this wall runs to the corner on every course. */ readonly otherCourses?: number;
+      /** Which face of this wall the other one runs away from, and the courses its bond beams are in: what bent bars there have to reach. */
+      readonly side?: 1 | -1; readonly otherBeams?: readonly number[]; /** The owner states bent bars there. */ readonly bent?: boolean }
   /** Runs on over the end of a wall that isn't masonry, to its far face. */
   | { readonly kind: "over"; readonly otherId: string; readonly extendIn: number }
   /** Stops at the face of a wall that runs past, with a joint when that wall is masonry. */
@@ -57,12 +62,14 @@ export interface MasonryPiece extends MasonryBox {
   /** Its webs are cut down for a bond beam or lintel, so its core is one grouted trough. */
   readonly trough: boolean;
 }
-export type MasonryBarRole = "vertical" | "jamb" | "end" | "corner" | "bond_beam" | "lintel" | "dowel" | "anchor";
-export interface MasonryBar extends MasonryBox { readonly key: string; readonly role: MasonryBarRole; readonly size: number | null; readonly lengthIn: number; readonly openingId?: string }
+export type MasonryBarRole = "vertical" | "jamb" | "end" | "corner" | "bond_beam" | "corner_bar" | "lintel" | "dowel" | "anchor";
+export interface MasonryBar extends MasonryBox { readonly key: string; readonly role: MasonryBarRole; readonly size: number | null; readonly lengthIn: number; readonly openingId?: string; /** The rest of a bent bar, past the box above. */ readonly legs?: readonly MasonryBox[] }
 export interface MasonryGrout extends MasonryBox { readonly key: string; readonly kind: "cell" | "course"; readonly ft3: number }
 export interface MasonryLintelPlace {
   readonly openingId: string; readonly mark: string; readonly u0: number; readonly u1: number; readonly z0: number; readonly z1: number;
-  readonly clearIn: number; readonly depthIn: number; readonly barDepthIn: number; readonly bearingIn: readonly [number, number]; readonly bars: MasonryBars; readonly inBondBeam: boolean;
+  readonly clearIn: number; readonly depthIn: number; readonly barDepthIn: number; readonly bearingIn: readonly [number, number]; /** Of that bearing, how much stands on grouted cells. */ readonly groutedIn: readonly [number, number];
+  /** Null for a precast lintel: its bars are its maker's. */
+  readonly bars: MasonryBars | null; readonly inBondBeam: boolean; readonly made: MasonryLintel;
 }
 export interface MasonryBondBeamPlace { readonly key: string; readonly course: number; readonly bars: MasonryBars; readonly runs: readonly (readonly [number, number])[]; readonly continuous: boolean }
 export interface MasonryWallInputs {
@@ -70,6 +77,12 @@ export interface MasonryWallInputs {
   readonly openings: readonly FramingOpeningInput[];
   readonly start: MasonryEnd; readonly end: MasonryEnd;
   readonly tees: readonly { readonly otherId: string; readonly atMm: number; readonly masonry: boolean }[];
+  /** Lengths of the base that something established carries, mm. A dowel is laid only there. Left out: the whole base. */
+  readonly baseRuns?: readonly (readonly [number, number])[];
+  /** Lengths of the top with a plate on them, mm. Left out: the whole top. */
+  readonly plateRuns?: readonly (readonly [number, number])[];
+  /** How each junction is made, by the other wall's id. One left out is reported as open. */
+  readonly junctions?: Readonly<Record<string, { readonly how: "tied" | "isolated"; readonly detail: string }>>;
   readonly layout: MasonryLayout;
   readonly unitSystem?: UnitSystem;
 }
@@ -163,6 +176,8 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
     beamAt.set(k, b.bars);
   }
   const lintelAt = new Map<number, Span[]>();
+  /** Precast pieces: whole, so no unit, grout or cell passes through them. */
+  const precastAt = new Map<number, Span[]>();
   for (const { o, span, z } of openings) {
     const own = l.openings[o.id];
     const name = o.mark || o.id;
@@ -182,12 +197,14 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
     for (const other of openings) if (other.o.id !== o.id && other.span[0] < u1 - EPS && other.span[1] > u0 + EPS && other.z[0] < (k0 + s.courses) * COURSE_IN - EPS && other.z[1] > k0 * COURSE_IN - COURSE_IN + EPS) {
       findings.push({ code: "lintel-meets-opening", severity: "error", openingId: o.id, message: `The lintel over ${name} bears where opening ${other.o.mark || other.o.id} is.` });
     }
+    const clash = lintels.find((p) => p.z0 / IN < (k0 + s.courses) * COURSE_IN && p.z1 / IN > k0 * COURSE_IN + J && p.u0 / IN < u1 - EPS && p.u1 / IN > u0 + EPS);
+    if (clash) findings.push({ code: "lintels-overlap", severity: "error", openingId: o.id, message: `The lintels over ${clash.mark} and ${name} need the same bearing: the pier between them is ${say(Math.max(0, span[0] > clash.u1 / IN - clash.bearingIn[1] ? span[0] - (clash.u1 / IN - clash.bearingIn[1]) : clash.u0 / IN + clash.bearingIn[0] - span[1]))} wide. Run one lintel over both, or widen it.` });
     const depth = s.courses * COURSE_IN - J;
     lintels.push({
-      openingId: o.id, mark: name, u0: u0 * IN, u1: u1 * IN, z0: (k0 * COURSE_IN + J) * IN, z1: (k0 + s.courses) * COURSE_IN * IN, clearIn: span[1] - span[0], depthIn: depth, barDepthIn: s.barDepthIn ?? depth - 2.5,
-      bearingIn: [span[0] - u0, u1 - span[1]], bars: s.bars, inBondBeam: Array.from({ length: s.courses }, (_, i) => k0 + i).some((k) => beamAt.has(k)),
+      openingId: o.id, mark: name, u0: u0 * IN, u1: u1 * IN, z0: (k0 * COURSE_IN + J) * IN, z1: (k0 + s.courses) * COURSE_IN * IN, clearIn: span[1] - span[0], depthIn: depth, barDepthIn: s.type === "precast" ? 0 : s.barDepthIn ?? depth - 2.5,
+      bearingIn: [span[0] - u0, u1 - span[1]], groutedIn: [0, 0], bars: s.type === "precast" ? null : s.bars, made: s, inBondBeam: Array.from({ length: s.courses }, (_, i) => k0 + i).some((k) => beamAt.has(k)),
     });
-    for (let k = k0; k < k0 + s.courses; k++) lintelAt.set(k, [...(lintelAt.get(k) ?? []), [u0, u1]]);
+    for (let k = k0; k < k0 + s.courses; k++) { const into = s.type === "precast" ? precastAt : lintelAt; into.set(k, [...(into.get(k) ?? []), [u0, u1]]); }
   }
 
   // Units, course by course.
@@ -200,7 +217,7 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
     const from = leads(input.start, k) ? -so.lead : -so.follow;
     const to = leads(input.end, k) ? len + eo.lead : len + eo.follow;
     const cuts = inCourse(k);
-    const runs = cutOut([[from, to]], cuts.map((c) => c.span));
+    const runs = cutOut([[from, to]], [...cuts.map((c) => c.span), ...(precastAt.get(k) ?? []).map(([a, b]): Span => [a - J, b + J])]);
     courseRuns.push(runs);
     // A free end starts odd courses with a half; at a corner the other wall's unit does the same.
     const shift = input.start.kind === "corner" ? (input.start.leads ? k % 2 : (k + 1) % 2) : k % 2;
@@ -226,7 +243,13 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
         const lastPiece = i === pts.length - 1;
         const at = lastPiece ? i - 1 : i;
         const other = lastPiece ? pts[i - 2] : pts[i + 1];
-        if (other === undefined || keep(pts[at] ?? 0)) continue;
+        if (other === undefined || keep(pts[at] ?? 0)) {
+          // Against a lintel's end the piece goes into the one before it instead.
+          const [mark, before] = [pts[i - 1] ?? 0, pts[i - 2]];
+          if (before === undefined || keep(mark)) continue;
+          if (b - before <= 16 + EPS) { pts.splice(i - 1, 1); i -= 2; } else pts[i - 1] = b - CELL_IN;
+          continue;
+        }
         const [lo, hi] = lastPiece ? [other, b] : [a, other];
         pts[at] = hi - lo <= 16 + EPS ? NaN : lastPiece ? hi - CELL_IN : lo + CELL_IN;
         if (Number.isNaN(pts[at] ?? 0)) { pts.splice(at, 1); i--; }
@@ -234,6 +257,8 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1] ?? 0, b = (pts[i] ?? 0) - J;
         const long = b - a;
+        if (long < 0.1) continue;
+        if (long < LEAST_PIECE_IN - EPS) findings.push({ code: "sliver", severity: "warning", subject: `${k + 1}:${i}`, message: `Course ${k + 1} is left with a piece ${say(long)} long beside a lintel or an opening. Move the opening, or change the bearing.` });
         const mid = (a + b) / 2;
         const inLintel = spans.some((sp) => inside(mid, sp));
         const whole = Math.abs(long - (16 - J)) < 0.05, half = Math.abs(long - (8 - J)) < 0.05;
@@ -250,13 +275,21 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
     }
   }
 
+  for (const p of lintels) {
+    if (p.made.type !== "precast") continue;
+    const [a, b, k0] = [p.u0 / IN, p.u1 / IN, Math.round(p.z0 / IN / COURSE_IN - 0.02)];
+    units.push({ key: `pl:${p.openingId}`, kind: "precast_lintel", course: k0 + 1, lengthIn: b - a, trough: false, u0: p.u0, u1: p.u1, v0: -vHalf * IN, v1: vHalf * IN, z0: p.z0, z1: p.z1 });
+    // Its bed at each end, and the head joints beside it.
+    mortarIn3 += 2 * shell * J * (p.bearingIn[0] + p.bearingIn[1]) + 2 * (2 * shell * J * p.depthIn);
+  }
+
   // Cells with bars. A cell counts where the whole 8 in of it stands in the wall.
   const nCells = Math.floor((last - first + J) / CELL_IN + 1e-3);
   const centre = (c: number) => first + c * CELL_IN + CELL_IN / 2 - J / 2;
   const cellSpan = (c: number): Span => [first + c * CELL_IN, first + (c + 1) * CELL_IN - J];
   const cellOpen = (c: number, k: number) => {
     const [a, b] = cellSpan(c);
-    return inCourse(k).some(({ span }) => span[0] < b - EPS && span[1] > a + EPS);
+    return inCourse(k).some(({ span }) => span[0] < b - EPS && span[1] > a + EPS) || (precastAt.get(k) ?? []).some(([s, e]) => s < b - EPS && e > a + EPS);
   };
   // The other wall's cell at a corner it leads.
   const notMine = (c: number) => (input.start.kind === "corner" && !input.start.leads && c === 0) || (input.end.kind === "corner" && !input.end.leads && c >= nCells - 1);
@@ -293,6 +326,8 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
     }
     return out;
   };
+  const stands = (u: number) => !input.baseRuns || input.baseRuns.some(([a, b]) => u * IN >= a - 0.5 && u * IN <= b + 0.5);
+  let unplaced = 0;
   for (const [c, role] of [...wanted].sort((a, b) => a[0] - b[0])) {
     if (!v || !bar) continue;
     for (const [k0, k1] of stretches((k) => cellOpen(c, k))) {
@@ -301,14 +336,20 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
       if (z1 - z0 < 4) continue;
       const wide = box(centre(c), bar.diameterIn / 2, 0, z0, z1);
       bars.push({ key: `v${c}:${k0}`, role: k0 === 0 && k1 === courses ? role : "vertical", size: v.size, lengthIn: z1 - z0, ...wide });
-      if (k0 === 0 && l.dowels) {
+      if (k0 === 0 && l.dowels && !stands(centre(c))) unplaced++;
+      else if (k0 === 0 && l.dowels) {
         const dowel = rebarOf(l.dowels.size);
         const half = (dowel?.diameterIn ?? 0) / 2;
         // Beside the wall bar, touching it: a contact lap.
-        bars.push({ key: `d${c}`, role: "dowel", size: l.dowels.size, lengthIn: l.dowels.embedIn + l.dowels.projectIn, ...box(centre(c) + bar.diameterIn / 2 + half, half, 0, -l.dowels.embedIn, l.dowels.projectIn) });
+        bars.push({ key: `d${c}`, role: "dowel", size: l.dowels.size, lengthIn: l.dowels.embedIn + l.dowels.projectIn + (l.dowels.hooked && dowel ? hookLengthIn(dowel, 90) : 0), ...box(centre(c) + bar.diameterIn / 2 + half, half, 0, -l.dowels.embedIn, l.dowels.projectIn),
+          ...(l.dowels.hooked && dowel ? { legs: [alongBox(centre(c) + bar.diameterIn / 2, centre(c) + bar.diameterIn / 2 + 16 * dowel.diameterIn, 0, -l.dowels.embedIn + half, half)] } : {}) });
       }
     }
   }
+  if (unplaced) findings.push({ code: "dowel-unsupported", severity: "error", message: `${unplaced} bars stand where nothing established carries the wall, so no dowel is laid for them.` });
+  if (l.dowels && l.dowels.projectIn > courses * COURSE_IN - (v?.coverIn ?? 2)) findings.push({ code: "dowel-high", severity: "error", message: `The dowels stand ${say(l.dowels.projectIn)} over the base and the wall is ${say(courses * COURSE_IN)} high. A wall this low can't take that lap: hook the dowels, run them full height, or use smaller bars.` });
+  const cutBars = lintels.filter((p) => p.made.type === "precast" && [...wanted.keys()].some((c) => cellSpan(c)[0] < p.u1 / IN && cellSpan(c)[1] > p.u0 / IN && (centre(c) * IN < p.u0 + p.bearingIn[0] * IN || centre(c) * IN > p.u1 - p.bearingIn[1] * IN)));
+  for (const p of cutBars) findings.push({ code: "precast-over-bars", severity: "warning", openingId: p.openingId, message: `The precast lintel over ${p.mark} bears on cells with bars, so those bars stop under it. Move the bars past its bearing, or use a lintel notched for them.` });
   if (bar && !l.dowels) findings.push({ code: "no-dowels", severity: "info", message: "No dowels into the foundation are stated: the vertical bars start at the base with nothing to lap." });
 
   // Grout: whole courses first, then the cells between them, so none is counted twice.
@@ -327,12 +368,29 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
   }
   for (let c = 0; c < nCells; c++) {
     if (notMine(c) || (l.grout === "partial" && !wanted.has(c))) continue;
-    for (const [k0, k1] of stretches((k) => cellOpen(c, k) || fullCourse(c, k))) {
-      const u = centre(c);
-      // Drawn as wide as the webs of both courses leave clear; its volume is the whole cell's.
-      const half = (CELL_IN - J) / 2 - l.unit.webIn;
+    const u = centre(c);
+    // Drawn as wide as the webs of both courses leave clear; its volume is the whole cell's.
+    const half = (CELL_IN - J) / 2 - l.unit.webIn;
+    // Off the module a lintel can end inside a cell: only the rest of that cell is its own.
+    const cutBy = (k: number) => (fullCourse(c, k) ? undefined : (lintelAt.get(k) ?? []).find(([x, y]) => x < cellSpan(c)[1] - EPS && y > cellSpan(c)[0] + EPS));
+    for (let k = 0; k < courses; k++) {
+      const by = cellOpen(c, k) ? undefined : cutBy(k);
+      if (!by) continue;
+      const left = by[0] > u;
+      const [from, to] = left ? [u - half, Math.min(u + half, by[0])] : [Math.max(u - half, by[1]), u + half];
+      const part = (left ? by[0] - cellSpan(c)[0] : cellSpan(c)[1] - by[1]) / (CELL_IN - J);
+      if (to - from > EPS) grout.push({ key: `g${c}:${k}p`, kind: "cell", ft3: cellFt3 * part, u0: from * IN, u1: to * IN, v0: (-cell.acrossIn / 2) * IN, v1: (cell.acrossIn / 2) * IN, z0: k * COURSE_IN * IN, z1: (k + 1) * COURSE_IN * IN });
+    }
+    for (const [k0, k1] of stretches((k) => cellOpen(c, k) || fullCourse(c, k) || cutBy(k) !== undefined)) {
       grout.push({ key: `g${c}:${k0}`, kind: "cell", ft3: cellFt3 * (k1 - k0), u0: (u - half) * IN, u1: (u + half) * IN, v0: (-cell.acrossIn / 2) * IN, v1: (cell.acrossIn / 2) * IN, z0: k0 * COURSE_IN * IN, z1: k1 * COURSE_IN * IN });
     }
+  }
+
+  // What each lintel's bearing stands on.
+  for (const [i, p] of lintels.entries()) {
+    const under = Math.round(p.z0 / IN / COURSE_IN - 0.02) - 1;
+    const on = (a: number, b: number) => (l.grout === "solid" || beamAt.has(under) ? b - a : Math.min(b - a, [...wanted.keys()].filter((c) => !cellOpen(c, under)).reduce((n, c) => { const [s, e] = cellSpan(c); return n + Math.max(0, Math.min(b, e) - Math.max(a, s)); }, 0)));
+    lintels[i] = { ...p, groutedIn: [on(p.u0 / IN, p.u0 / IN + p.bearingIn[0]), on(p.u1 / IN - p.bearingIn[1], p.u1 / IN)] };
   }
 
   // Bars along the wall.
@@ -345,15 +403,40 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
     const key = `bb${k + 1}`;
     for (const [i, [s, e]] of runs.entries()) for (let n = 0; n < b.count; n++) bars.push({ key: `${key}:${i}.${n}`, role: "bond_beam", size: b.size, lengthIn: e - s, ...alongBox(s, e, across(b.count, n, r.diameterIn), (k + 0.5) * COURSE_IN, r.diameterIn / 2) });
     bondBeams.push({ key, course: k + 1, bars: b, runs: runs.map(([s, e]): Span => [s * IN, e * IN]), continuous: runs.length === 1 });
-    if (runs.length > 1) findings.push({ code: "beam-broken", severity: "warning", subject: key, message: `The bond beam in course ${k + 1} is broken by an opening into ${runs.length} lengths.` });
+    if (runs.length > 1) findings.push({ code: "beam-broken", severity: "warning", subject: key, message: `The bond beam in course ${k + 1} is broken by an opening${precastAt.has(k) ? " or a precast lintel" : ""} into ${runs.length} lengths.` });
+  }
+  // Bent bars round each corner this wall owns, one for each bond beam bar both walls have there.
+  for (const which of ["start", "end"] as const) {
+    const e = input[which];
+    if (e.kind !== "corner" || !l.cornerBars || !e.leads || !e.side) continue;
+    const leg = l.cornerBars.legIn;
+    // From the corner's own middle: the shared cell.
+    const at = which === "start" ? 0 : len, along = which === "start" ? 1 : -1;
+    for (const [k, b] of beamAt) {
+      const r = rebarOf(b.size);
+      if (!r || !(e.otherBeams ?? []).includes(k)) continue;
+      const half = r.diameterIn / 2;
+      for (let n = 0; n < b.count; n++) {
+        // Beside the straight bars, one over the other.
+        const z = (k + 0.5) * COURSE_IN + r.diameterIn * (1 + n * 1.5);
+        const [ua, ub] = [at, at + along * leg].sort((x, y) => x - y) as [number, number];
+        const [va, vb] = [0, e.side * leg].sort((x, y) => x - y) as [number, number];
+        bars.push({
+          key: `cb${which}${k + 1}.${n}`, role: "corner_bar", size: b.size, lengthIn: 2 * leg, ...alongBox(ua, ub, 0, z, half),
+          legs: [{ u0: (at - half) * IN, u1: (at + half) * IN, v0: va * IN, v1: vb * IN, z0: (z - half) * IN, z1: (z + half) * IN }],
+        });
+      }
+    }
   }
   for (const p of lintels) {
+    if (!p.bars || p.made.type === "precast") continue;
+    const hook = p.made.hooked;
     const r = rebarOf(p.bars.size);
     if (!r) { findings.push({ code: "lintel-bar", severity: "error", openingId: p.openingId, message: `No. ${p.bars.size} is not a bar size.` }); continue; }
     const [a, b] = [p.u0 / IN + BAR_END_COVER_IN, p.u1 / IN - BAR_END_COVER_IN];
     const z = p.z1 / IN - p.barDepthIn;
     // In a bond beam's course both sets of bars are laid; a lintel bar at the same height goes beside it.
-    for (let n = 0; n < p.bars.count; n++) bars.push({ key: `l:${p.openingId}:${n}`, role: "lintel", openingId: p.openingId, size: p.bars.size, lengthIn: b - a, ...alongBox(a, b, across(p.bars.count, n, r.diameterIn), z, r.diameterIn / 2) });
+    for (let n = 0; n < p.bars.count; n++) bars.push({ key: `l:${p.openingId}:${n}`, role: "lintel", openingId: p.openingId, size: p.bars.size, lengthIn: b - a + (hook ? 2 * hookLengthIn(r, 180) : 0), ...alongBox(a, b, across(p.bars.count, n, r.diameterIn), z, r.diameterIn / 2) });
   }
 
   // Anchor bolts for the plate of the wall above.
@@ -361,7 +444,11 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
     const an = l.anchors;
     const top = courses * COURSE_IN;
     if (!topBeam && !beamAt.has(courses - 1)) findings.push({ code: "anchor-no-beam", severity: "error", message: "Anchor bolts are stated in the top course, and no bond beam grouts it." });
-    for (const [i, [s, e]] of (courseRuns[courses - 1] ?? []).entries()) {
+    let grouted = 0;
+    while (grouted < courses && (l.grout === "solid" || beamAt.has(courses - 1 - grouted))) grouted++;
+    if (grouted > 0 && an.embedIn > grouted * COURSE_IN) findings.push({ code: "anchor-deep", severity: "warning", message: `The bolts go ${say(an.embedIn)} down and the grouted beam is ${say(grouted * COURSE_IN)} deep: their ends hang in a cell that isn't grouted.` });
+    const plates = (courseRuns[courses - 1] ?? []).flatMap(([s, e]) => (input.plateRuns ?? [[s * IN, e * IN] as Span]).map(([a, b]): Span => [Math.max(s, a / IN), Math.min(e, b / IN)]).filter(([a, b]) => b - a > EPS));
+    for (const [i, [s, e]] of plates.entries()) {
       const [a, b] = [s + an.endIn, e - an.endIn];
       if (b < a) { findings.push({ code: "anchor-short", severity: "warning", incomplete: true, subject: String(i), message: `A ${say(e - s)} length at the top of the wall is too short for two anchor bolts ${say(an.endIn)} from its ends.` }); continue; }
       const n = Math.max(1, Math.ceil((b - a) / an.spacingIn - 1e-6));
@@ -375,7 +462,12 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
       }
     }
   }
-  for (const tee of input.tees) findings.push({ code: "tee", severity: "info", subject: `tee:${tee.otherId}`, message: `Wall ${tee.otherId} meets this one's face${tee.masonry ? " in masonry" : ""}: the tie or control joint between them is not laid out.` });
+  const met = [...input.tees.map((x) => ({ id: x.otherId, masonry: x.masonry, how: "meets this one's face" })), ...[input.start, input.end].flatMap((e) => (e.kind === "stop" ? [{ id: e.otherId, masonry: e.joint, how: "runs past this one's end" }] : e.kind === "over" ? [{ id: e.otherId, masonry: false, how: "ends under this one's corner" }] : []))];
+  for (const w of met) {
+    const j = input.junctions?.[w.id];
+    findings.push(j ? { code: "junction", severity: "info", subject: `tee:${w.id}`, message: `Wall ${w.id} ${w.how}${w.masonry ? " in masonry" : ""}, ${j.how === "tied" ? "tied to it" : "kept apart from it"}: ${j.detail}. The parts are not laid out or counted.` }
+      : { code: "tee", severity: "warning", subject: `tee:${w.id}`, message: `Wall ${w.id} ${w.how}${w.masonry ? " in masonry" : ""}, and nobody states whether the two are tied or kept apart. State it in junctions.` });
+  }
   return { units, bars, grout, lintels, bondBeams, mortarFt3: mortarIn3 / 1728, courses, findings, complete: isComplete(findings), startMm: first * IN, endMm: last * IN };
 }
 

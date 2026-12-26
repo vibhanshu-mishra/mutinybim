@@ -3,6 +3,7 @@ import { canonicalBytes, derivedId, elementsOfKind, elementTypeValue, lineMeetin
 import { frameWall, isComplete, type FramingEnd, type FramingFinding, type FramingMember, type FramingOpeningInput, type FramingResult, type FramingTee } from "./wall-framing-members";
 import { isWallFraming, readFramingSettings, type ReadFramingSettings } from "./wall-framing-settings";
 import { cfsWallFramingIndex } from "../cfs/cfs-wall-settings";
+import { framingSetsByWall, otherWallMaterial } from "../wall-material";
 
 /**
  * A framing set read against the model it sits in: its wall, the wall's
@@ -53,22 +54,6 @@ const PERPENDICULAR_COS = Math.sin((1 * Math.PI) / 180);
 /** The id a derived member keeps: the framing set's id and the member's key. */
 export function framingMemberId(framingId: string, key: string): string {
   return derivedId(`${framingId}~${key}`);
-}
-
-/** Every framing set in the model by the wall it frames. A wall framed twice keeps both: a finding says so. */
-export function framingSetsByWall(elements: Elements): Map<string, BimElement[]> {
-  const out = new Map<string, BimElement[]>();
-  // The kind index, reused across revisions: a pass over every element on each edit is 50-160 ms at 250k.
-  for (const el of elementsOfKind(elements, "component")) {
-    if (!isWallFraming(el)) continue;
-    const wallId = readFramingSettings(el).wallId;
-    if (!wallId) continue;
-    const list = out.get(wallId);
-    if (list) list.push(el);
-    else out.set(wallId, [el]);
-  }
-  for (const list of out.values()) list.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return out;
 }
 
 interface ModelIndex {
@@ -251,6 +236,8 @@ function computeWallFraming(elements: Elements, el: BimElement, units: UnitSyste
     // The first set by id frames the wall; this one draws, counts and saves nothing, so nothing is doubled.
     return fail("duplicate-set", `Wall ${wall.id} is already framed by ${first.id}. This framing set (${el.id}) is a duplicate and frames nothing: delete it, or move its settings onto ${first.id}.`, [wall.id, first.id]);
   }
+  const conflict = otherWallMaterial(elements, wall.id, "wood");
+  if (conflict) return fail(`framed-in-${conflict.material}`, `Not framed: ${conflict.words}.`, [wall.id, ...conflict.setIds]);
   if (twins.length > 1) findings.push({ code: "framed-twice", severity: "warning", message: `Wall ${wall.id} also has framing set(s) ${twins.slice(1).map((t) => t.id).join(", ")}, which frame nothing. Delete them.` });
   const openings = openingsOf(elements, wall);
   const known = new Set(openings.map((o) => o.id));

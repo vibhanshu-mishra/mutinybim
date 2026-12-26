@@ -76,6 +76,14 @@ IFC 4.3 schema facts
   (ISO 16739-1), published by buildingSMART International. Generated as a data
   table; no web-ifc source code is copied into this repository.
 
+Bones plugin (roll forming machine figures)
+  File: packages/bim-pack-structural/src/cfs/cfs-roll-formers.ts
+  Published machine dimensions. The FRAMECAD and Scottsdale rows, and the list
+  of machines, were transcribed from the makers' pages by Bones
+  (https://github.com/pascalorg/plugin-bones) and rewritten as this
+  repository's own table. No Bones source code is copied.
+  Copyright (c) 2026 Julien Brissonneau. MIT License.
+
 -------------------------------------------------------------------------------
 Third-party dependencies with file-level copyleft
 -------------------------------------------------------------------------------
