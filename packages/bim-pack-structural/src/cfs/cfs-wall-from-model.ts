@@ -5,10 +5,10 @@ import { inputDigest } from "../json-parts";
 import { framingSetsByWall, otherWallMaterial } from "../wall-material";
 import { framingMemberId, joinsOf, openingsOf } from "../wood-framing/wall-framing-from-model";
 import { isComplete, type FramingFinding } from "../wood-framing/wall-framing-members";
-import { canRoll, sectionFor, selectedProduct, type CfsRolling } from "./cfs-catalog";
+import { canRoll, selectedProduct, type CfsRolling } from "./cfs-catalog";
 import { designCfsWall, type CfsCoverage, type CfsDesignRow, type CfsOpenItem, type CfsWallDesignRead } from "./cfs-wall-design";
 import { frameCfsWall, type CfsBox, type CfsServicePassage, type CfsWallMember } from "./cfs-wall-members";
-import { cfsWallFramingIndex, isCfsWall, readCfsWallSettings, trialCfsWallSettings, type CfsWallSettings, type CfsWallSettingsInput } from "./cfs-wall-settings";
+import { cfsWallFramingIndex, drawnSection, isCfsWall, readCfsWallSettings, trialCfsWallSettings, type CfsWallSettings, type CfsWallSettingsInput } from "./cfs-wall-settings";
 
 /** A steel wall framing set read against its model: members, checks and what is open. Every view goes through here. */
 
@@ -114,7 +114,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   }
   const joins = joinsOf(elements, wall as Parameters<typeof joinsOf>[1]);
   // The tracks are wider than the studs, so the wall runs through or stops by half its neighbour over the tracks.
-  const result = frameCfsWall({ lengthMm: length, heightMm, thicknessMm: wall.thickness, openings, start: joins.start, end: joins.end, tees: joins.tees, layout: settings.layout, section: (d) => sectionFor(settings.products, d), ...(units ? { unitSystem: units } : {}) });
+  const result = frameCfsWall({ lengthMm: length, heightMm, thicknessMm: wall.thickness, openings, start: joins.start, end: joins.end, tees: joins.tees, layout: settings.layout, section: (d) => drawnSection(settings, d), ...(units ? { unitSystem: units } : {}) });
   findings.push(...result.findings);
   const cos = dx / length;
   const sin = dy / length;
