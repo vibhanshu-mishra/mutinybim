@@ -8,13 +8,14 @@ import { otherWallMaterial } from "../wall-material";
 import { openingsOf } from "../wood-framing/wall-framing-from-model";
 import { isComplete, type FramingFinding, type FramingOpeningInput } from "../wood-framing/wall-framing-members";
 import { rebarOf } from "./masonry-units";
-import { designMasonryWall, type MasonryDesignRead, type MasonryDesignRow, type MasonryOpenItem } from "./masonry-wall-design";
+import { footingRead } from "./masonry-foundation";
+import { designMasonryWall, type JunctionRead, type MasonryDesignRead, type MasonryDesignRow, type MasonryOpenItem } from "./masonry-wall-design";
 import { courseLines, courseWithTop, sameCourses } from "./masonry-coursing";
 import { meanTop, shapeOf, topAt, type MasonryShape } from "./masonry-profile";
 import { layVeneer, type VeneerRead } from "./masonry-veneer";
 import type { TeeTie } from "./masonry-junctions";
 import { barLaps, endReach, layMasonryWall, type MasonryEnd, type MasonryPiece, type MasonryWallInputs, type MasonryWallResult } from "./masonry-wall-layout";
-import { isMasonryWall, masonryWallIndex, readMasonryWallSettings, type MasonryWallSettings } from "./masonry-wall-settings";
+import { isMasonryWall, masonryWallIndex, readMasonryWallSettings, type MasonryStoredLayout, type MasonryWallSettings } from "./masonry-wall-settings";
 
 /** A masonry wall set read against its model: blocks, bars, support, checks and what is open. Every view goes through here. */
 
@@ -22,7 +23,7 @@ type Elements = Readonly<Record<string, BimElement>>;
 type Wall = BimElement & { kind: "wall" };
 
 export const TMS402_RULE = "struct.masonry";
-export const TMS402_IMPLEMENTED = [{ family: "tms402", edition: "2016", rule: TMS402_RULE }] as const;
+export const TMS402_IMPLEMENTED = [{ family: "tms402", edition: "2013", rule: TMS402_RULE }, { family: "tms402", edition: "2016", rule: TMS402_RULE }, { family: "tms402", edition: "2022", rule: TMS402_RULE }] as const;
 
 /** Where the wall stands. Geometry only: whether what is under it is strong enough is that element's own check. */
 export interface MasonrySupport { readonly id: string | null; readonly state: "supported" | "not_supported" | "unknown"; readonly why: string }
@@ -404,6 +405,25 @@ function plateOf(elements: Elements, above: Wall, along: (p: Vec2) => number): (
   return out;
 }
 
+/** The bond beams a wall that works with this one shares with it, where they meet. */
+function junctionOf(elements: Elements, wall: Wall, h: Heights, id: string, laid: MasonryWallResult, l: MasonryStoredLayout, local: (p: Vec2) => readonly [number, number]): JunctionRead | string {
+  const other = wallAt(elements, id), set = masonryWallIndex(elements).get(id)?.[0];
+  const theirs = set ? readMasonryWallSettings(set).settings.layout : null;
+  if (!other || !theirs) return `Wall ${id} is not built in masonry, so nothing here says what is in it.`;
+  if (l.junctions[id]?.how === "isolated") return `The junction with ${id} is stated as kept apart, so it carries no shear.`;
+  const o = heightsOf(other), step = levelMm(elements, other) + o.baseMm - levelMm(elements, wall) - h.baseMm;
+  if (!o.flat || Math.abs(step) > 2) return `${id} starts at another height or has a sloped top, so their bond beams can't be matched.`;
+  if (theirs.steps?.length || theirs.halfHigh?.at.length || l.halfHigh?.at.length) return `${id} or this wall has a stepped base or a half-high course, so their bond beams can't be matched here.`;
+  const theirCourses = Math.floor((o.topMm - o.baseMm) / 203.2 + 1e-3), shared = Math.min(laid.courses, theirCourses);
+  const beams = new Set(theirs.bondBeams.map((b) => (b.at === "top" ? theirCourses : Math.round(b.at / 8))));
+  // Where the other wall lands along this one, clear of an opening that breaks the beam there.
+  const reach = wall.thickness / 2 + other.thickness / 2 + 60;
+  const at = [local(other.start), local(other.end)].sort((a, b) => Math.abs(a[1]) - Math.abs(b[1]))[0]?.[0] ?? 0;
+  const mine = laid.bondBeams.filter((b) => b.course <= shared && beams.has(b.course) && b.runs.some(([a, z]) => at >= a - reach && at <= z + reach));
+  const thin = theirs.unit.nominalThicknessIn < l.unit.nominalThicknessIn ? theirs : l;
+  return { heightIn: shared * 8, beamsAtIn: mine.map((b) => (b.course - 0.5) * 8), unit: thin.unit, grout: l.grout === "solid" && theirs.grout === "solid" ? "solid" : "partial" };
+}
+
 function compute(elements: Elements, el: BimElement, units: UnitSystem | undefined): MasonryWallRead {
   const { settings, problems } = readMasonryWallSettings(el);
   const say = (mm: number) => lengthText(mm, units ?? "imperial");
@@ -461,7 +481,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
     const thicks = [l.supportId, ...(l.steps ?? []).map((s) => s.supportId)].flatMap((id) => { const footing = id ? elements[id] : undefined; const mm = footing && isWallFooting(footing) ? drawnFootingThicknessMm(elements, footing) : null; return mm === null ? [] : [mm]; });
     const deep = thicks.length ? Math.min(...thicks) : null;
     // 3 in of cover where concrete is cast against earth.
-    if (deep !== null && l.dowels.embedIn * 25.4 > deep - 76.2 + 0.5) findings.push({ code: "dowel-embed", severity: "warning", message: `The dowels go ${say(l.dowels.embedIn * 25.4)} into a footing ${say(deep)} thick, which leaves less than 3 in under them.` });
+    if (deep !== null && !settings.design?.base && l.dowels.embedIn * 25.4 > deep - 76.2 + 0.5) findings.push({ code: "dowel-embed", severity: "warning", message: `The dowels go ${say(l.dowels.embedIn * 25.4)} into a footing ${say(deep)} thick, which leaves less than 3 in under them.` });
     if (l.lapIn !== undefined && l.dowels.projectIn < l.lapIn - 0.01) findings.push({ code: "dowel-short", severity: "warning", message: `The dowels stand ${say(l.dowels.projectIn * 25.4)} over the base, less than the ${say(l.lapIn * 25.4)} lap stated.` });
   }
 
@@ -496,7 +516,13 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
     }
   }
 
-  const designed = designMasonryWall({ settings, laid, openings, heightMm, code, start: ends.start, end: ends.end });
+  const under = l.supportId ? elements[l.supportId] : undefined;
+  const footing = !settings.design?.base ? undefined : !under ? "No footing is declared under the wall." : !isWallFooting(under) ? `${under.id} is not a footing. Dowels into a wall are not worked out here.`
+    : support.state !== "supported" ? `The wall is not established on ${under.id}.` : footingRead(elements, under, local) ?? `${under.id}'s outline or top can't be read.`;
+  const junctions = Object.fromEntries(Object.keys(settings.design?.junctions ?? {}).filter((id) => ends.met.includes(id)).map((id) => [id, junctionOf(elements, wall, h, id, laid, l, local)]));
+  if (code.ok && code.record.edition === "2022" && settings.design) findings.push({ code: "edition-basis", severity: "info", message: "TMS 402-22: the checks follow The Masonry Society's published handout on that edition's changes and its public draft. The published text was not compared. Compare what governs with it." });
+
+  const designed = designMasonryWall({ settings, laid, openings, heightMm, code, start: ends.start, end: ends.end, ...(footing === undefined ? {} : { footing }), junctions });
   const design = designed.rows;
   // Everything the drawing and the checks come from: this wall, what it meets, what is under it and what is over it.
   const topMm = levelMm(elements, wall) + h.topMm;
@@ -506,6 +532,8 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
     ...(shaped ? [shaped.shape, (l.steps ?? []).map((s) => neighbourWords(elements, s.supportId, local, topMm - heightMm))] : []),
     // Only where they are used, so a wall without them keeps its digest.
     ...(laid.joints.length ? [laid.joints.map((j) => [j.key, j.widthIn])] : []), ...(ends.tees.some((t) => t.tied || t.isolated !== undefined) ? [ends.tees.map((t) => [t.otherId, t.tied ?? null, t.isolated ?? null])] : []),
+    // Only where the design reads them, so a wall that doesn't keeps its acceptance.
+    ...(typeof footing === "object" ? [footing.thicknessMm, footing.stepped, footing.rods] : []), ...(Object.keys(junctions).length ? [junctions] : []),
   ]);
   const accepted = settings.design?.acceptedFor;
   const choice = !accepted ? "none" : accepted === digest ? "current" : "stale";
@@ -529,7 +557,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   return {
     ...base, ...laid, findings, complete: isComplete(findings.filter((f) => f.code !== "design-over")), design, items: designed.items, engineering: designed.engineering === "complete" && unresolved.length ? "open" : designed.engineering, unresolved, despite,
     veneer, support: { id: support.id, state: support.state, why: support.why }, quantities: quantitiesOf(laid, settings), choice, digest, openings, baseMm: h.baseMm, lengthMm: dir.l, toPlan,
-    dependsOn: [...new Set([...base.dependsOn, ...openings.map((o) => o.id), ...neighbours, ...(l.supportId ? [l.supportId] : []), ...(l.steps ?? []).flatMap((s) => (s.supportId ? [s.supportId] : [])), ...support.ids, ...(l.aboveId ? [l.aboveId, ...openingsOf(elements, wallAt(elements, l.aboveId) ?? wall).map((o) => o.id)] : [])])].filter((id) => id !== el.id),
+    dependsOn: [...new Set([...base.dependsOn, ...openings.map((o) => o.id), ...neighbours, ...(l.supportId ? [l.supportId] : []), ...(l.steps ?? []).flatMap((s) => (s.supportId ? [s.supportId] : [])), ...support.ids, ...(typeof footing === "object" ? footing.rods.map((b) => b.id) : []), ...(l.aboveId ? [l.aboveId, ...openingsOf(elements, wallAt(elements, l.aboveId) ?? wall).map((o) => o.id)] : [])])].filter((id) => id !== el.id),
   };
 }
 

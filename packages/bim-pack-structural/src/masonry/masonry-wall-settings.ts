@@ -9,7 +9,7 @@ import { barSizeSchema, masonryUnitSchema } from "./masonry-units";
 /**
  * What a masonry wall set stores: the wall it builds, the units, bond beams,
  * lintels and bars the engineer states, what the wall stands on and carries,
- * and the factored loads it is checked for. Blocks, bars, quantities and
+ * and the loads it is checked for. Blocks, bars, quantities and
  * results are worked out on every read and never stored.
  */
 
@@ -22,7 +22,9 @@ const non = z.number().finite().nonnegative();
 const words = z.string().trim().min(3).max(200);
 const bars = (most: number) => z.strictObject({ size: barSizeSchema, count: z.number().int().min(1).max(most) });
 const lintel = z.union([
-  z.strictObject({ type: z.literal("masonry").optional(), courses: z.number().int().min(1).max(12), bearingIn: inches.max(48), bars: bars(3), barDepthIn: inches.optional(), /** A 180 degree hook on each end of every bar. */ hooked: z.boolean().optional() }),
+  z.strictObject({ type: z.literal("masonry").optional(), courses: z.number().int().min(1).max(12), bearingIn: inches.max(48), bars: bars(3), barDepthIn: inches.optional(), /** A 180 degree hook on each end of every bar. */ hooked: z.boolean().optional(),
+    /** One leg each, hooked 180 degrees round the lintel's bars and round bars laid at its top for them. The first is half a spacing from the support. */
+    stirrups: z.strictObject({ size: barSizeSchema.max(5), spacingIn: inches.max(48), topBars: bars(2) }).optional() }),
   /** One precast piece. Its strength is its maker's: the factored load allowed on this span. */
   z.strictObject({ type: z.literal("precast"), courses: z.number().int().min(1).max(12), bearingIn: inches.max(48), product: words, source: words, capacityPlf: z.number().finite().positive().optional(), weightPlf: z.number().finite().positive().optional() }),
 ]);
@@ -119,8 +121,29 @@ export function storedMasonryLayout(l: MasonryStoredLayout): StoredLayout {
 const perOpening = z.strictObject({ uniformPlf: z.number().finite().positive(), lateralSupportIn: inches.optional(), service: z.strictObject({ uniformPlf: z.number().finite().positive(), spanOver: z.number().finite().min(100).max(2000) }).optional() });
 export const MASONRY_SEPARATE = ["base", "top", "anchors", "movement_joints", "lateral"] as const;
 export type MasonrySeparateItem = (typeof MASONRY_SEPARATE)[number];
-const design = z.strictObject({
-  method: z.literal("strength"),
+/** An anchor bolt's own data and the loads at the plate, on each foot of it. At the design's own level: factored for strength, service for allowable stress. */
+const anchorDesign = z.strictObject({
+  type: z.enum(["headed", "bent"]), fyPsi: z.number().finite().positive().max(150_000), fuPsi: z.number().finite().positive().max(200_000).optional(),
+  threadsPerIn: z.number().finite().positive().max(40).optional(), /** Bent bolts: the leg past the inside of the bend. */ legIn: inches.max(12).optional(), groutKind: z.enum(["fine", "coarse"]).optional(),
+  upliftPlf: non, alongPlf: non, acrossPlf: non, source: words,
+});
+/** The concrete the dowels go into. The footing's size and bars are read from the model. */
+const baseDesign = z.strictObject({
+  concrete: z.literal("ACI 318-19"), fcPsi: z.number().finite().min(2500).max(10_000), lambda: z.number().finite().min(0.75).max(1).optional(), coverIn: inches.min(0.75).max(12),
+  /** The dowels carry compression too. */
+  compression: z.boolean().optional(),
+  /** Factored load on each foot of footing. Read from the wall's loads for strength design; allowable stress design has none, so it is stated. */
+  factoredAxialPlf: non.optional(),
+  /** Factored shear across the wall on each foot of its base. As factoredAxialPlf. */
+  factoredShearPlf: non.optional(), source: words,
+});
+/** A wall that meets this one and works with it: the bars that cross in their shared bond beams, and the factored shear along the junction. */
+const junctionDesign = z.strictObject({ bars: bars(4), legIn: inches.max(240), hooked: z.boolean().optional(), factoredShearLb: non, source: words });
+
+const designFields = z.strictObject({
+  method: z.enum(["strength", "allowable"]),
+  /** What every load in this design is. Left out of a strength design it is factored. An allowable stress design has to say service. */
+  loads: z.enum(["factored", "service"]).optional(),
   combination: words,
   loadSource: words,
   material: masonryMaterialSchema,
@@ -138,12 +161,30 @@ const design = z.strictObject({
   lintels: z.record(z.string(), perOpening).default({}),
   /** The strip each side of an opening that carries what lands on it: the width the engineer takes, clipped to the wall that is there. */
   strips: z.strictObject({ widthIn: inches.min(8).max(144), source: words }).optional(),
+  anchors: anchorDesign.optional(),
+  base: baseDesign.optional(),
+  /** By the other wall's id. */
+  junctions: z.record(z.string(), junctionDesign).optional(),
+  /** A wall with no vertical bars, checked as plain masonry: the tension it may take across its bed joints, with the table and row it was read from. */
+  unreinforced: z.strictObject({ tensionPsi: non.max(400), source: words }).optional(),
   /** Where something this can't work out is worked out: the calculation or drawing, in the engineer's words. */
   separately: z.partialRecord(z.enum(MASONRY_SEPARATE), words).default({}),
   /** Who accepted this design for these loads, as the digest at the time. */
   acceptedFor: z.string().max(16).optional(),
   /** Why it was accepted with something open. */
   acceptedDespite: z.string().trim().min(10).max(300).optional(),
+});
+/** Loads of one level only: a service load never meets a design strength, nor a factored one an allowable stress. */
+const design = designFields.superRefine((d, ctx) => {
+  const say = (path: string[], message: string) => ctx.addIssue({ code: "custom", path, message });
+  if (d.method === "strength" && d.loads === "service") say(["loads"], "strength design takes factored loads. State them, or use method allowable.");
+  if (d.method !== "allowable") {
+    if (d.base?.factoredAxialPlf !== undefined || d.base?.factoredShearPlf !== undefined) say(["base"], "a strength design reads the factored load on the footing from wall. Leave factoredAxialPlf and factoredShearPlf out.");
+    return;
+  }
+  if (d.loads !== "service") say(["loads"], 'allowable stress design takes service loads. Say loads: "service" once every load here is one.');
+  if (d.wall?.service || d.wall?.ductilityAxialPlf !== undefined) say(["wall"], "service and ductilityAxialPlf belong to strength design. Leave them out.");
+  if (d.segments.some((g) => g.ductilityAxialLb !== undefined)) say(["segments"], "ductilityAxialLb belongs to strength design. Leave it out.");
 });
 export type MasonryWallDesign = z.output<typeof design>;
 
@@ -153,7 +194,7 @@ const LAYOUT: JsonField<StoredLayout> = {
 };
 const DESIGN: JsonField<MasonryWallDesign> = {
   key: "struct.masonry_design", max: 4800, label: "Masonry loads", property: "DesignLoads", schema: design,
-  description: "JSON: the material strengths and factored loads the wall is checked for, each with its source. A load left out is reported as not checked.",
+  description: "JSON: the method, the material strengths and the loads the wall is checked for, each with its source. A load left out is reported as not checked.",
 };
 
 export function masonryWallParameters(): PackParameterSet["parameters"] {

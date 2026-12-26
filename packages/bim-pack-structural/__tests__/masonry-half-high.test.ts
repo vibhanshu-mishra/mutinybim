@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { horizontalOver } from "../src/masonry/masonry-wall-design";
 import { masonryNotApplicable } from "../src/masonry/masonry-applicability";
 import { courseLines, sameCourses } from "../src/masonry/masonry-coursing";
 import { layMasonryWall, type MasonryLayout, type MasonryWallInputs } from "../src/masonry/masonry-wall-layout";
@@ -53,10 +54,13 @@ describe("half-high courses", () => {
     expect(codes(lay({ halfHigh: { at: ["top"] }, bondBeams: [{ at: "top", bars: { size: 5, count: 1 } }] }))).toContain("beam-half-high");
     expect(codes(lay({ halfHigh: { at: [92] } }, { openings: [opening("w", 47.625, 40.375, 40, 48)] }))).toContain("lintel-half-high");
   });
-  it("is not checked in plane, where bar heights are read in 8 in courses", () => {
-    const r = lay({ halfHigh: { at: ["top"] } });
-    expect(masonryNotApplicable(r, layout, { kind: "segment", over: [0, 100] })).toMatch(/half-high/);
-    expect(masonryNotApplicable(r, layout, { kind: "wall" })).toBeNull();
+  it("is checked in plane, from its beams' own heights", () => {
+    const l = { ...layout, halfHigh: { at: [4] }, bondBeams: [{ at: 44, bars: { size: 5, count: 1 } }] };
+    const r = lay(l);
+    expect(masonryNotApplicable(r, l, { kind: "segment", over: [0, 100] })).toBeNull();
+    // One 4 in course under five full ones: the beam's middle is 40 in up, not 44.
+    const h = horizontalOver(r, 0, 239.625, { start: { kind: "free" }, end: { kind: "free" } }, [0, 239.625], { developIn: () => 30 });
+    expect(h!.fromTopIn).toBeCloseTo(r.courseLinesIn[r.courses]! - 40, 9);
   });
   it("keeps every part apart and every bed line covered, in 150 random walls", () => {
     const d = dice(130);

@@ -30,7 +30,16 @@ describe("stack bond", () => {
     expect(horizontalSteelOf(layMasonryWall(base), layout)).toEqual({ mostApartIn: 80, areaIn2PerFt: expect.closeTo((3 * 0.31) / 10, 9) });
     expect(horizontalSteelOf(layMasonryWall({ ...base, layout: { ...layout, bondBeams: [] } }), { ...layout, bondBeams: [] })).toEqual({ mostApartIn: null, areaIn2PerFt: 0 });
   });
-  it("is not checked for strength, in any part", () => {
+  it("is checked only with bond beams 48 in apart or less, and never for a lintel or a junction", () => {
+    const why = (bondBeams: MasonryLayout["bondBeams"], part: Parameters<typeof masonryNotApplicable>[2], more: Partial<MasonryLayout> = {}) => { const l = { ...layout, bondBeams, ...more }; return masonryNotApplicable(layMasonryWall({ ...base, layout: l }), l, part); };
+    const close = [40, 80, "top" as const].map((at) => ({ at, bars: { size: 5, count: 1 } }));
+    expect(why(close, { kind: "wall" })).toBeNull();
+    expect(why(close, { kind: "segment", over: [0, 60] })).toBeNull();
+    expect(why(close, { kind: "wall" }, { vertical: undefined })).toMatch(/no vertical bars/);
+    expect(why(close, { kind: "lintel", over: [0, 60] })).toMatch(/stack bond/);
+    expect(why(close, { kind: "junction" })).toMatch(/stack bond/);
+  });
+  it("is not checked in any part with its bond beams farther apart", () => {
     const r = layMasonryWall(base);
     for (const part of [{ kind: "wall" }, { kind: "segment", over: [0, 60] }, { kind: "strip", over: [0, 60] }, { kind: "lintel", over: [0, 60] }] as const) expect(masonryNotApplicable(r, layout, part)).toMatch(/stack bond/);
   });
