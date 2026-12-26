@@ -42,8 +42,9 @@ const ok = (r: { readonly values: Values } | { readonly refused: string }): Reco
   if ("refused" in r) throw new Error(`S-615: ${r.refused}`);
   return Object.fromEntries(Object.entries(r.values).flatMap(([k, v]) => (v === null ? [] : [[k, v]])));
 };
-type Ends = readonly (readonly [number, number])[];
-const SIDES: readonly (readonly [string, Ends])[] = [
+type Ends = readonly [readonly [number, number], readonly [number, number]];
+type Side = readonly [string, Ends];
+const SIDES: readonly [Side, Side, Side, Side] = [
   [ids.walls[0], [[T, T], [W - T, T]]], [ids.walls[1], [[T, D - T], [W - T, D - T]]], [ids.walls[2], [[W - T, T], [W - T, D - T]]], [ids.walls[3], [[T, T], [T, D - T]]],
 ];
 const component = (elementId: string, levelId: string, category: string, classId: string, x: number, y: number, values: Values, size = { widthMm: 300, depthMm: 300 }, rotationDeg = 0): Command =>
@@ -52,8 +53,8 @@ const component = (elementId: string, levelId: string, category: string, classId
 /** The room, its framing and the Codes of Record it is checked under. */
 export function showcaseSteelFraming(): readonly Command[] {
   const [south, north, , west] = ids.walls;
-  const steel = (elementId: string, i: number): Command => {
-    const [wallId, [a, b]] = SIDES[i]! as readonly [string, readonly [readonly [number, number], readonly [number, number]]];
+  const steel = (elementId: string, i: 0 | 1 | 2): Command => {
+    const [wallId, [a, b]] = SIDES[i];
     return component(elementId, "L1", CFS_WALL_CATEGORY, CFS_WALL_CLASS, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ok(cfsWallValues({
       wallId,
       layout: {
@@ -76,7 +77,7 @@ export function showcaseSteelFraming(): readonly Command[] {
     record(ids.records[1], "aisi_s240", "AISI S240", "2015", "AISI S240-15"),
     { type: "create_element", elementId: ids.floor, levelId: "L2", kind: "slab", placement: { kind: "area", outline: [at(0, 0), at(W, 0), at(W, D), at(0, D)] }, size: { thicknessMm: 0.75 * IN }, values: { mark: "S615 DECK" } } as Command,
     ...SIDES.map(([elementId, ends]): Command => ({
-      type: "create_element", elementId, levelId: "L1", kind: "wall", placement: { kind: "line", start: at(...ends[0]!), end: at(...ends[1]!) }, topSurface: { to: "structure", elementId: ids.floor, offsetMm: -10 * IN }, size: { thicknessMm: 2 * T * IN },
+      type: "create_element", elementId, levelId: "L1", kind: "wall", placement: { kind: "line", start: at(...ends[0]), end: at(...ends[1]) }, topSurface: { to: "structure", elementId: ids.floor, offsetMm: -10 * IN }, size: { thicknessMm: 2 * T * IN },
     })),
     { type: "create_hosted", elementId: ids.openings[0], kind: "opening", openingType: "door", hostId: south, s: Math.round(5 * FT), side: 1, mark: "S615-D1", size: { widthMm: Math.round(36 * IN), heightMm: Math.round(80 * IN) } } as Command,
     { type: "create_hosted", elementId: ids.openings[1], kind: "opening", openingType: "window", hostId: south, s: Math.round(13 * FT), side: 1, mark: "S615-N1", size: { widthMm: Math.round(48 * IN), heightMm: Math.round(44 * IN) }, values: { "opening.sill_mm": Math.round(36 * IN) } } as Command,

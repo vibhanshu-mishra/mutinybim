@@ -44,7 +44,7 @@ export function runCfsMember(input: z.output<typeof cfsMemberSchema>): CalcOutpu
     issues: [
       ...NOT_CHECKED_ISSUES,
       ...(r.shape.basis.lip === "convention" ? [{ severity: "info" as const, message: "The lip and bend radius are the trade's usual ones for this designation. Compare them with the supplier's.", cite: [] }] : []),
-      ...r.checks.flatMap((c): CalcIssue[] => (c.status === "over" ? [{ severity: "error", message: `${c.label} is at ${c.ratio!.toFixed(2)}.`, cite: cite(c.clause) }] : c.status === "ok" ? [] : [{ severity: "warning", message: `${c.label} is not checked. ${c.how}`, cite: cite(c.clause) }])),
+      ...r.checks.flatMap((c): CalcIssue[] => (c.status === "over" ? [{ severity: "error", message: `${c.label} is at ${(c.ratio ?? 0).toFixed(2)}.`, cite: cite(c.clause) }] : c.status === "ok" ? [] : [{ severity: "warning", message: `${c.label} is not checked. ${c.how}`, cite: cite(c.clause) }])),
     ],
     detail: r,
   };

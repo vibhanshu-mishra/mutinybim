@@ -155,8 +155,9 @@ export function frameCfsWall(input: CfsWallInput): CfsWallResult {
       from = next;
     }
   }
-  bracedMm = [studZ0, ...rows, studZ1].reduce((worst, z, i, all) => (i ? Math.max(worst, z - all[i - 1]!) : worst), 0);
-  for (const z of holes) passages.push({ zMm: z, widthMm: p!.widthIn * IN, heightMm: p!.lengthIn * IN, use: rows.includes(z) && br?.kind === "channel" ? "bridging" : "open" });
+  bracedMm = [studZ0, ...rows, studZ1].reduce((worst, z, i, all) => Math.max(worst, z - (all[i - 1] ?? z)), 0);
+  const hole = { widthMm: (p?.widthIn ?? 0) * IN, lengthMm: (p?.lengthIn ?? 0) * IN };
+  for (const z of holes) passages.push({ zMm: z, widthMm: hole.widthMm, heightMm: hole.lengthMm, use: rows.includes(z) && br?.kind === "channel" ? "bridging" : "open" });
 
   const push = (key: string, role: CfsWallRole, designation: string, lengthMm: number, boxes: CfsBox[], more: Partial<CfsWallMember> = {}) => {
     const env = boxes.reduce((a, b) => ({ u0: Math.min(a.u0, b.u0), u1: Math.max(a.u1, b.u1), v0: Math.min(a.v0, b.v0), v1: Math.max(a.v1, b.v1), z0: Math.min(a.z0, b.z0), z1: Math.max(a.z1, b.z1) }));
@@ -170,13 +171,13 @@ export function frameCfsWall(input: CfsWallInput): CfsWallResult {
     const web = at(0, t);
     const flange = at(t, B);
     const edge = at(B - t, B);
-    const own = holes.filter((z) => z - (p!.lengthIn * IN) / 2 >= z0 + EPS && z + (p!.lengthIn * IN) / 2 <= z1 - EPS);
+    const own = holes.filter((z) => z - hole.lengthMm / 2 >= z0 + EPS && z + hole.lengthMm / 2 <= z1 - EPS);
     const boxes: CfsBox[] = [];
     let from = z0;
     for (const z of own) {
-      const lo = z - (p!.lengthIn * IN) / 2;
-      const hi = z + (p!.lengthIn * IN) / 2;
-      const w = (p!.widthIn * IN) / 2;
+      const lo = z - hole.lengthMm / 2;
+      const hi = z + hole.lengthMm / 2;
+      const w = hole.widthMm / 2;
       if (lo > from) boxes.push(box(...web, -half, half, from, lo));
       boxes.push(box(...web, -half, -w, lo, hi), box(...web, w, half, lo, hi));
       from = hi;

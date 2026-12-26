@@ -97,7 +97,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   if (!(length > 0) || (wall.placement && wall.placement.kind !== "line")) return fail("unsupported-wall", `Wall ${wall.id} is not a straight wall: not framed.`);
   const profile = wallBodyProfile(wall);
   const p0 = profile?.[0];
-  if (p0 && profile!.some((p) => Math.abs(p.baseMm - p0.baseMm) > 0.5 || Math.abs(p.topMm - p0.topMm) > 0.5)) return fail("unsupported-profile", `Wall ${wall.id} has a sloped or stepped top or base: not framed.`);
+  if (p0 && profile.some((p) => Math.abs(p.baseMm - p0.baseMm) > 0.5 || Math.abs(p.topMm - p0.topMm) > 0.5)) return fail("unsupported-profile", `Wall ${wall.id} has a sloped or stepped top or base: not framed.`);
   const heightMm = p0 ? p0.topMm - p0.baseMm : wall.height;
   const baseMm = p0?.baseMm ?? 0;
 
@@ -127,10 +127,12 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   if (!settings.design) findings.push({ code: "no-loads", severity: "info", message: `No loads are stated for wall ${wall.id}'s steel framing, so its strength is not checked.` });
 
   const used = [...new Set(members.filter((m) => m.role !== "strap").map((m) => m.designation))].sort();
-  const rolling = settings.rollFormer ? used.map((d) => ({ designation: d, rolling: canRoll(d, settings.design?.fyKsi ?? 0, settings.rollFormer!) })) : [];
+  const machine = settings.rollFormer;
+  const rolling = machine ? used.map((d) => ({ designation: d, rolling: canRoll(d, settings.design?.fyKsi ?? 0, machine) })) : [];
+  const maker = machine?.machine ?? "The roll former";
   for (const r of rolling) {
-    if (r.rolling.answer === "cannot") findings.push({ code: "cannot-roll", severity: "warning", subject: r.designation, message: `${settings.rollFormer!.machine} can't make ${r.designation}: ${r.rolling.reasons.join(", ")}.` });
-    else if (r.rolling.answer === "unverified") findings.push({ code: "rolling-unverified", severity: "info", subject: r.designation, message: `Whether ${settings.rollFormer!.machine} makes ${r.designation} is not verified.` });
+    if (r.rolling.answer === "cannot") findings.push({ code: "cannot-roll", severity: "warning", subject: r.designation, message: `${maker} can't make ${r.designation}: ${r.rolling.reasons.join(", ")}.` });
+    else if (r.rolling.answer === "unverified") findings.push({ code: "rolling-unverified", severity: "info", subject: r.designation, message: `Whether ${maker} makes ${r.designation} is not verified.` });
   }
   const neighbours = joins.met.flatMap((id) => [id, ...(framingSetsByWall(elements).get(id) ?? []).map((s) => s.id), ...(cfsWallFramingIndex(elements).get(id)?.setIds ?? [])]);
   return {
@@ -161,9 +163,9 @@ function designRows(
     const r = checkCfsMember({ ...input, designation });
     if ("refused" in r) return open(r.refused);
     const over = r.checks.filter((c) => c.status === "over");
-    if (over.length) return { target, designation, members: keys, result: r, status: "over", why: over.map((c) => `${c.label.toLowerCase()} at ${c.ratio!.toFixed(2)}`).join(", ") };
+    if (over.length) return { target, designation, members: keys, result: r, status: "over", why: over.map((c) => `${c.label.toLowerCase()} at ${(c.ratio ?? 0).toFixed(2)}`).join(", ") };
     const left = r.checks.find((c) => c.status === "unsupported" || (c.status === "not_checked" && c.key !== "end") || (c.key === "end" && c.status === "not_checked" && input.end?.kind !== "connector"));
-    return { target, designation, members: keys, result: r, status: r.complete ? "ok" : "not_checked", why: r.complete ? `worst ratio ${r.worst!.toFixed(2)}` : `${left?.label ?? "A check"}: ${left?.how ?? "not made"}` };
+    return { target, designation, members: keys, result: r, status: r.complete ? "ok" : "not_checked", why: r.complete ? `worst ratio ${(r.worst ?? 0).toFixed(2)}` : `${left?.label ?? "A check"}: ${left?.how ?? "not made"}` };
   };
   const inTrack = track.ok ? { kind: "track" as const, thicknessIn: track.shape.thicknessIn, fuKsi: d.trackFuKsi, place: "interior" as const } : undefined;
   const service = (psf: number | undefined, tributaryFt: number) => (psf !== undefined && d.spanOver ? { service: { uniformPlf: psf * tributaryFt, spanOver: d.spanOver, source: d.loadSource } } : {});
@@ -201,7 +203,7 @@ function designRows(
       const perSide = kings.length / 2;
       const tributary = (o.widthMm / 2 + l.spacingMm / 2) / MM_FT / perSide;
       rows.push(row(`Kings at ${name}`, l.stud, kings.map((m) => m.key), {
-        ...common, ...braces, lengthFt: studMm / MM_FT, axialLb: d.studAxialLb, uniformPlf: d.transversePsf * tributary, ...(hole ? { hole } : {}), ...(track.ok ? { end: { ...inTrack!, place: "opening_lips" as const } } : {}), ...service(d.servicePsf, tributary),
+        ...common, ...braces, lengthFt: studMm / MM_FT, axialLb: d.studAxialLb, uniformPlf: d.transversePsf * tributary, ...(hole ? { hole } : {}), ...(inTrack ? { end: { ...inTrack, place: "opening_lips" as const } } : {}), ...service(d.servicePsf, tributary),
       }));
     }
   }

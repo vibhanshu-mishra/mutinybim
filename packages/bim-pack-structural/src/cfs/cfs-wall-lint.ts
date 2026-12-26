@@ -47,7 +47,7 @@ const CROSSING = ["run_segment", "part", "beam", "column"] as const;
 
 function convexOf(outline: readonly Vec2[], z0: number, z1: number): Convex {
   const points: P3[] = [z0, z1].flatMap((z) => outline.map((p) => ({ x: p.x, y: p.y, z })));
-  const side = (i: number): P3 => { const a = outline[0]!; const b = outline[i]!; const l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (b.x - a.x) / l, y: (b.y - a.y) / l, z: 0 }; };
+  const side = (i: number): P3 => { const a = outline[0]; const b = outline[i]; if (!a || !b) return { x: 1, y: 0, z: 0 }; const l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (b.x - a.x) / l, y: (b.y - a.y) / l, z: 0 }; };
   const axes = [side(1), side(3), { x: 0, y: 0, z: 1 }];
   return { points, normals: axes, edges: axes };
 }

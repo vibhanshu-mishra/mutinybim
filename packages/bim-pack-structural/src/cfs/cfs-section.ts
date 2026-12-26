@@ -76,16 +76,18 @@ export function parseCfsDesignation(text: string, entered: CfsEnteredDimensions 
   if (!m) {
     return { ok: false, reason: `"${text}" is not a cold-formed steel designation. Write the web depth, kind, flange and mils, such as 600S162-54.` };
   }
-  const kind = KIND[m[2]!]!;
-  const mils = Number(m[4]);
+  const [, webCode = "", letter = "", flangeCode = "", milCode = ""] = m;
+  const kind = KIND[letter] ?? "stud";
+  const mils = Number(milCode);
   const tabulated = DESIGN_THICKNESS[mils];
-  if (tabulated === undefined || m[4] !== String(mils)) {
-    return { ok: false, reason: `${designation}: ${m[4]} mil is not a thickness this knows (${CFS_MILS.join(", ")}).` };
+  if (tabulated === undefined || milCode !== String(mils)) {
+    return { ok: false, reason: `${designation}: ${milCode} mil is not a thickness this knows (${CFS_MILS.join(", ")}).` };
   }
-  const flangeIn = FLANGE[m[3]!] ?? hundredths(m[3]!);
+  const flangeIn = FLANGE[flangeCode] ?? hundredths(flangeCode);
   if (!(flangeIn >= 0.5)) return { ok: false, reason: `${designation}: the flange is under 1/2 in.` };
-  const conventionLip = STUD_LIP[m[3]!];
-  if (kind === "stud" && conventionLip === undefined && entered.lipIn === undefined) {
+  const conventionLip = STUD_LIP[flangeCode];
+  const lipIn = kind === "stud" ? (entered.lipIn ?? conventionLip) : 0;
+  if (lipIn === undefined) {
     return { ok: false, reason: `${designation}: no usual lip goes with a ${flangeIn} in flange. Enter the lip and its source.` };
   }
   for (const [name, value] of Object.entries(entered)) {
@@ -97,13 +99,13 @@ export function parseCfsDesignation(text: string, entered: CfsEnteredDimensions 
   // The trade's tables use the larger of 3/32 in and twice the thickness, less
   // half a thickness for thin steel.
   const usualRadius = mils <= 43 ? 3 / 32 - t / 2 : 1.5 * t;
-  const web = hundredths(m[1]!);
+  const web = hundredths(webCode);
   const shape: CfsShape = {
     designation,
     kind,
     depthIn: kind === "track" ? web + 2 * t + (entered.radiusIn ?? usualRadius) : web,
     flangeIn,
-    lipIn: kind === "stud" ? (entered.lipIn ?? conventionLip!) : 0,
+    lipIn,
     mils,
     thicknessIn: t,
     radiusIn: entered.radiusIn ?? usualRadius,

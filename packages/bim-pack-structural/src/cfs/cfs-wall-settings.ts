@@ -66,11 +66,11 @@ const design = z.strictObject({
 export type CfsWallDesign = z.output<typeof design>;
 
 const LAYOUT: JsonField<CfsStoredLayout> = {
-  key: "struct.cfs_layout", max: 2400, label: "Steel framing layout", property: "Layout", schema: layout as unknown as z.ZodType<CfsStoredLayout>,
+  key: "struct.cfs_layout", max: 2400, label: "Steel framing layout", property: "Layout", schema: layout,
   description: "JSON: { stud, track, spacingMm, bearing (bearing | non_bearing), layoutFrom?, slipGapMm?, header?, jacks?, kings?, coating?, punchouts?: { widthIn, lengthIn, spacingIn, firstIn, endClearIn }, bridging?: { kind (channel | strap), designation?, widthIn?, mils?, maxSpacingMm }, openings?: { [id]: { header?, jacks?, kings?, skip? } } }. The engineer states every size.",
 };
 const DESIGN: JsonField<CfsWallDesign> = {
-  key: "struct.cfs_design", max: 1600, label: "Steel framing loads", property: "DesignLoads", schema: design as unknown as z.ZodType<CfsWallDesign>,
+  key: "struct.cfs_design", max: 1600, label: "Steel framing loads", property: "DesignLoads", schema: design,
   description: "JSON: the method, material and loads the wall is checked for, each with its source. A load left out is reported as not checked.",
 };
 const PRODUCTS: JsonField<CfsProduct[]> = {
@@ -154,7 +154,7 @@ export function cfsWallFramingIndex(elements: Readonly<Record<string, BimElement
   const out = new Map<string, CfsFramed>();
   for (const [wallId, list] of sets) {
     list.sort((a, b) => (a.id < b.id ? -1 : 1));
-    const { layout: l } = readCfsWallSettings(list[0]!).settings;
+    const l = list[0] && readCfsWallSettings(list[0]).settings.layout;
     const stud = l ? parseCfsDesignation(l.stud) : null;
     const track = l ? parseCfsDesignation(l.track) : null;
     const depthMm = stud?.ok && track?.ok ? (stud.shape.depthIn + 2 * track.shape.thicknessIn) * 25.4 : null;

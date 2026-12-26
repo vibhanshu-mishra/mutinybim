@@ -37,8 +37,8 @@ export const CFS_WALL_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
       if (m.role === "bottom_track") out.push({ form: "polyline", points: [at(m.u0, m.v0), at(m.u1, m.v0), at(m.u1, m.v1), at(m.u0, m.v1)], closed: true, pen: "thin" });
       else if (["stud", "end_stud", "corner_stud", "tee_backing", "king_stud", "jack_stud"].includes(m.role)) {
         // Web first, then which side the lips are on.
-        const web = m.boxes[0]!;
-        const open = web.u0 <= m.u0 + 0.1 ? m.u1 : m.u0;
+        const web = m.boxes[0];
+        const open = web && web.u0 <= m.u0 + 0.1 ? m.u1 : m.u0;
         const back = open === m.u1 ? m.u0 : m.u1;
         const lip = Math.min(13, (m.v1 - m.v0) / 4);
         out.push({ form: "polyline", points: [at(open, m.v0 + lip), at(open, m.v0), at(back, m.v0), at(back, m.v1), at(open, m.v1), at(open, m.v1 - lip)], closed: false, pen: "cut" });

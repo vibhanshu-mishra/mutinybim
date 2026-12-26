@@ -218,10 +218,10 @@ export function selectCfsSection(input: z.output<typeof cfsSelectSchema>): CfsCa
     const blank = { designation: c.designation, weightLbPerFt: null, worst: null, governs: null };
     const r = checkCfsMember({ ...input.member, designation: c.designation, fyKsi: c.fyKsi ?? input.member.fyKsi });
     if ("refused" in r) return { ...blank, verdict: "rejected", reason: r.refused };
-    const worst = [...r.checks].sort((a, b) => (b.ratio ?? -1) - (a.ratio ?? -1))[0]!;
-    const row = { ...blank, weightLbPerFt: cfsGross(r.shape).weightLbPerFt, worst: r.worst, governs: worst.label };
+    const worst = [...r.checks].sort((a, b) => (b.ratio ?? -1) - (a.ratio ?? -1))[0];
+    const row = { ...blank, weightLbPerFt: cfsGross(r.shape).weightLbPerFt, worst: r.worst, governs: worst?.label ?? null };
     const over = r.checks.filter((k) => k.status === "over");
-    if (over.length) return { ...row, verdict: "rejected", reason: over.map((k) => `${k.label} at ${k.ratio!.toFixed(2)}`).join(", ") };
+    if (over.length) return { ...row, verdict: "rejected", reason: over.map((k) => `${k.label} at ${(k.ratio ?? 0).toFixed(2)}`).join(", ") };
     const open = r.checks.find((k) => k.status === "unsupported" || k.status === "not_checked");
     if (!r.complete && open) return { ...row, verdict: "rejected", reason: `${open.label} not checked: ${open.how}` };
     if (input.verifiedOnly && c.availability !== "verified") return { ...row, verdict: "rejected", reason: "Its availability is not verified." };
