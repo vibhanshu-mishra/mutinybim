@@ -150,7 +150,7 @@ describe("sections nobody has to type in", () => {
   });
   it("lists the common families once each, and says the lip is only customary", () => {
     const all = cfsGenericSections();
-    // Bones' 42 generic profiles, and the 3-5/8 and 6 in families in use here (16).
+    // 42 common studs, tracks, channels and furring, and the 3-5/8 and 6 in families in use here (16).
     expect(all).toHaveLength(58);
     expect(new Set(all.map((s) => s.shape.designation)).size).toBe(58);
     expect(all.filter((s) => s.shape.kind === "stud").every((s) => s.shape.basis.lip === "convention")).toBe(true);
