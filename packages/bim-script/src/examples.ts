@@ -1265,6 +1265,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "wood", "header", "stud", "design", "member selection", "NDS", "allowable stress design", "column stability", "residential", "wall framing", "struct.wood_header_design", "struct.wood_stud"],
   },
   {
+    name: "wood-connections",
+    title: "Wood connections and bearing: ledger bolts, a toe-nail and a post on a beam (NDS 2018)",
+    builds: "Checks a 2x ledger's 1/2 in. bolts on a rim with struct.wood_connection (yield limits, geometry and group action factors), shows the same bolts refused when they are too close to the loaded edge, checks a toe-nailed block, and checks a post on a beam with struct.wood_bearing on both sides of the joint: the beam across its grain and the post's end. Report only. Sample properties and loads; not for construction.",
+    topics: ["structural", "wood", "connection", "ledger", "deck ledger", "bolt", "nail", "toe-nail", "lag screw", "bearing", "post", "beam", "NDS", "allowable stress design", "residential", "struct.wood_connection", "struct.wood_bearing"],
+  },
+  {
     name: "wood-floor-framing",
     title: "Wood floor framing with a stair hole, a girder and a joist design (NDS 2018)",
     builds: "Frames a 16 ft x 12 ft upper floor in 2x10s at 16 in. from the engineer's inputs: two bearing walls, a 3-2x10 girder on 4x4 posts, doubled headers and trimmers round a 4 ft x 3 ft stair hole, tail joists, rims, bands and blocking over the girder. Reports the schedule, cut list and findings; designs joist J1 with struct.wood_floor_member under the NDS 2018 Code of Record (span and bearing from the framing, loads and sample design values stated); saves the design and the framing as parts and reads both back.",
@@ -1281,6 +1287,24 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     title: "Residential gravity load transfer: a two-story wood house from roof to footings",
     builds: "Builds a 24 ft x 24 ft two-story wood house (2x6 walls on strip footings and a pad, a door and a window, 2x10 joists on a 3-2x10 girder and 4x4 posts around a stair hole, a 6/12 gable on a 3-2x12 ridge beam and 6x6 posts) and carries its gravity loads down with structural.gravityTransfer under area loads stated with their sources. Reads back the reactions by case, foundation reactions, the equilibrium check (applied = foundations + handed off + no support), the posts the gable needs as proposals (none added), the findings and the review state; records a review, changes a stated load and shows the review going stale. Loads are carried, not designed.",
     topics: ["structural", "wood", "gravity", "load path", "load transfer", "reactions", "foundation reactions", "equilibrium", "bearing wall", "header", "girder", "post", "concentrated load", "missing support", "multi-story", "review", "stale", "residential"],
+  },
+  {
+    name: "residential-wood-house",
+    title: "A two-story wood house, from framing to lumber list",
+    builds: "Builds a 32 ft x 24 ft two-story wood house and takes it all the way: framing, an NDS joist check, the gravity path to the footings, shear walls by SDPWS 2021 (one perforated, one with force transfer round its window), connectors chosen from an engineer's own library, fire blocking, services judged against the IRC's cutting limits, and one lumber list. Then widens a door, raises the floor load, tries deeper joists and closes their spacing, and reads each answer again.",
+    topics: ["structural", "wood", "house", "residential", "framing", "gravity", "lateral", "shear wall", "connector", "fire blocking", "coordination", "cut list", "end to end", "NDS", "SDPWS", "IRC 2021"],
+  },
+  {
+    name: "wood-framing-cuts",
+    title: "Pipes and ducts through wood studs and joists (IRC 2021)",
+    builds: "Frames a 2x6 bearing wall and a 2x10 floor, runs a water pipe, a drain, a second pipe and a duct through them, and reads what each cuts with structural.framingCuts: members, hole or notch, share of the depth, verdict and clause, shield plates, and what the trade or the engineer can do. Then adds a pipe too near the joists' bottom edge. Nothing is moved or cut.",
+    topics: ["structural", "wood", "framing", "coordination", "clash", "penetration", "notch", "bore", "stud", "joist", "pipe", "duct", "IRC 2021", "R602.6", "R502.8"],
+  },
+  {
+    name: "residential-wall-bracing",
+    title: "Prescriptive wall bracing of a two-story house (IRC 2021 R602.10)",
+    builds: "Builds a 30 ft x 24 ft two-story wood house with doors and windows and checks its braced wall lines with structural.wallBracing: four lines a story, WSP panels between the openings, table lengths stated with their source. Reads back each line's spacing, factors, length needed and provided; then cuts in a 12 ft garage door that leaves the last panel too far from the corner, and shows the finding with its clause. Table lengths are SAMPLE numbers; read your own.",
+    topics: ["structural", "wood", "wall bracing", "braced wall line", "braced wall panel", "prescriptive", "WSP", "wind", "seismic", "IRC 2021", "R602.10", "multi-story", "residential"],
   },
   {
     name: "residential-lateral-system",
