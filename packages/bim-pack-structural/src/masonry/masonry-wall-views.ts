@@ -19,7 +19,8 @@ export const MASONRY_WALL_BODY: ClassSolidsRow = {
     if (!read) return [];
     const courses = new Map<number, { outline: ReturnType<typeof masonrySolids>[number]["outline"]; z0: number; z1: number; tilt1?: ReturnType<typeof masonrySolids>[number]["tilt1"] }[]>();
     for (const s of masonrySolids(read)) {
-      const k = Math.floor((s.z0 - read.baseMm) / 203.2 + 1e-6);
+      // The veneer is bodies of its own.
+      const k = Math.floor((s.z0 - read.baseMm) / 203.2 + 1e-6) + (s.part === "veneer" ? 1e4 : 0);
       const list = courses.get(k) ?? [];
       list.push({ outline: s.outline, z0: ctx.floorMm + s.z0, z1: ctx.floorMm + s.z1, ...(s.tilt1 ? { tilt1: s.tilt1 } : {}) });
       courses.set(k, list);
@@ -42,6 +43,7 @@ export const MASONRY_WALL_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
     const box = (b: { u0: number; u1: number; v0: number; v1: number }) => [read.toPlan(b.u0, b.v0), read.toPlan(b.u1, b.v0), read.toPlan(b.u1, b.v1), read.toPlan(b.u0, b.v1)];
     for (const u of read.units) if (u.course === course) out.push({ form: "polyline", points: box(u), closed: true, pen: "thin" });
     for (const g of read.grout) if (g.z0 < z && g.z1 > z) out.push({ form: "polyline", points: box(g), closed: true, pen: "thin" });
+    for (const p of [...(read.veneer?.units ?? []), ...(read.veneer?.joints ?? [])]) if (p.z0 < z && p.z1 > z - 10) out.push({ form: "polyline", points: box(p), closed: true, pen: "thin" });
     for (const j of read.joints) out.push({ form: "polyline", points: box(j), closed: true, pen: "medium" });
     for (const b of read.bars) if (b.role !== "bond_beam" && b.role !== "corner_bar" && b.role !== "tie_bar" && b.role !== "lintel" && b.z0 < z && b.z1 > z) {
       out.push({ form: "polyline", points: box(b), closed: true, pen: "cut" });
@@ -116,6 +118,14 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
         ...q.bars.map((b) => [`No. ${b.size} bars`, say(b.lengthFt * 304.8), b.laps ? `${b.laps}, ${say(b.lapFt * 304.8)}` : "none", `${say(b.toOrderFt * 304.8)}, ${Math.round(b.weightLb)} lb net`]),
         ["Mortar", `${tenth(q.mortarFt3)} cu ft`, "-", `${tenth(q.mortarToOrderFt3)} cu ft`], ["Grout", `${tenth(q.groutFt3)} cu ft`, "-", `${tenth(q.groutToOrderFt3)} cu ft`], ...(q.joints.count ? [["Movement joints", `${q.joints.count}, ${say(q.joints.lengthFt * 304.8)}`, q.joints.sleeves ? `${q.joints.sleeves} sleeves` : "-", say(q.joints.lengthFt * 304.8)]] : []), ...(q.jointReinforcement ? [["Joint reinforcement", say(q.jointReinforcement.lengthFt * 304.8), q.jointReinforcement.laps ? `${q.jointReinforcement.laps}, ${say(q.jointReinforcement.lapFt * 304.8)}` : "none", say(q.jointReinforcement.toOrderFt * 304.8)]] : []), ...(q.anchors ? [["Anchor bolts", String(q.anchors), "-", String(q.anchors)]] : []),
       ] },
+      ...(l?.veneer ? [{ title: "Veneer: not part of the wall's strength or weight", headers: ["Item", "Stated", "Laid"], rows: [
+        ["Units", `${l.veneer.unit.thicknessIn} x ${l.veneer.unit.highIn} x ${l.veneer.unit.lengthIn} in, ${l.veneer.jointIn} in joints, on the ${l.veneer.side}: ${print(l.veneer.unit.source)}`, read.veneer ? `${read.veneer.quantities.whole} whole, ${read.veneer.quantities.half} half, ${read.veneer.quantities.cut} cut, ${read.veneer.quantities.toOrder} to order, ${tenth(read.veneer.quantities.areaFt2)} sq ft` : "NONE"],
+        ["Cavity", `${l.veneer.cavityIn} in`, "-"], ["Mortar", "full beds and heads", read.veneer ? `${tenth(read.veneer.quantities.mortarFt3)} cu ft` : "-"],
+        ["Ties", `${print(l.veneer.ties.product)}, ${l.veneer.ties.acrossIn} in across, ${l.veneer.ties.upIn} in up, ${l.veneer.ties.attachment === "bed_joint" ? "in the bed joints" : "fastened to the face"}`, String(read.veneer?.quantities.ties ?? 0)],
+        ["Carried by", print(l.veneer.support), read.veneer?.quantities.weightLb == null ? "weight NOT STATED" : `${Math.round(read.veneer.quantities.weightLb).toLocaleString("en-US")} lb`], ["Over openings", l.veneer.overOpenings ? print(l.veneer.overOpenings) : "NOT STATED", "-"],
+        ["Flashing and weeps", l.veneer.flashing ? print(l.veneer.flashing.detail) : "NOT STATED", read.veneer?.quantities.flashingFt ? `${say(read.veneer.quantities.flashingFt * 304.8)}, ${read.veneer.quantities.weeps} weeps, counted and not drawn` : "-"],
+        ...(l.veneer.jointsAt?.length ? [["Movement joints", l.veneer.jointsAt.map((x) => say(x * 25.4)).join(", "), read.veneer ? say(read.veneer.quantities.jointFt * 304.8) : "-"]] : []),
+      ] }] : []),
       { title: "Open items", headers: ["Severity", "Item"], rows: read.findings.length ? read.findings.slice(0, 30).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },
     ],
     result: { key: "units", label: "Masonry units (a schedule, not a finding of compliance)" },

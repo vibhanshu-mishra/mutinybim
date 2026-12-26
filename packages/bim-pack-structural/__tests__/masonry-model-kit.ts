@@ -32,7 +32,7 @@ export async function clashesOf(model: ModelState, ids: readonly string[]): Prom
 }
 /** Units, grout or bars of two walls that fill one place. A bar is meant to pass through the other wall's units and grout, so only like is compared with like. Boxes along the axes only. */
 export function shared(a: MasonryWallRead, b: MasonryWallRead, parts: readonly ("unit" | "grout" | "bar")[] = ["unit", "grout", "bar"]): string[] {
-  const boxes = (r: MasonryWallRead) => masonrySolids(r).filter((s) => parts.includes(s.part)).map((s) => ({ key: s.key, part: s.part, x0: Math.min(...s.outline.map((p) => p.x)), x1: Math.max(...s.outline.map((p) => p.x)), y0: Math.min(...s.outline.map((p) => p.y)), y1: Math.max(...s.outline.map((p) => p.y)), z0: s.z0, z1: s.z1 }));
+  const boxes = (r: MasonryWallRead) => masonrySolids(r).filter((s) => (parts as readonly string[]).includes(s.part)).map((s) => ({ key: s.key, part: s.part, x0: Math.min(...s.outline.map((p) => p.x)), x1: Math.max(...s.outline.map((p) => p.x)), y0: Math.min(...s.outline.map((p) => p.y)), y1: Math.max(...s.outline.map((p) => p.y)), z0: s.z0, z1: s.z1 }));
   const [p, q] = [boxes(a), boxes(b)];
   return p.flatMap((x) => q.filter((y) => x.part === y.part && Math.min(x.x1, y.x1) - Math.max(x.x0, y.x0) > 0.5 && Math.min(x.y1, y.y1) - Math.max(x.y0, y.y0) > 0.5 && Math.min(x.z1, y.z1) - Math.max(x.z0, y.z0) > 0.5).map((y) => `${x.key} ${y.key}`));
 }

@@ -174,6 +174,24 @@ describe("how a wall ends on another", () => {
   });
 });
 
+describe("a framed wall over movement joints", () => {
+  it("keeps bolts clear of a joint and says the plate crosses it", async () => {
+    let set = "";
+    const { model } = await run(empty(), (ctx) => {
+      const level = building.level(ctx, { name: "L1", elevation: units.ft(0) });
+      const wall = (height: number, offset: number, thick: number) => building.wall(ctx, { level, from: at(0, 0), to: at(239.625, 0), thickness: inch(thick), height: inch(height), ...(offset ? { base: { offset: inch(offset) } } : {}) });
+      const [low, high] = [wall(48, 0, 7.625), wall(72, 48, 5.5)];
+      set = structural.masonryWall(ctx, { wallId: low, layout: { ...LAYOUT, aboveId: high, anchors: { diameterIn: 0.5, spacingIn: 48, embedIn: 7, projectIn: 2.5, endIn: 8, source: "test" }, movementJoints: { widthIn: 0.375, at: [119.8125], source: "test", beamBars: "cut" } } });
+    });
+    const r = read(model, set);
+    expect(codes(r)).toContain("above-joint");
+    const bolts = r.bars.filter((b) => b.role === "anchor").map((b) => (b.u0 + b.u1) / 2 / 25.4);
+    // Each side of the joint has its own end bolts.
+    expect(Math.min(...bolts.map((u) => Math.abs(u - 119.8125)))).toBeGreaterThan(7);
+    expect(bolts.filter((u) => u < 119).length).toBe(bolts.filter((u) => u > 120).length);
+  });
+});
+
 describe("any tee", () => {
   it("puts nothing of the two walls in one place, over 40 random ones", async () => {
     const d = dice(132);

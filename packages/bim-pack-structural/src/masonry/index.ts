@@ -8,6 +8,7 @@ export { MASONRY_LINTEL_CALC, MASONRY_SHEAR_WALL_CALC, MASONRY_WALL_CALC } from 
 export { masonryNotApplicable, type MasonryCheckedPart } from "./masonry-applicability";
 export { type JunctionStatement, type MasonryJunction } from "./masonry-junctions";
 export { horizontalSteelOf, type HorizontalSteel } from "./masonry-stack-bond";
+export { type VeneerQuantities, type VeneerRead } from "./masonry-veneer";
 export { type MovementJointSpec } from "./masonry-movement-joints";
 export { layMasonryWall, type MasonryJoint, type MasonryPart, type MasonryBar, type MasonryGrout, type MasonryLayout, type MasonryPiece, type MasonryWallInputs, type MasonryWallResult } from "./masonry-wall-layout";
 export { isMasonryWall, MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonryWallIndex, masonryWallValues, readMasonryWallSettings, storedMasonryLayout, type MasonrySeparateItem, type MasonryWallSettingsInput } from "./masonry-wall-settings";

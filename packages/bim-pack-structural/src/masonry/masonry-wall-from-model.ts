@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { lengthText, levelOf, lineMeetingsOf, wallBaseAtMm, wallBodyProfile, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
+import { fineLengthText, lengthText, levelOf, lineMeetingsOf, wallBaseAtMm, wallBodyProfile, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
 import { drawnFootingThicknessMm, footingPlanOutline, footingTopMm } from "../bodies";
 import { codeRecordFor, codeRecordIds, type CodeRecordRead } from "../code-record";
 import { inputDigest } from "../json-parts";
@@ -11,6 +11,7 @@ import { rebarOf } from "./masonry-units";
 import { designMasonryWall, type MasonryDesignRead, type MasonryDesignRow, type MasonryOpenItem } from "./masonry-wall-design";
 import { courseLines, courseWithTop, sameCourses } from "./masonry-coursing";
 import { meanTop, shapeOf, topAt, type MasonryShape } from "./masonry-profile";
+import { layVeneer, type VeneerRead } from "./masonry-veneer";
 import type { TeeTie } from "./masonry-junctions";
 import { barLaps, endReach, layMasonryWall, type MasonryEnd, type MasonryPiece, type MasonryWallInputs, type MasonryWallResult } from "./masonry-wall-layout";
 import { isMasonryWall, masonryWallIndex, readMasonryWallSettings, type MasonryWallSettings } from "./masonry-wall-settings";
@@ -50,6 +51,8 @@ export interface MasonryWallRead extends MasonryWallResult {
   /** What this can't work out, each open or stated. */
   readonly items: readonly MasonryOpenItem[];
   readonly engineering: MasonryDesignRead["engineering"];
+  /** The veneer on its side, apart from everything structural. Null where none is stated or laid. */
+  readonly veneer: VeneerRead | null;
   /** Everything an acceptance has to answer for. */
   readonly unresolved: readonly string[];
   readonly choice: "none" | "current" | "stale";
@@ -408,7 +411,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   const findings: FramingFinding[] = problems.map((p, i) => ({ code: "bad-setting", severity: "error", subject: String(i), message: `A stored masonry setting can't be read: ${p}.` }));
   const base = {
     id: el.id, wallId: settings.wallId, settings, code, design: [], support: { id: null, state: "unknown" as const, why: "" }, quantities: NO_QUANTITIES, items: [], engineering: "none" as const, unresolved: ["the wall is not laid"], despite: null, choice: "none" as const, digest: "", openings: [], baseMm: 0, lengthMm: 0,
-    units: [], bars: [], grout: [], lintels: [], bondBeams: [], joints: [], junctions: [], parts: [], jointReinforcement: [], mortarFt3: 0, courses: 0, courseLinesIn: [], shaped: false, startMm: 0, endMm: 0,
+    units: [], bars: [], grout: [], lintels: [], bondBeams: [], joints: [], junctions: [], parts: [], jointReinforcement: [], mortarFt3: 0, courses: 0, courseLinesIn: [], shaped: false, veneer: null, startMm: 0, endMm: 0,
     toPlan: (u: number, v: number): Vec2 => ({ x: u, y: v }), dependsOn: [...(settings.wallId ? [settings.wallId] : []), ...codeRecordIds(elements, "tms402")],
   };
   const fail = (why: string, message: string, more: readonly string[] = []): MasonryWallRead => {
@@ -462,6 +465,14 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
     if (l.lapIn !== undefined && l.dowels.projectIn < l.lapIn - 0.01) findings.push({ code: "dowel-short", severity: "warning", message: `The dowels stand ${say(l.dowels.projectIn * 25.4)} over the base, less than the ${say(l.lapIn * 25.4)} lap stated.` });
   }
 
+  const inch = (mm: number) => mm / 25.4;
+  if (l.veneer && shaped) findings.push({ code: "veneer-shape", severity: "error", message: "Veneer is laid only on a wall with a level base and top. None is laid here." });
+  const veneer = !l.veneer || shaped || !laid.units.length ? null : layVeneer({
+    spec: l.veneer, face: [inch(laid.startMm), inch(laid.endMm)], thicknessIn: l.unit.nominalThicknessIn - 0.375, heightIn: inch(heightMm), backingJointIn: l.jointIn, beds: laid.courseLinesIn, wasteUnitsPct: l.wastePct?.units ?? 0,
+    openings: openings.map((o) => ({ id: o.id, mark: o.mark, span: [inch(o.centerMm - o.widthMm / 2), inch(o.centerMm + o.widthMm / 2)], z: [inch(o.sillMm), inch(o.sillMm + o.heightMm)] })),
+    backingJoints: laid.joints.filter((j) => j.kind === "movement").map((j) => [inch(j.u0), inch(j.u1)]), corner: { start: ends.start.kind === "corner" || ends.start.kind === "over", end: ends.end.kind === "corner" || ends.end.kind === "over" }, say: (n) => fineLengthText(n * 25.4, units ?? "imperial"), findings,
+  });
+
   // The framed wall above, declared, meets the masonry's top.
   if (l.anchors && !l.aboveId && !l.anchors.for) findings.push({ code: "anchor-nothing-above", severity: "warning", incomplete: true, message: "Anchor bolts are stated and no wall above is, so none are laid. Name it in aboveId, or state for: \"plate\" when a plate alone goes there." });
   if (l.aboveId) {
@@ -480,6 +491,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
         const at = a ? (above.start.x + a.x * high.centerMm - wall.start.x) * dir.x + (above.start.y + a.y * high.centerMm - wall.start.y) * dir.y : 0;
         if (high.sillMm <= 1 && Math.abs(at - low.centerMm) < (low.widthMm + high.widthMm) / 2) findings.push({ code: "opening-crosses", severity: "warning", incomplete: true, openingId: low.id, message: `Opening ${low.mark || low.id} runs up through the joint between the masonry and wall ${above.id}. Verify that detail.` });
       }
+      for (const j of laid.joints) if (j.kind === "movement" && plateRuns?.some(([s, e]) => s < j.u0 && e > j.u1)) findings.push({ code: "above-joint", severity: "info", subject: `above:${j.key}`, message: `The plate of wall ${above.id} runs over the masonry's movement joint ${say((j.u0 + j.u1) / 2 - laid.startMm)} along. Say whether it is cut there or lets the joint move.` });
       if (!l.anchors) findings.push({ code: "no-anchors", severity: "warning", subject: "above", message: `Wall ${above.id} stands on the masonry and no anchor bolts are stated.` });
     }
   }
@@ -516,20 +528,20 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   for (const e of [ends.start, ends.end]) if (e.kind === "stop" && e.tie) neighbours.push(...openingsOf(elements, wallAt(elements, e.otherId) ?? wall).map((o) => o.id));
   return {
     ...base, ...laid, findings, complete: isComplete(findings.filter((f) => f.code !== "design-over")), design, items: designed.items, engineering: designed.engineering === "complete" && unresolved.length ? "open" : designed.engineering, unresolved, despite,
-    support: { id: support.id, state: support.state, why: support.why }, quantities: quantitiesOf(laid, settings), choice, digest, openings, baseMm: h.baseMm, lengthMm: dir.l, toPlan,
+    veneer, support: { id: support.id, state: support.state, why: support.why }, quantities: quantitiesOf(laid, settings), choice, digest, openings, baseMm: h.baseMm, lengthMm: dir.l, toPlan,
     dependsOn: [...new Set([...base.dependsOn, ...openings.map((o) => o.id), ...neighbours, ...(l.supportId ? [l.supportId] : []), ...(l.steps ?? []).flatMap((s) => (s.supportId ? [s.supportId] : [])), ...support.ids, ...(l.aboveId ? [l.aboveId, ...openingsOf(elements, wallAt(elements, l.aboveId) ?? wall).map((o) => o.id)] : [])])].filter((id) => id !== el.id),
   };
 }
 
 const IN = 25.4;
 /** What the wall is made of as boxes in its own frame: shells and webs, grout, and bars. */
-export function masonrySolids(read: MasonryWallRead): { readonly outline: readonly Vec2[]; readonly z0: number; readonly z1: number; readonly key: string; readonly part: "unit" | "grout" | "bar"; /** A raked top: z1 is its height at `at`. */ readonly tilt1?: { readonly at: Vec2; readonly rise: Vec2 } }[] {
+export function masonrySolids(read: MasonryWallRead): { readonly outline: readonly Vec2[]; readonly z0: number; readonly z1: number; readonly key: string; readonly part: "unit" | "grout" | "bar" | "veneer"; /** A raked top: z1 is its height at `at`. */ readonly tilt1?: { readonly at: Vec2; readonly rise: Vec2 } }[] {
   const l = read.settings.layout;
   if (!l) return [];
   const [shell, web] = [l.unit.faceShellIn * IN, l.unit.webIn * IN];
   const at = (u0: number, u1: number, v0: number, v1: number): Vec2[] => [read.toPlan(u0, v0), read.toPlan(u1, v0), read.toPlan(u1, v1), read.toPlan(u0, v1)];
-  const out: { outline: Vec2[]; z0: number; z1: number; key: string; part: "unit" | "grout" | "bar"; tilt1?: { at: Vec2; rise: Vec2 } }[] = [];
-  const put = (key: string, part: "unit" | "grout" | "bar", u0: number, u1: number, v0: number, v1: number, z0: number, z1: number) => out.push({ key, part, outline: at(u0, u1, v0, v1), z0: read.baseMm + z0, z1: read.baseMm + z1 });
+  const out: { outline: Vec2[]; z0: number; z1: number; key: string; part: "unit" | "grout" | "bar" | "veneer"; tilt1?: { at: Vec2; rise: Vec2 } }[] = [];
+  const put = (key: string, part: "unit" | "grout" | "bar" | "veneer", u0: number, u1: number, v0: number, v1: number, z0: number, z1: number) => out.push({ key, part, outline: at(u0, u1, v0, v1), z0: read.baseMm + z0, z1: read.baseMm + z1 });
   // Under a raked top, one block for each straight length of it.
   const x0 = read.toPlan(0, 0), x1 = read.toPlan(1, 0);
   const raked = (b: MasonryPiece, u0: number, u1: number, v0: number, v1: number) => {
@@ -557,6 +569,7 @@ export function masonrySolids(read: MasonryWallRead): { readonly outline: readon
     for (const u of b.lengthIn > 12 ? [b.u0, mid - web / 2, b.u1 - web] : [b.u0, b.u1 - web]) put(b.key, "unit", u, u + web, b.v0 + shell, b.v1 - shell, b.z0, b.z1);
   }
   for (const p of read.parts) put(p.key, "bar", p.u0, p.u1, p.v0, p.v1, p.z0, p.z1);
+  for (const p of [...(read.veneer?.units ?? []), ...(read.veneer?.ties ?? [])]) put(p.key, "veneer", p.u0, p.u1, p.v0, p.v1, p.z0, p.z1);
   for (const g of read.grout) put(g.key, "grout", g.u0, g.u1, g.v0, g.v1, g.z0, g.z1);
   for (const b of read.bars) for (const x of [b, ...(b.legs ?? [])]) put(b.key, "bar", x.u0, x.u1, x.v0, x.v1, x.z0, x.z1);
   return out;

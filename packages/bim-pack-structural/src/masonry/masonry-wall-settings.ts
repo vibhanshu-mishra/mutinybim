@@ -54,6 +54,17 @@ const jointReinforcement = z.strictObject({
   lengthIn: z.number().finite().min(48).max(300), lapIn: inches.min(2).max(48), source: words,
 });
 
+/** Anchored veneer on one side, over a cavity. Laid and counted apart from the wall, and never part of its strength. */
+const past = z.number().finite().min(-48).max(48);
+const veneer = z.strictObject({
+  side: z.enum(["left", "right"]),
+  unit: z.strictObject({ thicknessIn: z.number().finite().min(1.5).max(8), highIn: z.number().finite().min(1.5).max(16), lengthIn: z.number().finite().min(4).max(24), /** The veneer as laid, with its mortar. */ weightPsf: z.number().finite().positive().max(200).optional(), source: words }),
+  jointIn: z.number().finite().min(0.25).max(0.5).default(0.375), cavityIn: z.number().finite().min(0.5).max(12),
+  ties: z.strictObject({ product: words, acrossIn: inches.min(4).max(48), upIn: inches.min(4).max(48), attachment: z.enum(["bed_joint", "fastened"]), adjustIn: non.max(3).optional(), source: words }),
+  support: words, overOpenings: words.optional(), flashing: z.strictObject({ detail: words, weepIn: inches.min(4).max(48) }).optional(),
+  jointsAt: z.array(z.number().finite().positive().max(12_000)).max(40).optional(), jointWidthIn: z.number().finite().min(0.25).max(1).optional(), pastStartIn: past.optional(), pastEndIn: past.optional(),
+});
+
 const layout = z.strictObject({
   unit: masonryUnitSchema,
   jointIn: z.number().finite().min(0.25).max(0.5).default(0.375),
@@ -91,6 +102,7 @@ const layout = z.strictObject({
   jointReinforcement: jointReinforcement.optional(),
   /** Where the base steps, from the wall's first face: from there on it stands this much over the wall's lowest base, on its own footing or wall. */
   steps: z.array(z.strictObject({ atIn: non.max(12_000), riseIn: non.max(480), supportId: z.string().trim().min(1).max(80).optional() })).min(1).max(12).optional(),
+  veneer: veneer.optional(),
   /** Half-high courses by the height of their tops over the base. The units are taken with the shells and webs stated for the others. */
   halfHigh: z.strictObject({ at: z.array(z.union([z.literal("top"), inches.min(4)])).min(1).max(6) }).optional(),
 }).refine((l) => (l.bond === "stack") === (l.bondSource !== undefined), { path: ["bond"], message: "stack goes with bondSource: where its bond beam spacing and horizontal steel come from" });
@@ -137,7 +149,7 @@ export type MasonryWallDesign = z.output<typeof design>;
 
 const LAYOUT: JsonField<StoredLayout> = {
   key: "struct.masonry_layout", max: 6400, label: "Masonry layout", property: "Layout", schema: layout,
-  description: "JSON: { unit: { nominalThicknessIn, faceShellIn, webIn, densityPcf?, maker?, source, status }, bearing (bearing | non_bearing), grout (solid | partial), bond? (running | stack, with bondSource), vertical?, jambCells?, bondBeams?, beamHooks?, cornerBars?, junctions?, lintel?, openings?, supportId?, dowels?, aboveId?, anchors?, lapIn?, longestBarFt?, groutPcf?, wastePct?, movementJoints?, halfHigh?, jointReinforcement?, steps? }. The engineer states every size.",
+  description: "JSON: { unit: { nominalThicknessIn, faceShellIn, webIn, densityPcf?, maker?, source, status }, bearing (bearing | non_bearing), grout (solid | partial), bond? (running | stack, with bondSource), vertical?, jambCells?, bondBeams?, beamHooks?, cornerBars?, junctions?, lintel?, openings?, supportId?, dowels?, aboveId?, anchors?, lapIn?, longestBarFt?, groutPcf?, wastePct?, movementJoints?, halfHigh?, jointReinforcement?, steps?, veneer? }. The engineer states every size.",
 };
 const DESIGN: JsonField<MasonryWallDesign> = {
   key: "struct.masonry_design", max: 4800, label: "Masonry loads", property: "DesignLoads", schema: design,
@@ -197,7 +209,7 @@ export function masonryGuestValues(el: BimElement, elements: Readonly<Record<str
   const { wallId, layout: l } = readMasonryWallSettings(el).settings;
   const wall = wallId ? elements[wallId] : undefined;
   if (!l || wall?.kind !== "wall") return {};
-  const { unit: { maker: _m, productId: _p, revision: _r, densityPcf: _d, ...unit }, anchors, supportId, aboveId, openings, junctions, lintel: every, groutPcf: _g, wastePct: _w, movementJoints, jointReinforcement, bondSource, steps, ...rest } = storedMasonryLayout(l);
+  const { unit: { maker: _m, productId: _p, revision: _r, densityPcf: _d, ...unit }, anchors, supportId, aboveId, openings, junctions, lintel: every, groutPcf: _g, wastePct: _w, movementJoints, jointReinforcement, bondSource, steps, veneer, ...rest } = storedMasonryLayout(l);
   // A precast lintel keeps its size, and none of its maker's words or strength.
   const bare = (p: NonNullable<typeof every>): NonNullable<typeof every> => (p.type === "precast" ? { type: "precast", courses: p.courses, bearingIn: p.bearingIn, product: UNSHARED, source: UNSHARED } : p);
   // Ids only of records that are there: a stored one could hold any words.
@@ -207,7 +219,8 @@ export function masonryGuestValues(el: BimElement, elements: Readonly<Record<str
   const refused = writeJson(LAYOUT, {
     ...rest, unit: { ...unit, source: UNSHARED }, openings: Object.fromEntries(mine), ...(every ? { lintel: bare(every) } : {}),
     junctions: Object.fromEntries(Object.entries(junctions).filter(([id]) => known(id)).map(([id, j]) => [id, { ...j, detail: UNSHARED }])),
-    ...(steps ? { steps: steps.map(({ supportId: s, ...x }) => ({ ...x, ...(known(s) ? { supportId: s } : {}) })) } : {}), ...(bondSource ? { bondSource: UNSHARED } : {}), ...(anchors ? { anchors: { ...anchors, source: UNSHARED } } : {}), ...(movementJoints ? { movementJoints: { ...movementJoints, source: UNSHARED } } : {}), ...(jointReinforcement ? { jointReinforcement: { ...jointReinforcement, product: UNSHARED, source: UNSHARED } } : {}), ...(known(supportId) ? { supportId } : {}), ...(known(aboveId) ? { aboveId } : {}),
+    ...(steps ? { steps: steps.map(({ supportId: s, ...x }) => ({ ...x, ...(known(s) ? { supportId: s } : {}) })) } : {}), ...(bondSource ? { bondSource: UNSHARED } : {}),
+    ...(veneer ? { veneer: { ...veneer, unit: { thicknessIn: veneer.unit.thicknessIn, highIn: veneer.unit.highIn, lengthIn: veneer.unit.lengthIn, source: UNSHARED }, ties: { ...veneer.ties, product: UNSHARED, source: UNSHARED }, support: UNSHARED, ...(veneer.overOpenings ? { overOpenings: UNSHARED } : {}), ...(veneer.flashing ? { flashing: { ...veneer.flashing, detail: UNSHARED } } : {}) } } : {}), ...(anchors ? { anchors: { ...anchors, source: UNSHARED } } : {}), ...(movementJoints ? { movementJoints: { ...movementJoints, source: UNSHARED } } : {}), ...(jointReinforcement ? { jointReinforcement: { ...jointReinforcement, product: UNSHARED, source: UNSHARED } } : {}), ...(known(supportId) ? { supportId } : {}), ...(known(aboveId) ? { aboveId } : {}),
   }, out);
   return refused ? {} : Object.fromEntries(Object.entries(out).flatMap(([k, v]) => (v === null ? [] : [[k, v]])));
 }
