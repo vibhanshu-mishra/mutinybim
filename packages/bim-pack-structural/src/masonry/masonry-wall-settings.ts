@@ -21,7 +21,11 @@ const inches = z.number().finite().positive().max(480);
 const non = z.number().finite().nonnegative();
 const words = z.string().trim().min(3).max(200);
 const bars = (most: number) => z.strictObject({ size: barSizeSchema, count: z.number().int().min(1).max(most) });
-const lintel = z.strictObject({ courses: z.number().int().min(1).max(12), bearingIn: inches.max(48), bars: bars(3), barDepthIn: inches.optional() });
+const lintel = z.union([
+  z.strictObject({ type: z.literal("masonry").optional(), courses: z.number().int().min(1).max(12), bearingIn: inches.max(48), bars: bars(3), barDepthIn: inches.optional(), /** A 180 degree hook on each end of every bar. */ hooked: z.boolean().optional() }),
+  /** One precast piece. Its strength is its maker's: the factored load allowed on this span. */
+  z.strictObject({ type: z.literal("precast"), courses: z.number().int().min(1).max(12), bearingIn: inches.max(48), product: words, source: words, capacityPlf: z.number().finite().positive().optional(), weightPlf: z.number().finite().positive().optional() }),
+]);
 
 const layout = z.strictObject({
   unit: masonryUnitSchema,
@@ -31,17 +35,24 @@ const layout = z.strictObject({
   /** The engineer's own classification. Never worked out from the model. */
   bearing: z.enum(["bearing", "non_bearing"]),
   grout: z.enum(["solid", "partial"]),
-  vertical: z.strictObject({ size: barSizeSchema, spacingIn: inches.min(8).max(120), coverIn: inches.max(6).default(2) }).optional(),
+  /** "preliminary" lays No. 5 at 48 in to price and coordinate from. Nobody chose it for this wall, and it reads so. */
+  vertical: z.union([z.literal("preliminary"), z.strictObject({ size: barSizeSchema, spacingIn: inches.min(8).max(120), coverIn: inches.max(6).default(2) })]).optional(),
   jambCells: z.number().int().min(0).max(4).default(1),
   bondBeams: z.array(z.strictObject({ at: z.union([z.literal("top"), inches]), bars: bars(2) })).max(12).default([]),
+  /** Bond beam bars hooked round the end bars, as shear bars are. */
+  beamHooks: z.boolean().optional(),
+  /** Bent bars that carry the bond beams round a corner with another masonry wall: the leg each way from the corner. The wall that owns the corner lays them. */
+  cornerBars: z.strictObject({ legIn: inches.min(8).max(120) }).optional(),
+  /** How this wall is joined to a wall that meets it other than at an interlocked corner, by that wall's id. */
+  junctions: z.record(z.string(), z.strictObject({ how: z.enum(["tied", "isolated"]), detail: words })).default({}),
   lintel: lintel.optional(),
   openings: z.record(z.string(), z.strictObject({ lintel: lintel.optional(), skip: z.boolean().optional() })).default({}),
   /** What it stands on: a footing or a wall, by id. */
   supportId: z.string().trim().min(1).max(80).optional(),
-  dowels: z.strictObject({ size: barSizeSchema, embedIn: inches.max(60), projectIn: inches.max(120) }).optional(),
+  dowels: z.strictObject({ size: barSizeSchema, embedIn: inches.max(60), projectIn: inches.max(120), /** A 90 degree hook on the end in what is underneath. */ hooked: z.boolean().optional() }).optional(),
   /** The framed wall above, by id, and the bolts for its plate. */
   aboveId: z.string().trim().min(1).max(80).optional(),
-  anchors: z.strictObject({ diameterIn: inches.max(1.5), spacingIn: inches.max(144), embedIn: inches.max(36), projectIn: inches.max(12), endIn: inches.max(24), source: words }).optional(),
+  anchors: z.strictObject({ diameterIn: inches.max(1.5), spacingIn: inches.max(144), embedIn: inches.max(36), projectIn: inches.max(12), endIn: inches.max(24), source: words, /** "plate": for a plate with no wall drawn on it. */ for: z.literal("plate").optional() }).optional(),
   /** Laps and stock: the engineer's lap, and the longest bar bought. */
   lapIn: inches.max(120).optional(),
   longestBarFt: z.number().finite().min(4).max(60).optional(),
@@ -49,9 +60,19 @@ const layout = z.strictObject({
   /** Added to quantities to order, percent. */
   wastePct: z.strictObject({ units: non.max(50), mortar: non.max(100), grout: non.max(100), bars: non.max(50) }).optional(),
 });
-export type MasonryStoredLayout = z.output<typeof layout>;
+type StoredLayout = z.output<typeof layout>;
+/** As read: the bars of a "preliminary" wall are filled in, and marked. */
+export type MasonryStoredLayout = Omit<StoredLayout, "vertical"> & { readonly vertical?: { readonly size: number; readonly spacingIn: number; readonly coverIn: number } | undefined; readonly preliminary: boolean };
+export const PRELIMINARY_BARS = { size: 5, spacingIn: 48, coverIn: 2 } as const;
+/** What to store from a layout that was read. */
+export function storedMasonryLayout(l: MasonryStoredLayout): StoredLayout {
+  const { preliminary, vertical, ...rest } = l;
+  return { ...rest, ...(preliminary ? { vertical: "preliminary" as const } : vertical ? { vertical } : {}) };
+}
 
 const perOpening = z.strictObject({ uniformPlf: z.number().finite().positive(), lateralSupportIn: inches.optional(), service: z.strictObject({ uniformPlf: z.number().finite().positive(), spanOver: z.number().finite().min(100).max(2000) }).optional() });
+export const MASONRY_SEPARATE = ["base", "top", "anchors", "movement_joints", "lateral"] as const;
+export type MasonrySeparateItem = (typeof MASONRY_SEPARATE)[number];
 const design = z.strictObject({
   method: z.literal("strength"),
   combination: words,
@@ -69,17 +90,23 @@ const design = z.strictObject({
   })).max(12).default([]),
   /** By opening id, or "*" for every opening. Factored, with the masonry over the opening. */
   lintels: z.record(z.string(), perOpening).default({}),
+  /** The strip each side of an opening that carries what lands on it: the width the engineer takes, clipped to the wall that is there. */
+  strips: z.strictObject({ widthIn: inches.min(8).max(144), source: words }).optional(),
+  /** Where something this can't work out is worked out: the calculation or drawing, in the engineer's words. */
+  separately: z.partialRecord(z.enum(MASONRY_SEPARATE), words).default({}),
   /** Who accepted this design for these loads, as the digest at the time. */
   acceptedFor: z.string().max(16).optional(),
+  /** Why it was accepted with something open. */
+  acceptedDespite: z.string().trim().min(10).max(300).optional(),
 });
 export type MasonryWallDesign = z.output<typeof design>;
 
-const LAYOUT: JsonField<MasonryStoredLayout> = {
-  key: "struct.masonry_layout", max: 3200, label: "Masonry layout", property: "Layout", schema: layout,
-  description: "JSON: { unit: { nominalThicknessIn, faceShellIn, webIn, densityPcf?, maker?, source, status }, bearing (bearing | non_bearing), grout (solid | partial), vertical?, jambCells?, bondBeams?, lintel?, openings?, supportId?, dowels?, aboveId?, anchors?, lapIn?, longestBarFt?, groutPcf?, wastePct? }. The engineer states every size.",
+const LAYOUT: JsonField<StoredLayout> = {
+  key: "struct.masonry_layout", max: 4800, label: "Masonry layout", property: "Layout", schema: layout,
+  description: "JSON: { unit: { nominalThicknessIn, faceShellIn, webIn, densityPcf?, maker?, source, status }, bearing (bearing | non_bearing), grout (solid | partial), vertical?, jambCells?, bondBeams?, beamHooks?, cornerBars?, junctions?, lintel?, openings?, supportId?, dowels?, aboveId?, anchors?, lapIn?, longestBarFt?, groutPcf?, wastePct? }. The engineer states every size.",
 };
 const DESIGN: JsonField<MasonryWallDesign> = {
-  key: "struct.masonry_design", max: 3200, label: "Masonry loads", property: "DesignLoads", schema: design,
+  key: "struct.masonry_design", max: 4800, label: "Masonry loads", property: "DesignLoads", schema: design,
   description: "JSON: the material strengths and factored loads the wall is checked for, each with its source. A load left out is reported as not checked.",
 };
 
@@ -95,13 +122,20 @@ export const isMasonryWall = (el: BimElement | undefined): boolean => el?.kind =
 
 export interface MasonryWallSettings { readonly wallId: string | null; readonly layout: MasonryStoredLayout | null; readonly design: MasonryWallDesign | null }
 
+const layoutOf = (l: StoredLayout | null | undefined): MasonryStoredLayout | null => {
+  if (!l) return null;
+  const { vertical, ...rest } = l;
+  const preliminary = vertical === "preliminary";
+  return { ...rest, preliminary, ...(preliminary ? { vertical: PRELIMINARY_BARS } : vertical ? { vertical } : {}) };
+};
+
 const memo = new WeakMap<BimElement, { settings: MasonryWallSettings; problems: readonly string[] }>();
 export function readMasonryWallSettings(el: BimElement): { readonly settings: MasonryWallSettings; readonly problems: readonly string[] } {
   const hit = memo.get(el);
   if (hit) return hit;
   const problems: string[] = [];
   const raw = el.kind === "component" ? el.values?.[MASONRY_WALL_ID_KEY] : undefined;
-  const out = { settings: { wallId: typeof raw === "string" && raw.trim() ? raw.trim() : null, layout: readJson(el, LAYOUT, problems) ?? null, design: readJson(el, DESIGN, problems) ?? null }, problems };
+  const out = { settings: { wallId: typeof raw === "string" && raw.trim() ? raw.trim() : null, layout: layoutOf(readJson(el, LAYOUT, problems)), design: readJson(el, DESIGN, problems) ?? null }, problems };
   memo.set(el, out);
   return out;
 }
@@ -129,13 +163,16 @@ export function masonryGuestValues(el: BimElement, elements: Readonly<Record<str
   const { wallId, layout: l } = readMasonryWallSettings(el).settings;
   const wall = wallId ? elements[wallId] : undefined;
   if (!l || wall?.kind !== "wall") return {};
-  const { unit: { maker: _m, productId: _p, revision: _r, densityPcf: _d, ...unit }, anchors, supportId, aboveId, openings, groutPcf: _g, wastePct: _w, ...rest } = l;
+  const { unit: { maker: _m, productId: _p, revision: _r, densityPcf: _d, ...unit }, anchors, supportId, aboveId, openings, junctions, lintel: every, groutPcf: _g, wastePct: _w, ...rest } = storedMasonryLayout(l);
+  // A precast lintel keeps its size, and none of its maker's words or strength.
+  const bare = (p: NonNullable<typeof every>): NonNullable<typeof every> => (p.type === "precast" ? { type: "precast", courses: p.courses, bearingIn: p.bearingIn, product: UNSHARED, source: UNSHARED } : p);
   // Ids only of records that are there: a stored one could hold any words.
   const known = (id: string | undefined) => id !== undefined && elements[id] !== undefined;
-  const mine = Object.entries(openings).filter(([id]) => { const o = elements[id]; return o?.kind === "opening" && o.hostId === wall.id; });
+  const mine = Object.entries(openings).filter(([id]) => { const o = elements[id]; return o?.kind === "opening" && o.hostId === wall.id; }).map(([id, v]): [string, StoredLayout["openings"][string]] => [id, { ...v, ...(v.lintel ? { lintel: bare(v.lintel) } : {}) }]);
   const out: Record<string, string | null> = { [MASONRY_WALL_ID_KEY]: wall.id };
   const refused = writeJson(LAYOUT, {
-    ...rest, unit: { ...unit, source: UNSHARED }, openings: Object.fromEntries(mine),
+    ...rest, unit: { ...unit, source: UNSHARED }, openings: Object.fromEntries(mine), ...(every ? { lintel: bare(every) } : {}),
+    junctions: Object.fromEntries(Object.entries(junctions).filter(([id]) => known(id)).map(([id, j]) => [id, { how: j.how, detail: UNSHARED }])),
     ...(anchors ? { anchors: { ...anchors, source: UNSHARED } } : {}), ...(known(supportId) ? { supportId } : {}), ...(known(aboveId) ? { aboveId } : {}),
   }, out);
   return refused ? {} : Object.fromEntries(Object.entries(out).flatMap(([k, v]) => (v === null ? [] : [[k, v]])));

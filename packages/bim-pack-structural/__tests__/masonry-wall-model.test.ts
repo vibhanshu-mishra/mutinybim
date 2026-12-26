@@ -6,12 +6,14 @@
  * pieces, support is read and never assumed, and corners don't lap.
  */
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
-import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE, withUpgradePolicy, type ModelState, type Revision } from "@permitzip/bim-kernel";
+import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE, playCopy, withUpgradePolicy, type ModelState, type Revision } from "@permitzip/bim-kernel";
+import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
+import { masonrySolids, masonryWallOf } from "@permitzip/bim-pack-structural";
 import { building, checks, defineScript, routes, runScript, sliceModel, structural, units, type ClashReport, type MasonryWallInfo, type MasonryWallSpec, type ScriptContext, type ScriptOutput } from "@permitzip/bim-script";
 
 installFirstPartyAddOns();
 
-const FEATURES: string[] = [ELEMENTS_CREATE_FEATURE, ELEMENTS_CORE_FEATURE, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE];
+const FEATURES: string[] = [ELEMENTS_CREATE_FEATURE, ELEMENTS_CORE_FEATURE, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE, "graph:determinations"];
 const { ft, in: inch } = units;
 const empty = (): ModelState => ({ modelId: "masonry-wall", revision: 0 as Revision, elements: {}, connections: [], settings: DEFAULT_SETTINGS });
 
@@ -187,5 +189,53 @@ describe("masonry walls in a model", () => {
     const hits = (n: string) => (report<ClashReport>(output, n).findings ?? []).filter((f) => f.elementIds.includes(base.a)).length;
     expect(hits("before")).toBe(0);
     expect(hits("duct")).toBeGreaterThan(0);
+  });
+
+  it("carries bond beams round a corner, counts them there in shear, and clashes with nothing", async () => {
+    const design: MasonryWallSpec["design"] = {
+      method: "strength", combination: "SAMPLE: 0.9D + 1.0W", loadSource: "SAMPLE", material: { fmPsi: 2000, fyPsi: 60_000, source: "SAMPLE" },
+      segments: [{ name: "corner", fromIn: 0, toIn: 48, axialLb: 4000, shearLb: 3000, momentLbFt: 9000, type: "ordinary" }],
+    };
+    const beams = [40, 80, 120].map((at) => ({ at, bars: { size: 5, count: 2 } }));
+    const shape = { bondBeams: beams, cornerBars: { legIn: 30 }, lapIn: 24 };
+    const base = await corner();
+    const both = async (more: Partial<MasonryWallSpec["layout"]>) => run(base.model, (ctx) => {
+      structural.masonryWall(ctx, { wallId: base.south, layout: { ...LAYOUT, supportId: base.footing, ...shape, ...more }, design });
+      structural.masonryWall(ctx, { wallId: base.west, layout: { ...LAYOUT, ...shape, ...more } });
+      ctx.report("clash", checks.clashReport(ctx, { scope: "all", types: ["hard"], detail: "full", maxFindings: 100 }));
+      ctx.edit({
+        type: "record_determination", determinationId: "det-tms", subject: { kind: "model" }, key: "code_of_record.structural.tms402", title: "TMS 402-16", value: "TMS 402-16",
+        inputs: [{ key: "instrument", value: "TMS 402" }, { key: "edition", value: "2016" }, { key: "source_reference", value: "SAMPLE" }], reasoning: "SAMPLE", decidedBy: "Test", decidedAt: "2026-12-26T00:00:00Z", edition: "2016", confidence: "high",
+      } as Parameters<ScriptContext["edit"]>[0]);
+    });
+    const { model, output } = await both({});
+    const [a, b] = [await read(model, base.a), await read(model, base.b)];
+    // Three beams of two bars, laid by one of the two walls.
+    expect([a, b].map((r) => r.bars.filter((x) => x.role === "corner_bar").length).sort()).toEqual([0, 6]);
+    const seg = (r: MasonryWallInfo) => r.design.find((d) => d.target.startsWith("Segment"))!.checks.find((c) => c.key === "horizontal_spacing");
+    // Bars at 36, 76 and 116 in.
+    expect(seg(a)?.demand).toBe(40);
+    expect((report<ClashReport>(output, "clash").findings ?? []).filter((f) => f.elementIds.includes(base.a))).toEqual([]);
+    // Without them one beam in the south wall's end stops short of the corner on the west wall's courses.
+    const plain = await read((await both({ cornerBars: undefined })).model, base.a);
+    expect(codes(plain)).toContain("corner-bars");
+    expect(seg(plain)?.demand ?? Infinity).toBeGreaterThanOrEqual(40);
+    // A beam only one wall has is reported until somebody says how it is tied.
+    const odd = await run(model, (ctx) => { structural.masonryWall(ctx, { wallId: base.west, layout: { ...LAYOUT, ...shape, bondBeams: beams.slice(1) } }); });
+    expect(codes(await read(odd.model, base.a))).toContain("corner-beams");
+    const said = await run(odd.model, (ctx) => { structural.masonryWall(ctx, { wallId: base.south, layout: { ...LAYOUT, supportId: base.footing, ...shape, junctions: { [base.west]: { how: "tied", detail: "Detail 5" } } } }); });
+    expect(codes(await read(said.model, base.a))).not.toContain("corner-beams");
+  });
+
+  it("gives a guest the same masonry and none of its words", async () => {
+    const base = await corner({ vertical: "preliminary", junctions: { "no-such-wall": { how: "tied", detail: "SECRET detail" } } });
+    const priced = await run(base.model, (ctx) => {
+      structural.masonryWall(ctx, { wallId: base.south, layout: { ...LAYOUT, supportId: base.footing, vertical: "preliminary", junctions: { [base.west]: { how: "tied", detail: "SECRET detail" } }, openings: { [base.window]: { lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "SECRET lintel", source: "SECRET sheet", capacityPlf: 4321, weightPlf: 61 } } } } });
+    });
+    const guest = withModelStatePacks(priced.model, () => playCopy(priced.model)).model;
+    expect(JSON.stringify(guest.elements[base.a])).not.toMatch(/SECRET|4321/);
+    const solids = (m: ModelState) => masonrySolids(masonryWallOf(m.elements, m.elements[base.a]!)!);
+    expect(solids(guest).length).toBeGreaterThan(500);
+    expect(solids(guest)).toEqual(solids(priced.model));
   });
 });

@@ -221,7 +221,15 @@ export const masonryShearWallSchema = z.strictObject({
   heightFt: pos.max(60),
   /** Vertical bars from one end of the segment, each in its grouted cell. */
   bars: z.array(z.strictObject({ atIn: non, size: barSizeSchema })).min(1).max(150),
-  horizontal: z.strictObject({ size: barSizeSchema, count: z.number().int().min(1).max(2).default(1), spacingIn: pos.min(8).max(120) }).optional(),
+  horizontal: z.strictObject({
+    size: barSizeSchema, count: z.number().int().min(1).max(2).default(1),
+    /** The greatest height with no bar in it, from the base to the top of the wall. Not the spacing of the bars that are there. */
+    spacingIn: pos.min(4).max(720),
+    /** From the highest bar to the top of the wall. */
+    fromTopIn: non.optional(),
+    /** Hooked round the end bars, or turned into a crossing wall and developed there. Left out: not stated. */
+    hooked: z.boolean().optional(),
+  }).optional(),
   /** Factored, on the whole segment, at its base. */
   axialLb: non, shearLb: pos, momentLbFt: non,
   /** Axial load for the most-reinforcement limit, D + 0.75L + 0.525QE. */
@@ -300,12 +308,30 @@ export function checkMasonryShearWall(i: MasonryShearWallParsed): MasonryResult 
   const gammaG = i.grout === "solid" ? 1 : 0.75;
   const vnm = (4 - 1.75 * mv) * an * root + 0.25 * i.axialLb;
   const hBar = i.horizontal ? rebarOf(i.horizontal.size) : null;
-  const vns = i.horizontal && hBar ? (0.5 * (hBar.areaIn2 * i.horizontal.count) * m.fyPsi * dv) / i.horizontal.spacingIn : 0;
+  // A crack at 45 degrees rises by the segment's length. Bars further apart than that can miss it, so they count for nothing.
+  const crossed = i.horizontal !== undefined && i.horizontal.spacingIn <= lw + 1e-6;
+  const vns = i.horizontal && hBar && crossed ? (0.5 * (hBar.areaIn2 * i.horizontal.count) * m.fyPsi * dv) / i.horizontal.spacingIn : 0;
   const cap = (mv <= 0.25 ? 6 : mv >= 1 ? 4 : 6 - ((mv - 0.25) / 0.75) * 2) * an * root * gammaG;
   const vn = Math.min((vnm + vns) * gammaG, cap);
   values["vnmLb"] = vnm; values["vnsLb"] = vns; values["vnLb"] = vn;
-  checks.push(upTo("shear", "In-plane shear", "strength", i.shearLb, PHI.shear * vn, "lbf", "9.3.4.1.2", `Masonry ${f0(vnm)} lb and horizontal bars ${f0(vns)} lb, times ${gammaG}, capped at ${f0(cap)} lb. Mu/(Vu dv) ${f2(ratio)}.`));
-  if (i.type === "special") checks.push(open("capacity_shear", "Shear at 1.25 times the bending strength", "strength", "lbf", "7.3.2.6.1.1", "Capacity design of special walls is not worked out here."));
+  checks.push(upTo("shear", "In-plane shear", "strength", i.shearLb, PHI.shear * vn, "lbf", "9.3.4.1.2", `Masonry ${f0(vnm)} lb and horizontal bars ${f0(vns)} lb, times ${gammaG}, capped at ${f0(cap)} lb. Mu/(Vu dv) ${f2(ratio)}.${i.horizontal && !crossed ? ` The horizontal bars leave ${f2(i.horizontal.spacingIn)} in of height with none, more than the segment is long, so they are not counted.` : ""}`));
+  // A bar that carries shear is hooked at its ends, 6.1.7.1. On a special wall every shear bar is, 7.3.2.6(d).
+  const alone = PHI.shear * Math.min(vnm * gammaG, cap);
+  if (vns > 0 && (i.type === "special" || i.shearLb > alone) && i.horizontal?.hooked !== true) {
+    checks.push({ ...open("shear_hooks", "Hooks on the shear bars", "detailing", "1", i.type === "special" ? "7.3.2.6(d)" : "6.1.7.1", i.horizontal?.hooked === false ? "The bars are counted in shear and end straight. Hook them round the end bars, or turn them into the crossing wall." : "The bars are counted in shear. State that they are hooked round the end bars, or turned into the crossing wall."), ...(i.horizontal?.hooked === false ? { status: "over" as const } : {}) });
+  }
+  if (i.type === "special") {
+    if (!a || !b || i.momentLbFt <= 0) checks.push(open("capacity_shear", "Shear at 1.25 times the bending strength", "strength", "lbf", "7.3.2.6.1.1", "State the moment that goes with the shear."));
+    else {
+      // The stronger end in compression gives the greater shear. Or the nominal strength is 2.5 times the shear applied.
+      const strong = Math.max(a.mn, b.mn) / 12;
+      const develop = (1.25 * strong * i.shearLb) / i.momentLbFt;
+      const byCapacity = develop / (PHI.shear * vn), byCeiling = (2.5 * i.shearLb) / vn;
+      checks.push(byCapacity <= byCeiling
+        ? upTo("capacity_shear", "Shear at 1.25 times the bending strength", "strength", develop, PHI.shear * vn, "lbf", "7.3.2.6.1.1", `The shear that goes with 1.25 times a nominal moment of ${f0(strong)} lb-ft.`)
+        : upTo("capacity_shear", "Shear at 1.25 times the bending strength", "strength", 2.5 * i.shearLb, vn, "lbf", "7.3.2.6.1.1", `Nominal strength against 2.5 times the shear applied, the lesser of the two. Shear is then likely to govern how the wall fails.`));
+    }
+  }
 
   if (i.frictionMu === undefined) checks.push(open("sliding", "Sliding at the base", "strength", "lbf", "9.3.6.5", "State the coefficient of friction for the base as built."));
   else {
@@ -341,7 +367,10 @@ export function checkMasonryShearWall(i: MasonryShearWallParsed): MasonryResult 
   checks.push(upTo("least_vertical", "Vertical bars at least No. 4", "detailing", 0.2, Math.min(...bars.map((r) => r.bar.areaIn2)), "in2", "7.3.2.3.1", "The least bar area anywhere in the segment."));
   if (!i.horizontal || !hBar) checks.push(open("horizontal_spacing", "Horizontal bars for the wall type", "detailing", "in", at, "No horizontal bars are stated."));
   else {
-    checks.push(upTo("horizontal_spacing", "Horizontal bar spacing for the wall type", "detailing", i.horizontal.spacingIn, i.type === "special" ? most : 120, "in", at, "Bond beam bars."));
+    checks.push(upTo("horizontal_spacing", "Horizontal bar spacing for the wall type", "detailing", i.horizontal.spacingIn, i.type === "special" ? most : 120, "in", at, "The greatest height with no bar, base and top of the wall included."));
+    checks.push(upTo("least_horizontal", "Horizontal bars at least 0.2 in2", "detailing", 0.2, hBar.areaIn2 * i.horizontal.count, "in2", "7.3.2.3.1", "Bars in one bond beam."));
+    checks.push(i.horizontal.fromTopIn === undefined ? open("top_bar", "A horizontal bar near the top of the wall", "detailing", "in", "7.3.2.3.1", "State how far the highest bar is from the top of the wall.")
+      : upTo("top_bar", "A horizontal bar near the top of the wall", "detailing", i.horizontal.fromTopIn, 16, "in", "7.3.2.3.1", "Within 16 in of the top."));
     if (i.type === "special") {
       const rhoV = bars.reduce((sum, r) => sum + r.bar.areaIn2, 0) / (lw * t);
       const rhoH = (hBar.areaIn2 * i.horizontal.count) / (i.horizontal.spacingIn * t);
@@ -353,6 +382,37 @@ export function checkMasonryShearWall(i: MasonryShearWallParsed): MasonryResult 
   return done(checks, values);
 }
 
+/** A lintel's reaction on the masonry under it, 9.1.4 and 9.1.8. Only grouted cells are counted. */
+function bearingUnder(reactionLb: number, thicknessIn: number, bearingIn: number, groutedIn: number | undefined, fmPsi: number): MasonryCheck {
+  const long = Math.min(bearingIn, groutedIn ?? bearingIn);
+  if (long <= 0) return open("bearing", "Bearing under each end", "strength", "psi", "9.1.4 and 9.1.8", "No cell under the lintel's ends is grouted. Bearing on hollow units is not covered.");
+  return upTo("bearing", "Bearing under each end", "strength", reactionLb / (thicknessIn * long), PHI.bearing * 0.8 * fmPsi, "psi", "9.1.4 and 9.1.8", `Spread evenly over ${f2(long)} in of grouted masonry.`);
+}
+
+export interface PrecastLintelInput { readonly unit: z.output<typeof masonryUnitSchema>; readonly material: MasonryMaterial; readonly clearSpanIn: number; readonly bearingIn: number; readonly groutedBearingIn?: number; readonly uniformPlf: number; /** Factored, for this span and bearing, as its maker states it. */ readonly capacityPlf?: number | undefined; readonly source: string }
+/** A precast lintel: its own strength is its maker's to state, and only its bearing is worked out here. */
+export function checkPrecastLintel(i: PrecastLintelInput): MasonryResult {
+  const reaction = (i.uniformPlf / 12) * (i.clearSpanIn / 2 + i.bearingIn);
+  return done([
+    i.capacityPlf === undefined ? open("maker", "The maker's stated strength", "strength", "lbf", "9.3.4.2", `Not masonry, so not worked out here. State the factored load its maker allows on this span (${i.source}).`)
+      : { ...upTo("maker", "The maker's stated strength, lb per ft", "strength", i.uniformPlf, i.capacityPlf, "lbf", "9.3.4.2", `As stated: ${i.source}.`), clause: "Maker's data" },
+    bearingUnder(reaction, i.unit.nominalThicknessIn - 0.375, i.bearingIn, i.groutedBearingIn, i.material.fmPsi),
+    upTo("bearing_length", "Bearing length", "detailing", 4, i.bearingIn, "in", "5.2.1.3", "At least 4 in along the span."),
+  ], { reactionLb: reaction });
+}
+
+/** Dowels lapped with the wall's bars, 6.1.6.1.1. How they hold in what is underneath belongs to its concrete. */
+export function checkMasonryDowels(i: { readonly unit: z.output<typeof masonryUnitSchema>; readonly material: MasonryMaterial; readonly bar: number; readonly dowel: number; readonly projectIn: number }): MasonryResult | { readonly refused: string } {
+  const [bar, dowel] = [rebarOf(i.bar), rebarOf(i.dowel)];
+  if (!bar || !dowel) return { refused: `No. ${bar ? i.dowel : i.bar} is not a bar size.` };
+  const larger = dowel.diameterIn > bar.diameterIn ? dowel : bar;
+  const cover = (i.unit.nominalThicknessIn - 0.375 - larger.diameterIn) / 2;
+  return done([
+    upTo("dowel_lap", "Dowels: lap with the wall's bars", "detailing", masonryDevelopmentIn(larger, i.material.fyPsi, i.material.fmPsi, cover), i.projectIn, "in", "6.1.6.1.1", `Least lap by Eq. 6-1 for the larger bar with ${f2(cover)} in of cover, against the dowel's height over the base.`),
+    upTo("dowel_area", "Dowels: area against the bars they lap", "detailing", bar.areaIn2, dowel.areaIn2, "in2", "9.3.6.5", "So that sliding at the base can count the wall's bars on both sides of the joint."),
+  ], {});
+}
+
 export const masonryLintelSchema = z.strictObject({
   unit: masonryUnitSchema,
   material: masonryMaterialSchema,
@@ -362,6 +422,10 @@ export const masonryLintelSchema = z.strictObject({
   bearingIn: pos.max(48),
   /** Only where the bottom bars are lapped. Left out, they run in one piece. */
   lapIn: pos.max(120).optional(),
+  /** Bearing with grouted cells under it, where that is less than the bearing. */
+  groutedBearingIn: non.max(48).optional(),
+  /** A 180 degree standard hook on each end of every bar. */
+  hooked: z.boolean().optional(),
   /** Clear of the bars' ends to the end of the lintel. */
   endCoverIn: pos.max(12).default(2),
   /** Factored, on its length, with its own weight and the masonry over it. No arching is assumed. */
@@ -392,7 +456,7 @@ export function checkMasonryLintel(i: MasonryLintelParsed): MasonryResult | { re
   const checks: MasonryCheck[] = [upTo("flexure", "Bending", "strength", mu / 12, (PHI.flexure * mn) / 12, "lbf.ft", "9.3.4.2", `Simple span ${f2(span / 12)} ft (5.2.1.1), a ${f2(a)} in.`)];
   const vn = 2.25 * b * d * Math.sqrt(m.fmPsi);
   checks.push(upTo("shear", "Shear", "strength", vu, PHI.shear * vn, "lbf", "9.3.4.1.2", "At the face of the support, masonry alone with Mu/(Vu dv) taken as 1.0. Stirrups are not counted."));
-  checks.push(upTo("bearing", "Bearing under each end", "strength", reaction / (b * i.bearingIn), PHI.bearing * 0.8 * m.fmPsi, "psi", "9.1.4 and 9.1.8", `Spread evenly over ${i.bearingIn} in, solidly grouted below.`));
+  checks.push(bearingUnder(reaction, b, i.bearingIn, i.groutedBearingIn, m.fmPsi));
   const most = (0.64 * m.fmPsi * b * ((d * EMU) / (EMU + (1.5 * m.fyPsi) / ES))) / m.fyPsi;
   checks.push(upTo("max_steel", "Most flexural reinforcement", "strength", as, most, "in2", "9.3.3.2", "With the bars at 1.5 times their yield strain."));
   const ratio = mu / (PHI.flexure * mn);
@@ -414,6 +478,8 @@ export function checkMasonryLintel(i: MasonryLintelParsed): MasonryResult | { re
   checks.push(upTo("lateral", "Support of the compression face", "detailing", i.lateralSupportIn, Math.min(32 * b, (120 * b * b) / d), "in", "5.2.1.2", "The lesser of 32b and 120b2/d."));
   const cover = Math.min(h - d, b / 2) - bar.diameterIn / 2;
   checks.push(...barDetailing("Lintel bars", bar, i.unit, m, i.count, i.lapIn, cover).filter((x) => x.key !== "bar_area" && (x.key !== "lap" || i.lapIn !== undefined)));
-  checks.push(upTo("bar_development", "Lintel bars: length each side of midspan", "detailing", masonryDevelopmentIn(bar, m.fyPsi, m.fmPsi, cover), i.clearSpanIn / 2 + i.bearingIn - i.endCoverIn, "in", "6.1.5.1.1", `Straight bars with ${f2(cover)} in of cover, developed from the greatest moment to their ends. Hooks are not counted.`));
+  checks.push(upTo("bar_development", "Lintel bars: length each side of midspan", "detailing", masonryDevelopmentIn(bar, m.fyPsi, m.fmPsi, cover), i.clearSpanIn / 2 + i.bearingIn - i.endCoverIn + (i.hooked ? 13 * bar.diameterIn : 0), "in", i.hooked ? "6.1.5.1.1 and 6.1.5.1.3" : "6.1.5.1.1", `${i.hooked ? "Hooked bars, each hook counted as 13 bar diameters," : "Straight bars"} with ${f2(cover)} in of cover, developed from the greatest moment to their ends.`));
+  // A hook lying flat is 8 bar diameters across, and stays inside the shells.
+  if (i.hooked) checks.push(upTo("hook_fits", "Lintel hooks between the shells", "detailing", (bar.size <= 8 ? 8 : 10) * bar.diameterIn, cellSize(i.unit).acrossIn, "in", "6.1.8", "A flat 180 degree hook, outside to outside."));
   return done(checks, { spanIn: span, aIn: a, mnInLb: mn, reactionLb: reaction });
 }
