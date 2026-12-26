@@ -20022,7 +20022,7 @@ export default defineScript({
     const garden = wall([36, 0], [40, 0]);
     const lower = wall([40, 0], [46, 0]);
     wall([0, 10], [8, 10]);
-    const post = (label: string, x: number, y: number) => building.column(ctx, { level, at: at(x, y), width: inch(5.5), depth: inch(5.5), height: ft(9), material: "wood", label });
+    const post = (label: string, x: number, y: number) => building.column(ctx, { level, at: at(x, y), width: inch(5.5), depth: inch(5.5), height: ft(9), material: "wood", mark: label });
     const inner = post("Inside post", 28, 12);
     const porch = post("Porch post", 10, -8);
 
