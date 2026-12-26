@@ -7,7 +7,7 @@
  */
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
 import { buildViewScene, commandSchema, executeCommand, playCopy, updatePlayCopy, withUpgradePolicy, type BimElement, type Command, type ModelState } from "@permitzip/bim-kernel";
-import { cfsSolids, cfsWallFramingIndex, cfsWallOf, cfsWallValues, readCfsWallSettings, type CfsWallSettingsInput } from "@permitzip/bim-pack-structural";
+import { cfsSolids, cfsStrapSolids, cfsWallFramingIndex, cfsWallOf, cfsWallValues, readCfsWallSettings, type CfsWallSettingsInput } from "@permitzip/bim-pack-structural";
 import { createShowcaseDemoModel } from "../src/seed/showcase";
 import { STEEL_FRAMING_IDS } from "../src/seed/showcase-steel-framing";
 
@@ -79,7 +79,7 @@ it("draws the same plan", () => {
 
 it("sends the drawn dimensions and nothing else of the products, loads or checks", () => {
   const el = sent(made);
-  expect(Object.keys(el.values ?? {}).filter((k) => !/^struct\.(cfs_wall_id|cfs_layout(_\d+)?|cfs_shapes(_\d+)?)$/.test(k))).toEqual([]);
+  expect(Object.keys(el.values ?? {}).filter((k) => !/^struct\.(cfs_wall_id|cfs_layout(_\d+)?|cfs_shapes(_\d+)?|cfs_drawing_only)$/.test(k))).toEqual([]);
   const s = shapes(made) as Record<string, Record<string, number>>;
   expect(Object.keys(s).sort()).toEqual(PRODUCTS.map((p) => p.designation).sort());
   for (const d of Object.values(s)) expect(Object.keys(d).filter((k) => !["webIn", "flangeIn", "lipIn", "radiusIn", "thicknessIn"].includes(k))).toEqual([]);
@@ -97,13 +97,22 @@ it("sends no size that isn't drawn", () => {
   expect(shapes(set(showcase, { products: [product(layout.stud, { webIn: 6, flangeIn: 1.625, lipIn: 0.5 })] }))).toBeNull();
   expect(shapes(set(showcase, { products: [product("362S200-68", { flangeIn: 1.9 })] }))).toBeNull();
   // A header's or a track's bend radius draws nothing, and a track is laid as deep as its stud.
-  expect(shapes(set(showcase, { products: [product(layout.track, { webIn: 5.9, radiusIn: 0.2 })] }))).toBeNull();
+  expect(shapes(set(showcase, { products: [product(layout.track, { webIn: 6.05, radiusIn: 0.2 })] }))).toBeNull();
   expect(shapes(set(showcase, { products: [product(layout.header!, { radiusIn: 0.3 })] }))).toBeNull();
   // A stud's limits its punchouts, and only then goes.
   const radius = [product(layout.stud, { radiusIn: 0.12 })];
   expect(shapes(set(showcase, { products: radius }))).toEqual({ [layout.stud]: { radiusIn: 0.12 } });
   const { punchouts: _, bridging: __, ...solid } = layout;
   expect(shapes(set(showcase, { layout: solid, products: radius }))).toBeNull();
+});
+
+it("sends a track's web only where the pair wouldn't be framed without it, and nothing where it doesn't fit", () => {
+  // 0.4 in under the designation's 6 in: matched to each other, and to nothing generic.
+  const pair = set(showcase, { products: [product(layout.stud, { webIn: 5.6 }), product(layout.track, { webIn: 5.6 })] });
+  expect(shapes(pair)).toEqual({ [layout.stud]: { webIn: 5.6 }, [layout.track]: { webIn: 5.6 } });
+  expect(at(guestOf(pair))).toEqual(at(pair));
+  const misfit = set(showcase, { products: [product(layout.track, { webIn: 5.9 })] });
+  expect([at(misfit).boxes, at(guestOf(misfit)).boxes, shapes(misfit)]).toEqual([[], [], null]);
 });
 
 it("lays nothing where a product's bends leave no flat web for the punchouts, as for the host", () => {
@@ -155,4 +164,38 @@ it("ignores sent sizes beside products or loads, so a set never draws one size a
   const el = made.elements[south] as BimElement & { values: Record<string, unknown> };
   const forged = { ...el, values: { ...el.values, "struct.cfs_shapes": JSON.stringify({ [layout.stud]: { flangeIn: 3 } }) } } as BimElement;
   expect(readCfsWallSettings(forged).settings.shapes).toEqual({});
+});
+
+describe("bracing panels", () => {
+  const systems: NonNullable<CfsWallSettingsInput["systems"]> = { panels: [{
+    kind: "strap", name: "SECRETPANEL", fromMm: 0, toMm: 1240, shearLb: 4321, combination: "SECRETCOMBO", loadSource: "SECRETSOURCE", basis: "other", strap: { widthIn: 3, thicknessIn: 0.0451, fyKsi: 33, fuKsi: 45, faces: 2, source: "SECRETSOURCE" },
+    chord: { count: 1, gravityLb: 987, leastGravityLb: 654, lyIn: 48, ltIn: 48, bracingSource: "SECRETSOURCE" }, holdDown: { availableLb: 8765, stretchIn: 0.1, source: "SECRETSOURCE" },
+  }] };
+  const m = set(showcase, { systems });
+  const straps = (x: ModelState) => withModelStatePacks(x, () => cfsStrapSolids(cfsWallOf(x.elements, x.elements[south]!, "imperial")!));
+  it("draws a guest the same straps, and sends where they are and nothing of what they carry", () => {
+    expect(straps(m)).toHaveLength(4);
+    expect(straps(guestOf(m))).toEqual(straps(m));
+    expect(JSON.stringify(guestOf(m))).not.toMatch(/SECRET|shearLb|holdDown|cfs_systems/);
+    expect(JSON.stringify(sent(m))).not.toMatch(/4321|987|654|8765/);
+    // S-615's own bay is on one face. A wall with no bay has none.
+    expect([straps(guestOf(showcase)).length, straps(guestOf(set(showcase, { systems: undefined }))).length]).toEqual([2, 0]);
+  });
+  it("runs each strap from one end of the bay to the other, whole between the tracks", () => {
+    const read = withModelStatePacks(m, () => cfsWallOf(m.elements, m.elements[south]!, "imperial")!);
+    const [low, high] = [read.baseMm + Math.min(...read.members.map((x) => x.z0)), read.baseMm + Math.max(...read.members.map((x) => x.z1))];
+    for (const s of straps(m)) {
+      const z = (base: number, p: { x: number; y: number }) => base + s.tilt0.rise.x * (p.x - s.tilt0.at.x) + s.tilt0.rise.y * (p.y - s.tilt0.at.y);
+      expect(Math.min(...s.outline.map((p) => z(s.z0, p)))).toBeCloseTo(low, 3);
+      expect(Math.max(...s.outline.map((p) => z(s.z1, p)))).toBeCloseTo(high, 3);
+    }
+  });
+});
+
+it("tells a guest the loads and checks are not shared, never that there are none", () => {
+  const said = (x: ModelState) => withModelStatePacks(x, () => { const r = cfsWallOf(x.elements, x.elements[south]!, "imperial")!; return [...r.unresolved, ...r.findings.map((f) => f.message)].join(" "); });
+  expect(said(guestOf(showcase))).toMatch(/shares the drawing only/);
+  expect(said(guestOf(showcase))).not.toMatch(/No loads are stated|no loads are stated/);
+  expect(said(showcase)).not.toMatch(/shares the drawing only/);
+  expect(said(set(showcase, { design: undefined }))).toMatch(/No loads are stated/);
 });

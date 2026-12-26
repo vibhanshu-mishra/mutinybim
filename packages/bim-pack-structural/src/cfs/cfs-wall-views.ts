@@ -7,8 +7,8 @@ import { selectedProduct } from "./cfs-catalog";
 import { cfsGross } from "./cfs-section";
 import { cfsFasteners } from "./cfs-fasteners";
 import { CFS_NOT_CHECKED } from "./cfs-calcs";
-import { cfsSolids, cfsWallOf, type CfsWallRead } from "./cfs-wall-from-model";
-import { cfsCutList } from "./cfs-wall-members";
+import { cfsSolids, cfsStrapPieces, cfsStrapSolids, cfsWallOf, type CfsWallRead } from "./cfs-wall-from-model";
+import { cfsCutList, type CfsCutRow } from "./cfs-wall-members";
 import { CFS_GUEST_KEYS, CFS_WALL_CLASS, cfsGuestValues, drawnSection, isCfsWall } from "./cfs-wall-settings";
 
 /**
@@ -22,7 +22,11 @@ export const CFS_WALL_BODY: ClassSolidsRow = {
   solids(el, ctx) {
     const read = cfsWallOf(ctx.elements, el);
     const shapes = read ? cfsSolids(read) : [];
-    return shapes.map((s): ClassSolidPart => ({ shape: { form: "prism", category: "structure", role: "architecture", outline: [...s.outline], z0: ctx.floorMm + s.z0, z1: ctx.floorMm + s.z1 } }));
+    const straps = read ? cfsStrapSolids(read) : [];
+    return [
+      ...shapes.map((s): ClassSolidPart => ({ shape: { form: "prism", category: "structure", role: "architecture", outline: [...s.outline], z0: ctx.floorMm + s.z0, z1: ctx.floorMm + s.z1 } })),
+      ...straps.map((s): ClassSolidPart => ({ shape: { form: "prisms", category: "structure", role: "architecture", blocks: [{ outline: [...s.outline], z0: ctx.floorMm + s.z0, z1: ctx.floorMm + s.z1, tilt0: s.tilt0, tilt1: s.tilt1 }] } })),
+    ];
   },
 };
 
@@ -45,6 +49,13 @@ export const CFS_WALL_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
         out.push({ form: "polyline", points: [at(open, m.v0 + lip), at(open, m.v0), at(back, m.v0), at(back, m.v1), at(open, m.v1), at(open, m.v1 - lip)], closed: false, pen: "cut" });
       }
     }
+    // A braced panel: a line along its face, and a mark across each end where a hold-down stands.
+    const track = read.members.find((m) => m.role === "bottom_track");
+    for (const p of track ? read.panels : []) {
+      const v = (track?.v1 ?? 0) + 40;
+      out.push({ form: "polyline", points: [read.toPlan(p.fromMm, v), read.toPlan(p.toMm, v)], closed: false, pen: "cut" });
+      for (const u of [p.fromMm, p.toMm]) out.push({ form: "polyline", points: [read.toPlan(u, v - 30), read.toPlan(u, v + 30)], closed: false, pen: "cut" });
+    }
     return out;
   },
 };
@@ -57,7 +68,7 @@ export const CFS_WALL_PLAY_VALUES: PlayValuesRow = {
 
 export interface CfsTakeoffRow { readonly designation: string; readonly pieces: number; readonly lengthMm: number; readonly weightLb: number | null }
 
-/** Pieces, length and weight of each designation. Net lengths: no stock length, waste or fasteners. */
+/** Pieces, length and weight of each designation. Net lengths, a diagonal strap's between the corners of its bay: no stock length, waste or fasteners. */
 export function cfsTakeoff(read: CfsWallRead): CfsTakeoffRow[] {
   const rows = new Map<string, CfsTakeoffRow>();
   for (const m of read.members) {
@@ -69,8 +80,16 @@ export function cfsTakeoff(read: CfsWallRead): CfsTakeoffRow[] {
       weightLb: perFt === null ? null : (was?.weightLb ?? 0) + (perFt * m.lengthMm) / 304.8,
     });
   }
+  for (const x of cfsStrapPieces(read)) {
+    const [was, length] = [rows.get(x.designation), x.count * x.lengthMm];
+    rows.set(x.designation, { designation: x.designation, pieces: (was?.pieces ?? 0) + x.count, lengthMm: (was?.lengthMm ?? 0) + length, weightLb: (was?.weightLb ?? 0) + (x.weightLbPerFt * length) / 304.8 });
+  }
   return [...rows.values()].sort((a, b) => a.designation.localeCompare(b.designation));
 }
+
+/** Every piece to cut, the diagonal straps last. */
+export const cfsWallCutList = (read: CfsWallRead): readonly (Omit<CfsCutRow, "role"> & { readonly role: string })[] =>
+  [...cfsCutList(read.members), ...cfsStrapPieces(read).map((x) => ({ designation: x.designation, role: "diagonal_strap", lengthMm: Math.round(x.lengthMm), count: x.count }))];
 
 export const CFS_SHEET_ID = "struct.cfs_wall_schedule";
 const pretty = (role: string) => role.replace(/_/g, " ");
@@ -94,7 +113,7 @@ export function cfsWallSheet(model: ModelState, request: CalcSheetBuildRequest):
     lookups: [], steps: [], checks: [],
     citations: [
       { section: "Section sizes", note: "Dimensions follow the designation, with the trade's usual lip and bend radius unless a maker's are entered." },
-      { section: "AISI S100-16 (2020) with S2-20; S240-15 B3.2.5, B3.4, C3.4.3", note: `${d ? `${d.method}, ${print(d.combination)}. ` : ""}Effective Width Method. Punchout effects are included where punchouts are stated.` },
+      { section: "AISI S100-16 (2020) with S2-20; S240-15 B1.2.3, B3.2.5, B3.3, B3.4, C3.4.3, B5; S400-15 E1 to E3, E6", note: `${d ? `${d.method}, ${print(d.combination)}. ` : ""}Effective Width Method. Punchout effects are included where punchouts are stated.` },
       { section: "Not covered", note: CFS_NOT_CHECKED },
     ],
     sections: [
@@ -106,8 +125,9 @@ export function cfsWallSheet(model: ModelState, request: CalcSheetBuildRequest):
         const worst = [...r.checks].sort((a, b) => (b.ratio ?? -1) - (a.ratio ?? -1))[0];
         return [print(r.target), r.designation, worst?.ratio != null ? worst.label : "-", worst?.ratio != null ? worst.ratio.toFixed(2) : "-", r.status === "ok" ? "OK" : r.status === "over" ? "OVER" : "NOT CHECKED"];
       }) : [["-", "-", "-", "-", "NO LOADS STATED"]] },
-      { title: "Settled elsewhere", headers: ["Item", "Where"], rows: read.items.length ? read.items.map((i) => [print(i.label), i.status === "stated" ? print(i.why) : "NOT STATED"]) : [["-", "-"]] },
-      { title: "Cut list", headers: ["Section", "Use", "Length", "Pieces"], rows: cfsCutList(read.members).map((c) => [print(c.designation), pretty(c.role), say(c.lengthMm), String(c.count)]) },
+      ...(read.panels.length ? [{ title: "Braced panels", headers: ["Panel", "From", "To", "Made of", "Shear", "Hold-down each end", "Result"], rows: read.panels.map((p) => [print(p.name), say(p.fromMm), say(p.toMm), print(p.made), `${Math.round(p.shearLb)} lb`, p.holdDownLb === null ? "-" : `${Math.round(p.holdDownLb)} lb`, p.status === "ok" ? "OK" : p.status === "over" ? "OVER" : "NOT CHECKED"]) }] : []),
+      { title: "Items beyond the members", headers: ["Item", "Where it is settled"], rows: read.items.length ? read.items.map((i) => [print(i.label), i.status === "worked_out" ? `Worked out here: ${i.why}` : i.status === "stated" ? `Stated elsewhere: ${print(i.why)}` : "NOT SETTLED"]) : [["-", "-"]] },
+      { title: "Cut list", headers: ["Section", "Use", "Length", "Pieces"], rows: cfsWallCutList(read).map((c) => [print(c.designation), pretty(c.role), say(c.lengthMm), String(c.count)]) },
       { title: "Takeoff (net)", headers: ["Section", "Pieces", "Total length", "Weight"], rows: cfsTakeoff(read).map((r) => [print(r.designation), String(r.pieces), say(r.lengthMm), r.weightLb === null ? "-" : `${Math.round(r.weightLb)} lb`]) },
       ...(screws.rows.length ? [{ title: "Screws (a count, not a connection check)", headers: ["Use", "Screw", "Net", "To order"], rows: screws.rows.map((r) => [print(r.use), print(r.screw), String(r.net), String(r.order)]) }] : []),
       { title: "Open items", headers: ["Severity", "Item"], rows: read.findings.length ? [...read.findings.slice(0, 30).map((f) => [f.severity, print(f.message)]), ...(read.findings.length > 30 ? [["-", `AND ${read.findings.length - 30} MORE`]] : [])] : [["-", "none"]] },

@@ -5,6 +5,7 @@ import { checkCfsMember, type CfsCheck, type CfsEnd, type CfsMemberParsed, type 
 import { cfsGross } from "./cfs-section";
 import type { CfsWallMember, CfsWallRole } from "./cfs-wall-members";
 import type { CfsWallDesign, CfsWallSettings } from "./cfs-wall-settings";
+import { designCfsSystems, type CfsPanel } from "./cfs-wall-systems";
 
 /**
  * What of a steel wall is checked, and what isn't. Every member the wall frames
@@ -43,8 +44,9 @@ export type CfsSeparateItem = "connections" | "anchorage" | "top_track" | "openi
 export interface CfsOpenItem {
   readonly item: CfsSeparateItem;
   readonly label: string;
-  readonly status: "stated" | "open";
-  /** The engineer's reference, or what is missing. */
+  /** `worked_out`: every check it needs was made here. `stated`: the engineer names where it is settled. */
+  readonly status: "worked_out" | "stated" | "open";
+  /** Which checks, the engineer's reference, or what is missing. */
   readonly why: string;
   readonly members: readonly string[];
 }
@@ -58,6 +60,7 @@ export interface CfsWallDesignRead {
   /** Whether the strength work is finished. Apart from whether the wall could be framed. */
   readonly engineering: "none" | "open" | "over" | "complete";
   readonly orphans: readonly string[];
+  readonly panels: readonly CfsPanel[];
 }
 
 const ITEMS: Readonly<Record<CfsSeparateItem, readonly [label: string, open: string, roles: readonly CfsWallRole[]]>> = {
@@ -127,7 +130,7 @@ function longestGap(z0: number, z1: number, rows: readonly number[]): number {
 }
 
 export function designCfsWall(
-  s: CfsWallSettings, members: readonly CfsWallMember[], openings: readonly FramingOpeningInput[], rowsMm: readonly number[], codeReason: string | null,
+  s: CfsWallSettings, members: readonly CfsWallMember[], openings: readonly FramingOpeningInput[], rowsMm: readonly number[], codeReason: string | null, size: { readonly lengthMm: number; readonly heightMm: number },
 ): CfsWallDesignRead {
   const d = s.design;
   const l = s.layout;
@@ -139,10 +142,10 @@ export function designCfsWall(
   const keysOf = (roles: readonly CfsWallRole[]) => members.filter((m) => roles.includes(m.role)).map((m) => m.key);
   const applies = (Object.keys(ITEMS) as CfsSeparateItem[]).filter((item) =>
     item === "header_ends" ? members.some((m) => m.role === "header") : item === "opening_track" ? keysOf(ITEMS.opening_track[2]).length > 0 : item === "top_track" ? l?.bearing === "bearing" || (l?.slipGapMm ?? 0) === 0 : true);
-  const items = members.length ? applies.map((item) => listed(item, keysOf(ITEMS[item][2]))) : [];
+  const items: CfsOpenItem[] = members.length ? applies.map((item) => listed(item, keysOf(ITEMS[item][2]))) : [];
   if (!d || !l || !members.length) {
     const coverage = members.map((m): CfsCoverage => { const i = items.find((x) => x.members.includes(m.key)); return { key: m.key, role: m.role, by: "item", where: i?.label ?? "no loads are stated" }; });
-    return { rows: [], items, coverage, engineering: "none", orphans: [] };
+    return { rows: [], items, coverage, engineering: "none", orphans: [], panels: [] };
   }
 
   const strength = (designation: string) => { const p = selectedProduct(s.products, designation); return { fyKsi: p?.fyKsi ?? d.fyKsi, fuKsi: p?.fuKsi ?? d.fuKsi, ...(p?.dimensions ? { dimensions: { ...p.dimensions, source: p.source } } : {}), materialSource: p ? `${p.maker}${p.productId ? ` ${p.productId}` : ""}, ${p.source}`.slice(0, 200) : d.materialSource }; };
@@ -235,6 +238,10 @@ export function designCfsWall(
   const source = (m: CfsWallMember) => (held.get(m.key)?.length ? `bridging: ${bracing?.source ?? ""}`.slice(0, 200) : "none counted: the whole member");
   const braces = (m: CfsWallMember) => ({ lyIn: unbraced(m) / IN, ltIn: unbraced(m) / IN, bracingSource: source(m) });
 
+  const systems = designCfsSystems({ settings: s, design: d, members, openings, ...size, uprights: loaded, unbracedMm: unbraced, codeReason });
+  // Worked out here beats said to be elsewhere: the numbers are this wall's own.
+  items.forEach((x, k) => { const where = systems.worked.get(x.item); if (where) items[k] = { ...x, status: "worked_out", why: where }; });
+
   // Members the engineer loads one by one.
   const alone = new Set<string>();
   for (const [key, load] of Object.entries(d.members)) {
@@ -272,7 +279,7 @@ export function designCfsWall(
     const none = "State the load along the wall over this opening.";
     const cripples = mine("cripple").filter((m) => !alone.has(m.key));
     const [over, under] = [cripples.filter((m) => m.key.includes("-cripple-t")), cripples.filter((m) => m.key.includes("-cripple-b"))];
-    row(`Header at ${name}`, header.designation, mine("header").map((m) => m.key), header.lengthMm, plf === undefined ? none : {
+    if (!systems.headers.has(o.id)) row(`Header at ${name}`, header.designation, mine("header").map((m) => m.key), header.lengthMm, plf === undefined ? none : {
       ...common, count: 2, lengthFt: spanFt, lyIn: header.lengthMm / IN, ltIn: header.lengthMm / IN, bracingSource: "none counted: each half on its own over the whole length", uniformPlf: plf,
       end: { kind: "bearing", lengthIn: (header.lengthMm - o.widthMm) / 2 / IN }, ...(over.length && plf > 0 && stud.ok ? { concentrated: { loadLb: (plf * l.spacingMm) / FT, lengthIn: stud.shape.flangeIn } } : {}),
       ...(served !== undefined && d.spanOver ? { service: { uniformPlf: served, spanOver: d.spanOver, source: d.loadSource } } : {}),
@@ -293,6 +300,8 @@ export function designCfsWall(
     short(`Cripples under ${name}`, under, 0, false);
   }
 
+  rows.push(...systems.rows.map((r): CfsDesignRow => ({ ...r, result: null, unbracedMm: null })));
+
   const inRow = new Map(rows.flatMap((r) => r.members.map((k): [string, string] => [k, r.target])));
   const coverage = members.map((m): CfsCoverage => {
     const target = inRow.get(m.key);
@@ -306,5 +315,5 @@ export function designCfsWall(
   if (missed.length) rows.push({ target: "Members with no check", designation: "-", members: missed.map((c) => c.key), result: null, checks: [], status: "not_checked", why: missed.map((c) => c.key).slice(0, 6).join(", "), unbracedMm: null });
   const engineering = rows.some((r) => r.status === "over") ? "over" : !rows.length || rows.some((r) => r.status !== "ok") || items.some((i) => i.status === "open") ? "open" : "complete";
   const orphans = [...Object.keys(d.members), ...(bracing?.anchored ?? []).filter((k) => k !== "*")].filter((k) => !known.has(k));
-  return { rows, items, coverage, engineering, orphans };
+  return { rows, items, coverage, engineering, orphans, panels: systems.panels };
 }
