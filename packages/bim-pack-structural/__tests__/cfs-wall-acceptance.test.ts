@@ -259,17 +259,18 @@ describe("accepting a steel wall", () => {
     expect(r.screws[1]!.net).toBe(132);
   });
 
-  it("holds makers' machines as unverified, and says which rows were read", () => {
+  it("holds makers' machines as unverified, each read from its maker's own page", () => {
     expect(new Set(CFS_ROLL_FORMERS.map((r) => r.maker)).size).toBe(4);
     for (const row of CFS_ROLL_FORMERS) {
       const rec = rollFormerRecord(row.id)!;
       expect(rec).toMatchObject({ status: "unverified" });
-      expect(rec.revision).toBe(row.read ? `the page as read ${row.read}` : "as transcribed 2026-08-23");
+      expect(rec.revision).toBe(`the page as read ${row.read}`);
       expect(canRoll("350S162-43", 33, rec).answer).toBe("unverified");
     }
     // Only two pages name a steel grade.
     expect(CFS_ROLL_FORMERS.filter((r) => r.maxFyKsi).map((r) => r.id)).toEqual(["howick-4200", "pinnacle-x80i"]);
-    expect(CFS_ROLL_FORMERS.filter((r) => !r.read).every((r) => r.maker === "FRAMECAD" || r.maker === "Scottsdale")).toBe(true);
+    const site = { FRAMECAD: "www.framecad.com", Howick: "www.howickltd.com", Scottsdale: "www.scottsdalesteelframes.com", Pinnacle: "pinnaclelgs.com" };
+    for (const r of CFS_ROLL_FORMERS) expect([r.id, r.read, new URL(r.url).host]).toEqual([r.id, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), site[r.maker]]);
     // Webs the pages list in inches stay in reach when somebody verifies the row.
     const verified = (id: string) => ({ ...rollFormerRecord(id)!, status: "verified" as const });
     for (const [id, stud] of [["howick-5600", "600S162-54"], ["howick-3200", "550S162-43"], ["pinnacle-x1-18ga", "362S162-43"], ["pinnacle-x1-14ga", "800S200-68"]] as const) expect(canRoll(stud, 50, verified(id)).answer).not.toBe("cannot");
