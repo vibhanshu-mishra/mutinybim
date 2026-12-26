@@ -2891,6 +2891,96 @@ export interface SteelWallInfo {
   readonly rolling: readonly { readonly designation: string; readonly answer: "can" | "cannot" | "unverified" | "unknown"; readonly reasons: readonly string[] }[];
   readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string }[];
 }
+export interface SteelFlatStrap { readonly widthIn: number; readonly mils: number; /** From the layout's low edge. */ readonly rowsMm: readonly number[] }
+export interface SteelFloorLayout {
+  /** A C-section such as 1000S162-54, and a track such as 1000T200-54. */
+  readonly joist: string; readonly rim: string; readonly spacingMm: number; /** The way the joists run. */ readonly directionDeg: number; readonly layoutFrom?: "min" | "max";
+  /** Walls whose tops are at the joists' underside, and beams there or flush with the joists' tops. */
+  readonly supports: readonly string[];
+  /** One joist over its interior supports, not one cut at each. */
+  readonly continuous?: boolean;
+  /** The plies are needed when the floor has a hole. */
+  readonly header?: string; readonly trimmer?: string; readonly headerPlies?: 1 | 2; readonly trimmerPlies?: 1 | 2; readonly pairs?: "back_to_back" | "box";
+  readonly openings?: Readonly<Record<string, { readonly headerPlies?: 1 | 2; readonly trimmerPlies?: 1 | 2 }>>;
+  /** A line of C-sections from (x, y), mm. postsMm from its start; postBaseMm is the height the posts stand at. */
+  readonly girders?: readonly { readonly id: string; readonly x: number; readonly y: number; readonly size: string; readonly plies: 1 | 2; readonly postsMm?: readonly number[]; readonly post?: string; readonly postPlies?: 1 | 2; readonly postBaseMm?: number }[];
+  readonly blockingAtSupports?: boolean; readonly blockingRowsMm?: readonly number[]; readonly bridging?: SteelFlatStrap;
+  /** By layout number, such as "5". */
+  readonly joists?: Readonly<Record<string, { readonly double?: boolean; readonly skip?: boolean }>>; readonly coating?: string;
+}
+export interface SteelRoofLayout {
+  readonly rafter: string; readonly spacingMm: number; readonly layoutFrom?: "min" | "max"; readonly supports: readonly string[];
+  readonly header?: string; readonly trimmer?: string; readonly headerPlies?: 1 | 2; readonly trimmerPlies?: 1 | 2; readonly pairs?: "back_to_back" | "box";
+  readonly openings?: Readonly<Record<string, { readonly headerPlies?: 1 | 2; readonly trimmerPlies?: 1 | 2 }>>;
+  /** Needed by hip roofs. */
+  readonly hip?: { readonly size: string; readonly plies: 1 | 2 };
+  /** A ridge that carries the rafters: needed by gables. */
+  readonly ridge?: { readonly size: string; readonly plies: 1 | 2; readonly postsMm?: readonly number[]; readonly post?: string; readonly postPlies?: 1 | 2; readonly postBaseMm?: number };
+  readonly blockingAtSupports?: boolean; readonly bridging?: SteelFlatStrap;
+  readonly rafters?: Readonly<Record<string, { readonly double?: boolean; readonly skip?: boolean }>>; readonly coating?: string;
+}
+/** What holds each flange, and how far apart in inches, or "held" for something along all of it. */
+export interface SteelDeckBracing { readonly topIn?: number | "held"; readonly bottomIn?: number | "held"; /** The free end past the last support can't move sideways or twist. */ readonly freeEndHeld?: boolean; readonly source: string }
+export type SteelDeckConnection = "seat" | "joist_beam" | "tail_header" | "header_trimmer" | "girder_seat" | "rafter_wall" | "rafter_ridge" | "rafter_hip" | "hip_wall" | "hip_ridge" | "post_ends";
+export type SteelDeckItem = "edges" | "supports" | "diaphragm" | "built_up" | "uplift" | "other_loads" | "vibration";
+export interface SteelDeckDesign {
+  readonly method: "ASD" | "LRFD"; readonly combination: string; readonly loadSource: string; readonly fyKsi: number; readonly fuKsi: number; readonly materialSource: string;
+  /** On plan, in the stated combination: what is always there, and what may sit on any spans. */
+  readonly steadyPsf: number; readonly patternPsf: number;
+  readonly service?: { readonly steadyPsf?: number; readonly patternPsf: number; readonly spanOver: number; readonly source: string };
+  /** Roofs: the net load off the roof, square to it, in its own combination. */
+  readonly uplift?: { readonly netPsf: number; readonly combination: string; readonly source: string };
+  /** bracing: joists, rafters and trimmers. carrierBracing: headers, girders, hips and the ridge. */
+  readonly bracing?: SteelDeckBracing; readonly carrierBracing?: SteelDeckBracing;
+  /** Available strength of one joint by the stated method, from its own calculation or its maker's document. */
+  readonly connections?: Readonly<Partial<Record<SteelDeckConnection, { readonly availableLb: number; readonly upliftLb?: number; readonly source: string }>>>;
+  /** Loads on one member besides the floor's or roof's own, by its beam key. */
+  readonly members?: Readonly<Record<string, { readonly uniformPlf?: number; readonly points?: readonly { readonly atMm: number; readonly loadLb: number }[]; readonly source: string }>>;
+  /** Where each thing this doesn't work out is worked out instead. */
+  readonly separately?: Readonly<Partial<Record<SteelDeckItem, string>>>;
+}
+export interface SteelFloorSpec {
+  /** The floor to frame. Its underside is the top of the joists. */
+  readonly floor: string; readonly layout: SteelFloorLayout;
+  /** Without it nothing is checked. */
+  readonly design?: SteelDeckDesign; readonly products?: readonly SteelProduct[]; readonly rollFormer?: SteelRollFormer; /** Change this set; leave out to create one. */ readonly id?: string;
+}
+export interface SteelRoofSpec {
+  /** The roof to frame. The underside of its deck is the top of the rafters. */
+  readonly roof: string; readonly layout: SteelRoofLayout; readonly design?: SteelDeckDesign; readonly products?: readonly SteelProduct[]; readonly rollFormer?: SteelRollFormer; readonly id?: string;
+}
+export interface SteelDeckMember {
+  readonly key: string; readonly id: string; readonly role: string; readonly designation: string; readonly lengthMm: number; readonly slope: number;
+  /** The member it is a ply of, which design.members loads by. */
+  readonly beam: string; readonly plies: number; readonly openingId: string | null;
+  readonly from: { readonly x: number; readonly y: number }; readonly to: { readonly x: number; readonly y: number }; readonly topMm: number; readonly bottomMm: number;
+  /** What carries it, where along it, and how: on a seat of a known length, hung in a connection, or not stated. */
+  readonly supports: readonly { readonly id: string; readonly atMm: number; readonly bearingMm: number; readonly end: "seat" | "hung" | "unstated" }[];
+  /** The check row or separate item that speaks for it. */
+  readonly by: string;
+}
+export interface SteelDeckInfo {
+  readonly id: string; readonly hostId: string | null;
+  /** The framing could be laid out. Says nothing of its strength: read engineering for that. */
+  readonly complete: boolean;
+  /** none: no loads stated. open: something is unchecked or unsettled. over: something fails. complete: every member, connection and item is settled. */
+  readonly engineering: "none" | "open" | "over" | "complete";
+  readonly members: readonly SteelDeckMember[];
+  readonly openings: readonly { readonly id: string; readonly headerPlies: number; readonly trimmerPlies: number }[];
+  readonly cutList: readonly { readonly designation: string; readonly role: string; readonly lengthMm: number; readonly slope: number; readonly count: number }[];
+  readonly takeoff: readonly { readonly designation: string; readonly pieces: number; readonly lengthMm: number; readonly weightLb: number | null }[];
+  readonly code: string;
+  readonly design: readonly { readonly target: string; readonly designation: string; readonly members: readonly string[]; readonly governs: string; readonly spansFt: readonly number[]; readonly status: "ok" | "over" | "not_checked"; readonly worst: number | null; readonly why: string; readonly checks: readonly SteelCheck[]; readonly reactions: readonly { readonly id: string; readonly mostLb: number; readonly leastLb: number; readonly upliftLb: number }[] }[];
+  readonly separate: readonly { readonly item: SteelDeckItem; readonly label: string; readonly status: "stated" | "open" | "worked_out"; readonly why: string; readonly members: readonly string[] }[];
+  /** What the framing brings to each wall, beam and post foot: the most at one place, and over all of them what is always there. */
+  readonly supportLoads: readonly { readonly id: string; readonly mostLb: number; readonly upliftLb: number; readonly places: number; readonly steadyLb: number }[];
+  readonly unresolved: readonly string[];
+  readonly acceptance: { readonly state: "current" | "stale"; readonly despite: string | null } | null;
+  /** Saved as parts, and whether those no longer match. */
+  readonly saved: boolean; readonly stale: boolean;
+  readonly rolling: readonly { readonly designation: string; readonly answer: "can" | "cannot" | "unverified" | "unknown"; readonly reasons: readonly string[] }[];
+  readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string }[];
+}
 export interface CfsMemberInput {
   readonly designation: string; readonly dimensions?: { readonly webIn?: number; readonly flangeIn?: number; readonly lipIn?: number; readonly radiusIn?: number; readonly thicknessIn?: number; readonly source: string }; readonly count?: 1 | 2;
   readonly fyKsi: number; readonly fuKsi: number; readonly materialSource: string; readonly method: "ASD" | "LRFD"; readonly lengthFt: number;
