@@ -27,7 +27,7 @@ recorded.
 | Capability | What there is, and its tests | Status | Limits | Decision and why |
 | --- | --- | --- | --- | --- |
 | Whole-house setup | None | Not started | Each wall, floor and roof is framed by its own call | |
-| Wall details | `wood-framing/`; `wall-framing` | Partial | Beam pockets, laps | |
+| Wall details | `wood-framing/`; `wall-framing`, `wall-framing-details` | Partial | Rake walls; a pocket's beam load isn't in the gravity path (use a stud pack) | Corner, tee, splice, backing and pocket details are framed only as stated |
 | Floor openings | `wood-floor/`; `floor-framing`, `gravity-cantilever` | Partial | Curved edges, sloped floors, edges nearly along the joists; framing to a skewed hole's own edges | |
 | Roof shapes | `wood-roof/`; `roof-framing` | Partial | Valleys and dormers | |
 | Hips, ties and purlins | None beyond geometry | Not started | | |

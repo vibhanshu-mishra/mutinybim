@@ -765,13 +765,13 @@ export default defineScript({
 
 ## structural.frameWall
 
-Frame a straight wall in wood, or change its framing: one framing set per wall, created or updated in place (never a second). Stores only the engineer's stud size, spacing, top plates, bearing classification, header size, jacks and per-opening overrides (headerSize, jacksPerSide, kingsPerSide, sillPlies, skip). The studs, plates, kings, jacks, headers, sills and cripples are derived from the wall on every read and follow its edits. Nothing is sized or checked for strength. Read wall, opening, component and part.
+Frame a straight wall in wood, or change its framing: one framing set per wall, created or updated in place (never a second). Stores only the engineer's stud size, spacing, top plates, bearing classification, header size, jacks and per-opening overrides (headerSize, jacksPerSide, kingsPerSide, sillPlies, skip), and where wanted cornerDetail and teeDetail (with ladderSpacing), plateSplices with their least lap, backing behind fixtures, and beamPockets. The studs, plates, kings, jacks, headers, sills and cripples are derived from the wall on every read and follow its edits. Nothing is sized or checked for strength. Read wall, opening, component and part.
 
 ```ts
 frameWall(ctx: ScriptContext, spec: FrameWallSpec): string
 ```
 
-Topics: structural, wood, wall framing, stud, studs, top plate, bottom plate, header, king stud, jack stud, trimmer, sill, cripple, corner, tee, opening, door, window, residential, light frame, 2x4, 2x6, derived, regenerate
+Topics: structural, wood, wall framing, stud, studs, top plate, bottom plate, header, king stud, jack stud, trimmer, sill, cripple, corner, tee, california corner, ladder blocking, plate splice, lap, backing, blocking, grab bar, beam pocket, opening, door, window, residential, light frame, 2x4, 2x6, derived, regenerate
 
 <details><summary>Example script</summary>
 

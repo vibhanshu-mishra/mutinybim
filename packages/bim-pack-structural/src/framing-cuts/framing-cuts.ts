@@ -73,7 +73,7 @@ const cross = (a: P3, b: P3): P3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - 
 const UP: P3 = { x: 0, y: 0, z: 1 };
 const flat = (a: Vec2, b: Vec2): P3 => unit({ x: b.x - a.x, y: b.y - a.y, z: 0 });
 const ENGINEERED = new Set(["i_joist", "lvl", "lsl", "psl", "rim_board", "glulam"]);
-const STUDS = new Set(["stud", "end_stud", "corner_stud", "king_stud", "jack_stud", "pack_stud", "cripple"]);
+const STUDS = new Set(["stud", "end_stud", "corner_stud", "king_stud", "jack_stud", "pack_stud", "pocket_stud", "cripple"]);
 
 export const isWoodFramingSet = (el: BimElement): boolean => isWallFraming(el) || isFloorFraming(el) || isRoofFraming(el);
 
@@ -113,7 +113,8 @@ export function cutBoxesOf(elements: Elements, el: BimElement, units?: UnitSyste
     const along = flat(wall.start, wall.end);
     const bearing = read.settings.settings.bearing ?? null;
     for (const m of read.members) {
-      const kind: CutMemberKind = STUDS.has(m.role) ? "stud" : m.role === "top_plate" || m.role === "bottom_plate" ? m.role : m.role === "header" ? "joist" : "other";
+      // A stud laid flat has no face the code's stud limits are measured on.
+      const kind: CutMemberKind = STUDS.has(m.role) && m.u1 - m.u0 <= m.v1 - m.v0 ? "stud" : m.role === "top_plate" || m.role === "bottom_plate" ? m.role : m.role === "header" ? "joist" : "other";
       const made = boxOf(m.outline, base + m.zBottom, base + m.zTop, kind === "stud" ? along : null);
       if (!made) continue;
       // A plate lies flat: the code measures its cut across its width, and a riser goes through its thickness.

@@ -242,7 +242,7 @@ describe("floor framing from the model", () => {
     };
     expect(rows(clear)).toEqual([["wC-1", "8", "3'-10 1/2\"", "11'-9 1/4\""]]);
     expect(rows({ ...clear, settings: { ...clear.settings, unitSystem: "metric" } } as ModelState)?.[0]?.[2]).toMatch(/^1.181 mm$/);
-    await expect(run(clear, (ctx) => { structural.frameFloor(ctx, { ...FRAME, girders: [], cantilevers: [{ over: "wX", backspan: ft(8) }] }); })).rejects.toThrow(/wX is not one of this floor's supports or girders/);
+    await expect(run(clear, (ctx) => { structural.frameFloor(ctx, { ...FRAME, girders: [], supports: ["wW-1", "wC-1"], cantilevers: [{ over: "wX", backspan: ft(8) }] }); })).rejects.toThrow(/wX is not one of this floor's supports or girders/);
   });
 
   it("states nothing it was not given: a missing spacing or plies at a hole is an input error", async () => {
