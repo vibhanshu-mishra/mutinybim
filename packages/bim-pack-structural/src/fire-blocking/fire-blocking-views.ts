@@ -60,8 +60,6 @@ export const FIRE_BLOCKING_PLAY_VALUES: PlayValuesRow = {
   forClass: {
     classId: FIRE_BLOCKING_CLASS, keys: [FIRE_BLOCKS_DRAWN_KEY],
     read(el, elements): Record<string, string> {
-      // Lists the ids itself, so this is read again after any edit. `elementKeys` can answer from an index another reader built, and then nothing is noted.
-      Object.keys(elements);
       const read = fireBlockingOf(elements, el);
       return read && !read.saved && read.blocks.length ? { [FIRE_BLOCKS_DRAWN_KEY]: JSON.stringify(read.blocks.map(box)) } : {};
     },
