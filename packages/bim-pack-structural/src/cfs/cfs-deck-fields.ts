@@ -24,7 +24,7 @@ export const CFS_DECK_FIELD_PROVIDER: FieldProvider = {
   fields: [
     row("steel_framed_host", "Frames", (r) => (r.hostId ? `${r.kind === "floor" ? "Floor" : "Roof"} ${r.hostId}` : "Nothing: no floor or roof is named")),
     row("steel_framing_section", "Section", (r) => r.settings.floor?.joist ?? r.settings.roof?.rafter ?? null),
-    { path: "steel_framing_pieces", label: "Pieces", classes: [CFS_FLOOR_CLASS, CFS_ROOF_CLASS], valueType: "quantity", kind: "dimensionless", unit: "1", writer: { kind: "none", reason: FROM }, group: "Steel framing", read: (el, ctx) => cfsDeckOf(ctx.elements, el, ctx.unitSystem)?.members.length ?? null },
+    row("steel_framing_pieces", "Pieces", (r) => String(r.members.length)),
     row("steel_framing_layout", "Layout", (r) => (r.complete ? "Complete" : "Not complete")),
     row("steel_framing_engineering", "Engineering", (r) => (r.settings.drawingOnly ? `Not shown: ${NOT_SHARED}` : ENGINEERING[r.engineering])),
     row("steel_framing_open", "Open items", (r) => { if (r.settings.drawingOnly) return null; const all = [...new Set([...r.findings.map((f) => f.message), ...r.unresolved])]; return all.length ? `${all.length}: ${all[0]}` : "None"; }),

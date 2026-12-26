@@ -361,7 +361,7 @@ describe("the model around it", () => {
     const shown = (m: Awaited<ReturnType<typeof floor>>): Record<string, unknown> => withModelStatePacks(m, () => Object.fromEntries(
       fieldProviderRegistry().fieldsFor("struct.cfs_floor_framing").filter((f) => f.group === "Steel framing").map((f) => [f.label, f.read!(m.elements.SF!, { elements: m.elements })])));
     const m = await floor();
-    expect(shown(m)).toMatchObject({ Section: "1000S162-54", Pieces: read(m, "SF").members.length, Layout: "Complete", Acceptance: "Not accepted", "Saved parts": "None" });
+    expect(shown(m)).toMatchObject({ Section: "1000S162-54", Pieces: String(read(m, "SF").members.length), Layout: "Complete", Acceptance: "Not accepted", "Saved parts": "None" });
     const guest = shown(playCopy(m).model);
     expect([guest.Section, guest["Open items"], guest.Acceptance]).toEqual(["1000S162-54", null, null]);
     expect(guest.Engineering).toContain("this copy shares the drawing only");
