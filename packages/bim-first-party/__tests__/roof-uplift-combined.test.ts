@@ -8,7 +8,7 @@
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
 import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, KINDS_ADDON_OWNED_FEATURE, PARTS_PACK_VALUES_FEATURE, withUpgradePolicy, type BimElement, type ModelState, type Revision } from "@permitzip/bim-kernel";
 import { isLateralSystem, lateralSettingValues, lateralSystemOf, readRoofUpliftSettings, roofUpliftOf, roofUpliftSets, roofUpliftValues, upliftChecksOf, upliftLoadPathOf, type RoofUpliftInput, type UpliftChecksRead } from "@permitzip/bim-pack-structural";
-import { defineScript, runScript, sliceModel } from "@permitzip/bim-script";
+import { building, defineScript, runScript, sliceModel, structural, units } from "@permitzip/bim-script";
 import example from "../../bim-script/examples/roof-uplift-to-connectors";
 
 installFirstPartyAddOns();
@@ -180,6 +180,49 @@ describe("footings", () => {
     expect(item(withInput({ footings: bare }), "F2", "soil").status).toBe("unresolved");
     expect(checks(withInput({ footings: undefined })).footings.every((f) => f.status === "unresolved")).toBe(true);
   });
+});
+
+describe("a framed roof opening", () => {
+  const build = async (plies: boolean) => {
+    const { ft, in: inch } = units, at = (x: number, y: number) => ({ x: inch(x), y: inch(y) });
+    return runOn({ ...empty, elements: Object.fromEntries(Object.entries(house.elements).filter(([, e]) => e.kind === "determination")) }, defineScript({ kind: "layout", parameters: {}, reads: { all: true }, run(ctx) {
+      const level = building.level(ctx, { name: "L", elevation: ft(0) });
+      const wall = (y: number) => building.wall(ctx, { level, from: at(0, y), to: at(288, y), thickness: inch(5.5), height: inch(96) });
+      const walls = [wall(2.75), wall(285.25)];
+      for (const y of [2.75, 285.25]) building.footing(ctx, { level, at: at(144, y), width: inch(312), depth: inch(24), thickness: inch(10) });
+      building.footing(ctx, { level, at: at(144, 144), width: inch(30), thickness: inch(12) });
+      for (const x of [2.75, 285.25]) building.footing(ctx, { level, at: at(x, 144), width: inch(24), thickness: inch(12) });
+      const roof = building.roof(ctx, { level, points: [at(0, -12), at(288, -12), at(288, 300), at(0, 300)], form: "gable", slopeDirectionDeg: 90, slopeRise: 0.5, thickness: inch(1), baseOffset: inch(96 + 7.25 * Math.sqrt(1.25) - 8), holes: [[at(60, 50), at(108, 50), at(108, 90), at(60, 90)]] });
+      const framing = structural.frameRoof(ctx, { roof, rafterSize: "2x8", spacing: inch(16), supports: walls, ...(plies ? { headerPlies: 2 as const, trimmerPlies: 2 as const } : {}), ridge: { kind: "beam", size: "3-2x12", posts: [inch(2.75), ft(12), inch(285.25)], postSize: "6x6", postBase: ft(0) } });
+      const transfer = structural.gravityTransfer(ctx, { framing: [framing], roofLoads: { dead: { psf: 15, source: "SAMPLE" }, roofLive: { psf: 20, source: "SAMPLE" } } });
+      structural.roofUplift(ctx, { gravityTransfer: transfer, basis: "asd", cases: [{ name: "W1", roofs: [{ framing, psf: 24, source: "SAMPLE" }] }] });
+    } }));
+  };
+  it("is not complete while the framing round the opening isn't stated", async () => {
+    const m = await build(false), r = roofUpliftOf(m.elements, roofUpliftSets(m.elements)[0]!)!;
+    expect(r.complete).toBe(false);
+    expect(r.findings.map((f) => f.code)).toContain("roof-not-framed");
+  }, 90_000);
+  it("takes the tails to the headers, the headers to the trimmers and the trimmers to their own supports", async () => {
+    const m = await build(true);
+    const r = roofUpliftOf(m.elements, roofUpliftSets(m.elements)[0]!)!, w1 = r.solved[0]!.result;
+    const headers = w1.spans.filter((x) => x.role === "header");
+    expect(headers).toHaveLength(2);
+    for (const h of headers) {
+      const tails = h.pointLoads.reduce((t, p) => t + p.load.snow, 0);
+      expect(tails).toBeGreaterThan(0);
+      expect(h.reactionA.snow + h.reactionB.snow).toBeCloseTo(tails + h.applied.snow, 3);
+      const to = w1.edges.filter((e) => e.from === h.id);
+      expect(to.map((e) => w1.spans.find((x) => x.id === e.to)?.role)).toEqual(["trimmer", "trimmer"]);
+      expect(to.reduce((n, e) => n + e.load.snow, 0)).toBeCloseTo(h.reactionA.snow + h.reactionB.snow, 3);
+    }
+    const ends = r.joints.filter((j) => j.kind === "member_end" && /hole1-header/.test(j.id));
+    expect(ends.map((e) => e.worst.net > 0)).toEqual([true, true, true, true]);
+    // 24 x 26 ft of roof less the 48 x 40 in. hole, at 24 psf, all of it down to the footings.
+    expect(lb(w1.equilibrium.applied.snow)).toBeCloseTo((24 * 26 - (48 * 40) / 144) * 24, -1);
+    expect(r.balance[0]!.rows.find((x) => x.what === "nothing")!.wind).toBeCloseTo(0, 3);
+    expect(upliftChecksOf(m.elements, roofUpliftSets(m.elements)[0]!)!.open.join(" ")).toMatch(/bent up, with no member check/);
+  }, 90_000);
 });
 
 describe("the load path", () => {

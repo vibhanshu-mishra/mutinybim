@@ -178,6 +178,8 @@ function readSet(elements: Elements, el: BimElement, units: UnitSystem): RoofUpl
   }
   for (const d of s.resistingDead) named(d.framing, "Resisting dead load");
   if (!s.resistingDead.length && !s.wallWeight.length) find({ code: "no-resisting-dead", severity: "info", ids: [el.id], message: "No resisting dead load is stated, so none is taken against the uplift." });
+  // A part of a roof that could not be framed brings none of its uplift: that is never a finished answer.
+  for (const f of gravity.findings) if (f.code === "framing-incomplete") for (const id of f.ids) { const g = gravity.framing.find((x) => x.id === id && x.kind === "roof"); if (g) find({ code: "roof-not-framed", severity: "error", ids: [el.id, id], message: `Roof framing ${id} is not complete, so the uplift on what it could not frame is missing here. Fix the framing's own findings first.` }); }
   if (!gravity.complete) find({ code: "path-incomplete", severity: "warning", ids: [el.id, gravity.id], message: `Gravity transfer ${gravity.id} has errors of its own: the uplift path is only as good as it is.` });
   for (const g of gravity.framing) if (g.kind === "roof" && spans.some((n) => n.setId === g.id && n.allToA)) find({ code: "ridge-tie", severity: "warning", ids: [el.id, g.id], message: `Rafters of ${g.id} meet at a ridge board: uplift pulls them apart there. Give the ridge a strap or tie; it is not in these forces.` });
 

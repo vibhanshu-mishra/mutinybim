@@ -38,21 +38,6 @@ describe("Showcase S-620", () => {
     expect(hd.checks.length).toBeGreaterThan(8);
     for (const x of c.chords) for (const k of hd.checks.filter((y) => y.point.endsWith(`/${x.chord}`))) expect(x.forces.some((f) => Math.abs(f.net / 4.4482216152605 - k.demand.lb) < 0.01)).toBe(true);
   });
-  it("takes uplift round a framed roof opening: tails to header, header to trimmers, trimmers to their own ends", () => {
-    const r = inPack(() => roofUpliftOf(model.elements, model.elements[IDS.uplift]!)!), w1 = r.solved.find((c) => c.name === "W1")!.result;
-    const headers = w1.spans.filter((x) => x.role === "header" && x.setId === "s611-roof-framing");
-    expect(headers.length).toBeGreaterThan(1);
-    for (const h of headers) {
-      const tails = h.pointLoads.reduce((t, p) => t + p.load.snow, 0);
-      expect(tails).toBeGreaterThan(0);
-      expect(h.reactionA.snow + h.reactionB.snow).toBeCloseTo(tails + h.applied.snow, 3);
-      // Each end is a joint of its own, pulled up, with nothing on it until a connector is placed.
-      const ends = r.joints.filter((j) => j.kind === "member_end" && j.id.startsWith(`${h.id}/`));
-      expect(ends).toHaveLength(2);
-      for (const e of ends) expect(e.worst.net).toBeGreaterThan(0);
-      for (const [end, force] of [["a", h.reactionA], ["b", h.reactionB]] as const) expect(w1.spans.some((t) => t.id !== h.id && t.pointLoads.some((p) => p.from === `${h.id}|${end}` || Math.abs(p.load.snow - force.snow) < 1e-6))).toBe(true);
-    }
-  });
   it("says what is not resolved, and does not call the path complete", () => {
     const p = inPack(() => upliftLoadPathOf(model.elements, model.elements[IDS.uplift]!)!);
     expect(p.complete).toBe(false);

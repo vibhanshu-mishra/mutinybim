@@ -141,6 +141,18 @@ describe("a machine and a track are matched to the product's own size", () => {
     expect((await both.read(both.model)).members.length).toBeGreaterThan(5);
   });
 
+  it("holds a framed wall's machine to the products selected for it, not to their names", async () => {
+    const tooled: CfsRollFormer = { ...machine, websIn: [6], flangeRangeIn: [1.2, 1.75], lipIn: undefined };
+    const cannot = async (webIn?: number) => {
+      const sized = webIn ? { dimensions: { webIn } } : {};
+      const w = await framed([product(sized), product({ designation: "600T125-54", ...sized })]);
+      const model = await run(w.model, (ctx) => { structural.steelWall(ctx, { ...spec(w.wall, [product(sized), product({ designation: "600T125-54", ...sized })]), rollFormer: tooled }); });
+      return (await w.read(model)).findings.filter((f) => f.code === "cannot-roll").map((f) => f.message);
+    };
+    expect(await cannot()).toEqual([]);
+    expect(await cannot(5.906)).toEqual([expect.stringMatching(/can't make 600S162-54: no 5.91 in web/), expect.stringMatching(/can't make 600T125-54: no 5.91 in web/)]);
+  });
+
   it("proposes punchouts for the web that is rolled", () => {
     expect(cfsPunchouts("largest", sectionFor([metric(3.504)], "362S162-54"))).toMatchObject({ widthIn: 1.752 });
     expect(cfsPunchouts("largest", "362S162-54")).toMatchObject({ widthIn: 1.8125 });
