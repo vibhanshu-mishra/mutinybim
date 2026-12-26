@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: Apache-2.0
+import { lengthText, unitSystemOf, type ClassPlanGraphicsRow, type ClassSolidPart, type ClassSolidsRow, type ModelState, type PlanGraphic } from "@permitzip/bim-kernel";
+import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
+import type { BlockDependencyDef } from "@permitzip/bim-pack/runtime";
+import { printableCalcText as print } from "../calc-words";
+import { MASONRY_NOT_CHECKED } from "./masonry-calcs";
+import { masonrySolids, masonryWallOf } from "./masonry-wall-from-model";
+import { isMasonryWall, MASONRY_WALL_CLASS } from "./masonry-wall-settings";
+
+/**
+ * What a masonry wall draws and prints. In 3D every unit is its two shells and
+ * its webs with real joints between, over the grout and bars, one body a
+ * course. At coarse detail nothing: the wall's own outline stands for it.
+ */
+export const MASONRY_WALL_BODY: ClassSolidsRow = {
+  classId: MASONRY_WALL_CLASS, label: "Masonry wall",
+  solids(el, ctx) {
+    const read = ctx.detail === "coarse" ? null : masonryWallOf(ctx.elements, el);
+    if (!read) return [];
+    const courses = new Map<number, { outline: ReturnType<typeof masonrySolids>[number]["outline"]; z0: number; z1: number }[]>();
+    for (const s of masonrySolids(read)) {
+      const k = Math.floor((s.z0 - read.baseMm) / 203.2 + 1e-6);
+      const list = courses.get(k) ?? [];
+      list.push({ outline: s.outline, z0: ctx.floorMm + s.z0, z1: ctx.floorMm + s.z1 });
+      courses.set(k, list);
+    }
+    return [...courses.values()].map((blocks): ClassSolidPart => ({ shape: { form: "prisms", blocks, category: "structure", role: "architecture" } }));
+  },
+};
+
+/** The course a plan cuts, about 4 ft up: its units, its grouted cells and its bars. */
+export const MASONRY_WALL_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
+  classId: MASONRY_WALL_CLASS, label: "Masonry wall",
+  planGraphics(el, ctx) {
+    const read = ctx.detail === "coarse" ? null : masonryWallOf(ctx.elements, el);
+    if (!read?.units.length) return [];
+    const course = Math.min(read.courses, 6);
+    const z = (course - 0.5) * 203.2;
+    const out: PlanGraphic[] = [];
+    const box = (b: { u0: number; u1: number; v0: number; v1: number }) => [read.toPlan(b.u0, b.v0), read.toPlan(b.u1, b.v0), read.toPlan(b.u1, b.v1), read.toPlan(b.u0, b.v1)];
+    for (const u of read.units) if (u.course === course) out.push({ form: "polyline", points: box(u), closed: true, pen: "thin" });
+    for (const g of read.grout) if (g.z0 < z && g.z1 > z) out.push({ form: "polyline", points: box(g), closed: true, pen: "thin" });
+    for (const b of read.bars) if (b.role !== "bond_beam" && b.role !== "lintel" && b.z0 < z && b.z1 > z) {
+      out.push({ form: "polyline", points: box(b), closed: true, pen: "cut" });
+    }
+    return out;
+  },
+};
+
+export const MASONRY_SHEET_ID = "struct.masonry_wall_schedule";
+/** A volume or a pressure, to a tenth. */
+const tenth = (n: number) => n.toFixed(1);
+
+export function masonryWallSheet(model: ModelState, request: CalcSheetBuildRequest): CalcSheetSpec | { readonly refused: string } {
+  const el = request.subjectId ? model.elements[request.subjectId] : undefined;
+  const units = unitSystemOf(model);
+  const read = el ? masonryWallOf(model.elements, el, units) : null;
+  if (!el || !read) return { refused: "Pick a masonry wall for this block." };
+  const l = read.settings.layout;
+  const d = read.settings.design;
+  const q = read.quantities;
+  const say = (mm: number) => lengthText(mm, units);
+  const over = read.design.some((r) => r.status === "over");
+  const open = !read.design.length || read.design.some((r) => r.status !== "ok");
+  const bars = (b: { size: number; count: number }) => `${b.count}-No. ${b.size}`;
+  const waste = l?.wastePct;
+  const groupRows = (detailing: boolean) => read.design.flatMap((r) => (r.result?.checks ?? []).filter((c) => (c.group === "detailing") === detailing).map((c) => [print(r.target), print(c.label), c.clause.replace("TMS 402-16 ", ""), c.ratio === null || !Number.isFinite(c.ratio) ? "-" : c.ratio.toFixed(2), c.status === "ok" ? "OK" : c.status === "over" ? "NOT MET" : "NOT CHECKED"]));
+  return {
+    template: MASONRY_SHEET_ID,
+    title: `Masonry of wall ${read.wallId ?? "?"}: ${!read.complete ? "INCOMPLETE" : over ? "A CHECK IS NOT MET" : open ? "not fully checked" : "every listed check met"}`,
+    inputs: [{ key: "units", label: "Masonry units", unit: "1", bind: { from: "typed", value: read.units.length }, basis: "laid from the wall and its openings" }],
+    lookups: [], steps: [], checks: [],
+    citations: [
+      { section: "TMS 402-16", note: `${d ? `Strength design, ${print(d.combination)}. ` : ""}Code of Record: ${read.code.ok ? `TMS 402-${read.code.record.edition}` : print(read.code.reason)}` },
+      { section: "Quantities", note: `Net, with ${waste ? `${waste.units}% units, ${waste.mortar}% mortar, ${waste.grout}% grout and ${waste.bars}% bars` : "nothing"} added to order. A cut piece takes a whole unit. Mortar is on the face shells only; bars are not taken out of the grout.` },
+      { section: "Not covered", note: MASONRY_NOT_CHECKED },
+    ],
+    sections: [
+      { title: "Construction", headers: ["Item", "Stated"], rows: l ? [
+        ["Units", `${l.unit.nominalThicknessIn} x 8 x 16 in nominal, ${l.jointIn} in joints, running bond (${l.unit.status})`], ["Shells and webs", `${l.unit.faceShellIn} in and ${l.unit.webIn} in: ${print(l.unit.source)}`],
+        ["Grout", l.grout === "solid" ? "every cell" : "cells with bars, bond beams and lintels"], ["Classification", l.bearing.replace("_", "-")],
+        ["Vertical bars", l.vertical ? `No. ${l.vertical.size} at ${say(l.vertical.spacingIn * 25.4)}, corners, ends and ${l.jambCells} each side of openings` : "NOT STATED"],
+        ["Strengths", d ? `f'm ${d.material.fmPsi} psi, fy ${d.material.fyPsi} psi` : "NOT STATED"], ["Lap", l.lapIn ? say(l.lapIn * 25.4) : "NOT STATED"],
+        ["Dowels", l.dowels ? `No. ${l.dowels.size}, ${say(l.dowels.embedIn * 25.4)} below and ${say(l.dowels.projectIn * 25.4)} above` : "NOT STATED"], ["Support", print(read.support.why)],
+        ...(read.support.id && read.quantities.weightLb !== null ? [["Service weight", `${Math.round(read.quantities.weightLb).toLocaleString("en-US")} lb, ${tenth(read.quantities.facePsf ?? 0)} psf`]] : []),
+      ] : [["-", "NOT STATED"]] },
+      { title: "Lintels and bond beams", headers: ["Mark", "Course", "Length", "Bars", "Bearing"], rows: [
+        ...read.lintels.map((p) => [print(p.mark), `${Math.round(p.z0 / 203.2) + 1}${p.depthIn > 8 ? ` to ${Math.round(p.z1 / 203.2)}` : ""}`, say(p.u1 - p.u0), bars(p.bars), `${p.bearingIn.map((b) => say(b * 25.4)).join(", ")}`]),
+        ...read.bondBeams.map((b) => [`Bond beam ${b.key.slice(2)}`, String(b.course), b.runs.map(([s, e]) => say(e - s)).join(", "), bars(b.bars), b.continuous ? "continuous" : "BROKEN"]),
+        ...(read.lintels.length + read.bondBeams.length ? [] : [["-", "-", "-", "-", "none"]]),
+      ] },
+      { title: "Strength and service", headers: ["Part", "Check", "Section", "Ratio", "Result"], rows: read.design.length ? [...groupRows(false), ...read.design.filter((r) => !r.result).map((r) => [print(r.target), "-", "-", "-", "NOT CHECKED"])] : [["-", "-", "-", "-", "NO LOADS STATED"]] },
+      { title: "Detailing", headers: ["Part", "Limit", "Section", "Ratio", "Result"], rows: groupRows(true).length ? groupRows(true) : [["-", "-", "-", "-", "NOT CHECKED"]] },
+      { title: "Units", headers: ["Unit", "Nominal size, in", "In the wall", "To order"], rows: q.units.map((u) => [u.kind, u.sizeIn, String(u.pieces), String(u.toOrder)]) },
+      { title: "Bars, mortar and grout", headers: ["Item", "Net", "Laps", "To order"], rows: [
+        ...q.bars.map((b) => [`No. ${b.size} bars`, say(b.lengthFt * 304.8), b.laps ? `${b.laps}, ${say(b.lapFt * 304.8)}` : "none", `${say(b.toOrderFt * 304.8)}, ${Math.round(b.weightLb)} lb net`]),
+        ["Mortar", `${tenth(q.mortarFt3)} cu ft`, "-", `${tenth(q.mortarToOrderFt3)} cu ft`], ["Grout", `${tenth(q.groutFt3)} cu ft`, "-", `${tenth(q.groutToOrderFt3)} cu ft`], ...(q.anchors ? [["Anchor bolts", String(q.anchors), "-", String(q.anchors)]] : []),
+      ] },
+      { title: "Open items", headers: ["Severity", "Item"], rows: read.findings.length ? read.findings.slice(0, 30).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },
+    ],
+    result: { key: "units", label: "Masonry units (a schedule, not a finding of compliance)" },
+  };
+}
+
+export const MASONRY_WALL_SHEET: CalcSheetTemplateRow = { id: MASONRY_SHEET_ID, label: "Masonry wall schedule and checks", discipline: "structure", subjectKinds: ["component"], build: (model, request) => masonryWallSheet(model, request) };
+export const MASONRY_WALL_BLOCK_DEPENDENCY: BlockDependencyDef = {
+  id: MASONRY_SHEET_ID,
+  collect(elements, id, out) {
+    const el = elements[id];
+    if (!el || !isMasonryWall(el)) return false;
+    out.add(el.id);
+    for (const dep of masonryWallOf(elements, el)?.dependsOn ?? []) {
+      const other = elements[dep];
+      if (other) out.add(other.id);
+    }
+    return true;
+  },
+  couldRead: (elements, id, candidate) => isMasonryWall(elements[id]) && ["wall", "opening", "component", "determination"].includes(candidate.kind),
+};

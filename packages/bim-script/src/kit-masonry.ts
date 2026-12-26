@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: Apache-2.0
+import type { BimElement } from "@permitzip/bim-kernel";
+import {
+  cfsWallFramingIndex, checkMasonryLintel, checkMasonryShearWall, checkMasonryWall, framingSetsByWall, isMasonryWall, MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonryLintelSchema, masonryShearWallSchema, masonryWallIndex, masonryWallOf, masonryWallSchema, masonryWallValues, readMasonryWallSettings,
+  type MasonryCheck, type MasonryLintelInput, type MasonryQuantities, type MasonryResult, type MasonryShearWallInput, type MasonrySupport, type MasonryWallInput, type MasonryWallSettingsInput,
+} from "@permitzip/bim-pack-structural";
+import { ScriptRunError, type ScriptContext } from "./context";
+import { elementsOf, unitsOf } from "./kit-wall-framing";
+import { assertKnownOptions, knownOptionKeys } from "./option-keys";
+
+/**
+ * structural.masonryWall / masonryWallOf / masonryWalls / acceptMasonryWall /
+ * masonryCheck: reinforced concrete masonry.
+ *
+ * A set builds one wall in the units, bars and lintels the engineer states.
+ * Its blocks, quantities and checks are worked out on every read. Nothing
+ * picks a bar or records an acceptance except the script that says so.
+ */
+
+export interface MasonryWallSpec extends MasonryWallSettingsInput {
+  /** Change this set; leave out to create one. */
+  readonly id?: string;
+}
+
+export interface MasonryWallInfo {
+  readonly id: string;
+  readonly wallId: string | null;
+  readonly complete: boolean;
+  readonly courses: number;
+  readonly units: readonly { readonly key: string; readonly kind: string; readonly course: number; readonly fromMm: number; readonly lengthMm: number }[];
+  readonly bars: readonly { readonly key: string; readonly role: string; readonly size: number | null; readonly lengthMm: number; readonly openingId: string | null }[];
+  readonly lintels: readonly { readonly openingId: string; readonly clearMm: number; readonly depthMm: number; readonly bearingMm: readonly [number, number]; readonly inBondBeam: boolean }[];
+  readonly bondBeams: readonly { readonly course: number; readonly continuous: boolean; readonly runs: number }[];
+  readonly quantities: MasonryQuantities;
+  readonly support: MasonrySupport;
+  readonly code: string;
+  readonly design: readonly { readonly target: string; readonly status: "ok" | "over" | "not_checked"; readonly worst: number | null; readonly why: string; readonly checks: readonly MasonryCheck[] }[];
+  readonly choice: "none" | "current" | "stale";
+  readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string }[];
+}
+
+const SPEC = knownOptionKeys<MasonryWallSpec>({ wallId: true, layout: true, design: true, id: true });
+const fail = (call: string, message: string): never => { throw new ScriptRunError(`${call}: ${message}`); };
+
+function setElement(ctx: ScriptContext, call: string, id: string): BimElement {
+  const el = elementsOf(ctx)[id];
+  return el && isMasonryWall(el) ? el : fail(call, `there is no masonry wall ${id}. Read components in the script's reads.`);
+}
+
+function info(ctx: ScriptContext, call: string, el: BimElement): MasonryWallInfo {
+  const r = masonryWallOf(elementsOf(ctx), el, unitsOf(ctx)) ?? fail(call, `${el.id} is not a masonry wall.`);
+  return {
+    id: r.id, wallId: r.wallId, complete: r.complete, courses: r.courses, quantities: r.quantities, support: r.support, choice: r.choice,
+    units: r.units.map((u) => ({ key: u.key, kind: u.kind, course: u.course, fromMm: u.u0, lengthMm: u.u1 - u.u0 })),
+    bars: r.bars.map((b) => ({ key: b.key, role: b.role, size: b.size, lengthMm: b.lengthIn * 25.4, openingId: b.openingId ?? null })),
+    lintels: r.lintels.map((p) => ({ openingId: p.openingId, clearMm: p.clearIn * 25.4, depthMm: p.depthIn * 25.4, bearingMm: [p.bearingIn[0] * 25.4, p.bearingIn[1] * 25.4], inBondBeam: p.inBondBeam })),
+    bondBeams: r.bondBeams.map((b) => ({ course: b.course, continuous: b.continuous, runs: b.runs.length })),
+    code: r.code.ok ? `TMS 402-${r.code.record.edition}` : r.code.reason,
+    design: r.design.map((d) => ({ target: d.target, status: d.status, worst: d.result?.worst ?? null, why: d.why, checks: d.result?.checks ?? [] })),
+    findings: r.findings.map((f) => ({ severity: f.severity, code: f.code, message: f.message })),
+  };
+}
+
+function parsed<T>(call: string, r: { success: true; data: T } | { success: false; error: { issues: readonly { path: readonly PropertyKey[]; message: string }[] } }): T {
+  if (r.success) return r.data;
+  const i = r.error.issues[0];
+  return fail(call, i ? `${i.path.map(String).join(".") || "input"}: ${i.message}` : "the input can't be read.");
+}
+
+export type MasonryCheckInput = { readonly wall: MasonryWallInput } | { readonly shearWall: MasonryShearWallInput } | { readonly lintel: MasonryLintelInput };
+
+export const masonry = {
+  /** Build a straight wall in concrete masonry, or rewrite a set by its id. Returns the set's id. */
+  masonryWall(ctx: ScriptContext, spec: MasonryWallSpec): string {
+    const call = "structural.masonryWall";
+    assertKnownOptions(spec, SPEC, call);
+    const elements = elementsOf(ctx);
+    const wall = elements[spec.wallId];
+    if (wall?.kind !== "wall") return fail(call, `${spec.wallId} is not a wall.`);
+    const existing = masonryWallIndex(elements).get(wall.id)?.[0]?.id;
+    if (existing && spec.id !== undefined && spec.id !== existing) fail(call, `wall ${wall.id} is already built by ${existing}. Change that set (leave id out), or delete it first.`);
+    const framed = framingSetsByWall(elements).get(wall.id)?.[0]?.id ?? cfsWallFramingIndex(elements).get(wall.id)?.setIds[0];
+    if (framed) fail(call, `wall ${wall.id} is framed in studs by ${framed}. Delete that set, or draw the framed part as its own wall on top.`);
+    const had = elements[spec.id ?? existing ?? ""];
+    if (had && !isMasonryWall(had)) fail(call, `${had.id} is a ${had.kind}, not a masonry wall set.`);
+    // An earlier acceptance stays with the set, so new loads or bars make it stale instead of dropping it.
+    const acceptedFor = had ? readMasonryWallSettings(had).settings.design?.acceptedFor : undefined;
+    const encoded = masonryWallValues({ wallId: spec.wallId, layout: spec.layout, ...(spec.design ? { design: acceptedFor && spec.design.acceptedFor === undefined ? { ...spec.design, acceptedFor } : spec.design } : {}) });
+    if ("refused" in encoded) return fail(call, encoded.refused);
+    if (had) {
+      ctx.edit({ type: "set_element_values", elementIds: [had.id], values: encoded.values });
+      return had.id;
+    }
+    const id = spec.id ?? ctx.id("masonry-wall");
+    const levelId = wall.placement?.kind === "line" ? wall.placement.levelId : (wall as { readonly levelId?: string }).levelId;
+    if (!levelId) return fail(call, `wall ${wall.id} has no level.`);
+    ctx.edit({
+      type: "create_element", elementId: id, levelId, kind: "component", category: MASONRY_WALL_CATEGORY, classId: MASONRY_WALL_CLASS,
+      placement: { kind: "point", position: { x: (wall.start.x + wall.end.x) / 2, y: (wall.start.y + wall.end.y) / 2 }, rotationDeg: 0 }, size: { widthMm: 300, depthMm: 300 },
+      values: Object.fromEntries(Object.entries(encoded.values).filter(([, v]) => v !== null)),
+    } as Parameters<ScriptContext["edit"]>[0]);
+    return id;
+  },
+
+  /** Read a masonry wall as the model is now: units, bars, lintels, quantities, support, checks and findings. */
+  masonryWallOf(ctx: ScriptContext, id: string): MasonryWallInfo {
+    const call = "structural.masonryWallOf";
+    return info(ctx, call, setElement(ctx, call, id));
+  },
+
+  /** Every masonry wall set in the model. */
+  masonryWalls(ctx: ScriptContext): MasonryWallInfo[] {
+    return Object.values(elementsOf(ctx)).filter(isMasonryWall).sort((a, b) => (a.id < b.id ? -1 : 1)).map((el) => info(ctx, "structural.masonryWalls", el));
+  },
+
+  /** Record that a masonry wall is accepted for its loads and geometry as they are now. Refused while a check is not met or not made, unless despite says why. */
+  acceptMasonryWall(ctx: ScriptContext, id: string, options?: { readonly despite?: string }): void {
+    const call = "structural.acceptMasonryWall";
+    if (options) assertKnownOptions(options, knownOptionKeys<NonNullable<typeof options>>({ despite: true }), call);
+    const el = setElement(ctx, call, id);
+    const r = masonryWallOf(elementsOf(ctx), el, unitsOf(ctx)) ?? fail(call, `${id} can't be read.`);
+    const { settings, problems } = readMasonryWallSettings(el);
+    if (problems.length) fail(call, `${id} can't be read: ${problems.join("; ")}.`);
+    if (!settings.wallId || !settings.layout || !settings.design) return fail(call, `${id} states no loads.`);
+    const open = r.design.filter((d) => d.status !== "ok");
+    if ((open.length || !r.design.length || !r.complete) && !(options?.despite && options.despite.trim().length > 9)) fail(call, `${open[0] ? `${open[0].target}: ${open[0].why}` : "the masonry is incomplete"} Give despite with the engineer's reason to accept it anyway.`);
+    const encoded = masonryWallValues({ wallId: settings.wallId, layout: settings.layout, design: { ...settings.design, acceptedFor: r.digest } });
+    if ("refused" in encoded) return fail(call, encoded.refused);
+    ctx.edit({ type: "set_element_values", elementIds: [el.id], values: encoded.values });
+  },
+
+  /** Check a wall strip, a shear wall segment or a lintel to TMS 402-16, as the three struct.masonry calcs do. */
+  masonryCheck(input: MasonryCheckInput): MasonryResult {
+    const call = "structural.masonryCheck";
+    const r = "wall" in input ? checkMasonryWall(parsed(call, masonryWallSchema.safeParse(input.wall)))
+      : "shearWall" in input ? checkMasonryShearWall(parsed(call, masonryShearWallSchema.safeParse(input.shearWall)))
+        : "lintel" in input ? checkMasonryLintel(parsed(call, masonryLintelSchema.safeParse(input.lintel))) : fail(call, "give wall, shearWall or lintel.");
+    return "refused" in r ? fail(call, r.refused) : r;
+  },
+};

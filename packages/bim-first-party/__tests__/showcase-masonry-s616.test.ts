@@ -1,0 +1,116 @@
+/**
+ * @jest-environment node
+ *
+ * Showcase S-616: a garage in reinforced masonry on strip footings. Units
+ * follow the walls and openings, corners interlock without overlapping,
+ * strength is checked only under the recorded TMS 402 edition, an acceptance
+ * goes stale, and a guest gets no design.
+ */
+import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
+import { buildViewScene, commandSchema, executeCommand, playCopy, sheetProof, withUpgradePolicy, type BimElement, type Command, type ModelState } from "@permitzip/bim-kernel";
+import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
+import { MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonrySolids, masonryWallOf, masonryWallValues, readMasonryWallSettings, type MasonryWallSettingsInput } from "@permitzip/bim-pack-structural";
+import { createShowcaseDemoModel } from "../src/seed/showcase";
+import { MASONRY_IDS, MASONRY_SHEET } from "../src/seed/showcase-masonry";
+
+const model = createShowcaseDemoModel("showcase-s616");
+const ids = MASONRY_IDS;
+const [south, north, west, east] = ids.masonry;
+const el = (m: ModelState, id: string): BimElement => { const e = m.elements[id]; if (!e) throw new Error(`${id} missing`); return e; };
+const run = (m: ModelState, ...cmds: Command[]): ModelState => withUpgradePolicy(() => true, () => cmds.reduce((acc, c) => {
+  const r = executeCommand(acc, commandSchema.parse(c));
+  if (!r.ok) throw new Error(r.error.message);
+  return r.model;
+}, m));
+const read = (m: ModelState, id: string = south) => withModelStatePacks(m, () => masonryWallOf(m.elements, el(m, id), "imperial")!);
+/** The garage by itself: the checks of the whole Showcase take half a minute. */
+const alone = (m: ModelState): ModelState => ({ ...m, elements: Object.fromEntries(Object.entries(m.elements).filter(([id, e]) => /^(zz|s616)-|^det-code/.test(id) || e.kind === "level")) });
+const lint = (whole: ModelState) => { const m = alone(whole); return withModelStatePacks(m, () => { const e = new LintEngine(); e.build(m, []); return e.check({ config: DEFAULT_LINT_CONFIG }).filter((f) => f.elementIds.some((id) => (ids.masonry as readonly string[]).includes(id))); }); };
+const change = (m: ModelState, edit: (s: MasonryWallSettingsInput) => MasonryWallSettingsInput, id: string = south): ModelState => {
+  const { settings: s } = readMasonryWallSettings(el(m, id));
+  const out = masonryWallValues(edit({ wallId: s.wallId!, layout: s.layout!, design: s.design! }));
+  if ("refused" in out) throw new Error(out.refused);
+  return run(m, { type: "set_element_values", elementIds: [id], values: out.values } as Command);
+};
+const set = (elementId: string, s: MasonryWallSettingsInput): Command => {
+  const out = masonryWallValues(s);
+  if ("refused" in out) throw new Error(out.refused);
+  return { type: "create_element", elementId, levelId: "L1", kind: "component", category: MASONRY_WALL_CATEGORY, classId: MASONRY_WALL_CLASS, placement: { kind: "point", position: { x: 0, y: 0 }, rotationDeg: 0 }, size: { widthMm: 300, depthMm: 300 }, values: Object.fromEntries(Object.entries(out.values).filter(([, v]) => v !== null)) } as Command;
+};
+
+describe("Showcase S-616", () => {
+  it("lays every wall on its footing and meets every check made", () => {
+    for (const id of ids.masonry) expect(read(model, id)).toMatchObject({ complete: true, code: { ok: true }, support: { state: "supported" } });
+    const r = read(model);
+    expect(r.courses).toBe(15);
+    expect(read(model, east).courses).toBe(6);
+    expect(r.design.map((d) => [d.target, d.status])).toEqual([
+      ["Wall, each foot out of plane", "ok"], ["Wall strips beside openings", "not_checked"], ["Segment east of S616-N1, in plane", "ok"], ["Lintel over S616-D1", "ok"], ["Lintel over S616-N1", "ok"],
+    ]);
+    expect(lint(model).filter((f) => f.severity === "error").map((f) => f.message)).toEqual([]);
+    expect(lint(model).filter((f) => f.rule === "struct.masonry_wall_review").map((f) => f.message)).toEqual([expect.stringContaining("Wall strips beside openings is not fully checked")]);
+  });
+
+  it("interlocks four corners with no unit inside another", () => {
+    type Box = readonly [number, number, number, number, number, number];
+    const boxes = (id: string): Box[] => masonrySolids(read(model, id)).filter((s) => s.part === "unit").map((s) => { const xs = s.outline.map((p) => p.x); const ys = s.outline.map((p) => p.y); return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), s.z0, s.z1]; });
+    const all = [south, north, west, east].map(boxes);
+    let clash = 0;
+    all.forEach((a, i) => all.slice(i + 1).forEach((b) => { for (const p of a) for (const q of b) if ([0, 2, 4].every((k) => Math.min(p[k + 1]!, q[k + 1]!) - Math.max(p[k]!, q[k]!) > 0.5)) clash++; }));
+    expect(clash).toBe(0);
+  });
+
+  it("follows the wall: a wider window keeps the units near the door", () => {
+    const wider = run(model, { type: "set_opening_size", elementIds: [ids.openings[1]], widthMm: 64.375 * 25.4 } as Command);
+    const near = (m: ModelState) => read(m).units.filter((u) => u.u1 < 120 * 25.4).map((u) => [u.key, Math.round(u.u0), Math.round(u.u1)]);
+    expect(near(wider)).toEqual(near(model));
+    expect(read(wider).units.length).toBeLessThan(read(model).units.length);
+  });
+
+  it("checks nothing without the recorded edition, or under another, and says so", () => {
+    const none = run(model, { type: "delete_elements", ids: [ids.record], policy: "disconnect" } as Command);
+    expect(read(none).units.length).toBe(read(model).units.length);
+    expect(new Set(read(none).design.map((d) => d.status))).toEqual(new Set(["not_checked"]));
+    expect(lint(none).some((f) => f.rule === "struct.masonry_wall_review" && /Lintel over/.test(f.message))).toBe(true);
+  });
+
+  it("reports a lintel over its strength and a wall off its footing as errors", () => {
+    const heavy = change(model, (s) => ({ ...s, design: { ...s.design!, lintels: { "*": { uniformPlf: 12_000 } } } }));
+    expect(read(heavy).design.filter((d) => d.target.startsWith("Lintel")).map((d) => d.status)).toEqual(["over", "over"]);
+    expect(lint(heavy).filter((f) => f.rule === "struct.masonry_wall_inputs").length).toBeGreaterThan(0);
+    const off = change(model, (s) => ({ ...s, layout: { ...s.layout, supportId: ids.footings[1] } }));
+    expect(lint(off).some((f) => f.rule === "struct.masonry_wall_inputs" && /not on its support/.test(f.message))).toBe(true);
+  });
+
+  it("says a load that isn't stated is not checked, never zero", () => {
+    const r = read(change(model, (s) => ({ ...s, design: { ...s.design!, lintels: {} } })));
+    expect(r.design.filter((d) => d.target.startsWith("Lintel")).map((d) => d.status)).toEqual(["not_checked", "not_checked"]);
+  });
+
+  it("turns an acceptance stale when the loads or the wall change", () => {
+    const accepted = change(model, (s) => ({ ...s, design: { ...s.design!, acceptedFor: read(model).digest } }));
+    expect(read(accepted).choice).toBe("current");
+    expect(read(change(accepted, (s) => ({ ...s, design: { ...s.design!, wall: { ...s.design!.wall!, transversePsf: 30 } } }))).choice).toBe("stale");
+    const wider = run(accepted, { type: "set_opening_size", elementIds: [ids.openings[1]], widthMm: 64.375 * 25.4 } as Command);
+    expect(read(wider).findings.map((f) => f.code)).toContain("choice-stale");
+  });
+
+  it("lays nothing in a second set, a wall framed in wood, or a wall that is gone", () => {
+    const { layout } = readMasonryWallSettings(el(model, south)).settings;
+    const code = (wallId: string) => { const r = read(run(model, set("zz-second", { wallId, layout: layout! })), "zz-second"); return [r.units.length, r.findings.find((f) => f.severity === "error")?.code]; };
+    expect(code(ids.walls[0])).toEqual([0, "duplicate-set"]);
+    expect(code(ids.wood)).toEqual([0, "framed-wall"]);
+    expect(code("no-such-wall")).toEqual([0, "wall-missing"]);
+  });
+
+  it("draws the cut course in plan, and gives a guest no design", () => {
+    expect(withModelStatePacks(model, () => buildViewScene(model, ids.plan).scene.primitives).length).toBeGreaterThan(80);
+    const text = JSON.stringify(withModelStatePacks(model, () => playCopy(model)).model.elements[south] ?? null);
+    expect(text).not.toMatch(/Synthetic|fmPsi|uniformPlf|bondBeams/);
+  });
+
+  it("prints with nothing overlapping or cut off", () => {
+    const proof = sheetProof(model, MASONRY_SHEET, { projectName: "Showcase" });
+    expect(proof.findings.map((f) => `${f.kind}: ${f.message}`)).toEqual([]);
+  });
+});
