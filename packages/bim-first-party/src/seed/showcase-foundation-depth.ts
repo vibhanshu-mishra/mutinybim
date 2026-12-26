@@ -35,7 +35,7 @@ export function showcaseFoundationDepth(): readonly Command[] {
   const ground = (id: string, name: string, role: string, west: number, east: number): Command => {
     // An add-on's command: it has a type like any other, and Civil checks the rest when it runs.
     const command: { readonly type: string } & Readonly<Record<string, unknown>> = {
-      type: BUILD_GRADING_SURFACE, id, name, role, levelId: "L1",
+      type: BUILD_GRADING_SURFACE, id, name, role, levelId: "L1", featureLineIds: [], // left out, it takes in the campus grading too
       spotPoints: ([[-8, -14, west], [52, -14, east], [52, 32, east], [-8, 32, west]] as const).map(([x, y, z]) => ({ xMm: at(x, y).x, yMm: at(x, y).y, elevationMm: z * IN })),
     };
     return command as Command;
