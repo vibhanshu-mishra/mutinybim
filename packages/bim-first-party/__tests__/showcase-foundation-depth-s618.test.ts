@@ -6,7 +6,7 @@
  */
 import { createShowcaseDemoModel } from "../src/seed/showcase";
 import { FOUNDATION_DEPTH_IDS, FOUNDATION_DEPTH_SHEET_ID_S618 } from "../src/seed/showcase-foundation-depth";
-import { playCopy, sheetProof, type ModelState } from "@permitzip/bim-kernel";
+import { executeCommand, playCopy, sheetProof, updatePlayCopy, withUpgradePolicy, type Command, type ModelState } from "@permitzip/bim-kernel";
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
 import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
 import { FOUNDATION_BOLTS_DRAWN_KEY, foundationDepthOf, readDrawnBolts } from "@permitzip/bim-pack-structural";
@@ -39,6 +39,18 @@ describe("Showcase S-618", () => {
     const guest = withModelStatePacks(model, () => playCopy(model)).model.elements[FOUNDATION_DEPTH_IDS.review]!;
     expect(readDrawnBolts(guest)).toHaveLength(read.bolts.length);
     expect(guest.kind === "component" && Object.keys(guest.values ?? {})).toEqual([FOUNDATION_BOLTS_DRAWN_KEY]);
+  });
+  it("moves a guest's bolts when a door is cut in the wall", () => {
+    withModelStatePacks(model, () => {
+      const door: Command = { type: "create_hosted", elementId: "s618-test-door", kind: "opening", openingType: "door", hostId: FOUNDATION_DEPTH_IDS.walls[0], s: 3600, side: 1, size: { widthMm: 1800, heightMm: 2100 } } as Command;
+      const done = withUpgradePolicy(() => true, () => executeCommand(model, door));
+      if (!done.ok) throw new Error(done.error.message);
+      const kept = updatePlayCopy(playCopy(model), done.model, ["s618-test-door"])?.copy;
+      const drawn = (m: ModelState) => readDrawnBolts(m.elements[FOUNDATION_DEPTH_IDS.review]!);
+      const fresh = drawn(playCopy(done.model).model);
+      expect(fresh).not.toEqual(drawn(playCopy(model).model));
+      expect(kept && drawn(kept.model)).toEqual(fresh);
+    });
   });
   it("has no check against it", () => {
     const alone: ModelState = { ...model, elements: Object.fromEntries(Object.entries(model.elements).filter(([id, e]) => id.startsWith("s617-") || id.startsWith("s618-") || e.kind === "level" || e.kind === "determination")) };
