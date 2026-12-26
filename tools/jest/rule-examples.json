@@ -7,6 +7,9 @@
     "struct.roof_uplift_path",
     "struct.roof_uplift_review"
   ],
+  "packages/bim-first-party/__tests__/lumber-order-model.test.ts": [
+    "struct.lumber_order_open"
+  ],
   "packages/bim-first-party/__tests__/foundation-layout-model.test.ts": [
     "struct.foundation_moved"
   ],

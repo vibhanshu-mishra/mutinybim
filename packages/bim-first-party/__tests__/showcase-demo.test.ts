@@ -1415,6 +1415,7 @@ describe("createShowcaseDemoModel", () => {
       "S-616",
       "S-619",
       "S-620",
+      "S-621",
       "S-624",
       "S-625",
       doorHoleSheet,
