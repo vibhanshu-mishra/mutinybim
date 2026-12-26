@@ -5,7 +5,7 @@
  * in slabs, block and stem walls, read from a model through the script kit.
  */
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
-import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE, slabTopRange, withUpgradePolicy, type Command, type ModelState, type Revision } from "@permitzip/bim-kernel";
+import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, CATEGORY_OVERRIDES_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE, slabTopRange, withUpgradePolicy, type Command, type ModelState, type Revision } from "@permitzip/bim-kernel";
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
 import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
 import { FOOTING_OUTLINE_KEY, FOOTING_STEPS_KEY, footingPlanOutline, outlineText, stepsText, toLocal } from "@permitzip/bim-pack-structural";
@@ -14,7 +14,7 @@ import { building, defineScript, runScript, sliceModel, structural, units, type 
 import masonryExample from "../../bim-script/examples/reinforced-masonry-walls";
 
 installFirstPartyAddOns();
-const FEATURES: string[] = [ELEMENTS_CREATE_FEATURE, ELEMENTS_CORE_FEATURE, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE];
+const FEATURES: string[] = [CATEGORY_OVERRIDES_FEATURE, ELEMENTS_CREATE_FEATURE, ELEMENTS_CORE_FEATURE, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE];
 const { ft, in: inch } = units;
 const empty: ModelState = { modelId: "foundation-depth", revision: 0 as Revision, elements: {}, connections: [], settings: DEFAULT_SETTINGS };
 const apply = (model: ModelState, commands: readonly Command[]): ModelState => withUpgradePolicy(() => true, () => commands.reduce((m, c) => {
