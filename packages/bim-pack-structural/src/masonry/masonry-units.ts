@@ -9,6 +9,8 @@ import { z } from "zod";
  */
 
 export const COURSE_IN = 8;
+/** A half-high unit with its joint. */
+export const HALF_COURSE_IN = 4;
 export const CELL_IN = 8;
 export const MASONRY_THICKNESSES = [6, 8, 10, 12] as const;
 
@@ -27,7 +29,7 @@ export const masonryUnitSchema = z.strictObject({
 });
 export type MasonryUnit = z.output<typeof masonryUnitSchema>;
 
-export type MasonryUnitKind = "stretcher" | "corner" | "half" | "lintel" | "bond_beam" | "cut" | "precast_lintel";
+export type MasonryUnitKind = "stretcher" | "corner" | "half" | "lintel" | "bond_beam" | "half_high" | "cut" | "precast_lintel";
 export interface MasonryUnitSize {
   readonly kind: Exclude<MasonryUnitKind, "cut" | "precast_lintel">;
   readonly label: string;
@@ -38,13 +40,13 @@ export interface MasonryUnitSize {
 
 /** The shapes a wall of one thickness is laid in, nominal and actual. */
 export function masonryUnitSizes(nominalThicknessIn: number, jointIn = 0.375): readonly MasonryUnitSize[] {
-  const size = (kind: MasonryUnitSize["kind"], label: string, lengthIn: number): MasonryUnitSize => ({
+  const size = (kind: MasonryUnitSize["kind"], label: string, lengthIn: number, highIn = COURSE_IN): MasonryUnitSize => ({
     kind, label, cells: lengthIn / CELL_IN,
-    nominalIn: [nominalThicknessIn, COURSE_IN, lengthIn], actualIn: [nominalThicknessIn - 0.375, COURSE_IN - jointIn, lengthIn - jointIn],
+    nominalIn: [nominalThicknessIn, highIn, lengthIn], actualIn: [nominalThicknessIn - 0.375, highIn - jointIn, lengthIn - jointIn],
   });
   return [
     size("stretcher", "Standard unit", 16), size("corner", "Corner unit, plain end", 16), size("half", "Half unit", 8),
-    size("lintel", "Lintel unit, U-shaped", 8), size("bond_beam", "Bond beam unit, webs cut down", 16),
+    size("lintel", "Lintel unit, U-shaped", 8), size("bond_beam", "Bond beam unit, webs cut down", 16), size("half_high", "Half-high unit", 16, HALF_COURSE_IN),
   ];
 }
 

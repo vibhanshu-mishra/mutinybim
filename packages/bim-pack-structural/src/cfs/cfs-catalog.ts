@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
-import { cfsWebIn, parseCfsDesignation, type CfsParse } from "./cfs-section";
+import { designationKey, parseCfsDesignation, type CfsParse } from "./cfs-section";
 
 /**
  * What a project knows about who rolls a section. The generic designations need
@@ -16,7 +16,7 @@ const inches = z.number().finite().positive().max(24);
 export const cfsDimensionsSchema = z.strictObject({ webIn: inches.optional(), flangeIn: inches.optional(), lipIn: inches.optional(), radiusIn: inches.optional(), thicknessIn: inches.optional() });
 
 export const cfsProductSchema = z.strictObject({
-  designation: z.string().trim().min(6).max(20),
+  designation: z.string().trim().toUpperCase().min(6).max(20),
   maker: words,
   productId: words.optional(),
   fyKsi: z.number().finite().min(25).max(80),
@@ -44,8 +44,9 @@ export const cfsRollFormerSchema = z.strictObject({
   flangeRangeIn: range.optional(),
   lipIn: inches.optional(),
   mils: z.array(z.number().int().positive()).min(1).max(12).optional(),
-  /** Base steel, inches. */
+  /** Steel thickness, inches, and what the document measures. Base steel unless it says otherwise. */
   thicknessIn: range.optional(),
+  thicknessBasis: z.enum(["base", "coated", "not_stated"]).optional(),
   maxFyKsi: z.number().finite().positive().optional(),
   source: words,
   revision: words.optional(),
@@ -55,12 +56,21 @@ export type CfsRollFormer = z.infer<typeof cfsRollFormerSchema>;
 
 /** The product that stands for a designation in this wall, if one was selected. */
 export const selectedProduct = (products: readonly CfsProduct[], designation: string): CfsProduct | undefined =>
-  products.find((p) => p.selected && p.designation.trim().toUpperCase() === designation.trim().toUpperCase());
+  products.find((p) => p.selected && designationKey(p.designation) === designationKey(designation));
+
+/** Designations with two selected products. Which one is drawn and checked would be chance, so neither is. */
+export function twiceSelected(products: readonly CfsProduct[]): string[] {
+  const seen = products.filter((p) => p.selected).map((p) => designationKey(p.designation));
+  return [...new Set(seen.filter((d, i) => seen.indexOf(d) !== i))];
+}
 
 /** A designation read with the selected product's own dimensions, or the generic ones. */
 export const sectionFor = (products: readonly CfsProduct[], designation: string): CfsParse => parseCfsDesignation(designation, selectedProduct(products, designation)?.dimensions ?? {});
 
 export type CfsRolling = { answer: "can" | "cannot" | "unverified" | "unknown"; reasons: string[] };
+
+/** Zinc on both faces, inches: 0.90 oz per square foot (G90) is 0.0015. */
+const COATING = 0.002;
 
 /** Makers print rounded webs and flanges (89 mm for 3-1/2 in), so a match is within half a millimetre. */
 const ROUND = 0.5 / 25.4 + 1e-6;
@@ -75,7 +85,8 @@ export function canRoll(designation: string, fyKsi: number | undefined, machine:
   if (!p.ok) return { answer: "unknown", reasons: [p.reason] };
   if (!machine) return { answer: "unknown", reasons: ["No roll former is recorded."] };
   const s = p.shape;
-  const depth = cfsWebIn(s);
+  // The product's own web, not the one its name suggests: a machine tooled for 3-1/2 in and one for 90 mm are not the same.
+  const depth = s.webIn;
   const no: string[] = [];
   const open: string[] = [];
   const within = (v: number, [lo, hi]: readonly [number, number]) => v >= lo - ROUND && v <= hi + ROUND;
@@ -90,9 +101,17 @@ export function canRoll(designation: string, fyKsi: number | undefined, machine:
     if (machine.lipIn === undefined) open.push("its lip is not stated");
     else if (Math.abs(machine.lipIn - s.lipIn) > ROUND) no.push(`its lip is ${machine.lipIn.toFixed(2)} in, not ${s.lipIn.toFixed(2)} in`);
   }
-  // The least base steel a designation names is its mils.
-  if (machine.mils) { if (!machine.mils.includes(s.mils)) no.push(`no ${s.mils} mil steel`); }
-  else if (machine.thicknessIn) { if (s.mils / 1000 < machine.thicknessIn[0] - 1e-4 || s.mils / 1000 > machine.thicknessIn[1] + 1e-4) no.push(`${s.mils} mil is outside its steel thickness`); }
+  // The least base steel: what a designation's mils name, or 0.95 of a product's own design thickness (S100 B7.1).
+  const least = s.basis.thickness === "entered" ? 0.95 * s.thicknessIn : s.mils / 1000;
+  const steel = `${+(least * 1000).toFixed(1)} mil`;
+  if (machine.mils) { if (!machine.mils.some((x) => Math.abs(x / 1000 - least) <= 0.0006)) no.push(`no ${steel} steel`); }
+  else if (machine.thicknessIn) {
+    const [lo, hi] = machine.thicknessIn;
+    // A range that may count the zinc says nothing certain within a coating's thickness of its ends.
+    const zinc = (machine.thicknessBasis ?? "base") === "base" ? 0 : COATING;
+    if (least < lo - zinc - 1e-4 || least > hi + 1e-4) no.push(`${steel} is outside its steel thickness`);
+    else if (zinc && (least < lo - 1e-4 || least > hi - zinc + 1e-4)) open.push(`${steel} is at the end of a thickness range that ${machine.thicknessBasis === "coated" ? "includes the coating" : "may include the coating"}`);
+  }
   else open.push("its steel thickness is not stated");
   const fy = selectedProduct(products, designation)?.fyKsi ?? fyKsi;
   if (fy === undefined) open.push("the steel's yield strength is not stated");

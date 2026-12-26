@@ -230,7 +230,7 @@ import { showcaseLateral, showcaseLateralSheet } from "./showcase-lateral";
 import { showcaseRoofUplift, showcaseRoofUpliftConnectors, showcaseRoofUpliftSheet } from "./showcase-roof-uplift";
 import { showcaseConnectorCatalog, showcaseConnectorCatalogChoices, showcaseConnectorCatalogSheet } from "./showcase-connector-catalog";
 import { showcaseFoundationDepth, showcaseFoundationDepthSheet } from "./showcase-foundation-depth";
-import { showcaseFoundationLayout, showcaseFoundationLayoutSheet } from "./showcase-foundation-layout";
+import { showcaseFoundationChecks, showcaseFoundationLayout, showcaseFoundationLayoutSheet } from "./showcase-foundation-layout";
 import { showcaseMasonry, showcaseMasonrySheet } from "./showcase-masonry";
 import { showcaseSteelFraming, showcaseSteelFramingSheet } from "./showcase-steel-framing";
 import { showcaseResidentialChoices, showcaseResidentialConnectors, showcaseResidentialDesign, showcaseResidentialDesignSheets } from "./showcase-residential-design";
@@ -8605,10 +8605,11 @@ function buildShowcase(modelId: string): ModelState {
   // S-616: a small garage in reinforced concrete masonry on strip footings, checked to TMS 402-16 from stated synthetic loads.
   m = runCmds(m, showcaseMasonry());
   m = runCmds(m, showcaseMasonrySheet());
-  // S-617: a house's footings, stem walls, pads and pedestals laid out under the walls and posts named as bearing.
+  // S-624: a house's footings, stem walls, pads and pedestals laid out and checked under the walls and posts named as bearing.
   m = runCmds(m, showcaseFoundationLayout());
+  m = runCmds(m, showcaseFoundationChecks(m));
   m = runCmds(m, showcaseFoundationLayoutSheet());
-  // S-618: how deep that foundation bears below sloping ground, against a stated frost depth, and its sill bolts.
+  // S-625: how deep that foundation bears below sloping ground, against a stated frost depth, and its sill bolts.
   m = runCmds(m, showcaseFoundationDepth());
   m = runCmds(m, showcaseFoundationDepthSheet());
   // S-619: a made-up maker's connector table kept as a catalog, its hangers compared on S-613's floor, copied and chosen.
