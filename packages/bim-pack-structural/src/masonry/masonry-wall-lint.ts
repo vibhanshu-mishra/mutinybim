@@ -36,8 +36,8 @@ export const masonryWallInputsRule = (pack: string): RuleDef => ({
 });
 export const masonryWallReviewRule = (pack: string): RuleDef => ({
   id: MASONRY_WALL_REVIEW_RULE_ID, version: 1, pack, severity: "warning",
-  title: "Masonry to review: a missing lintel, a height or head off the coursing, a broken bond beam, no declared support, a check not made, or a design accepted for other loads",
+  title: "Masonry to review: a missing lintel, a height or head off the coursing, a broken bond beam, bars nobody chose, a junction nobody decided, no declared support, a check not made, or a design accepted with something open or for other loads",
   scope: "element", kinds: ["component"], reads, dependencyIds,
-  limits: "Movement joints, corner bars, veneer ties and the strength of what is underneath are outside it.",
+  limits: "Movement joints, veneer ties, bars in the support and the strength of what is underneath are outside it.",
   run: run("warning", MASONRY_WALL_REVIEW_RULE_ID),
 });

@@ -1297,7 +1297,7 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
   {
     name: "reinforced-masonry-walls",
     title: "Reinforced masonry walls on footings",
-    builds: "A small masonry garage on strip footings: concrete block in running bond with interlocked corners, a door and a window with grouted lintels, a bond beam, grouted cells, bars and dowels, and a low wall with a wood-framed wall bolted on top. Reads units, mortar, grout and bar quantities, checks the walls, a shear wall segment and the lintels to TMS 402-16 from stated SAMPLE loads, and records an acceptance.",
+    builds: "A small masonry garage on strip footings: concrete block in running bond with interlocked corners, grouted lintels and one precast, bond beams carried round the corners by bent bars, grouted cells, bars and dowels, and a low wall with a wood-framed wall bolted on top. Reads units, mortar, grout and bar quantities, checks the walls, the strips beside openings, a shear wall segment, the dowels and the lintels to TMS 402-16 from stated SAMPLE loads, and records an acceptance with the reason it was given while something was open.",
     topics: ["structural", "masonry", "CMU", "concrete block", "TMS 402", "running bond", "lintel", "bond beam", "rebar", "footing", "shear wall", "anchor bolt", "takeoff", "residential", "commercial"],
   },
   {

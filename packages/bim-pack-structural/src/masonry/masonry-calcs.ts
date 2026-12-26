@@ -7,7 +7,7 @@ import {
   type MasonryLintelInput, type MasonryResult, type MasonryShearWallInput, type MasonryWallInput,
 } from "./masonry-strength";
 
-export const MASONRY_NOT_CHECKED = "Not checked: movement joints, veneer and its ties, unreinforced masonry, allowable stress design, second-order effects in plane, anchor bolts, diaphragm and foundation connections, and construction tolerances.";
+export const MASONRY_NOT_CHECKED = "Not checked: movement joints, veneer and its ties, a precast lintel's own strength, the ends of its bars in the foundation, unreinforced masonry, allowable stress design, second-order effects in plane, anchor bolts, diaphragm and foundation connections, and construction tolerances.";
 
 /** Any of the three checks as calc output: strength and serviceability first, detailing after. */
 function output(r: MasonryResult | { readonly refused: string }): CalcOutput<MasonryResult | null> {

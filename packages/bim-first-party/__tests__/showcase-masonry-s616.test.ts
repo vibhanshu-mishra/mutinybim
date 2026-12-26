@@ -9,7 +9,7 @@
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
 import { buildViewScene, commandSchema, executeCommand, playCopy, sheetProof, withUpgradePolicy, type BimElement, type Command, type ModelState } from "@permitzip/bim-kernel";
 import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
-import { MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonrySolids, masonryWallOf, masonryWallValues, readMasonryWallSettings, type MasonryWallSettingsInput } from "@permitzip/bim-pack-structural";
+import { MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonrySolids, masonryWallOf, masonryWallValues, readMasonryWallSettings, storedMasonryLayout, type MasonryWallSettingsInput } from "@permitzip/bim-pack-structural";
 import { createShowcaseDemoModel } from "../src/seed/showcase";
 import { MASONRY_IDS, MASONRY_SHEET } from "../src/seed/showcase-masonry";
 
@@ -28,7 +28,7 @@ const alone = (m: ModelState): ModelState => ({ ...m, elements: Object.fromEntri
 const lint = (whole: ModelState) => { const m = alone(whole); return withModelStatePacks(m, () => { const e = new LintEngine(); e.build(m, []); return e.check({ config: DEFAULT_LINT_CONFIG }).filter((f) => f.elementIds.some((id) => (ids.masonry as readonly string[]).includes(id))); }); };
 const change = (m: ModelState, edit: (s: MasonryWallSettingsInput) => MasonryWallSettingsInput, id: string = south): ModelState => {
   const { settings: s } = readMasonryWallSettings(el(m, id));
-  const out = masonryWallValues(edit({ wallId: s.wallId!, layout: s.layout!, design: s.design! }));
+  const out = masonryWallValues(edit({ wallId: s.wallId!, layout: storedMasonryLayout(s.layout!), design: s.design! }));
   if ("refused" in out) throw new Error(out.refused);
   return run(m, { type: "set_element_values", elementIds: [id], values: out.values } as Command);
 };
@@ -45,10 +45,23 @@ describe("Showcase S-616", () => {
     expect(r.courses).toBe(15);
     expect(read(model, east).courses).toBe(6);
     expect(r.design.map((d) => [d.target, d.status])).toEqual([
-      ["Wall, each foot out of plane", "ok"], ["Wall strips beside openings", "not_checked"], ["Segment east of S616-N1, in plane", "ok"], ["Lintel over S616-D1", "ok"], ["Lintel over S616-N1", "ok"],
+      ["Wall, each foot out of plane", "ok"], ["Strip before S616-D1", "ok"], ["Pier between S616-D1 and S616-N1", "ok"], ["Strip after S616-N1", "ok"],
+      ["Segment east of S616-N1, in plane", "ok"], ["Dowels at the base", "ok"], ["Lintel over S616-D1", "ok"], ["Lintel over S616-N1", "ok"],
     ]);
     expect(lint(model).filter((f) => f.severity === "error").map((f) => f.message)).toEqual([]);
-    expect(lint(model).filter((f) => f.rule === "struct.masonry_wall_review").map((f) => f.message)).toEqual([expect.stringContaining("Wall strips beside openings is not fully checked")]);
+    expect(lint(model).filter((f) => f.rule === "struct.masonry_wall_review").map((f) => f.message)).toEqual([]);
+    // Everything is checked or stated but the unit, which nobody has compared with its maker's sheet.
+    for (const id of ids.masonry) expect(read(model, id)).toMatchObject({ engineering: "open", unresolved: [expect.stringContaining("not verified against its maker")] });
+  });
+
+  it("carries the bond beams round each corner once, and bears the precast lintel on grout", () => {
+    const bent = ids.masonry.flatMap((id) => read(model, id).bars.filter((b) => b.role === "corner_bar"));
+    // Two corners where both walls have a beam at the top, two bars each. The low wall's corners are stated.
+    expect(bent.map((b) => b.lengthIn)).toEqual([60, 60, 60, 60]);
+    const w = read(model, west);
+    expect(w.units.filter((u) => u.kind === "precast_lintel")).toHaveLength(1);
+    expect(w.lintels[0]?.groutedIn.map((x) => Math.round(x * 1000) / 1000)).toEqual([7.625, 7.625]);
+    expect(w.design.find((d) => d.target === "Lintel over S616-N2")?.status).toBe("ok");
   });
 
   it("interlocks four corners with no unit inside another", () => {
@@ -97,7 +110,7 @@ describe("Showcase S-616", () => {
 
   it("lays nothing in a second set, a wall framed in wood, or a wall that is gone", () => {
     const { layout } = readMasonryWallSettings(el(model, south)).settings;
-    const code = (wallId: string) => { const r = read(run(model, set("zz-second", { wallId, layout: layout! })), "zz-second"); return [r.units.length, r.findings.find((f) => f.severity === "error")?.code]; };
+    const code = (wallId: string) => { const r = read(run(model, set("zz-second", { wallId, layout: storedMasonryLayout(layout!) })), "zz-second"); return [r.units.length, r.findings.find((f) => f.severity === "error")?.code]; };
     expect(code(ids.walls[0])).toEqual([0, "duplicate-set"]);
     expect(code(ids.wood)).toEqual([0, "framed-wall"]);
     expect(code("no-such-wall")).toEqual([0, "wall-missing"]);

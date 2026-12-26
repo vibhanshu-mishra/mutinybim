@@ -30,10 +30,13 @@ export interface CfsShape {
   thicknessIn: number;
   /** Inside bend radius. */
   radiusIn: number;
-  basis: { lip: CfsBasis; radius: CfsBasis; thickness: CfsBasis };
+  basis: { depth: CfsBasis; flange: CfsBasis; lip: CfsBasis; radius: CfsBasis; thickness: CfsBasis };
 }
 
 export interface CfsEnteredDimensions {
+  /** The web a maker rolls: out to out, or inside a track's flanges. A metric 89 mm web is not a 3-1/2 in one. */
+  webIn?: number;
+  flangeIn?: number;
   lipIn?: number;
   radiusIn?: number;
   thicknessIn?: number;
@@ -72,7 +75,8 @@ export type CfsParse = { ok: true; shape: CfsShape } | { ok: false; reason: stri
 /** Read a designation. A form it does not know is refused, never guessed. */
 export function parseCfsDesignation(text: string, entered: CfsEnteredDimensions = {}): CfsParse {
   const designation = text.trim().toUpperCase();
-  const m = /^([1-9]\d{2,3})([STUFL])(\d{3})-(\d{2,3})$/.exec(designation);
+  // A web under 1 in keeps its leading zero (075U050-54). A four-digit web never has one.
+  const m = /^(0\d{2}|[1-9]\d{2,3})([STUFL])(\d{3})-(\d{2,3})$/.exec(designation);
   if (!m) {
     return { ok: false, reason: `"${text}" is not a cold-formed steel designation. Write the web depth, kind, flange and mils, such as 600S162-54.` };
   }
@@ -83,7 +87,7 @@ export function parseCfsDesignation(text: string, entered: CfsEnteredDimensions 
   if (tabulated === undefined || milCode !== String(mils)) {
     return { ok: false, reason: `${designation}: ${milCode} mil is not a thickness this knows (${CFS_MILS.join(", ")}).` };
   }
-  const flangeIn = FLANGE[flangeCode] ?? hundredths(flangeCode);
+  const flangeIn = entered.flangeIn ?? FLANGE[flangeCode] ?? hundredths(flangeCode);
   if (!(flangeIn >= 0.5)) return { ok: false, reason: `${designation}: the flange is under 1/2 in.` };
   const conventionLip = STUD_LIP[flangeCode];
   const lipIn = kind === "stud" ? (entered.lipIn ?? conventionLip) : 0;
@@ -99,7 +103,7 @@ export function parseCfsDesignation(text: string, entered: CfsEnteredDimensions 
   // The trade's tables use the larger of 3/32 in and twice the thickness, less
   // half a thickness for thin steel.
   const usualRadius = mils <= 43 ? 3 / 32 - t / 2 : 1.5 * t;
-  const web = hundredths(webCode);
+  const web = entered.webIn ?? hundredths(webCode);
   const shape: CfsShape = {
     designation,
     kind,
@@ -110,6 +114,8 @@ export function parseCfsDesignation(text: string, entered: CfsEnteredDimensions 
     thicknessIn: t,
     radiusIn: entered.radiusIn ?? usualRadius,
     basis: {
+      depth: entered.webIn === undefined ? "designation" : "entered",
+      flange: entered.flangeIn === undefined ? "designation" : "entered",
       lip: entered.lipIn === undefined ? "convention" : "entered",
       radius: entered.radiusIn === undefined ? "convention" : "entered",
       thickness: entered.thicknessIn === undefined ? "designation" : "entered",
@@ -236,4 +242,27 @@ export function cfsGross(s: CfsShape): CfsGross {
     centroidIn: centroid, mIn: m, xoIn: xo, roIn: ro, beta: 1 - (xo / ro) ** 2,
     jIn4: (length * t ** 3) / 3, cwIn6: cw,
   };
+}
+
+/**
+ * The sections the framing trade commonly rolls: webs, flanges and mils with no
+ * maker. A list to try, not a statement that anyone stocks them.
+ */
+const GENERIC: readonly (readonly [families: readonly string[], mils: readonly number[]])[] = [
+  [["350S162", "550S162", "350T125", "550T125"], [33, 43, 54, 68]],
+  [["800S162", "800T125"], [33, 43, 54, 68, 97]],
+  [["1000S162", "1200S162", "1000T125"], [43, 54, 68, 97]],
+  [["1200T125"], [54, 68, 97]],
+  [["362S162", "600S162", "362T125", "600T125"], [33, 43, 54, 68]],
+  [["150U050"], [54]],
+];
+
+export interface CfsGenericSection { readonly shape: CfsShape; readonly gross: CfsGross; readonly customaryFyKsi: 33 | 50 }
+
+/** Each common section with its dimensions, where each came from, and gross properties. The yield strength is the trade's custom: state the project's own. */
+export function cfsGenericSections(): CfsGenericSection[] {
+  return GENERIC.flatMap(([families, mils]) => families.flatMap((family) => mils.flatMap((mil): CfsGenericSection[] => {
+    const p = parseCfsDesignation(`${family}-${mil}`);
+    return p.ok ? [{ shape: p.shape, gross: cfsGross(p.shape), customaryFyKsi: mil >= 54 ? 50 : 33 }] : [];
+  })));
 }

@@ -6,8 +6,10 @@ import { FRAMING_KEYS, MASONRY_SHEET_ID, MASONRY_WALL_CATEGORY, MASONRY_WALL_CLA
  * S-616: a small garage in reinforced concrete masonry on strip footings
  * (structural.masonryWall). Units, cuts, lintels, bond beams, grout, bars and
  * dowels come from the walls, a door and a window; the east wall is six
- * courses with a wood-framed wall bolted on top. The south wall is checked to
- * TMS 402-16 from stated loads.
+ * courses with a wood-framed wall bolted on top, and the west window has a
+ * precast lintel. Bent bars carry the bond beams round the corners. The walls,
+ * and the strips beside their openings, are checked to TMS 402-16 from stated
+ * loads.
  *
  * 24 ft x 16 ft, far from the campus, beside S-615. Every load, strength and unit dimension is synthetic.
  */
@@ -26,7 +28,7 @@ export const MASONRY_GROUP = "group-s616-masonry";
 export const MASONRY_IDS = {
   walls: ["s616-w-south", "s616-w-north", "s616-w-west", "s616-w-east"],
   wood: "s616-w-east-wood",
-  openings: ["s616-door", "s616-window"],
+  openings: ["s616-door", "s616-window", "s616-window-west"],
   footings: ["s616-f1", "s616-f2", "s616-f3", "s616-f4"],
   masonry: ["s616-cmu-south", "s616-cmu-north", "s616-cmu-west", "s616-cmu-east"],
   woodFraming: "s616-wood-east",
@@ -57,13 +59,20 @@ export function showcaseMasonry(): readonly Command[] {
     component(elementId, "footing", "struct.footing_pad", x, y, { "struct.footing_thickness_mm": Math.round(12 * IN), mark }, { widthMm: Math.round(wIn * IN), depthMm: Math.round(dIn * IN) });
   const layout: MasonryWallSettingsInput["layout"] = {
     unit: { nominalThicknessIn: 8, faceShellIn: 1.25, webIn: 1, densityPcf: 115, source: "Synthetic: unit as stated for this sheet", status: "unverified" },
-    bearing: "bearing", grout: "partial", vertical: { size: 5, spacingIn: 32 }, jambCells: 1, bondBeams: [{ at: "top", bars: { size: 5, count: 2 } }],
+    bearing: "bearing", grout: "partial", vertical: { size: 5, spacingIn: 32 }, jambCells: 1, bondBeams: [{ at: "top", bars: { size: 5, count: 2 } }], cornerBars: { legIn: 30 },
     lintel: { courses: 2, bearingIn: 7.625, bars: { size: 5, count: 1 }, barDepthIn: 12.5 }, dowels: { size: 5, embedIn: 9, projectIn: 24 }, lapIn: 24, longestBarFt: 20, groutPcf: 140, wastePct: { units: 5, mortar: 10, grout: 10, bars: 5 },
   };
   const design: MasonryWallSettingsInput["design"] = {
     method: "strength", combination: "0.9D + 1.0W with 1.2D + 1.0W + L", loadSource: SYN, material: { fmPsi: 2000, fyPsi: 60_000, ruptureFrPsi: 84, source: "Synthetic: strengths as stated" },
     wall: { axialPlf: 900, eccentricityIn: 1, wallPsf: 55, transversePsf: 25, ductilityAxialPlf: 1200, service: { axialPlf: 700, wallPsf: 46, transversePsf: 15 }, ends: "pinned" },
+    strips: { widthIn: 48, source: SYN },
+    separately: {
+      base: "Synthetic: footing and dowel calculation F-1", top: "Synthetic: roof diaphragm calculation R-2", anchors: "Synthetic: bolt calculation A-1",
+      movement_joints: "Synthetic: none in walls this short, note 4 on S-501", lateral: "Synthetic: lateral calculation L-1",
+    },
   };
+  // The low wall's top beam has none to meet in the tall walls, so how it is tied there is stated.
+  const low = { [east]: { how: "tied" as const, detail: "Synthetic: bent dowels lap the low wall's top beam" } };
   const masonry = (elementId: string, x: number, y: number, s: MasonryWallSettingsInput) => component(elementId, MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, x, y, ok(masonryWallValues(s)));
   return [
     {
@@ -76,15 +85,24 @@ export function showcaseMasonry(): readonly Command[] {
     wall(ids.wood, [W - T, 2 * T], [W - T, D - 2 * T], 72, 5.5, 48),
     { type: "create_hosted", elementId: ids.openings[0], kind: "opening", openingType: "door", hostId: south, s: 68 * IN, side: 1, mark: "S616-D1", size: { widthMm: 40.375 * IN, heightMm: 88 * IN } } as Command,
     { type: "create_hosted", elementId: ids.openings[1], kind: "opening", openingType: "window", hostId: south, s: 188 * IN, side: 1, mark: "S616-N1", size: { widthMm: 48.375 * IN, heightMm: 48 * IN }, values: { "opening.sill_mm": 40 * IN } } as Command,
+    { type: "create_hosted", elementId: ids.openings[2], kind: "opening", openingType: "window", hostId: west, s: 72 * IN, side: 1, mark: "S616-N2", size: { widthMm: 24.375 * IN, heightMm: 24 * IN }, values: { "opening.sill_mm": 64 * IN } } as Command,
     masonry(m1, W / 2, T, {
-      wallId: south, layout: { ...layout, supportId: f1 },
+      wallId: south, layout: { ...layout, supportId: f1, junctions: low },
       design: {
         ...design, segments: [{ name: "east of S616-N1", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }],
         lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } },
       },
     }),
-    masonry(m2, W / 2, D - T, { wallId: north, layout: { ...layout, supportId: f2 }, design }),
-    masonry(m3, T, D / 2, { wallId: west, layout: { ...layout, supportId: f3 }, design }),
+    masonry(m2, W / 2, D - T, { wallId: north, layout: { ...layout, supportId: f2, junctions: low }, design }),
+    masonry(m3, T, D / 2, {
+      // Solid, with its bars clear of the lintel's bearings: a precast piece can't take a bar through it.
+      wallId: west,
+      layout: {
+        ...layout, grout: "solid", vertical: { size: 5, spacingIn: 48 }, jambCells: 0, supportId: f3,
+        openings: { [ids.openings[2]]: { lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "Synthetic 8 in precast lintel", source: SYN, capacityPlf: 2000, weightPlf: 60 } } },
+      },
+      design: { ...design, lintels: { "*": { uniformPlf: 1100 } } },
+    }),
     masonry(m4, W - T, D / 2, { wallId: east, layout: { ...layout, supportId: f4, aboveId: ids.wood, anchors: { diameterIn: 0.5, spacingIn: 48, embedIn: 7, projectIn: 2.5, endIn: 10, source: SYN } }, design }),
     component(ids.woodFraming, WALL_FRAMING_CATEGORY, WALL_FRAMING_CLASS, W - T, D / 2, {
       [FRAMING_KEYS.wall]: ids.wood, [FRAMING_KEYS.studSize]: "2x6", [FRAMING_KEYS.studSpacing]: 16 * IN, [FRAMING_KEYS.topPlates]: 2, [FRAMING_KEYS.bearing]: "bearing", [FRAMING_KEYS.headerSize]: "2-2x10", [FRAMING_KEYS.jacksPerSide]: 1,
@@ -116,9 +134,9 @@ export function showcaseMasonrySheet(): readonly Command[] {
       paragraphs: [{ runs: [{ text: "MASONRY LAID FROM THE WALLS", bold: true }] }, ...[
         "1. THE ENGINEER STATES UNITS, GROUT, BARS, LINTELS, BOND BEAMS, SUPPORT, BEARING AND LOADS. UNITS AND CUTS FOLLOW THE WALL AND ITS OPENINGS, AND CHANGE WITH THEM.",
         "2. STRENGTH IS WORKED OUT BY TMS 402-16 STRENGTH DESIGN. ANOTHER EDITION, OR NONE RECORDED, IS NOT CHECKED. DETAILING LIMITS ARE LISTED APART.",
-        "3. EACH WALL STANDS ON ITS DECLARED FOOTING. THAT IS GEOMETRY ONLY: THE FOOTING'S STRENGTH IS NOT CHECKED HERE.",
-        "4. THE EAST WALL IS SIX COURSES WITH A WOOD-FRAMED WALL BOLTED ON TOP. BOLT STRENGTH IS NOT CHECKED.",
-        "5. NOT LAID OR CHECKED: MOVEMENT JOINTS, CORNER BARS, STRIPS BESIDE OPENINGS UNDER ADDED WIND, STIRRUPS.",
+        "3. EACH WALL STANDS ON ITS DECLARED FOOTING. THAT IS GEOMETRY ONLY. THE FOOTING, THE WALL'S TOP, BOLTS AND MOVEMENT JOINTS ARE WORKED OUT WHERE THE SCHEDULE SAYS.",
+        "4. THE EAST WALL IS SIX COURSES WITH A WOOD-FRAMED WALL BOLTED ON TOP. THE WEST WINDOW HAS A PRECAST LINTEL, HELD TO THE STRENGTH STATED FOR IT.",
+        "5. A STRIP BESIDE AN OPENING TAKES HALF OF WHAT THE OPENING SHEDS. HORIZONTAL BARS COUNT BY THE GREATEST HEIGHT WITHOUT ONE. STIRRUPS ARE NOT LAID.",
         "SYNTHETIC LOADS AND STRENGTHS. NOT FOR CONSTRUCTION.",
       ].map((text) => ({ runs: [{ text }] }))],
     } as Command,

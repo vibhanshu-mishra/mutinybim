@@ -26,7 +26,7 @@ const steel = (m: ModelState, id: string = south) => withModelStatePacks(m, () =
 const lint = (m: ModelState) => withModelStatePacks(m, () => { const e = new LintEngine(); e.build(m, []); return e.check({ config: DEFAULT_LINT_CONFIG }).filter((f) => f.elementIds.some((id) => (ids.steel as readonly string[]).includes(id))); });
 const change = (m: ModelState, edit: (s: CfsWallSettingsInput) => CfsWallSettingsInput, id: string = south): ModelState => {
   const { settings: s } = readCfsWallSettings(el(m, id));
-  const out = cfsWallValues(edit({ wallId: s.wallId!, layout: s.layout!, design: s.design!, products: s.products, ...(s.rollFormer ? { rollFormer: s.rollFormer } : {}) }));
+  const out = cfsWallValues(edit({ wallId: s.wallId!, layout: s.layout!, design: s.design!, products: s.products, ...(s.rollFormer ? { rollFormer: s.rollFormer } : {}), ...(s.fasteners ? { fasteners: s.fasteners } : {}) }));
   if ("refused" in out) throw new Error(out.refused);
   return run(model, { type: "set_element_values", elementIds: [id], values: out.values } as Command);
 };
@@ -36,8 +36,11 @@ describe("Showcase S-615", () => {
   it("frames every steel wall completely and checks every member", () => {
     for (const id of ids.steel) expect(steel(model, id)).toMatchObject({ complete: true, code: { ok: true } });
     const r = steel(model);
-    expect(r.design.map((d) => d.status)).toEqual(Array(7).fill("ok"));
-    expect(r.design.map((d) => d.target)).toEqual(["Common studs", "Header at S615-D1", "Jacks at S615-D1", "Kings at S615-D1", "Header at S615-N1", "Jacks at S615-N1", "Kings at S615-N1"]);
+    expect([...new Set(r.design.map((d) => `${d.target}: ${d.status}, ${d.why}`))].filter((x) => !x.includes(": ok,"))).toEqual([]);
+    expect(new Set(r.coverage.map((c) => c.key)).size).toBe(r.members.length);
+    // Passing members leave the wall open while uplift and the lateral system are not settled.
+    expect([r.engineering, r.unresolved.length]).toEqual(["open", 2]);
+    for (const t of ["Common studs", "End studs", "Bridging as bracing", "Header at S615-D1", "Jacks at S615-D1", "Kings at S615-D1", "Header at S615-N1", "Jacks at S615-N1", "Kings at S615-N1"]) expect(r.design.map((d) => d.target)).toContain(t);
     expect(lint(model).filter((f) => f.severity === "error").map((f) => f.message)).toEqual([]);
   });
 
@@ -73,7 +76,7 @@ describe("Showcase S-615", () => {
 
   it("reports a member over its strength as an error, and an acceptance for other loads as stale", () => {
     const heavy = change(model, (s) => ({ ...s, design: { ...s.design!, studAxialLb: 12_000 } }));
-    expect(steel(heavy).design[0]).toMatchObject({ target: "Common studs", status: "over" });
+    expect(steel(heavy).design.find((d) => d.target === "Common studs")?.status).toBe("over");
     expect(lint(heavy).filter((f) => f.rule === "struct.cfs_wall_inputs").length).toBeGreaterThan(0);
     const accepted = steel(model).digest;
     expect(steel(change(model, (s) => ({ ...s, design: { ...s.design!, acceptedFor: accepted } }))).choice).toBe("current");
@@ -101,7 +104,7 @@ describe("Showcase S-615", () => {
   });
 
   it("names a section its verified roll former can't make, and one nobody verified", () => {
-    const machine = { machine: "TEST", kinds: ["stud" as const, "track" as const, "channel" as const], depthsIn: [1.5, 6] as [number, number], flangesIn: [0.5, 1.25, 1.625], mils: [54], maxFyKsi: 50, source: "TEST sheet", status: "verified" as const };
+    const machine = { machine: "TEST", kinds: ["stud" as const, "track" as const, "channel" as const], depthsIn: [1.5, 6] as [number, number], flangesIn: [0.5, 1.25, 1.625], lipIn: 0.5, mils: [54], maxFyKsi: 50, source: "TEST sheet", status: "verified" as const };
     expect(steel(change(model, (s) => ({ ...s, rollFormer: machine }))).findings.filter((f) => f.code === "cannot-roll").map((f) => f.subject)).toEqual(["800S162-54"]);
     expect(steel(change(model, (s) => ({ ...s, rollFormer: { ...machine, status: "unverified" } }))).findings.some((f) => f.code === "cannot-roll")).toBe(false);
   });
