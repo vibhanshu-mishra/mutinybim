@@ -11,6 +11,7 @@
  *    sheathed one (CS-PF). Same piers, different length counted.
  * 4. Widen the door to 17 ft. The strap was read for 16 ft, so the piers stop
  *    counting until Table R602.10.6.4 is read again. Nothing is swapped.
+ *    The model is left with the 16 ft door.
  *
  * The forces and table lengths are SAMPLE numbers. The figure's header, studs,
  * nailing, bolts and footing are stated, not checked.
@@ -81,6 +82,9 @@ export default defineScript({
 
     ctx.edit({ type: "set_opening_size", elementIds: [door], widthMm: 17 * 304.8 });
     ctx.report("4. PFH with a 17 ft door", show(brace("PFH")));
+    // The model is left as it passed: a 16 ft door and the PFH frames read for it.
+    ctx.edit({ type: "set_opening_size", elementIds: [door], widthMm: 16 * 304.8 });
+    brace("PFH");
     ctx.label("Portal frames by IRC 2021 R602.10.6. SAMPLE lengths and forces, not for construction.");
   },
 });
