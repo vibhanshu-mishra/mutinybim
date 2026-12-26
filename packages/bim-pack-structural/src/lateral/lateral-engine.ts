@@ -369,22 +369,22 @@ export function diaphragmMoment(input: StoryCaseInput, lineForces: ReadonlyMap<s
 /**
  * A collector along a line: the diaphragm hands the line's force in evenly over its extent along it, and the line's
  * segments take it out over their lengths (each by its share). The force in the collector is the difference so far;
- * its greatest magnitude, and where, is the collector's demand. Returns null where the diaphragm crosses the line in
- * more than one piece (a notch or a hole across it): the collector is not worked out.
+ * its greatest magnitude, and where, is the collector's demand. Where the diaphragm crosses the
+ * line in more than one piece (a notch or a hole across it), the force comes in along the pieces and the collector
+ * carries it across the gap as one strut: the caller says so. Null where the diaphragm does not cross the line.
  */
 export function collectorAlong(
   lineForce: number,
   extent: readonly (readonly [number, number])[],
   segments: readonly { readonly t0: number; readonly t1: number; readonly share: number }[],
 ): { readonly force: number; readonly at: number } | null {
-  if (extent.length !== 1) return null;
-  const [e0, e1] = extent[0] as readonly [number, number];
-  const len = e1 - e0;
+  const e0 = extent[0]?.[0] ?? 0;
+  const len = extent.reduce((t, [a, b]) => t + b - a, 0);
   if (len <= 0) return null;
-  const stations = [...new Set([e0, e1, ...segments.flatMap((s) => [s.t0, s.t1])])].sort((a, b) => a - b);
+  const stations = [...new Set([...extent.flat(), ...segments.flatMap((s) => [s.t0, s.t1])])].sort((a, b) => a - b);
   let best = { force: 0, at: e0 };
   for (const t of stations) {
-    const into = (lineForce * (Math.min(Math.max(t, e0), e1) - e0)) / len;
+    const into = (lineForce * extent.reduce((s, [a, b]) => s + Math.min(Math.max(t, a), b) - a, 0)) / len;
     let taken = 0;
     for (const s of segments) {
       const w = s.t1 - s.t0;

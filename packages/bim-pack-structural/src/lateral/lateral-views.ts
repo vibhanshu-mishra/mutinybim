@@ -65,7 +65,7 @@ export const LATERAL_SYSTEM_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
         out.push(s.counted ? { form: "line", a: s.a, b: s.b, pen: "wide", ...tone } : { form: "line", a: s.a, b: s.b, pen: "thin", dash: "6 4", ...tone });
         if (!ink || !s.counted) continue;
         const v = maxBy(read.demands.filter((d) => d.segmentId === s.id), (d) => d.unitShear);
-        label({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 }, `${s.id.split("-").pop()}: ${quantityText(units, "line_load", v * 1000)}`, false, 3);
+        label({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 }, `${s.whole ? (s.whole.method === "ftao" ? "FTAO" : "Perforated") : s.id.split("-").pop()}: ${quantityText(units, "line_load", v * 1000)}`, false, 3);
       }
       const segs = l.segments;
       if (!segs.length) continue;
