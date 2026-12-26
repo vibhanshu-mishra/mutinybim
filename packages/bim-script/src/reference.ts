@@ -2874,26 +2874,59 @@ export interface ConnectorSetInfo {
   readonly unconnected: readonly string[];
   readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly ids: readonly string[] }[];
 }
+export interface UpliftCheckInfo {
+  readonly check: string;
+  readonly on: string;
+  readonly case: string;
+  readonly demand: number;
+  readonly capacity: number | null;
+  readonly unit: string;
+  readonly ratio: number | null;
+  readonly status: "ok" | "over" | "unresolved";
+  readonly basis: string;
+  readonly missing?: string;
+}
 export interface RoofUpliftSpec {
-  /** The path: structural.gravityTransfer's set. */
   readonly gravityTransfer: string;
+  /** asd: 0.6W less 0.6D. strength: 1.0W less 0.9D. ASCE 7-16 and 7-22, 2.4.1 and 2.3.1. */
   readonly basis: "asd" | "strength";
-  /** Up to 6. psf is net uplift, strength level, on the horizontal projection. members: only these (R1-f0); a later entry goes over an earlier one. */
-  readonly cases?: readonly { readonly name: string; readonly roofs: readonly { readonly framing: string; readonly psf: number; readonly source: string; readonly members?: readonly string[] }[] }[];
-  /** Dead load surely there, by framing set. Left out, none is counted. */
+  /** Each wind case on its own: net uplift pressure, strength level, on the roof's horizontal projection. */
+  readonly cases?: readonly { readonly name: string; readonly roofs: readonly { readonly framing: string; readonly source: string; /** The pressure as stated, or the coefficient it is worked out from: one of them. */ readonly psf?: number; /** The external coefficient with G in it (GCp, GCpf or G times Cp) from its figure, negative for suction. 'internal' false: an overhang's, which has both faces in it. */ readonly coefficient?: { readonly value: number; readonly zone: string; readonly internal?: false }; /** Only these members (a corner or edge zone); a later entry goes over an earlier one. */ readonly members?: readonly string[] }[]; /** 'roofs' may be empty where trusses bring the only uplift: the case then names their wind and its method. How its pressures are found. directional or envelope: the main wind system's, which act with the shear walls' forces. components: on one member and what holds it, never added to them. */ readonly method?: "directional" | "envelope" | "components" }[];
+  /** Dead load that is surely there, by framing set. It is not the gravity design's dead load, which is rounded up. */
   readonly resistingDead?: readonly { readonly framing: string; readonly psf: number; readonly source: string }[];
-  /** Weight of a wall's solid length. */
+  /** A wall's own weight for each foot of its solid length. Openings count for nothing. */
   readonly wallWeight?: readonly { readonly wall: string; readonly plf: number; readonly source: string }[];
-  /** Truss roofs: the net uplift stated at each truss's bearings, on this basis. */
+  /** Roofs of trusses: the net uplift each truss's own drawing states at its bearings, and the basis the supplier gives it on. */
   readonly trusses?: { readonly framing: readonly string[]; readonly basis: "asd" | "strength"; readonly source: string };
+  readonly site?: { readonly speedMph: number; readonly riskCategory: "I" | "II" | "III" | "IV"; readonly exposure: "B" | "C" | "D"; readonly meanRoofHeightFt: number; readonly leastWidthFt: number; readonly enclosure: "enclosed" | "partially_enclosed" | "partially_open" | "open"; /** 1 where 26.8 doesn't apply. */ readonly kzt: number; readonly source: string; readonly elevationFt?: number };
+  /** The shear walls' overturning in the same wind. Each pair is an uplift case with the lateral system's wind in one direction. */
+  readonly lateral?: { readonly system: string; readonly pairs: readonly { readonly case: string; readonly direction: "x" | "y"; readonly sense?: "stated" | "reversed" }[]; /** hold_downs: a segment's panels gather its studs' uplift and the hold-downs take it. ties: straps take each stud line's own uplift straight down, and the hold-downs the overturning. */ readonly upliftBy: "hold_downs" | "ties"; readonly source: string };
+  readonly members?: readonly { readonly id: string; readonly on: { readonly framing: string; readonly members: readonly string[] | "all"; readonly role?: string } | { readonly framing: string; readonly posts: readonly string[] | "all" } | { readonly walls: readonly string[]; readonly part: "headers" | "studs" | "jambs" | "top_plate" }; /** Load duration for wind, NDS Table 2.3.2; the size factors on Fb and Ft; repetitive use; flat use; every other factor as one number. */ readonly cd: number; readonly source: string; /** Needed for headers, studs, jambs, plates and posts. A framing member's own size is read when it is sawn. */ readonly section?: { readonly thicknessIn: number; readonly depthIn: number; readonly plies?: number }; /** Reference design values, psi, for each check wanted, all from 'source'. */ readonly fb?: number; readonly fv?: number; readonly ft?: number; readonly e?: number; readonly emin?: number; readonly cf?: number; readonly cft?: number; readonly cr?: number; readonly cfu?: number; readonly other?: number; /** How far apart the bottom edge is held, ft; 0 along its whole length. Sheathing on top does not hold it. */ readonly bottomBraceFt?: number; /** 240 means L/240, up. */ readonly deflection?: number; /** What the fasteners between plies carry at one end, lb, at this load duration. */ readonly pliesLb?: number; /** Studs and plates. */ readonly studSpacingIn?: number; readonly holeIn?: number; /** Wind on the wall's face with the uplift, strength level, for its studs' bending. */ readonly facePsf?: number }[];
+  /** What holds a footing down and still: its own weight and the soil over it, and the soil under it. */
+  readonly footings?: { readonly concretePcf: number; readonly source: string; readonly soilPcf?: number; readonly soilDepthFt?: number; readonly allowablePsf?: number; readonly friction?: number; readonly slidingFactor?: number };
+  /** The level whose plan draws it. Left out: the gravity transfer's own. */
   readonly level?: string;
+  /** Rewrite this set; leave out to create one. */
   readonly id?: string;
 }
 export interface RoofUpliftInfo {
-  readonly id: string; readonly complete: boolean; readonly basis: "asd" | "strength" | null; readonly combination: string | null; readonly standard: string;
+  readonly id: string;
+  /** Every stated uplift is carried to a foundation or a member handed to another analysis. It is not a check of any connection. */
+  readonly complete: boolean;
+  readonly basis: "asd" | "strength" | null;
+  readonly combination: string | null;
+  readonly standard: string;
   readonly joints: readonly { readonly id: string; readonly kind: "member_end" | "truss" | "wall_top" | "wall_base" | "post_top" | "post_base"; readonly in: string; readonly label: string; readonly jamb: boolean; readonly to: string; readonly worst: UpliftForceInfo; readonly forces: readonly UpliftForceInfo[] }[];
   readonly foundations: readonly { readonly id: string; readonly worst: UpliftForceInfo }[];
   readonly balance: readonly { readonly case: string; readonly rows: readonly { readonly what: string; readonly windLb: number; readonly trussNetLb: number; readonly deadLb: number }[] }[];
+  /** Each uplift pressure, and how it was worked out where it was. */
+  readonly pressures: readonly { readonly case: string; readonly framing: string; readonly members: readonly string[] | null; readonly psf: number; readonly how: string | null; readonly source: string }[];
+  /** Shear wall chords with the paired uplift added. Pounds, up positive. */
+  readonly chords: readonly { readonly chord: string; readonly wall: string; readonly case: string; readonly overturningLb: number; readonly upliftLb: number; readonly netLb: number; readonly holdDownLb: number | null; readonly status: "ok" | "over" | "unresolved"; readonly forces: readonly { readonly case: string; readonly netLb: number }[] }[];
+  readonly members: readonly { readonly id: string; readonly on: string; readonly count: number; readonly turned: number; readonly status: "ok" | "over" | "unresolved"; readonly checks: readonly UpliftCheckInfo[] }[];
+  readonly footings: readonly { readonly id: string; readonly label: string; readonly contact: number | null; readonly status: "ok" | "over" | "unresolved"; readonly checks: readonly UpliftCheckInfo[] }[];
+  /** Every link from the roof to the ground, with the case that governs it. 'resolved' only when each is checked and holds. */
+  readonly loadPath: { readonly resolved: boolean; readonly links: readonly { readonly step: string; readonly what: string; readonly on: string; readonly case: string; readonly demandLb: number | null; readonly capacityLb: number | null; readonly ratio: number | null; readonly status: string; readonly by: string }[]; readonly unresolved: readonly string[] };
   readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly ids: readonly string[] }[];
 }
 export interface UpliftForceInfo { readonly case: string; readonly windLb: number; readonly trussNetLb: number; readonly deadLb: number; readonly netLb: number }
