@@ -8,7 +8,7 @@ import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
 import { building, structural, units, type MasonryWallSpec } from "@permitzip/bim-script";
 import type { ModelState } from "@permitzip/bim-kernel";
 import { at, clashesOf, codes, empty, LAYOUT, read, run, shared } from "./masonry-model-kit";
-import { dice } from "./masonry-sweep";
+import { dice, overlap } from "./masonry-sweep";
 
 installFirstPartyAddOns();
 const { in: inch } = units;
@@ -135,6 +135,17 @@ describe("a wall kept apart", () => {
 });
 
 describe("how a wall ends on another", () => {
+  it("bends a corner's bars on the inside of both walls' standing bars", async () => {
+    const ids: string[] = [];
+    const { model } = await run(empty(), (ctx) => {
+      const level = building.level(ctx, { name: "L1", elevation: units.ft(0) });
+      for (const [x, y, size] of [[192, 0, 5], [0, 192, 8]] as const) ids.push(structural.masonryWall(ctx, { wallId: building.wall(ctx, { level, from: at(0, 0), to: at(x, y), thickness: inch(7.625), height: inch(80) }), layout: { ...LAYOUT, vertical: { size, spacingIn: 8 }, cornerBars: { legIn: 30 } } }));
+    });
+    const [a, b] = ids.map((id) => read(model, id));
+    expect([...a!.bars, ...b!.bars].filter((x) => x.role === "corner_bar")).toHaveLength(2);
+    expect(shared(a!, b!, ["bar"])).toEqual([]);
+    for (const r of [a!, b!]) for (const c of r.bars.filter((x) => x.role === "corner_bar")) for (const box of [c, ...c.legs!]) expect(r.bars.filter((x) => ["vertical", "corner", "end"].includes(x.role) && overlap(x, box, 0.2)).map((x) => x.key)).toEqual([]);
+  });
   it("reaches the other wall's face whether it is drawn to its centre line or to its face", async () => {
     const [centre, face] = [await tee(), await tee({ short: 3.8125 })];
     const y = (t: Tee) => { const r = read(t.model, t.stem); return r.toPlan(r.startMm, 0).y / 25.4; };

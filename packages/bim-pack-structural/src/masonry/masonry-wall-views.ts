@@ -90,7 +90,7 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
     ],
     sections: [
       { title: "Construction", headers: ["Item", "Stated"], rows: l ? [
-        ["Units", `${l.unit.nominalThicknessIn} x 8 x 16 in nominal, ${l.jointIn} in joints, running bond (${l.unit.status})`], ["Shells and webs", `${l.unit.faceShellIn} in and ${l.unit.webIn} in: ${print(l.unit.source)}`],
+        ["Units", `${l.unit.nominalThicknessIn} x 8 x 16 in nominal, ${l.jointIn} in joints, ${l.bond} bond (${l.unit.status})`], ...(l.bondSource ? [["Bond", `stack: ${print(l.bondSource)}`]] : []), ["Shells and webs", `${l.unit.faceShellIn} in and ${l.unit.webIn} in: ${print(l.unit.source)}`],
         ...(l.halfHigh ? [["Half-high courses", `4 in high, tops at ${l.halfHigh.at.map((a) => (a === "top" ? "the top" : say(a * 25.4))).join(", ")}`]] : []),
         ["Grout", l.grout === "solid" ? "every cell" : "cells with bars, bond beams and lintels"], ["Classification", l.bearing.replace("_", "-")],
         ["Vertical bars", l.vertical ? `${l.preliminary ? "PRELIMINARY, chosen by nobody: " : ""}No. ${l.vertical.size} at ${say(l.vertical.spacingIn * 25.4)}, corners, ends and ${l.jambCells} each side of openings` : "NOT STATED"],

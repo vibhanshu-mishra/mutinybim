@@ -39,6 +39,8 @@ export interface MasonryLayout {
   readonly dowels?: { readonly size: number; readonly embedIn: number; readonly projectIn: number; readonly hooked?: boolean | undefined } | undefined;
   readonly anchors?: { readonly diameterIn: number; readonly spacingIn: number; readonly embedIn: number; readonly projectIn: number; readonly endIn: number } | undefined;
   readonly movementJoints?: MovementJointSpec | undefined;
+  /** "stack": every course starts alike, so the head joints line up. */
+  readonly bond?: "running" | "stack" | undefined;
   readonly jointReinforcement?: JointReinforcementSpec | undefined;
   /** Courses laid in 4 in units, to reach a height or an opening's head between 8 in lines. */
   readonly halfHigh?: HalfHighCourses | undefined;
@@ -49,8 +51,9 @@ export type MasonryEnd =
   /** Another masonry wall at a right-angled corner. Each course, one of the two runs through; `leads`: this one does on the first course and owns the shared cell. */
   | { readonly kind: "corner"; readonly otherId: string; readonly otherThicknessIn: number; readonly leads: boolean; /** Courses the other wall has. Over them this wall runs to the corner on every course. */ readonly otherCourses?: number;
       /** Which face of this wall the other one runs away from, and the courses its bond beams are in: what bent bars there have to reach. */
-      readonly side?: 1 | -1; readonly otherBeams?: readonly number[]; /** The owner states bent bars there. */ readonly bent?: boolean;
-      /** Kept apart by an open joint this wide: the wall that leads runs to the corner on every course and the other stops short of it. */ readonly apartIn?: number }
+      readonly side?: 1 | -1; readonly otherBeams?: readonly number[]; /** The owner states bent bars there. */ readonly bent?: boolean; /** Only where the other wall's standing bars are larger than this one's. */ readonly otherBarIn?: number;
+      /** Kept apart by an open joint this wide: the wall that leads runs to the corner on every course and the other stops short of it. */ readonly apartIn?: number;
+      /** Both walls in stack bond: they meet at a head joint and no unit laps the corner. */ readonly butt?: true }
   /** Runs on over the end of a wall that isn't masonry, to its far face. */
   | { readonly kind: "over"; readonly otherId: string; readonly extendIn: number }
   /** Stops at the face of a wall that runs past, with a joint when that wall is masonry. */
@@ -142,6 +145,7 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
     if (e.kind === "corner") {
       const half = e.otherThicknessIn / 2;
       if (e.apartIn !== undefined) { const out = e.leads ? half : -half - e.apartIn; return { lead: out, follow: out }; }
+      if (e.butt) { const out = e.leads ? half : -half - J; return { lead: out, follow: out }; }
       return { lead: half, follow: -half - J };
     }
     const out = e.kind === "over" ? e.extendIn : e.kind === "stop" ? -e.trimIn - (e.gapIn ?? (e.joint ? J : 0)) : 0;
@@ -244,7 +248,7 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
   let mortarIn3 = 0;
   const courseRuns: Span[][] = [];
   /** Turn about with the other wall, course by course. */
-  const interlocks = (e: MasonryEnd) => e.kind === "corner" && e.apartIn === undefined;
+  const interlocks = (e: MasonryEnd) => e.kind === "corner" && e.apartIn === undefined && !e.butt;
   const leads = (e: MasonryEnd, k: number) => e.kind !== "corner" || !interlocks(e) || k >= (e.otherCourses ?? Infinity) || (k % 2 === 0) === e.leads;
   const vHalf = t / 2;
   for (let k = 0; k < courses; k++) {
@@ -254,7 +258,7 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
     const runs = cutOut([[from, to]], [...cuts.map((c) => c.span), ...(precastAt.get(k) ?? []).map(([a, b]): Span => [a - J, b + J]), ...jointSpans]);
     courseRuns.push(runs);
     // A free end starts odd courses with a half; at a corner the other wall's unit does the same.
-    const shift = input.start.kind === "corner" && interlocks(input.start) ? (input.start.leads ? k % 2 : (k + 1) % 2) : k % 2;
+    const shift = input.start.kind === "corner" && interlocks(input.start) ? (input.start.leads ? k % 2 : (k + 1) % 2) : l.bond === "stack" ? 0 : k % 2;
     const u0k = first - (shift ? CELL_IN : 0);
     const spans = lintelAt.get(k) ?? [];
     for (const [s, e] of runs) {
@@ -443,24 +447,28 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
     bondBeams.push({ key, course: k + 1, bars: b, runs: runs.map(([s, e]): Span => [s * IN, e * IN]), continuous: runs.length === 1, broken: lengths.length > 1 });
     if (lengths.length > 1) findings.push({ code: "beam-broken", severity: "warning", subject: key, message: `The bond beam in course ${k + 1} is broken by an opening${precastAt.has(k) ? " or a precast lintel" : ""} into ${lengths.length} lengths.` });
   }
+  /** The largest bar standing in the cells. */
+  const thickest = Math.max(bar?.diameterIn ?? 0, l.dowels ? rebarOf(l.dowels.size)?.diameterIn ?? 0 : 0);
   // Bent bars round each corner this wall owns, one for each bond beam bar both walls have there.
   for (const which of ["start", "end"] as const) {
     const e = input[which];
-    if (e.kind !== "corner" || !interlocks(e) || !l.cornerBars || !e.leads || !e.side) continue;
+    if (e.kind !== "corner" || e.apartIn !== undefined || !l.cornerBars || !e.leads || !e.side) continue;
     const leg = l.cornerBars.legIn;
     // From the corner's own middle: the shared cell.
-    const at = which === "start" ? 0 : len, along = which === "start" ? 1 : -1;
+    const middle = which === "start" ? 0 : len, along = which === "start" ? 1 : -1;
     for (const [k, b] of beamAt) {
       const r = rebarOf(b.size);
       if (!r || !(e.otherBeams ?? []).includes(k)) continue;
       const half = r.diameterIn / 2;
+      // On the inside of both walls' vertical bars, so neither leg runs through one.
+      const off = Math.max(thickest, e.otherBarIn ?? 0) / 2 + half, at = middle + along * off, vOff = e.side * off;
       for (let n = 0; n < b.count; n++) {
         // Beside the straight bars, one over the other.
         const z = (Z(k) + Z(k + 1)) / 2 + r.diameterIn * (1 + n * 1.5);
         const [ua, ub] = [at, at + along * leg].sort((x, y) => x - y) as [number, number];
-        const [va, vb] = [0, e.side * leg].sort((x, y) => x - y) as [number, number];
+        const [va, vb] = [vOff, vOff + e.side * leg].sort((x, y) => x - y) as [number, number];
         bars.push({
-          key: `cb${which}${k + 1}.${n}`, role: "corner_bar", size: b.size, lengthIn: 2 * leg, ...alongBox(ua, ub, 0, z, half),
+          key: `cb${which}${k + 1}.${n}`, role: "corner_bar", size: b.size, lengthIn: 2 * leg, ...alongBox(ua, ub, vOff, z, half),
           legs: [{ u0: (at - half) * IN, u1: (at + half) * IN, v0: va * IN, v1: vb * IN, z0: (z - half) * IN, z1: (z + half) * IN }],
         });
       }
@@ -526,13 +534,15 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
     } else if (t.isolated !== undefined) junctions.push({ ...nothing, otherId: t.otherId, where: "face", how: "isolated", laid: true, countedOn: t.otherId, detail: t.isolated });
     else says(t.otherId, "face", t.masonry, "meets this one's face");
   }
-  const thickest = Math.max(bar?.diameterIn ?? 0, l.dowels ? rebarOf(l.dowels.size)?.diameterIn ?? 0 : 0);
   let junctionMortar = 0;
+  /** The head joint at this wall's end against the other one, on both shells. */
+  const buttMortar = (2 * shell * J * Z(courses)) / 1728;
   for (const which of ["start", "end"] as const) {
     const e = input[which];
     const stated = "otherId" in e ? input.junctions?.[e.otherId] : undefined;
     if (e.kind === "corner") {
-      if (e.apartIn === undefined) { const mine = bars.filter((b) => b.role === "corner_bar" && b.key.startsWith(`cb${which}`)); junctions.push({ ...nothing, otherId: e.otherId, where: which, how: "interlocked", laid: true, countedOn: e.bent && !e.leads ? e.otherId : null, bars: mine.length, barFt: mine.reduce((n, b) => n + b.lengthIn / 12, 0), detail: stated?.detail ?? "" }); }
+      if (e.butt && !e.leads) junctionMortar += buttMortar;
+      if (e.apartIn === undefined) { const mine = bars.filter((b) => b.role === "corner_bar" && b.key.startsWith(`cb${which}`)); junctions.push({ ...nothing, otherId: e.otherId, where: which, how: e.butt ? "butted" : "interlocked", laid: true, mortarFt3: e.butt && !e.leads ? buttMortar : 0, countedOn: e.bent && !e.leads ? e.otherId : null, bars: mine.length, barFt: mine.reduce((n, b) => n + b.lengthIn / 12, 0), detail: stated?.detail ?? "" }); }
       else if (e.leads) junctions.push({ ...nothing, otherId: e.otherId, where: which, how: "isolated", laid: true, countedOn: e.otherId, detail: stated?.detail ?? "" });
       else apart(which, e.otherId, e.apartIn, stated?.detail ?? "as stated on that wall");
     } else if (e.kind === "over") says(e.otherId, which, false, "ends under this one's corner");
@@ -547,10 +557,8 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
           beams: [...beamAt].sort((a, b) => a[0] - b[0]).map(([k, b]) => ({ topIn: Z(k + 1), midIn: (Z(k) + Z(k + 1)) / 2, key: String(k + 1), bars: b, longIn: reach(k) })),
         });
         bars.push(...laid);
-        // The head joint against the other wall, on both shells.
-        const mortar = (2 * shell * J * Z(courses)) / 1728;
-        junctionMortar += mortar;
-        junctions.push({ ...nothing, otherId: e.otherId, where: which, how: "tied", laid: laid.length > 0, bars: laid.length, barFt: laid.reduce((n, b) => n + b.lengthIn / 12, 0), mortarFt3: mortar, detail: stated?.detail ?? "" });
+        junctionMortar += buttMortar;
+        junctions.push({ ...nothing, otherId: e.otherId, where: which, how: "tied", laid: laid.length > 0, bars: laid.length, barFt: laid.reduce((n, b) => n + b.lengthIn / 12, 0), mortarFt3: buttMortar, detail: stated?.detail ?? "" });
         if (laid.length) findings.push({ code: "junction", severity: "info", subject: `tee:${e.otherId}`, message: `This wall ends on wall ${e.otherId} and is tied to it by ${laid.length} bent bars: ${stated?.detail ?? ""}. That wall's face shell is opened where they pass.` });
       }
     }
@@ -560,6 +568,7 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
   // Its two side wires.
   if (jr) for (const b of jointReinforcement) for (const [i, [s, e]] of b.runs.entries()) for (const side of [-1, 1]) parts.push({ key: `jr${b.onCourse}:${i}.${side < 0 ? 0 : 1}`, kind: "joint_reinforcement", lengthIn: e - s, ...alongBox(s, e, (side * (jr.widthIn - jr.wireIn)) / 2, b.zIn, jr.wireIn / 2) });
   if (spec && placed.length && v && !spec.cells) findings.push({ code: "joint-bars", severity: "info", message: "No bars are stated beside the movement joints." });
+  if (l.bond === "stack") findings.push({ code: "stack-bond", severity: "info", message: "Laid in stack bond: no unit laps a head joint, so only grout and horizontal steel tie the units along the wall. Its strength is not checked here." });
   return { units, bars, grout, lintels, bondBeams, joints, junctions, parts, jointReinforcement, mortarFt3: mortarIn3 / 1728 + junctionMortar, courses, courseLinesIn: lines, findings, complete: isComplete(findings), startMm: first * IN, endMm: last * IN };
 }
 

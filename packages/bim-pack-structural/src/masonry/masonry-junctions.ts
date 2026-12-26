@@ -37,7 +37,7 @@ export interface TeeTie {
 export interface MasonryJunction {
   readonly otherId: string;
   readonly where: "start" | "end" | "face";
-  readonly how: "interlocked" | "tied" | "isolated" | "undecided";
+  readonly how: "interlocked" | "butted" | "tied" | "isolated" | "undecided";
   /** What joins the two is laid here or on the other wall. False: it is only described, or not decided. */
   readonly laid: boolean;
   /** The wall whose set counts the bars, mortar or joint. Null for this one. */

@@ -90,6 +90,9 @@ const SQUARE = Math.sin(Math.PI / 180);
 type Tee = MasonryWallInputs["tees"][number];
 const layoutOf = (elements: Elements, wallId: string) => { const set = masonryWallIndex(elements).get(wallId)?.[0]; return set ? readMasonryWallSettings(set).settings.layout : null; };
 
+/** The largest bar standing in a wall's cells, inches. */
+const standing = (l: MasonryWallSettings["layout"] | undefined) => Math.max(0, ...[l?.vertical?.size, l?.dowels?.size].map((n) => (n === undefined ? 0 : rebarOf(n)?.diameterIn ?? 0)));
+
 /** What each end meets. Two masonry walls at a square corner interlock; anything else stops at a face. */
 function endsOf(elements: Elements, wall: Wall, findings: FramingFinding[], say: (mm: number) => string, alone = false): { start: MasonryEnd; end: MasonryEnd; tees: Tee[]; met: string[] } {
   const meetings = lineMeetingsOf(elements, wall.id);
@@ -146,6 +149,8 @@ function endsOf(elements: Elements, wall: Wall, findings: FramingFinding[], say:
         const [mineLines, theirLines] = [linesOf(wall, ours), linesOf(other, theirs)];
         if (!sameCourses(mineLines, theirLines)) { out[which] = { kind: "unsupported", reason: `the half-high courses of ${other.id} are at other heights, so their courses can't be interlocked` }; continue; }
         const [mineHigh, theirsHigh] = [mineLines.length - 1, theirLines.length - 1];
+        if (ours && theirs && ours.bond !== theirs.bond) { out[which] = { kind: "unsupported", reason: `one of the two is in stack bond and ${other.id}'s corner can't be both. Lay both in one bond, or keep them apart with a joint` }; continue; }
+        const butt = ours?.bond === "stack" && theirs?.bond === "stack";
         // Which face of this wall the other one runs away from.
         const away = m.otherEnd === "start" ? { x: other.end.x - other.start.x, y: other.end.y - other.start.y } : { x: other.start.x - other.end.x, y: other.start.y - other.end.y };
         const side = -me.y * away.x + me.x * away.y > 0 ? 1 as const : -1 as const;
@@ -161,7 +166,7 @@ function endsOf(elements: Elements, wall: Wall, findings: FramingFinding[], say:
         if (!bent && myBeams.some((k) => otherBeams.includes(k))) findings.push({ code: "corner-bars", severity: "warning", subject: which, message: `No bent bars carry the bond beams round the corner with ${other.id}: state cornerBars on ${leads ? "this wall, which owns it" : `${other.id}, which owns it`}. The bars are not counted at that end.` });
         const leg = leads ? ours?.cornerBars?.legIn : undefined;
         if (leg !== undefined && ours?.lapIn !== undefined && leg < ours.lapIn) findings.push({ code: "corner-leg", severity: "warning", subject: which, message: `The bent bars at the corner with ${other.id} run ${leg} in each way, less than the ${ours.lapIn} in lap stated.` });
-        out[which] = { kind: "corner", otherId: other.id, otherThicknessIn: (theirs?.unit.nominalThicknessIn ?? other.thickness / 25.4 + 0.375) - 0.375, leads, otherCourses: theirsHigh, side, otherBeams, bent };
+        out[which] = { kind: "corner", otherId: other.id, otherThicknessIn: (theirs?.unit.nominalThicknessIn ?? other.thickness / 25.4 + 0.375) - 0.375, leads, otherCourses: theirsHigh, side, otherBeams, bent, ...(standing(theirs) > standing(ours) ? { otherBarIn: standing(theirs) } : {}), ...(butt ? { butt } : {}) };
       }
     }
   }
@@ -199,10 +204,9 @@ function tieInto(elements: Elements, wall: Wall, other: Wall, at: Vec2, legIn: n
   const along = ((at.x - other.start.x) * o.x + (at.y - other.start.y) * o.y) / 25.4;
   // The other wall's direction against this wall's own across direction.
   const way = o.x * -me.y + o.y * me.x > 0 ? 1 : -1;
-  const size = (n: number | undefined) => (n === undefined ? 0 : rebarOf(n)?.diameterIn ?? 0);
   const r3 = (n: number) => Math.round(n * 1000) / 1000;
   return {
-    legIn, halfIn: (theirs.unit.nominalThicknessIn - 0.375) / 2, shellIn: theirs.unit.faceShellIn, verticalIn: Math.max(size(theirs.vertical?.size), size(theirs.dowels?.size)), ...(mine.lapIn === undefined ? {} : { lapIn: mine.lapIn }),
+    legIn, halfIn: (theirs.unit.nominalThicknessIn - 0.375) / 2, shellIn: theirs.unit.faceShellIn, verticalIn: standing(theirs), ...(mine.lapIn === undefined ? {} : { lapIn: mine.lapIn }),
     beams: laid.bondBeams.map((b) => ({ topIn: r3((laid.courseLinesIn[b.course] ?? 0) + up), runs: b.runs.map(([s, e]) => { const [x, y] = [(s / 25.4 - along) * way, (e / 25.4 - along) * way]; return [r3(Math.min(x, y)), r3(Math.max(x, y))] as const; }) })),
   };
 }
