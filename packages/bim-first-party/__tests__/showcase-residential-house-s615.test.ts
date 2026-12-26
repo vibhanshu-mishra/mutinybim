@@ -6,7 +6,7 @@
  * changing a load, a member or the code record changes it. The sheets print clean, inside the border, in both units.
  */
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
-import { buildSheetBaseScene, buildViewScene, commandSchema, evaluateDiagram, executeCommand, playCopy, sheetProof, withUpgradePolicy, type BimElement, type Command, type ModelState } from "@permitzip/bim-kernel";
+import { buildSheetBaseScene, buildViewScene, commandSchema, evaluateDiagram, executeCommand, playCopy, sheetProof, updatePlayCopy, withUpgradePolicy, type BimElement, type Command, type ModelState } from "@permitzip/bim-kernel";
 import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
 import { connectorSetOf, fireBlockingOf, floorFramingOf, framingCutsOf, gravityTransferOf, lateralSheetSpec, lateralSystemOf, roofFramingOf, wallBracingOf, wallFramingOf, woodOrderOf } from "@permitzip/bim-pack-structural";
 import { createShowcaseDemoModel } from "../src/seed/showcase";
@@ -162,5 +162,15 @@ describe("the sheets", () => {
     const guest = playCopy(model).model;
     const records = [ids.transfer, ids.lateral, ids.bracing, ids.connectors, ids.fireBlocking, ids.floorFraming, ids.roofFraming, ...ids.wallFraming];
     expect(JSON.stringify(records.map((id) => guest.elements[id]))).not.toMatch(/Synthetic|HU210|IRC|SDPWS/);
+  });
+  it.each([["a ground floor wall", ids.lower[3], 12], ["an upper wall", ids.upper[2], 12], ["the stair hall", ids.hall, 4.8]] as const)("move a guest's hold-downs, connectors and fire blocks when a door is cut in %s", (_name, hostId, alongFt) => {
+    const sets = [ids.lateral, ids.connectors, ids.fireBlocking, ids.floorFraming, ids.roofFraming, ...ids.wallFraming];
+    const drawn = (m: ModelState) => Object.fromEntries(sets.map((id) => [id, JSON.stringify(m.elements[id])]));
+    const start = playCopy(model), before = drawn(start.model);
+    const next = run(model, { type: "create_hosted", elementId: "s615-new-door", kind: "opening", openingType: "door", hostId, s: Math.round(alongFt * 304.8), side: 1, mark: "NEW", size: { widthMm: 914, heightMm: 2032 } } as Command);
+    const changed = [...new Set([...Object.keys(model.elements), ...Object.keys(next.elements)])].filter((id) => model.elements[id] !== next.elements[id]);
+    const fresh = drawn(playCopy(next).model);
+    expect(fresh).not.toEqual(before);
+    expect(drawn(updatePlayCopy(start, next, changed)!.copy.model)).toEqual(fresh);
   });
 });

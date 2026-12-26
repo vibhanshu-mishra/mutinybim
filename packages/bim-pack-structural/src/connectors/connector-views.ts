@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { elementKeys, elementsOfKind, type ClassPlanGraphicsRow, type ClassSolidPart, type ClassSolidsRow, type PlanGraphic, type Vec2 } from "@permitzip/bim-kernel";
+import { elementsOfKind, type ClassPlanGraphicsRow, type ClassSolidPart, type ClassSolidsRow, type PlanGraphic, type Vec2 } from "@permitzip/bim-kernel";
 import type { PlayValuesRow } from "@permitzip/bim-pack/runtime";
 import { CONNECTOR_CLASS, CONNECTORS_DRAWN_KEY, readDrawnConnectors } from "./connector-settings";
 import { connectorSetOf, type ConnectorSetRead, type PlacedPoint } from "./connectors-from-model";
@@ -70,7 +70,8 @@ export const CONNECTOR_PLAY_VALUES: PlayValuesRow = {
   forClass: {
     classId: CONNECTOR_CLASS, keys: [CONNECTORS_DRAWN_KEY],
     read(el, elements): Record<string, string> {
-      elementKeys(elements);
+      // Lists the ids itself, so this is read again after any edit. `elementKeys` can answer from an index another reader built, and then nothing is noted.
+      Object.keys(elements);
       const read = connectorSetOf(elements, el);
       const at = read ? boxes(read) : [];
       return at.length ? { [CONNECTORS_DRAWN_KEY]: JSON.stringify(at) } : {};
