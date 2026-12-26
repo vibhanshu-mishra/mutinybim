@@ -2,7 +2,7 @@
 import { elementsOfKind, type BimElement } from "@permitzip/bim-kernel";
 import type { PackParameterSet } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
-import { jsonParameters, readJson, writeJson, type JsonField } from "../json-parts";
+import { jsonParameters, partKeys, readJson, writeJson, type JsonField } from "../json-parts";
 import { cfsProductSchema, cfsRollFormerSchema, type CfsProduct, type CfsRollFormer } from "./cfs-catalog";
 import { parseCfsDesignation } from "./cfs-section";
 
@@ -16,8 +16,6 @@ import { parseCfsDesignation } from "./cfs-section";
 export const CFS_WALL_CLASS = "struct.cfs_wall_framing";
 export const CFS_WALL_CATEGORY = "cfs_wall_framing";
 export const CFS_WALL_ID_KEY = "struct.cfs_wall_id";
-/** Only in a guest's copy: the boxes to draw, and nothing else. */
-export const CFS_DRAWN_KEY = "struct.cfs_drawn";
 
 const code = z.string().trim().min(6).max(20);
 const mm = z.number().finite().positive();
@@ -136,6 +134,23 @@ export function cfsWallValues(s: CfsWallSettingsInput): { readonly values: Recor
     ?? (s.products?.length ? writeJson(PRODUCTS, [...s.products] as CfsProduct[], values) : empty(PRODUCTS))
     ?? (s.rollFormer ? writeJson(MACHINE, s.rollFormer as CfsRollFormer, values) : empty(MACHINE));
   return refused ? { refused } : { values };
+}
+
+/** What a guest's copy keeps: the wall and the layout its members are laid from, and nothing stated about either. */
+export const CFS_GUEST_KEYS: readonly string[] = [CFS_WALL_ID_KEY, ...partKeys(LAYOUT)];
+export function cfsGuestValues(el: BimElement, elements: Readonly<Record<string, BimElement>>): Record<string, string> {
+  if (!isCfsWall(el)) return {};
+  const { wallId, layout: l } = readCfsWallSettings(el).settings;
+  const wall = wallId ? elements[wallId] : undefined;
+  if (!l || wall?.kind !== "wall") return {};
+  const { coating: _, openings, ...rest } = l;
+  const mine = Object.entries(openings).filter(([id]) => { const o = elements[id]; return o?.kind === "opening" && o.hostId === wall.id; });
+  // A code is free text until it parses: words typed where a size goes stay behind, and lay nothing.
+  const codes = [l.stud, l.track, l.header, l.bridging?.designation, ...mine.map(([, o]) => o.header)];
+  if (codes.some((c) => c !== undefined && !parseCfsDesignation(c).ok)) return {};
+  const out: Record<string, string | null> = { [CFS_WALL_ID_KEY]: wall.id };
+  if (writeJson(LAYOUT, { ...rest, openings: Object.fromEntries(mine) }, out)) return {};
+  return Object.fromEntries(Object.entries(out).flatMap(([k, v]) => (v === null ? [] : [[k, v]])));
 }
 
 interface CfsFramed { readonly setIds: readonly string[]; readonly depthMm: number | null }
