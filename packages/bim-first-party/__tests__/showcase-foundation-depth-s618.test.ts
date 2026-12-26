@@ -18,6 +18,9 @@ describe("Showcase S-618", () => {
   it("prints clean", () => {
     expect(withModelStatePacks(model, () => sheetProof(model, FOUNDATION_DEPTH_SHEET_ID_S618).findings)).toEqual([]);
   });
+  it("makes the ground from its own four corners, not the campus grading", () => {
+    for (const id of [FOUNDATION_DEPTH_IDS.undisturbed, FOUNDATION_DEPTH_IDS.finished]) expect(model.elements[id]).toMatchObject({ faces: { length: 2 } });
+  });
   it("measures the ground at the footing, by hand", () => {
     // The undisturbed ground falls 12 in over 60 ft from x = -8 ft. S617-F1 stops at the garden strip, x = 36 ft: 2 + 44 / 5 = 10.8 in down.
     // Its strip bottom is 32 in down.

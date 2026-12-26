@@ -52,9 +52,9 @@ export default defineScript({
     });
     for (const w of walls) structural.frameWall(ctx, { wall: w, studSize: "2x6", studSpacing: inch(16), topPlates: 2, bearing: "bearing", headerSize: "2-2x10", jacksPerSide: 1 });
 
-    // 2. The ground, as two surfaces. Elevations are on the levels' zero.
+    // 2. The ground, as two surfaces from their own points alone. Elevations are on the levels' zero.
     const ground = (id: string, name: string, role: "existing" | "proposed", west: number, east: number) => civil.buildGradingSurface(ctx, {
-      id, name, role, level, spotPoints: ([[-10, -10, west], [38, -10, east], [38, 30, east], [-10, 30, west]] as const).map(([x, y, z]) => ({ ...at(x, y), elevation: inch(z) })),
+      id, name, role, level, featureLineIds: [], spotPoints: ([[-10, -10, west], [38, -10, east], [38, 30, east], [-10, 30, west]] as const).map(([x, y, z]) => ({ ...at(x, y), elevation: inch(z) })),
     });
     const undisturbed = ground("gs-frost-undisturbed", "Undisturbed ground", "existing", -3, -13);
     const finished = ground("gs-frost-finished", "Finished ground", "proposed", -6, -6);
