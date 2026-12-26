@@ -39,7 +39,7 @@ export const cfsWallReviewRule = (pack: string): RuleDef => ({
   id: CFS_WALL_REVIEW_RULE_ID, version: 1, pack, severity: "warning",
   title: "Steel wall framing to review: an unframed opening or corner, a member not checked, a size accepted for other loads, or a section the roll former can't make",
   scope: "element", kinds: ["component"], reads, dependencyIds,
-  limits: "Bracing of the building, connections and proprietary products are outside it.",
+  limits: "Connections, anchorage, track in bending, uplift and the building's lateral system are named as open until the engineer says where they are worked out. They are not worked out here.",
   run: run("warning", CFS_WALL_REVIEW_RULE_ID),
 });
 

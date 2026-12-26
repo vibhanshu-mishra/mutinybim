@@ -64,7 +64,11 @@ export function showcaseSteelFraming(): readonly Command[] {
       design: {
         method: "ASD", combination: "D + L with 0.6W", loadSource: SYN, fyKsi: 50, fuKsi: 65, trackFuKsi: 65, materialSource: "Synthetic: Grade 50 steel as stated",
         studAxialLb: 600, transversePsf: 18, servicePsf: 12, spanOver: 360, headerPlf: { "*": 450 }, headerServicePlf: { "*": 360 },
+        seat: { gapIn: 0.125, source: SYN }, bracing: { perStudLb: 200, anchorLb: 1500, stiffnessLbPerIn: 2000, anchored: ["*"], source: SYN },
+        // Uplift and the building's lateral system are left open on purpose: the schedule prints both as open.
+        separately: Object.fromEntries((["connections", "anchorage", "top_track", "opening_track", "header_ends"] as const).map((k) => [k, SYN])),
       },
+      fasteners: { studToTrack: { size: "No. 8", perEnd: 2, source: SYN }, layers: [{ face: "left", board: "Gypsum board", screw: { size: "No. 6", source: SYN }, sheetWidthIn: 48, sheetHeightIn: 96, edgeIn: 12, fieldIn: 12 }], wastePercent: 10 },
     })));
   };
   const record = (determinationId: string, key: string, instrument: string, edition: string, title: string): Command => ({
@@ -119,7 +123,8 @@ export function showcaseSteelFramingSheet(): readonly Command[] {
         "1. THE ENGINEER STATES STUD, TRACK, SPACING, HEADER, PUNCHOUTS, BRIDGING, BEARING AND LOADS. THE MEMBERS FOLLOW THE WALL AND ITS OPENINGS, AND CHANGE WITH THEM.",
         "2. STRENGTH IS WORKED OUT BY AISI S100-16 (EFFECTIVE WIDTH METHOD): LOCAL, DISTORTIONAL AND GLOBAL BUCKLING, SHEAR AND BENDING AT PUNCHOUTS, STUD ENDS IN TRACK, AND DEFLECTION. ANOTHER EDITION, OR NONE RECORDED, IS NOT CHECKED.",
         "3. THE WEST WALL IS WOOD. STEEL TRACK AND WOOD PLATES BUTT AT THE CORNERS AND ARE NEVER LAPPED.",
-        "4. NOT CHECKED: LATERAL BRACING OF THE BUILDING, CONNECTIONS, BRIDGING ANCHORAGE, TRACK IN BENDING, UPLIFT.",
+        "4. BRIDGING COUNTS AS BRACING ONLY FOR THE STRENGTH, STIFFNESS AND ANCHORAGE STATED FOR IT.",
+        "5. PASSING MEMBERS DO NOT MAKE A FINISHED DESIGN. THE SCHEDULE LISTS WHAT IS SETTLED ELSEWHERE AND WHAT IS STILL OPEN; UPLIFT AND THE LATERAL SYSTEM ARE LEFT OPEN HERE.",
         "SYNTHETIC LOADS AND STRENGTHS. NOT FOR CONSTRUCTION.",
       ].map((text) => ({ runs: [{ text }] }))],
     } as Command,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { lengthText, type UnitSystem } from "@permitzip/bim-kernel";
-import { cfsWebIn, parseCfsDesignation, type CfsShape } from "./cfs-section";
+import { cfsWebIn, parseCfsDesignation, type CfsParse, type CfsShape } from "./cfs-section";
 import { isComplete, type FramingEnd, type FramingFinding, type FramingOpeningInput, type FramingTee } from "../wood-framing/wall-framing-members";
 
 /**
@@ -52,7 +52,7 @@ export interface CfsWallLayout {
   readonly jacks?: number;
   readonly kings: number;
   readonly punchouts?: CfsPunchouts;
-  readonly bridging?: { readonly kind: "channel" | "strap"; readonly designation?: string; readonly widthIn?: number; readonly mils?: number; readonly maxSpacingMm: number };
+  readonly bridging?: { readonly kind: "channel" | "strap"; readonly designation?: string; readonly widthIn?: number; readonly mils?: number; readonly maxSpacingMm?: number; readonly rule?: "height" };
   readonly openings: Readonly<Record<string, { readonly header?: string; readonly jacks?: number; readonly kings?: number; readonly skip?: boolean }>>;
 }
 
@@ -66,6 +66,8 @@ export interface CfsWallInput {
   readonly tees: readonly FramingTee[];
   readonly layout: CfsWallLayout;
   readonly unitSystem?: UnitSystem;
+  /** How to read a designation: with a selected product's own dimensions. The generic ones by default. */
+  readonly section?: (designation: string) => CfsParse;
 }
 
 /** A clear path for a pipe or cable across the wall's studs at one height. */
@@ -75,9 +77,11 @@ export interface CfsWallResult {
   readonly members: readonly CfsWallMember[];
   readonly findings: readonly FramingFinding[];
   readonly complete: boolean;
-  /** The longest stud length between braces, mm: the bridging rows, or the whole stud without any. */
+  /** The longest gap between bridging rows, mm, or the whole stud without any. How far apart they are, not what they brace. */
   readonly bracedMm: number;
   readonly studMm: number;
+  /** Heights of the bridging rows over the wall's base, mm. */
+  readonly rowsMm: readonly number[];
   readonly passages: readonly CfsServicePassage[];
 }
 
@@ -95,14 +99,16 @@ export function frameCfsWall(input: CfsWallInput): CfsWallResult {
   let bracedMm = 0;
   let studMm = 0;
   const passages: CfsServicePassage[] = [];
-  const done = (): CfsWallResult => ({ members, findings, complete: isComplete(findings), bracedMm, studMm, passages });
+  const rows: number[] = [];
+  const section = input.section ?? ((d: string) => parseCfsDesignation(d));
+  const done = (): CfsWallResult => ({ members, findings, complete: isComplete(findings), bracedMm, studMm, rowsMm: rows, passages });
   const stop = (code: string, message: string): CfsWallResult => {
     findings.push({ code, severity: "error", message });
     return done();
   };
 
   const read = (label: string, kind: CfsShape["kind"], what: string): CfsShape | string => {
-    const p = parseCfsDesignation(label);
+    const p = section(label);
     if (!p.ok) return `${what}: ${p.reason}`;
     return p.shape.kind === kind ? p.shape : `${what}: ${p.shape.designation} is a ${p.shape.kind}, not a ${kind}.`;
   };
@@ -110,7 +116,7 @@ export function frameCfsWall(input: CfsWallInput): CfsWallResult {
   const track = read(s.track, "track", "Track");
   if (typeof stud === "string") return stop("stud-unknown", `Not framed. ${stud}`);
   if (typeof track === "string") return stop("track-unknown", `Not framed. ${track}`);
-  if (cfsWebIn(stud) !== cfsWebIn(track)) return stop("track-depth", `Not framed: ${track.designation} track is not made for ${stud.designation} studs. Their depths must match.`);
+  if (Math.abs(cfsWebIn(stud) - cfsWebIn(track)) > 0.02) return stop("track-depth", `Not framed: ${track.designation} track is not made for ${stud.designation} studs. Their depths must match.`);
   if (track.mils < stud.mils) findings.push({ code: "track-thinner", severity: "warning", message: `${track.designation} is thinner than the ${stud.designation} studs. The stud end check then includes the track tearing.` });
 
   const D = stud.depthIn * IN;
@@ -137,18 +143,30 @@ export function frameCfsWall(input: CfsWallInput): CfsWallResult {
     for (let z = studZ0 + p.firstIn * IN; z + (p.lengthIn * IN) / 2 + p.endClearIn * IN <= studZ1 + EPS; z += p.spacingIn * IN) holes.push(r2(z));
     if (p.firstIn - p.lengthIn / 2 < p.endClearIn - 1e-6) return stop("punchout-at-end", `Not framed: the first punchout is closer to the stud's end than ${p.endClearIn} in.`);
     if (p.widthIn >= stud.depthIn - 2 * (stud.radiusIn + stud.thicknessIn)) return stop("punchout-too-wide", "Not framed: the punchout is as wide as the stud's flat web.");
+    if (p.widthIn > Math.min(2.5, stud.depthIn / 2) + 1e-6) findings.push({ code: "punchout-wide", severity: "warning", message: `A ${p.widthIn} in punchout is over half the depth of a ${stud.designation} or 2.5 in: past the standard's limit for a hole left as it is (S240-20 A5.9).` });
   }
-  const rows: number[] = [];
   const br = s.bridging;
   if (br) {
     if (br.kind === "channel" && !holes.length) return stop("bridging-no-holes", "Not framed: channel bridging runs through punchouts, and the studs have none.");
+    if (br.rule === "height") {
+      // One row at mid-height to 8 ft, two at the third points to 10 ft: the prescriptive standard's own rows (S230-19 E4).
+      const n = H <= 8 * 12 * IN + EPS ? 1 : H <= 10 * 12 * IN + EPS ? 2 : 0;
+      if (!n) findings.push({ code: "bridging-over-height", severity: "error", message: `The height rule for bridging stops at 10 ft and this wall is ${say(H)}. State maxSpacingMm.` });
+      for (let i = 1; i <= n; i++) {
+        const want = studZ0 + (studMm * i) / (n + 1);
+        const z = br.kind === "strap" ? want : [...holes].sort((x, y) => Math.abs(x - want) - Math.abs(y - want))[0];
+        if (z !== undefined && !rows.includes(r2(z))) rows.push(r2(z));
+      }
+      if (rows.length < n) findings.push({ code: "bridging-too-far", severity: "error", message: `The punchouts leave no place for ${n} rows of bridging.` });
+    }
+    const most = br.maxSpacingMm ?? Infinity;
     let from = studZ0;
-    while (studZ1 - from > br.maxSpacingMm + EPS) {
+    while (studZ1 - from > most + EPS) {
       let next: number | undefined;
-      if (br.kind === "strap") next = from + (studZ1 - from) / Math.ceil((studZ1 - from) / br.maxSpacingMm - 1e-9);
-      else next = holes.filter((z) => z > from + EPS && z - from <= br.maxSpacingMm + EPS).pop();
+      if (br.kind === "strap") next = from + (studZ1 - from) / Math.ceil((studZ1 - from) / most - 1e-9);
+      else next = holes.filter((z) => z > from + EPS && z - from <= most + EPS).pop();
       if (next === undefined) {
-        findings.push({ code: "bridging-too-far", severity: "error", message: `No punchout is within ${say(br.maxSpacingMm)} above ${say(from)}, so the studs can't be bridged that closely.` });
+        findings.push({ code: "bridging-too-far", severity: "error", message: `No punchout is within ${say(most)} above ${say(from)}, so the studs can't be bridged that closely.` });
         break;
       }
       rows.push(r2(next));
@@ -159,6 +177,7 @@ export function frameCfsWall(input: CfsWallInput): CfsWallResult {
   const hole = { widthMm: (p?.widthIn ?? 0) * IN, lengthMm: (p?.lengthIn ?? 0) * IN };
   for (const z of holes) passages.push({ zMm: z, widthMm: hole.widthMm, heightMm: hole.lengthMm, use: rows.includes(z) && br?.kind === "channel" ? "bridging" : "open" });
 
+  const unpunched: string[] = [];
   const push = (key: string, role: CfsWallRole, designation: string, lengthMm: number, boxes: CfsBox[], more: Partial<CfsWallMember> = {}) => {
     const env = boxes.reduce((a, b) => ({ u0: Math.min(a.u0, b.u0), u1: Math.max(a.u1, b.u1), v0: Math.min(a.v0, b.v0), v1: Math.max(a.v1, b.v1), z0: Math.min(a.z0, b.z0), z1: Math.max(a.z1, b.z1) }));
     members.push({ key, role, designation, lengthMm: r2(lengthMm), boxes, ...env, ...more });
@@ -171,7 +190,11 @@ export function frameCfsWall(input: CfsWallInput): CfsWallResult {
     const web = at(0, t);
     const flange = at(t, B);
     const edge = at(B - t, B);
-    const own = holes.filter((z) => z - hole.lengthMm / 2 >= z0 + EPS && z + hole.lengthMm / 2 <= z1 - EPS);
+    // A shorter piece keeps only the punchouts that stay the stated distance from both of its ends.
+    const clear = Math.max(EPS, (p?.endClearIn ?? 0) * IN - EPS);
+    const inside = holes.filter((z) => z + hole.lengthMm / 2 > z0 && z - hole.lengthMm / 2 < z1);
+    const own = inside.filter((z) => z - hole.lengthMm / 2 >= z0 + clear && z + hole.lengthMm / 2 <= z1 - clear);
+    if (own.length < inside.length) unpunched.push(key);
     const boxes: CfsBox[] = [];
     let from = z0;
     for (const z of own) {
@@ -340,8 +363,14 @@ export function frameCfsWall(input: CfsWallInput): CfsWallResult {
       const breaks = [...steel, ...gaps].sort((x, y) => x[0] - y[0]);
       let a = uStart + B / 2;
       let tag = "start";
-      const piece = (u0: number, u1: number, name: string) => {
-        if (u1 - u0 < B) return;
+      const named = new Map<string, number>();
+      const piece = (u0: number, u1: number, after: string) => {
+        // A row holds what it runs through: a scrap between two webs with no punchout there is not a brace.
+        const through = members.filter((m) => (m.u0 + m.u1) / 2 > u0 - 1 && (m.u0 + m.u1) / 2 < u1 + 1 && m.z0 < z && m.z1 > z && (strap ? m.boxes.length > 3 && m.u1 - m.u0 < 2 * B : m.punchoutsMm?.includes(z)));
+        if (u1 - u0 < B || through.length < 2) return;
+        const nth = (named.get(after) ?? 0) + 1;
+        named.set(after, nth);
+        const name = nth > 1 ? `${after}-${nth}` : after;
         if (strap) {
           for (const [face, v0] of [["a", -half - thick], ["b", half]] as const) {
             push(`strap-${i + 1}-${name}-${face}`, "strap", `${br.widthIn ?? 1.5}in x ${br.mils ?? 33}mil strap`, u1 - u0, [box(u0, u1, v0, v0 + thick, z - bandMm / 2, z + bandMm / 2)]);
@@ -360,6 +389,7 @@ export function frameCfsWall(input: CfsWallInput): CfsWallResult {
       piece(a, uEnd - B / 2, tag);
     });
   }
+  if (unpunched.length) findings.push({ code: "punchouts-left-out", severity: "info", message: `${unpunched.length} short pieces leave out punchouts that would be within ${p?.endClearIn ?? 0} in of an end: ${unpunched.slice(0, 6).join(", ")}${unpunched.length > 6 ? ", and more" : ""}.` });
   return done();
 }
 
