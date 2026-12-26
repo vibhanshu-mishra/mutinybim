@@ -105,8 +105,10 @@ describe("Showcase S-616", () => {
 
   it("draws the cut course in plan, and gives a guest no design", () => {
     expect(withModelStatePacks(model, () => buildViewScene(model, ids.plan).scene.primitives).length).toBeGreaterThan(80);
-    const text = JSON.stringify(withModelStatePacks(model, () => playCopy(model)).model.elements[south] ?? null);
-    expect(text).not.toMatch(/Synthetic|fmPsi|uniformPlf|bondBeams/);
+    const guest = withModelStatePacks(model, () => playCopy(model)).model;
+    expect(JSON.stringify(guest.elements[south] ?? null)).not.toMatch(/Synthetic|fmPsi|uniformPlf|masonry_design|wastePct/);
+    // The guest still sees every unit, grouted cell and bar where it is.
+    for (const id of ids.masonry) expect(masonrySolids(read(guest, id))).toEqual(masonrySolids(read(model, id)));
   });
 
   it("prints with nothing overlapping or cut off", () => {

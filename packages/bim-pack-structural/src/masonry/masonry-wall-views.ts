@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { lengthText, unitSystemOf, type ClassPlanGraphicsRow, type ClassSolidPart, type ClassSolidsRow, type ModelState, type PlanGraphic } from "@permitzip/bim-kernel";
 import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
-import type { BlockDependencyDef } from "@permitzip/bim-pack/runtime";
+import type { BlockDependencyDef, PlayValuesRow } from "@permitzip/bim-pack/runtime";
 import { printableCalcText as print } from "../calc-words";
 import { MASONRY_NOT_CHECKED } from "./masonry-calcs";
 import { masonrySolids, masonryWallOf } from "./masonry-wall-from-model";
-import { isMasonryWall, MASONRY_WALL_CLASS } from "./masonry-wall-settings";
+import { isMasonryWall, MASONRY_GUEST_KEYS, MASONRY_WALL_CLASS, masonryGuestValues } from "./masonry-wall-settings";
 
 /**
  * What a masonry wall draws and prints. In 3D every unit is its two shells and
@@ -45,6 +45,12 @@ export const MASONRY_WALL_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
     }
     return out;
   },
+};
+
+/** A guest gets what the masonry is laid from. No load, strength, source, maker or quantity allowance. */
+export const MASONRY_WALL_PLAY_VALUES: PlayValuesRow = {
+  id: "structural.masonry_wall", keys: [],
+  forClass: { classId: MASONRY_WALL_CLASS, keys: MASONRY_GUEST_KEYS, read: masonryGuestValues },
 };
 
 export const MASONRY_SHEET_ID = "struct.masonry_wall_schedule";
