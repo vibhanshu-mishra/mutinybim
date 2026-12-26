@@ -116,6 +116,42 @@ describe("layout", () => {
     expect(over.members.find((m) => m.key.startsWith("J1:"))!.supports.map((s) => s.id)).toEqual(["wW-1", "G1", "wE-1"]);
   });
 
+  it("hangs an L-shaped floor's joists on a flush wide flange past its inside corner, and sits them on a dropped one", async () => {
+    const outline = [[0, 0], [16, 0], [16, 6], [8, 6], [8, 12], [0, 12]] as const;
+    // A W10x33 is 7.96 in wide. Its flange stops 0.02 in short of the inside corner's edge.
+    const at = async (drop: number) => read(await floor({
+      holes: [], outline, layout: { supports: ["wW-1", "wE-1", "B1"] }, spec: { design: { ...DESIGN, connections: { joist_beam: { availableLb: 1000, source: "Synthetic test strength" } } } },
+      walls: (ctx) => { wall(ctx, "wW", [2.75, 0], [2.75, 144]); wall(ctx, "wE", [189.25, 0], [189.25, 72]); building.beam(ctx, { id: "B1", level: "L2", from: { x: inch(92), y: ft(0) }, to: { x: inch(92), y: ft(12) }, section: "W10X33", baseOffset: inch(-0.75 - drop) }); },
+    }), "SF");
+    const flush = await at(0);
+    expect(errorsOf(flush)).toEqual([]);
+    const ends = (r: typeof flush) => [...new Set(r.members.filter((m) => m.role === "joist").flatMap((m) => m.supports.filter((x) => x.id === "B1").map((x) => x.end)))];
+    expect(ends(flush)).toEqual(["hung"]);
+    // Cut to the flange, not to the middle of the beam.
+    expect(flush.members.find((m) => m.key.startsWith("J1:"))!.lengthMm / IN).toBeCloseTo(92 - 7.96 / 2 - 0.0566, 1);
+    // The sliver of floor past the flange is not a 6 ft wide strip on the joist beside the corner: no joist brings more than half of its own 8 ft bay, 24 in wide.
+    const joint = row(flush, "Connection: Joist hung on a beam");
+    expect(joint.status).toBe("ok");
+    expect(joint.checks[0]!.demand! / (55 * 2)).toBeLessThan(4.25);
+    const dropped = await at(10);
+    expect(errorsOf(dropped)).toEqual([]);
+    expect([ends(dropped), dropped.rows.some((x) => x.target === "Connection: Joist hung on a beam")]).toEqual([["seat"], false]);
+    // Neither flush nor under the joists: it carries nothing, and the joists over it are reported.
+    const between = await at(4);
+    expect([between.complete, codes(between).includes("support-not-bearing")]).toEqual([false, true]);
+  });
+
+  it("says when the bracing the checks count is not in the rows drawn, measured from the supports", async () => {
+    const design = { ...DESIGN, bracing: { topIn: "held", bottomIn: 48, source: "Synthetic test bracing" } } as const;
+    const gap = async (rowsMm: number[]) => read(await floor({ holes: [], spec: { design }, layout: rowsMm.length ? { blockingRowsMm: rowsMm } : {} }), "SF").findings.find((f) => f.code === "bracing-not-drawn")?.message;
+    expect(await gap([])).toMatch(/No rows are drawn between supports, which leaves up to 18\d in/);
+    expect(await gap([96 * IN])).toMatch(/rows of bridging and blocking drawn leave up to 9\d in/);
+    expect(await gap([49, 96, 143].map((x) => x * IN))).toBeUndefined();
+    // A row drawn is there, bay by bay.
+    const r = read(await floor({ holes: [], layout: { blockingRowsMm: [96 * IN], blockingAtSupports: true } }), "SF");
+    expect(r.members.filter((m) => m.role === "blocking").length).toBeGreaterThan(5);
+  });
+
   it("doubles and skips single joists by number", async () => {
     const r = read(await floor({ holes: [], layout: { joists: { "2": { double: true }, "5": { skip: true } } } }), "SF");
     expect(r.members.filter((m) => /^J2b?:/.test(m.key)).map((m) => [m.beam.split(":")[0], m.plies])).toEqual([["J2", 2], ["J2", 2]]);

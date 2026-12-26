@@ -136,12 +136,17 @@ function compute(elements: Elements, el: BimElement, kind: CfsDeckKind, units: U
   const long = members.filter((m) => m.role === "joist" || m.role === "tail_joist" || m.role === "rafter" || m.role === "jack_rafter");
   if (Number.isFinite(every) && long.length) {
     const rows = [...(layout.bridging?.rowsMm ?? []), ...("blockingRowsMm" in layout ? layout.blockingRowsMm : [])].sort((a, b) => a - b);
-    // Rows are measured from the low edge: of the floor along its joists, or of each roof plane.
+    // Rows are measured on plan from the low edge: of the floor along its joists, or of each roof plane. A member is held at its supports too.
     const along = (m: CfsDeckMember, p: Vec2) => { const u = unit(m.a, m.b); return p.x * u.x + p.y * u.y; };
-    const reach = kind === "floor" ? Math.max(...long.map((m) => along(m, m.b))) - Math.min(...long.map((m) => along(m, m.a))) : Math.max(...long.map((m) => Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y)));
-    const marks = [0, ...rows, Math.max(reach, rows[rows.length - 1] ?? 0)];
-    const gap = Math.max(...marks.slice(1).map((r, i) => r - (marks[i] ?? 0)));
-    if (gap > every * IN + 150) findings.push({ code: "bracing-not-drawn", severity: "warning", message: `The checks count braces every ${every} in along the ${kind === "floor" ? "joists" : "rafters"}, and the bridging and blocking drawn are ${rows.length ? `up to ${Math.round(gap / IN)} in apart` : "none"}.` });
+    const low = new Map<string, number>();
+    for (const m of long) low.set(m.facetId ?? "", Math.min(low.get(m.facetId ?? "") ?? Infinity, along(m, m.a)));
+    const gap = Math.max(...long.map((m) => {
+      const from = along(m, m.a) - (low.get(m.facetId ?? "") ?? 0);
+      const plan = Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y) || 1;
+      const marks = [0, ...m.supports.map((x) => x.atMm), ...rows.map((r) => r - from).filter((r) => r > 0 && r < plan), plan].sort((p, q) => p - q);
+      return Math.max(...marks.slice(1).map((v, i) => v - (marks[i] ?? 0))) * (m.lengthMm / plan);
+    }));
+    if (gap > every * IN + 150) findings.push({ code: "bracing-not-drawn", severity: "warning", message: `The checks count braces every ${every} in along the ${kind === "floor" ? "joists" : "rafters"}. ${rows.length ? "The rows of bridging and blocking drawn leave" : "No rows are drawn between supports, which leaves"} up to ${Math.round(gap / IN)} in.` });
   }
   const used = [...new Set(members.filter((m) => m.role !== "strap").map((m) => m.designation))].sort();
   const unresolved = [
@@ -312,7 +317,7 @@ function layFloor(elements: Elements, setId: string, slab: Extract<BimElement, {
   const supportsAt = (z: number): { readonly rows: FloorSupportInput[]; readonly bad: string[] } => {
     const rows: FloorSupportInput[] = [];
     const bad: string[] = [];
-    for (const id of listed) { const r = floorSupportOf(elements, id, frame, z, joistTop, units); if ("error" in r) bad.push(r.error); else rows.push(r); }
+    for (const id of listed) { const r = floorSupportOf(elements, id, frame, z, joistTop, units, true); if ("error" in r) bad.push(r.error); else rows.push(r); }
     return { rows, bad };
   };
   const at = supportsAt(underside);

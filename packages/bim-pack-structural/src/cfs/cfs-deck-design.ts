@@ -117,10 +117,11 @@ export function cfsDeckStrips(members: readonly CfsDeckMember[], area: DeckArea)
     for (const l of lines) {
       const cuts = [...new Set([l.t0, l.t1, ...marks.filter((t) => t > l.t0 + 1 && t < l.t1 - 1)])].sort((a, b) => a - b).filter((t, i, all) => i === 0 || t - (all[i - 1] ?? 0) > 0.5);
       const strips: Strip[] = [];
-      const taper = (t0: number, t1: number) => Math.abs(width(l.at, t0 + 0.5, l) - width(l.at, t1 - 0.5, l)) > 5;
+      // An edge within 1 mm of the member's own end makes no piece of its own, so the width is read further in than that.
+      const taper = (t0: number, t1: number) => Math.abs(width(l.at, t0 + 2, l) - width(l.at, t1 - 2, l)) > 5;
       const fine = cuts.slice(1).flatMap((t1, i): [number, number][] => { const t0 = cuts[i] ?? t1; return t1 - t0 > 100 && taper(t0, t1) ? [0, 1, 2].map((n) => [t0 + ((t1 - t0) * n) / 3, t0 + ((t1 - t0) * (n + 1)) / 3]) : [[t0, t1]]; });
       fine.forEach(([t0, t1]) => {
-        const e = Math.min(0.5, (t1 - t0) / 4);
+        const e = Math.min(2, (t1 - t0) / 4);
         // A width that tapers, as beside a hip, is taken in thirds, each at its wider end.
         const widthMm = Math.max(width(l.at, t0 + e, l), width(l.at, t1 - e, l));
         const last = strips[strips.length - 1];

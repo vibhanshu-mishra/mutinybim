@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { beamTopZ, derivedId, elementsOfKind, levelOf, memberSectionOutline, sectionOutlineBox, slabIsSloped, slabTop, lengthText, wallBodyProfile, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
+import { beamTopZ, catalogueSectionOf, derivedId, elementsOfKind, levelOf, memberSectionOutline, sectionOutlineBox, slabIsSloped, slabTop, lengthText, wallBodyProfile, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
 import { otherHostMaterial } from "../host-material";
 import { isComplete, type FramingFinding } from "../wood-framing/wall-framing-members";
 import { frameFloor, type FloorFramingInput, type FloorGirderInput, type FloorMember, type FloorOpeningInput, type FloorSupportInput } from "./floor-framing-members";
@@ -92,8 +92,11 @@ export const floorFrameAt = (directionDeg: number): FloorFrame => {
 export const toFloorFrame = (f: Frame, p: Vec2): Vec2 => ({ x: p.x * f.d.x + p.y * f.d.y, y: p.x * f.n.x + p.y * f.n.y });
 export const fromFloorFrame = (f: Frame, u: number, v: number): Vec2 => ({ x: u * f.d.x + v * f.n.x, y: u * f.d.y + v * f.n.y });
 
-/** A listed support read in the floor's frame, or the reason it supports nothing. */
-export function floorSupportOf(elements: Elements, id: string, frame: Frame, undersideMm: number, topMm: number, units: UnitSystem | undefined): FloorSupportInput | { readonly error: string } {
+/**
+ * A listed support read in the floor's frame, or the reason it supports nothing. `rolled` also takes a beam whose size
+ * is only its catalogue section: cold-formed joists land on a wide flange, and sawn ones need a nailer first.
+ */
+export function floorSupportOf(elements: Elements, id: string, frame: Frame, undersideMm: number, topMm: number, units: UnitSystem | undefined, rolled = false): FloorSupportInput | { readonly error: string } {
   const el = elements[id];
   if (!el) return { error: `support ${id} is not in the model` };
   const rect = (a: Vec2, b: Vec2, width: number): Vec2[] => {
@@ -116,7 +119,8 @@ export function floorSupportOf(elements: Elements, id: string, frame: Frame, und
     return { id, footprint, bears: true };
   }
   if (el.kind === "beam") {
-    const box = beamSectionBox(el);
+    const section = rolled ? catalogueSectionOf(el, elements) : null;
+    const box = beamSectionBox(el) ?? (section ? sectionOutlineBox(section.outline) : null);
     if (!box) return { error: `beam ${id} has no section size to bear on` };
     if ((el.placement?.kind === "line" ? (el.placement.rollDeg ?? 0) % 360 : 0) !== 0) return { id, footprint: rect(el.start, el.end, box.width), bears: false, why: `beam ${id} is rolled, so its top is not level across` };
     const z = beamTopZ(el, levelMm(elements, el), box.depth);
