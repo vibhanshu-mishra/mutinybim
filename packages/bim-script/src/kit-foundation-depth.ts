@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { BimElement } from "@permitzip/bim-kernel";
-import { FOUNDATION_DEPTH_CATEGORY, FOUNDATION_DEPTH_CLASS, foundationDepthOf, foundationDepthSets, foundationDepthValues, isFoundationDepth, type FoundationDepthInput } from "@permitzip/bim-pack-structural";
+import { FOUNDATION_DEPTH_CATEGORY, FOUNDATION_DEPTH_CLASS, foundationDepthOf, foundationDepthSets, foundationDepthValues, isFoundationDepth, type AnchorItem, type FoundationDepthInput } from "@permitzip/bim-pack-structural";
 import { measure, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
 import { elementsOf, unitsOf } from "./kit-wall-framing";
@@ -8,7 +8,8 @@ import { elementsOf, unitsOf } from "./kit-wall-framing";
 /**
  * structural.foundationDepth / foundationDepthOf / foundationDepthReviews: how
  * deep footings bear below the ground beside them, against depths the engineer
- * states with a source, and the bolts through sill plates. It moves nothing:
+ * states with a source, the slopes beside them, and the bolts through sill plates
+ * with their strength. It moves nothing:
  * a footing that is too shallow is reported and left where it is.
  */
 export interface FoundationDepthSpec extends FoundationDepthInput {
@@ -19,11 +20,17 @@ export type DepthResult = { readonly status: "met" | "short" | "excepted" | "not
 export interface FoundationDepthInfo {
   readonly id: string;
   readonly codeOfRecord: { readonly ok: boolean; readonly text: string };
-  /** Everything listed was checked. Not that it passed: read each status. */
+  /** Every depth and bolt listed was checked. Not that it passed: read each status. A slope past the ground given shows in `slope.status`. */
   readonly complete: boolean;
-  readonly footings: readonly { readonly id: string; readonly mark: string; readonly place: "exterior" | "interior"; readonly bottom: Measure; readonly lowestGrade: Measure | null; readonly depth: Measure | null; readonly frost: DepthResult; readonly minimum: DepthResult }[];
-  readonly plates: readonly { readonly wall: string; readonly length: Measure; readonly bolts: number; readonly widestGap: Measure; readonly why: string | null }[];
-  readonly bolts: readonly { readonly wall: string; readonly x: Measure; readonly y: Measure; readonly into: string | null }[];
+  readonly footings: readonly { readonly id: string; readonly mark: string; readonly place: "exterior" | "interior"; readonly bottom: Measure; readonly lowestGrade: Measure | null; readonly depth: Measure | null; readonly frost: DepthResult; readonly minimum: DepthResult;
+    /** Shortest way from the bottom edge out to the ground, any direction. */ readonly nearestGround: Measure | null;
+    readonly slope: { readonly status: DepthResult["status"]; readonly kind: "descending" | "ascending" | null; readonly height: Measure | null; readonly required: Measure | null; readonly distance: Measure | null; readonly why: string } }[];
+  /** Footings within 20 ft that nobody listed or left out. */
+  readonly unreviewed: readonly string[];
+  readonly plates: readonly { readonly wall: string; readonly length: Measure; readonly bolts: number; readonly widestGap: Measure; readonly why: string | null; /** Bolts in block, laid out and checked by that wall's masonry design. */ readonly byMasonry: { readonly id: string; readonly status: "ok" | "over" | "not_checked"; readonly why: string } | null }[];
+  /** Where long plates are cut. */
+  readonly plateJoints: readonly { readonly wall: string; readonly x: Measure; readonly y: Measure }[];
+  readonly bolts: readonly { readonly wall: string; readonly x: Measure; readonly y: Measure; readonly into: string | null; /** Concrete, steel and plate checks. Empty without a design and loads. */ readonly checks: readonly AnchorItem[] }[];
   readonly boltRule: string | null;
   readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly ids: readonly string[] }[];
 }
@@ -40,9 +47,12 @@ function info(ctx: ScriptContext, el: BimElement): FoundationDepthInfo {
   return {
     id: r.id, complete: r.complete, boltRule: r.criteria?.source ?? null,
     codeOfRecord: { ok: r.code.ok, text: r.code.ok ? `IRC ${r.code.record.edition} (${r.code.record.source})` : r.code.reason },
-    footings: r.footings.map((f) => ({ id: f.id, mark: f.mark, place: f.place, bottom: mm(f.bottomMm), lowestGrade: f.lowestGradeMm === null ? null : mm(f.lowestGradeMm), depth: f.coverMm === null ? null : mm(f.coverMm), frost: result(f.frost), minimum: result(f.minimum) })),
-    plates: r.plates.map((p) => ({ wall: p.wallId, length: mm(p.lengthMm), bolts: p.bolts, widestGap: mm(p.widestGapMm), why: p.why })),
-    bolts: r.bolts.map((b) => ({ wall: b.wallId, x: mm(b.at.x), y: mm(b.at.y), into: b.intoId })),
+    footings: r.footings.map((f) => ({ id: f.id, mark: f.mark, place: f.place, bottom: mm(f.bottomMm), lowestGrade: f.lowestGradeMm === null ? null : mm(f.lowestGradeMm), depth: f.coverMm === null ? null : mm(f.coverMm), frost: result(f.frost), minimum: result(f.minimum), nearestGround: f.nearestGroundMm === null ? null : mm(f.nearestGroundMm),
+      slope: { status: f.slope.status, kind: f.slope.worst?.kind ?? null, height: f.slope.worst ? mm(f.slope.worst.heightMm) : null, required: f.slope.worst ? mm(f.slope.worst.requiredMm) : null, distance: f.slope.worst ? mm(f.slope.worst.distanceMm) : null, why: f.slope.why } })),
+    unreviewed: r.unreviewed,
+    plates: r.plates.map((p) => ({ wall: p.wallId, length: mm(p.lengthMm), bolts: p.bolts, widestGap: mm(p.widestGapMm), why: p.why, byMasonry: p.byMasonry ?? null })),
+    plateJoints: r.joints.map((j) => ({ wall: j.wallId, x: mm(j.at.x), y: mm(j.at.y) })),
+    bolts: r.bolts.map((b) => ({ wall: b.wallId, x: mm(b.at.x), y: mm(b.at.y), into: b.intoId, checks: b.checks })),
     findings: r.findings.map((f) => ({ severity: f.severity, code: f.code, message: f.message, ids: f.ids })),
   };
 }

@@ -155,6 +155,15 @@ describe("Showcase S-616", () => {
     for (const id of ids.masonry) expect(masonrySolids(read(guest, id))).toEqual(masonrySolids(read(model, id)));
   });
 
+  it("names each lintel in black where it is drawn, and sends the reader to the schedule on this sheet", () => {
+    const text = (view: string) => withModelStatePacks(model, () => buildViewScene(model, view).scene.primitives.flatMap((p) => (p.kind === "text" ? [{ text: p.text, tone: p.tone ?? "ink" }] : [])));
+    for (const [view, marks] of [[ids.section, ["L1", "L2"]], [ids.west, ["L3"]], [ids.lintel, ["L1"]]] as const) {
+      const shown = text(view);
+      for (const m of marks) expect(shown).toContainEqual({ text: m, tone: "ink" });
+      expect(shown.filter((t) => t.text === "SEE SCHEDULE S-616")).toHaveLength(marks.length);
+    }
+  });
+
   it("prints with nothing overlapping or cut off", () => {
     const proof = sheetProof(model, MASONRY_SHEET, { projectName: "Showcase" });
     expect(proof.findings.map((f) => `${f.kind}: ${f.message}`)).toEqual([]);

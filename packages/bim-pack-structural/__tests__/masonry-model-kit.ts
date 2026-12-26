@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE, withUpgradePolicy, type BimElement, type ModelState, type Revision } from "@permitzip/bim-kernel";
+import { ANNOTATION_TEXT_STYLES_FEATURE, CATEGORY_OVERRIDES_FEATURE, VIEW_HIDDEN_ELEMENTS_FEATURE, DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE, withUpgradePolicy, type BimElement, type ModelState, type Revision } from "@permitzip/bim-kernel";
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
 import { masonrySolids, masonryWallOf, type MasonryWallRead } from "@permitzip/bim-pack-structural";
 import { checks, defineScript, runScript, sliceModel, units, type ClashReport, type MasonryWallSpec, type ScriptContext, type ScriptOutput } from "@permitzip/bim-script";
 
 /** Masonry walls in a model through the script kit, for the tests of what they meet and stand on. */
 
-const FEATURES: string[] = [ELEMENTS_CREATE_FEATURE, ELEMENTS_CORE_FEATURE, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE, "graph:determinations"];
+const FEATURES: string[] = [ELEMENTS_CREATE_FEATURE, ELEMENTS_CORE_FEATURE, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE, "graph:determinations", ANNOTATION_TEXT_STYLES_FEATURE, VIEW_HIDDEN_ELEMENTS_FEATURE, CATEGORY_OVERRIDES_FEATURE];
 export const empty = (): ModelState => ({ modelId: "masonry-wall", revision: 0 as Revision, elements: {}, connections: [], settings: DEFAULT_SETTINGS });
 export async function run(model: ModelState, body: (ctx: ScriptContext) => void): Promise<{ output: ScriptOutput; model: ModelState }> {
   const script = defineScript({ kind: "layout", parameters: {}, reads: { all: true }, run: body });

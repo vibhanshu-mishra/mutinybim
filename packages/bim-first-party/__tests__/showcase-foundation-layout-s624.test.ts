@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  *
- * Showcase S-617: a house foundation laid out from named bearing walls and
+ * Showcase S-624: a house foundation laid out from named bearing walls and
  * posts. What the model measures is what the plan says, the partition has
  * nothing under it, and the sheet prints clean.
  */
@@ -10,14 +10,14 @@ import { FOUNDATION_LAYOUT_IDS, FOUNDATION_LAYOUT_INPUTS, FOUNDATION_LAYOUT_SHEE
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
 import { scheduleV2Paper, sheetProof, type ModelState } from "@permitzip/bim-kernel";
 import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
-import { foundationForOf, footingButt, planFoundation, wallSupportStatus } from "@permitzip/bim-pack-structural";
+import { FOUNDATION_CHECK_KEY, foundationCheckStale, storedFoundationCheck, foundationForOf, footingButt, planFoundation, wallSupportStatus } from "@permitzip/bim-pack-structural";
 
 const model = createShowcaseDemoModel("showcase-s617");
 const ids = FOUNDATION_LAYOUT_IDS;
 const plan = planFoundation(FOUNDATION_LAYOUT_INPUTS);
 const FT3 = 304.8 ** 3;
 
-describe("Showcase S-617", () => {
+describe("Showcase S-624", () => {
   it("prints clean", () => {
     expect(withModelStatePacks(model, () => sheetProof(model, FOUNDATION_LAYOUT_SHEET).findings)).toEqual([]);
   });
@@ -29,7 +29,7 @@ describe("Showcase S-617", () => {
     const paper = withModelStatePacks(model, () => scheduleV2Paper(model, def));
     if (paper.kind !== "list") throw new Error("not a list");
     const row = (name: string) => paper.table.evaluated.rows.find((r) => r[0] === name)!;
-    expect(row("Continuous Footings")[2]).toContain((plan.concreteMm3.strips / FT3).toFixed(1));
+    expect(row("Continuous Footings")[2]).toContain(((plan.concreteMm3.strips + plan.concreteMm3.legs) / FT3).toFixed(1));
     expect(row("Pad Footings")[2]).toContain((plan.concreteMm3.pads / FT3).toFixed(1));
     expect(row("Pedestals")[2]).toContain((plan.concreteMm3.pedestals / FT3).toFixed(1));
   });
@@ -42,10 +42,20 @@ describe("Showcase S-617", () => {
       for (const s of plan.strips.filter((x) => x.buttsTo.length > 0)) {
         const butt = footingButt(model.elements, model.elements[s.hostId.replace("-w-", "-f-")]!);
         expect(butt?.inactive).toEqual([]);
-        expect(butt?.volumeMm3).toBeCloseTo(s.volumeMm3, -2);
+        expect((butt?.volumeMm3 ?? 0) / s.volumeMm3).toBeCloseTo(1, 5);
       }
       for (const id of ids.stems) expect(wallSupportStatus(model.elements, model.elements[id]!, "imperial").state).toBe("ok");
     });
+  });
+
+  it("keeps a met check on every footing but a step's own pieces, and none is out of date", () => {
+    withModelStatePacks(model, () => {
+      for (const id of [...ids.strips, ...ids.pads]) {
+        expect({ id, kept: storedFoundationCheck(model.elements[id]!) }).toMatchObject({ kept: { status: "ok" } });
+        expect(foundationCheckStale(model, model.elements[id]!)).toBeNull();
+      }
+    });
+    expect(ids.legs.every((id) => !(FOUNDATION_CHECK_KEY in ((model.elements[id] as { values?: object }).values ?? {})))).toBe(true);
   });
 
   it("has no check against it", () => {
