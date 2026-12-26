@@ -432,7 +432,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
     name: "structural.proposeStudPacks",
     summary: "The stud packs a gravity path needs under its concentrated loads (a girder, a girder truss, a post or a jamb above) and doesn't have: where each stands along its wall, what lands on it, its load by case and the fewest plies that pass struct.wood_beam_column, with every count tried. Give the column inputs once; they apply to each. No count passing, or an input missing, gives plies: null and says why. Proposes only: structural.setStudPacks puts them in.",
     topics: ["structural", "wood", "stud pack", "bearing post", "concentrated load", "point load", "girder", "girder truss", "proposal", "beam pocket"],
-    signature: "proposeStudPacks(ctx: ScriptContext, transfer: string, spec: Omit<PathMemberDesignSpec, \"transfer\" | \"member\"> & { readonly counts?: readonly number[] }): readonly StudPackProposal[]",
+    signature: "proposeStudPacks(ctx: ScriptContext, transfer: string, spec: StudPackDesignSpec): readonly StudPackProposal[]",
     example: kitExampleSource("residential-wood-load-path"),
   },
   {
@@ -2548,8 +2548,9 @@ export interface WoodMemberCheckInfo {
   readonly problems: readonly string[]; readonly steps: readonly { readonly label: string; readonly words: string }[]; readonly input: Readonly<Record<string, unknown>>;
 }
 /** A wood member's design values, sizes, supports, bracing and limits, as struct.wood_member or struct.wood_beam_column takes them. */
-export type PathMemberDesignSpec = {
-  readonly transfer: string; readonly member: string;
+export type PathMemberDesignSpec = PathDesignInputs & { readonly transfer: string; readonly member: string };
+export type StudPackDesignSpec = PathDesignInputs & { readonly counts?: readonly number[] };
+export type PathDesignInputs = {
   readonly side_pressure?: readonly { readonly case: WoodLoadCase; readonly psf: number }[]; readonly bearing_length_in?: number | readonly number[];
 } & Readonly<Record<string, unknown>>;
 export interface PathMemberDesignInfo extends WoodMemberCheckInfo { readonly framing: string; readonly memberKey: string; readonly path: true; readonly missing: readonly string[]; readonly notes: readonly string[] }

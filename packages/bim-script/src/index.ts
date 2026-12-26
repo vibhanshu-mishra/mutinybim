@@ -97,7 +97,7 @@ export type { FireBlockingInfo, FireBlockingSpec } from "./kit-fire-blocking";
 export type { WoodCutInfo, WoodCutListInfo, WoodCutListOptions } from "./kit-wood-order";
 export type { FramingCutInfo } from "./kit-framing-cuts";
 export type { WallBracingInfo, WallBracingLineInfo, WallBracingSpec } from "./kit-wall-bracing";
-export type { PathMemberDesignInfo, PathMemberDesignSpec, StudPackProposal, WoodMemberCheckInfo } from "./kit-wood-member";
+export type { PathMemberDesignInfo, PathDesignInputs, PathMemberDesignSpec, StudPackDesignSpec, StudPackProposal, WoodMemberCheckInfo } from "./kit-wood-member";
 export type { PanelConstruction } from "@permitzip/bim-pack-structural";
 export type { NdsCodeOfRecordInfo, WallHeaderDesignInfo, WallHeaderDesignSpec, WallStudDesignInfo, WallStudDesignSpec, WoodCheckInfo, WoodDesignCandidateInfo, WoodDesignRecordInfo } from "./kit-wood-design";
 export type { ServiceAmenityKind, ServiceAmenitySpec, ServiceDemandReport, ServiceDemandRow, ServiceDemandSpec, ServiceSewerRatesSpec, ServiceUnitTypeSpec, SewerRateBasis } from "./kit-service-demand";

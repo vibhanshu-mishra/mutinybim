@@ -7689,7 +7689,7 @@ function reviseTruss(ctx: ScriptContext, type: string): void {
 The stud packs a gravity path needs under its concentrated loads (a girder, a girder truss, a post or a jamb above) and doesn't have: where each stands along its wall, what lands on it, its load by case and the fewest plies that pass struct.wood_beam_column, with every count tried. Give the column inputs once; they apply to each. No count passing, or an input missing, gives plies: null and says why. Proposes only: structural.setStudPacks puts them in.
 
 ```ts
-proposeStudPacks(ctx: ScriptContext, transfer: string, spec: Omit<PathMemberDesignSpec, "transfer" | "member"> & { readonly counts?: readonly number[] }): readonly StudPackProposal[]
+proposeStudPacks(ctx: ScriptContext, transfer: string, spec: StudPackDesignSpec): readonly StudPackProposal[]
 ```
 
 Topics: structural, wood, stud pack, bearing post, concentrated load, point load, girder, girder truss, proposal, beam pocket
