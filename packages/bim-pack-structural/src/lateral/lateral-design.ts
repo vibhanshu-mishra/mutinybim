@@ -3,7 +3,7 @@ import { LB_N, PLF_N_PER_MM } from "./lateral-demand";
 import { notRectangular, type LateralDirection } from "./lateral-geometry";
 import type { CapacityCheck, ForceKind, LateralFinding, LateralLine, LateralSegment, LateralSystemRead } from "./lateral-from-model";
 import type { LateralDiaphragmSpec, LateralSettings, LateralWallType } from "./lateral-settings";
-import { diaphragmAspectLimit, diaphragmCapacity, diaphragmConditions, diaphragmDeflection, wallAdjustments, wallCapacity, wallConditions, wallDeflection, type SdpwsDiaphragm } from "./sdpws";
+import { conditionsRefusal, diaphragmAspectLimit, diaphragmCapacity, diaphragmConditions, diaphragmDeflection, wallAdjustments, wallCapacity, wallConditions, wallDeflection, type SdpwsDiaphragm } from "./sdpws";
 
 /**
  * The SDPWS part of a lateral system's read: how a line's force is shared by
@@ -88,18 +88,25 @@ export function sdpwsDesign(input: Pick<LateralSystemRead, "id" | "settings" | "
       if (!w) continue;
       const type = `type ${s.typeId}`;
       const kinds = (["wind", "seismic"] as const).filter((k) => demands.some((d) => d.segmentId === s.id && kindOf(d.caseId) === k));
-      for (const c of wallConditions(w, { heightFt: s.heightMm / FT, seismic: kinds.includes("seismic"), sdc: settings.options.seismicDesignCategory?.sdc ?? null })) {
+      const conditions = wallConditions(w, { heightFt: s.heightMm / FT, sdc: settings.options.seismicDesignCategory?.sdc ?? null });
+      const unfit = conditionsRefusal(conditions);
+      for (const c of conditions) {
         find({ code: `sdpws-${c.code}`, severity: c.severity, ids: [input.id, s.wallId], message: `Shear wall ${type}: ${c.message} (SDPWS ${c.section}).` });
       }
       for (const kind of kinds) {
         const v = most(demands.filter((d) => d.segmentId === s.id && kindOf(d.caseId) === kind).map((d) => d.unitShear)) / PLF_N_PER_MM;
         const cap = wallCapacity(w, { basis: basis ?? "asd", kind, aspect: s.aspect, sharesLine: counted.length > 1 });
-        const why = mixed ? "its line mixes SDPWS walls with walls of a stated allowable" : cap.ok ? undefined : cap.why;
+        const why = mixed ? "its line mixes SDPWS walls with walls of a stated allowable" : cap.ok ? unfit ?? undefined : cap.why;
         if (!cap.ok) find({ code: "sdpws-incomplete", severity: "error", ids: [input.id, s.wallId], message: `Shear wall ${type} is not checked: ${cap.why}.` });
         push({ what: "unit_shear", subject: s.id, elementId: s.wallId, kind, demand: v, capacity: cap.ok ? cap.plf : null, unit: "plf", source: `SDPWS-2021; vn: ${w.nominal.source}`, how: cap.ok ? cap.how : null }, why);
 
         // Deflection (Eq. 4.3-1) and drift.
         const limit = settings.options.drift?.[kind];
+        // Ga is the table's too: an assembly that isn't the table's has no deflection from it.
+        if (unfit) {
+          if (limit) push({ what: "drift", subject: s.id, elementId: s.wallId, kind, demand: 0, capacity: null, unit: "in", source: limit.source, how: null }, unfit);
+          continue;
+        }
         const d = wallDeflection(w, { vPlf: v, hFt: s.heightMm / FT, bFt: s.lengthMm / FT });
         if (d.ok) deflections.push({ segmentId: s.id, kind, bending: d.bending, shear: d.shear, slip: d.slip, total: d.total });
         if (!limit) {
@@ -135,16 +142,20 @@ export function sdpwsDesign(input: Pick<LateralSystemRead, "id" | "settings" | "
     if (!spec) return;
     const read = input.diaphragms.find((x) => x.id === d.id);
     if (!read) return;
-    for (const c of diaphragmConditions(spec)) find({ code: `sdpws-${c.code}`, severity: c.severity, ids: [input.id, d.id], message: `Diaphragm ${d.id}: ${c.message} (SDPWS ${c.section}).` });
+    const conditions = { x: diaphragmConditions(spec, "x"), y: diaphragmConditions(spec, "y") };
+    const loaded = (["x", "y"] as const).filter((dir) => input.lineResults.some((r) => own.some((l) => l.id === r.lineId && l.dir === dir)));
+    for (const c of (loaded.length ? loaded : (["x", "y"] as const)).flatMap((dir) => conditions[dir])) find({ code: `sdpws-${c.code}`, severity: c.severity, ids: [input.id, d.id], message: `Diaphragm ${d.id}: ${c.message} (SDPWS ${c.section}).` });
     for (const dir of ["x", "y"] as const) {
+      const unfit = conditionsRefusal(conditions[dir]);
       for (const kind of ["wind", "seismic"] as const) {
         const rs = input.lineResults.filter((r) => own.some((l) => l.id === r.lineId && l.dir === dir) && kindOf(r.caseId) === kind && cases.find((c) => c.id === r.caseId)?.dir === dir);
         if (!rs.length) continue;
         const v = most(rs.map((r) => r.diaphragmShear)) / PLF_N_PER_MM;
         const cap = diaphragmCapacity(spec, { basis: basis ?? "asd", kind, dir });
         if (!cap.ok) find({ code: "sdpws-incomplete", severity: "warning", ids: [input.id, d.id], message: `Diaphragm ${d.id} is not checked for load in ${dir}: ${cap.why}.` });
-        push({ what: "diaphragm", subject: `${d.id} (${dir})`, elementId: d.id, kind, demand: v, capacity: cap.ok ? cap.plf : null, unit: "plf", source: `SDPWS-2021; vn: ${spec.nominal[dir]?.source ?? "not stated"}`, how: cap.ok ? cap.how : null }, cap.ok ? undefined : cap.why);
-        deflect(d, spec, dir, kind, v);
+        push({ what: "diaphragm", subject: `${d.id} (${dir})`, elementId: d.id, kind, demand: v, capacity: cap.ok ? cap.plf : null, unit: "plf", source: `SDPWS-2021; vn: ${spec.nominal[dir]?.source ?? "not stated"}`, how: cap.ok ? cap.how : null }, cap.ok ? unfit ?? undefined : cap.why);
+        if (!unfit) deflect(d, spec, dir, kind, v);
+        else if (spec.maxDeflection) push({ what: "diaphragm_deflection", subject: `${d.id} (${dir})`, elementId: d.id, kind, demand: 0, capacity: null, unit: "in", source: spec.maxDeflection.source, how: null }, unfit);
       }
       // Table 4.2.2: length over width, span by span.
       const spans = input.spans.filter((s) => s.diaphragmId === d.id && s.dir === dir && s.from !== null && s.to !== null && s.depth > 0);

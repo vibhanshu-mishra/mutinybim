@@ -2478,7 +2478,10 @@ export interface LateralSystemSpec {
       readonly framingSpacingIn: number;
       /** Nominal framing width at adjoining panel edges; needed for edge nails at 2-1/2 in or less, or 10d common at 3 in. */
       readonly edgeFramingIn?: number;
-      readonly nominal: { readonly x?: { readonly plf: number; readonly ga?: number; readonly source: string }; readonly y?: { readonly plf: number; readonly ga?: number; readonly source: string } };
+      /** For 10d common at 3 in on 2 in framing (4.2.8.1.1(3) exception): the framing at continuous adjoining panel edges, 0 where there are none. */
+      readonly continuousEdgeFramingIn?: number;
+      /** faceIn: the nominal nailed face (2 or 3) of the table row vn was read for. The exception needs 2. */
+      readonly nominal: { readonly x?: { readonly plf: number; readonly ga?: number; readonly source: string; readonly faceIn?: 2 | 3 }; readonly y?: { readonly plf: number; readonly ga?: number; readonly source: string; readonly faceIn?: 2 | 3 } };
       readonly chord?: { readonly areaIn2: number; readonly ePsi: number; readonly source: string };
       readonly splices?: readonly { readonly xFt: number; readonly slipIn: number }[];
       readonly maxDeflection?: { readonly in: number; readonly source: string };

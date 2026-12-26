@@ -67,7 +67,13 @@ export const sdpwsWallSchema = z.strictObject({
 });
 export type SdpwsWall = z.infer<typeof sdpwsWallSchema>;
 
-const directional = z.strictObject({ plf: positive(5000), ga: positive(500).optional(), source });
+const directional = z.strictObject({
+  plf: positive(5000),
+  ga: positive(500).optional(),
+  source,
+  /** The table row's "minimum nominal width of nailed face" the vn was read for, inches: 2 or 3. */
+  faceIn: z.union([z.literal(2), z.literal(3)]).optional(),
+});
 export const sdpwsDiaphragmSchema = z.strictObject({
   panel: z.string().trim().min(2).max(60),
   thicknessIn: positive(1.5),
@@ -76,6 +82,11 @@ export const sdpwsDiaphragmSchema = z.strictObject({
   framingSpacingIn: positive(48),
   /** Nominal width of the framing and blocking at adjoining panel edges, inches. Close edge nailing needs 3 (4.2.8.1.1(3)). */
   edgeFramingIn: z.number().finite().min(1).max(8).optional(),
+  /**
+   * The same at the continuous adjoining panel edges (Figure 4B) where it is wider than at the staggered ones, which
+   * edgeFramingIn then gives. 0 says that the layout has no continuous adjoining edge.
+   */
+  continuousEdgeFramingIn: z.number().finite().min(0).max(8).optional(),
   g,
   /** vn (and Ga) for load in each direction: the layout case depends on the direction (Tables 4.2A and 4.2C, footnote 6). */
   nominal: z.strictObject({ x: directional.optional(), y: directional.optional() }),
@@ -172,10 +183,14 @@ export function diaphragmCapacity(d: SdpwsDiaphragm, at: { readonly basis: Sdpws
   return { ok: true, plf: factors.reduce((v, f) => v * f.value, n.plf), factors, how: howText(n.plf, factors) };
 }
 
+/** A condition of the assembly that isn't met (error) or can't be told from what is stated (warning). Either way the table's vn and Ga don't apply. */
 export interface Condition { readonly code: string; readonly severity: "error" | "warning"; readonly message: string; readonly section: string }
 
+/** Why a capacity or a stiffness read from the tables can't be used for this assembly, or null. */
+export const conditionsRefusal = (cs: readonly Condition[]): string | null => (cs.length ? cs.map((c) => `${c.message} (SDPWS ${c.section})`).join("; ") : null);
+
 /** §4.3.5.3, §4.3.6.1 and §4.3.7.1: what the standard asks of the assembly, against what is stated. */
-export function wallConditions(w: SdpwsWall, at: { readonly heightFt: number; readonly seismic: boolean; readonly sdc: string | null }): Condition[] {
+export function wallConditions(w: SdpwsWall, at: { readonly heightFt: number; readonly sdc: string | null }): Condition[] {
   const out: Condition[] = [];
   const add = (code: string, severity: Condition["severity"], section: string, message: string) => out.push({ code, severity, section, message });
   if (w.nail.edgeIn > 6 + 1e-9) add("edge-nailing", "error", "4.3.7.1(2)", `panel edge nails at ${w.nail.edgeIn} in are over the 6 in maximum`);
@@ -190,7 +205,7 @@ export function wallConditions(w: SdpwsWall, at: { readonly heightFt: number; re
   if (w.edgeFramingIn < 3) {
     const why = w.nail.edgeIn <= 2 + 1e-9 ? "edge nails at 2 in" : /^10d common$/.test(w.nail.size) && w.nail.edgeIn <= 3 + 1e-9 ? "10d common edge nails at 3 in or less" : null;
     if (why) add("edge-framing", "error", "4.3.7.1(5)", `${why} needs 3 in nominal framing (or two fastened 2x members) at adjoining panel edges, and ${w.edgeFramingIn} in is stated`);
-    else if (at.seismic && w.nominal.plf > 980) {
+    else if (w.nominal.plf > 980) {
       if (at.sdc === null) add("sdc-unstated", "warning", "4.3.7.1(5)", `vn of ${w.nominal.plf} plf is over 980 plf: state the Seismic Design Category, since D, E and F need 3 in nominal framing at adjoining panel edges`);
       else if (/^[DEF]/.test(at.sdc)) add("edge-framing", "error", "4.3.7.1(5)", `vn of ${w.nominal.plf} plf is over 980 plf in Seismic Design Category ${at.sdc}: it needs 3 in nominal framing at adjoining panel edges, and ${w.edgeFramingIn} in is stated`);
     }
@@ -198,21 +213,46 @@ export function wallConditions(w: SdpwsWall, at: { readonly heightFt: number; re
   return out;
 }
 
-/** §4.2.8.1.1: what the standard asks of the diaphragm's nailing. */
-export function diaphragmConditions(d: SdpwsDiaphragm): Condition[] {
+/**
+ * §4.2.8.1.1: what the standard asks of the diaphragm's nailing, for load in one direction (vn is stated by direction).
+ *
+ * Item 3: 3 in nominal framing at adjoining panel edges under edge nails at 2-1/2 in or less, or 10d common at 3 in.
+ * Its exception is for 10d common at 3 in only: 2 in framing may stay at the adjoining edges that are not continuous
+ * where vn is held to the table's values for a 2 in nailed face. So both have to be stated: what is at the continuous
+ * edges, and which row vn was read for.
+ */
+export function diaphragmConditions(d: SdpwsDiaphragm, dir: "x" | "y"): Condition[] {
   const out: Condition[] = [];
-  if (d.nail.edgeIn > 6 + 1e-9) out.push({ code: "edge-nailing", severity: "error", section: "4.2.8.1.1(2)", message: `panel edge nails at ${d.nail.edgeIn} in are over the 6 in maximum` });
+  const add = (code: string, severity: Condition["severity"], section: string, message: string) => out.push({ code, severity, section, message });
+  if (d.nail.edgeIn > 6 + 1e-9) add("edge-nailing", "error", "4.2.8.1.1(2)", `panel edge nails at ${d.nail.edgeIn} in are over the 6 in maximum`);
   const field = d.framingSpacingIn >= 48 - 1e-9 ? 6 : 12;
-  if (d.nail.fieldIn > field + 1e-9) out.push({ code: "field-nailing", severity: "error", section: "4.2.8.1.1(2)", message: `intermediate nails at ${d.nail.fieldIn} in are over the ${field} in maximum for framing at ${d.framingSpacingIn} in` });
+  if (d.nail.fieldIn > field + 1e-9) add("field-nailing", "error", "4.2.8.1.1(2)", `intermediate nails at ${d.nail.fieldIn} in are over the ${field} in maximum for framing at ${d.framingSpacingIn} in`);
+
+  const edge = d.edgeFramingIn;
+  const continuous = d.continuousEdgeFramingIn;
+  const face = d.nominal[dir]?.faceIn;
+  const ITEM = "4.2.8.1.1(3)";
+  if ((edge !== undefined && edge < 2) || (continuous !== undefined && continuous > 0 && continuous < 2)) {
+    add("edge-framing", "error", ITEM, "framing under 2 in nominal is not permitted");
+    return out;
+  }
   const tight = d.nail.edgeIn <= 2.5 + 1e-9;
   const tenD = !tight && /^10d common$/.test(d.nail.size) && d.nail.edgeIn <= 3 + 1e-9;
-  if (d.edgeFramingIn !== undefined && d.edgeFramingIn < 2) out.push({ code: "edge-framing", severity: "error", section: "4.2.8.1.1(3)", message: "framing under 2 in nominal is not permitted" });
-  else if ((tight || tenD) && (d.edgeFramingIn ?? 0) < 3) {
-    const need = `${tight ? "edge nails at 2-1/2 in or less" : "10d common edge nails at 3 in"} need 3 in nominal framing and staggered nails at adjoining panel edges${tenD ? " (2 in only where those edges are not continuous, at the table's 2 in values)" : ""}`;
-    out.push(d.edgeFramingIn === undefined
-      ? { code: "edge-framing-unstated", severity: "warning", section: "4.2.8.1.1(3)", message: `${need}: state edgeFramingIn` }
-      : { code: "edge-framing", severity: tight ? "error" : "warning", section: "4.2.8.1.1(3)", message: `${need}, and ${d.edgeFramingIn} in is stated` });
+  if (tight || tenD) {
+    const need = `${tight ? "edge nails at 2-1/2 in or less" : "10d common edge nails at 3 in"} need 3 in nominal framing and staggered nails at adjoining panel edges`;
+    if (edge === undefined) {
+      add("edge-framing-unstated", "warning", ITEM, `${need}: state edgeFramingIn`);
+      return out;
+    }
+    if (continuous !== undefined && continuous > 0 && continuous < 3) add("edge-framing", "error", ITEM, `${need}, and ${continuous} in is stated at the continuous edges`);
+    else if (edge < 3 && tight) add("edge-framing", "error", ITEM, `${need}, and ${edge} in is stated`);
+    else if (edge < 3) {
+      if (continuous === undefined) add("edge-continuity-unstated", "warning", `${ITEM} exception`, `${need}; ${edge} in is allowed only at edges that are not continuous. State continuousEdgeFramingIn, the framing at the continuous adjoining edges (0 where there are none)`);
+      if (face === undefined) add("nominal-face-unstated", "warning", `${ITEM} exception`, `with ${edge} in framing vn is limited to the table's values for a 2 in nailed face: state faceIn, the nailed face the vn for load in ${dir} was read for`);
+    }
   }
+  // Whatever the nailing, a vn read for a 3 in face is not this assembly's where a 2 in face is nailed.
+  if (edge !== undefined && edge < 3 && face === 3) add("nominal-face", "error", tenD ? `${ITEM} exception` : "Table 4.2A", `the vn stated for load in ${dir} is for a 3 in nominal nailed face, and ${edge} in is stated at panel edges: use the table's value for 2 in`);
   return out;
 }
 

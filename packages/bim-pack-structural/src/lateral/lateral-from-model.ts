@@ -282,7 +282,7 @@ export interface LateralSystemRead {
   readonly findings: readonly LateralFinding[];
   readonly signatures: { readonly geometry: string; readonly forces: string; readonly capacities: string };
   readonly review: { readonly state: "none" | "current" | "stale"; readonly changed: readonly ("geometry" | "forces" | "capacities")[]; readonly by: string | null; readonly date: string | null; readonly source: string | null };
-  /** No error: every force reaches a footing, nothing unreadable, the code of record confirmed. */
+  /** No error and no check refused: every force reaches a footing, nothing unreadable, the code of record confirmed. */
   readonly complete: boolean;
   readonly dependsOn: readonly string[];
 }
@@ -818,7 +818,7 @@ function readSystem(elements: Elements, el: BimElement, units: UnitSystem): Late
     equilibrium, torsion, capacity, sdpws, deflections: design.deflections, diaphragmDeflections: design.diaphragmDeflections, findings,
     signatures: { geometry, forces: forcesSig, capacities: capSig },
     review: { state, changed, by: rv?.by ?? null, date: rv?.date ?? null, source: rv?.source ?? null },
-    complete: !findings.some((f) => f.severity === "error"),
+    complete: !findings.some((f) => f.severity === "error") && !capacity.some((c) => c.status === "refused"),
     dependsOn: [...dependsOn].filter((id) => id !== el.id && elements[id]).sort(),
   };
 }
