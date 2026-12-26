@@ -27,6 +27,15 @@ const lintel = z.union([
   z.strictObject({ type: z.literal("precast"), courses: z.number().int().min(1).max(12), bearingIn: inches.max(48), product: words, source: words, capacityPlf: z.number().finite().positive().optional(), weightPlf: z.number().finite().positive().optional() }),
 ]);
 
+/** A description alone lays nothing. Bent bars or an open joint are laid by the wall that ends at the other. */
+const junction = z.strictObject({
+  how: z.enum(["tied", "isolated"]), detail: words,
+  /** Tied: a bent bar for each bar of a bond beam both walls have, and its leg each way from the bend. */
+  bars: z.strictObject({ legIn: inches.min(8).max(120) }).optional(),
+  /** Isolated: the open joint left between the two. */
+  jointIn: z.number().finite().min(0.25).max(4).optional(),
+}).refine((j) => j.how === "tied" || !j.bars, "bars go with tied").refine((j) => j.how === "isolated" || j.jointIn === undefined, "jointIn goes with isolated");
+
 /** Movement joints by position or by a rule, never both. */
 const movementJoints = z.strictObject({
   widthIn: z.number().finite().min(0.25).max(1),
@@ -56,7 +65,7 @@ const layout = z.strictObject({
   /** Bent bars that carry the bond beams round a corner with another masonry wall: the leg each way from the corner. The wall that owns the corner lays them. */
   cornerBars: z.strictObject({ legIn: inches.min(8).max(120) }).optional(),
   /** How this wall is joined to a wall that meets it, by that wall's id: at its side, or at a corner whose units or beams don't match. */
-  junctions: z.record(z.string(), z.strictObject({ how: z.enum(["tied", "isolated"]), detail: words })).default({}),
+  junctions: z.record(z.string(), junction).default({}),
   lintel: lintel.optional(),
   openings: z.record(z.string(), z.strictObject({ lintel: lintel.optional(), skip: z.boolean().optional() })).default({}),
   /** What it stands on: a footing or a wall, by id. */
@@ -187,7 +196,7 @@ export function masonryGuestValues(el: BimElement, elements: Readonly<Record<str
   const out: Record<string, string | null> = { [MASONRY_WALL_ID_KEY]: wall.id };
   const refused = writeJson(LAYOUT, {
     ...rest, unit: { ...unit, source: UNSHARED }, openings: Object.fromEntries(mine), ...(every ? { lintel: bare(every) } : {}),
-    junctions: Object.fromEntries(Object.entries(junctions).filter(([id]) => known(id)).map(([id, j]) => [id, { how: j.how, detail: UNSHARED }])),
+    junctions: Object.fromEntries(Object.entries(junctions).filter(([id]) => known(id)).map(([id, j]) => [id, { ...j, detail: UNSHARED }])),
     ...(anchors ? { anchors: { ...anchors, source: UNSHARED } } : {}), ...(movementJoints ? { movementJoints: { ...movementJoints, source: UNSHARED } } : {}), ...(known(supportId) ? { supportId } : {}), ...(known(aboveId) ? { aboveId } : {}),
   }, out);
   return refused ? {} : Object.fromEntries(Object.entries(out).flatMap(([k, v]) => (v === null ? [] : [[k, v]])));

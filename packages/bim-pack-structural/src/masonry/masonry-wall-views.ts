@@ -43,7 +43,7 @@ export const MASONRY_WALL_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
     for (const u of read.units) if (u.course === course) out.push({ form: "polyline", points: box(u), closed: true, pen: "thin" });
     for (const g of read.grout) if (g.z0 < z && g.z1 > z) out.push({ form: "polyline", points: box(g), closed: true, pen: "thin" });
     for (const j of read.joints) out.push({ form: "polyline", points: box(j), closed: true, pen: "medium" });
-    for (const b of read.bars) if (b.role !== "bond_beam" && b.role !== "corner_bar" && b.role !== "lintel" && b.z0 < z && b.z1 > z) {
+    for (const b of read.bars) if (b.role !== "bond_beam" && b.role !== "corner_bar" && b.role !== "tie_bar" && b.role !== "lintel" && b.z0 < z && b.z1 > z) {
       out.push({ form: "polyline", points: box(b), closed: true, pen: "cut" });
     }
     return out;
@@ -72,6 +72,7 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
   const state = !read.complete ? "INCOMPLETE" : read.engineering === "over" ? "A CHECK IS NOT MET" : read.engineering === "complete" ? "every listed check met" : "not fully checked";
   const accepted = read.choice === "current" ? (read.unresolved.length ? `ACCEPTED WITH ${read.unresolved.length} OPEN: ${read.despite ?? "no reason given"}` : "accepted for these loads") : read.choice === "stale" ? "ACCEPTED FOR OTHER LOADS OR GEOMETRY" : "not accepted";
   const bars = (b: { size: number; count: number }) => `${b.count}-No. ${b.size}`;
+  const movement = read.joints.filter((j) => j.kind === "movement");
   const waste = l?.wastePct;
   /** Courses under a height, a joint over its bed line or on it. */
   const nth = (mm: number) => read.courseLinesIn.filter((z) => z > 0 && z < mm / 25.4 + 0.05).length;
@@ -95,7 +96,7 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
         ["Vertical bars", l.vertical ? `${l.preliminary ? "PRELIMINARY, chosen by nobody: " : ""}No. ${l.vertical.size} at ${say(l.vertical.spacingIn * 25.4)}, corners, ends and ${l.jambCells} each side of openings` : "NOT STATED"],
         ["Strengths", d ? `f'm ${d.material.fmPsi} psi, fy ${d.material.fyPsi} psi` : "NOT STATED"], ["Lap", l.lapIn ? say(l.lapIn * 25.4) : "NOT STATED"],
         ["Dowels", l.dowels ? `No. ${l.dowels.size}, ${say(l.dowels.embedIn * 25.4)} below and ${say(l.dowels.projectIn * 25.4)} above` : "NOT STATED"], ["Support", print(read.support.why)],
-        ...(l.movementJoints ? [["Movement joints", `${read.joints.length ? read.joints.map((j) => say((j.u0 + j.u1) / 2 - read.startMm)).join(", ") : "none"} from the first face, ${l.movementJoints.widthIn} in wide, bond beam bars ${l.movementJoints.beamBars === "cut" ? "cut" : `through with ${l.movementJoints.sleeveIn} in sleeves`}: ${print(l.movementJoints.source)}`]] : []),
+        ...(l.movementJoints ? [["Movement joints", `${movement.length ? movement.map((j) => say((j.u0 + j.u1) / 2 - read.startMm)).join(", ") : "none"} from the first face, ${l.movementJoints.widthIn} in wide, bond beam bars ${l.movementJoints.beamBars === "cut" ? "cut" : `through with ${l.movementJoints.sleeveIn} in sleeves`}: ${print(l.movementJoints.source)}`]] : []),
         ...(read.support.id && read.quantities.weightLb !== null ? [["Service weight", `${Math.round(read.quantities.weightLb).toLocaleString("en-US")} lb, ${tenth(read.quantities.facePsf ?? 0)} psf`]] : []),
       ] : [["-", "NOT STATED"]] },
       { title: "Lintels and bond beams", headers: ["Mark", "Course", "Length", "Bars", "Bearing"], rows: [
@@ -103,6 +104,8 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
         ...read.bondBeams.map((b) => [`Bond beam ${b.key.slice(2)}`, String(b.course), b.runs.map(([s, e]) => say(e - s)).join(", "), bars(b.bars), b.broken ? "BROKEN" : b.continuous ? "continuous" : "to movement joints"]),
         ...(read.lintels.length + read.bondBeams.length ? [] : [["-", "-", "-", "-", "none"]]),
       ] },
+      ...(read.junctions.length ? [{ title: "Junctions with other walls", headers: ["Wall", "At", "Made", "Laid", "Bars or joint"], rows: read.junctions.map((j) => [print(j.otherId), j.where === "face" ? "face" : `${j.where} of this wall`, j.how === "undecided" ? "NOT STATED" : j.how, j.laid ? (j.countedOn ? `with ${print(j.countedOn)}` : "here") : j.how === "undecided" ? "NO" : "DESCRIBED ONLY",
+        j.bars ? `${j.bars} bent, ${say(j.barFt * 304.8)}` : j.jointFt ? `open joint, ${say(j.jointFt * 304.8)}` : j.laid ? "-" : print(j.detail || "-")]) }] : []),
       { title: "Strength and service", headers: ["Part", "Check", "Section", "Ratio", "Result"], rows: read.design.length ? [...groupRows(false), ...read.design.filter((r) => !r.result).map((r) => [print(r.target), "-", "-", "-", "NOT CHECKED"])] : [["-", "-", "-", "-", "NO LOADS STATED"]] },
       { title: "Detailing", headers: ["Part", "Limit", "Section", "Ratio", "Result"], rows: groupRows(true).length ? groupRows(true) : [["-", "-", "-", "-", "NOT CHECKED"]] },
       { title: "Worked out elsewhere", headers: ["Item", "Status", "Where"], rows: read.items.length ? read.items.map((i) => [i.label, i.status === "stated" ? "STATED" : "OPEN", print(i.why)]) : [["-", "-", "-"]] },

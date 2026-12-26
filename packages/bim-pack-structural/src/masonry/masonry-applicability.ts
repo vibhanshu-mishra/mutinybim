@@ -27,5 +27,6 @@ export function masonryNotApplicable(laid: MasonryWallResult, _layout: MasonryLa
 export function movementJointsLaid(laid: MasonryWallResult, layout: MasonryLayout): string | undefined {
   const m = layout.movementJoints;
   if (!m || laid.findings.some((f) => f.code.startsWith("joint-") && f.severity === "error")) return undefined;
-  return laid.joints.length ? `${laid.joints.length} laid, from ${m.source}` : `None needed in a wall this long, from ${m.source}`;
+  const n = laid.joints.filter((j) => j.kind === "movement").length;
+  return n ? `${n} laid, from ${m.source}` : `None needed in a wall this long, from ${m.source}`;
 }

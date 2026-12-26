@@ -10,7 +10,8 @@ import { isComplete, type FramingFinding, type FramingOpeningInput } from "../wo
 import { rebarOf } from "./masonry-units";
 import { designMasonryWall, type MasonryDesignRead, type MasonryDesignRow, type MasonryOpenItem } from "./masonry-wall-design";
 import { courseLines, courseWithTop, sameCourses } from "./masonry-coursing";
-import { barLaps, layMasonryWall, type MasonryEnd, type MasonryWallResult } from "./masonry-wall-layout";
+import type { TeeTie } from "./masonry-junctions";
+import { barLaps, layMasonryWall, type MasonryEnd, type MasonryWallInputs, type MasonryWallResult } from "./masonry-wall-layout";
 import { isMasonryWall, masonryWallIndex, readMasonryWallSettings, type MasonryWallSettings } from "./masonry-wall-settings";
 
 /** A masonry wall set read against its model: blocks, bars, support, checks and what is open. Every view goes through here. */
@@ -84,8 +85,11 @@ const levelMm = (elements: Elements, el: BimElement): number => levelOf(elements
 
 const SQUARE = Math.sin(Math.PI / 180);
 
+type Tee = MasonryWallInputs["tees"][number];
+const layoutOf = (elements: Elements, wallId: string) => { const set = masonryWallIndex(elements).get(wallId)?.[0]; return set ? readMasonryWallSettings(set).settings.layout : null; };
+
 /** What each end meets. Two masonry walls at a square corner interlock; anything else stops at a face. */
-function endsOf(elements: Elements, wall: Wall, findings: FramingFinding[], say: (mm: number) => string): { start: MasonryEnd; end: MasonryEnd; tees: { otherId: string; atMm: number; masonry: boolean; thicknessMm: number }[]; met: string[] } {
+function endsOf(elements: Elements, wall: Wall, findings: FramingFinding[], say: (mm: number) => string, alone = false): { start: MasonryEnd; end: MasonryEnd; tees: Tee[]; met: string[] } {
   const meetings = lineMeetingsOf(elements, wall.id);
   const index = masonryWallIndex(elements);
   const me = dirOf(wall);
@@ -95,18 +99,34 @@ function endsOf(elements: Elements, wall: Wall, findings: FramingFinding[], say:
   const square = (o: Wall) => { const d = dirOf(o); return d !== null && Math.abs(me.x * d.x + me.y * d.y) <= SQUARE; };
   for (const which of ["start", "end"] as const) {
     const at = (meetings?.atEnds ?? []).filter((m) => m.end === which);
-    const [m] = at;
+    // Where one other wall is masonry, the two make their corner and the framed ones stop at it.
+    const stone = at.filter((x) => index.has(x.otherId));
+    const m = at.length > 1 && stone.length === 1 ? stone[0] : at[0];
     if (!m) continue;
     const other = wallAt(elements, m.otherId);
-    if (at.length > 1) out[which] = { kind: "unsupported", reason: `${at.length} walls meet there (${at.map((x) => x.otherId).join(", ")})` };
+    if (at.length > 1 && stone.length === 1) for (const x of at) if (x !== m) findings.push({ code: "junction-other", severity: "warning", subject: `tee:${x.otherId}`, message: `Wall ${x.otherId}, which isn't masonry, also ends where this wall meets ${m.otherId}. The masonry is laid without it. How it is fixed there is not worked out.` });
+    if (at.length > 1 && stone.length !== 1) out[which] = { kind: "unsupported", reason: `${at.length} walls meet there (${at.map((x) => x.otherId).join(", ")}). Where two of them are in line, draw the two in line as one wall, so the third ends on its face` };
     else if (!other || !square(other)) out[which] = { kind: "unsupported", reason: `it meets ${m.otherId} at something other than a square corner` };
     else {
       const masonry = index.has(other.id);
       const half = other.thickness / 2 / 25.4;
-      if (m.otherEnd === null) out[which] = { kind: "stop", otherId: other.id, trimIn: half, joint: masonry };
+      if (m.otherEnd === null) {
+        const o = dirOf(other), p = which === "start" ? wall.start : wall.end, into = which === "start" ? 1 : -1;
+        // How far short of the other wall's centre line this one is drawn. Its units still reach that wall's face.
+        const short = o ? (Math.abs((p.x - other.start.x) * o.y - (p.y - other.start.y) * o.x) * (((p.x - other.start.x) * o.y - (p.y - other.start.y) * o.x) * (me.x * o.y - me.y * o.x) * into > 0 ? 1 : -1)) / 25.4 : 0;
+        const said = layoutOf(elements, wall.id)?.junctions[other.id];
+        const tie = said?.bars && masonry && !alone ? tieInto(elements, wall, other, p, said.bars.legIn) : undefined;
+        if (said?.bars && !masonry) findings.push({ code: "tie", severity: "error", subject: which, message: `Bent bars are stated into ${other.id}, which is not in masonry. None are laid.` });
+        out[which] = { kind: "stop", otherId: other.id, trimIn: Math.abs(short) > 0.02 ? half - short : half, joint: masonry, ...(said?.jointIn === undefined ? {} : { gapIn: said.jointIn }), ...(tie ? { tie } : {}) };
+      }
       else if (other.thickness <= 0) out[which] = { kind: "unsupported", reason: `${other.id} has no thickness` };
       else if (!masonry) out[which] = { kind: "over", otherId: other.id, extendIn: half };
       else {
+        const open = layoutOf(elements, wall.id)?.junctions[other.id] ?? layoutOf(elements, other.id)?.junctions[wall.id];
+        if (open?.jointIn !== undefined) {
+          out[which] = { kind: "corner", otherId: other.id, otherThicknessIn: (layoutOf(elements, other.id)?.unit.nominalThicknessIn ?? other.thickness / 25.4 + 0.375) - 0.375, leads: wall.id < other.id, apartIn: open.jointIn };
+          continue;
+        }
         const base = (w: Wall) => levelMm(elements, w) + heightsOf(w).baseMm;
         const step = base(other) - base(wall);
         if (Math.abs(step) > 0.5) { out[which] = { kind: "unsupported", reason: `masonry wall ${other.id} starts ${say(Math.abs(step))} ${step > 0 ? "higher" : "lower"}, so their courses can't be interlocked` }; continue; }
@@ -116,6 +136,8 @@ function endsOf(elements: Elements, wall: Wall, findings: FramingFinding[], say:
         const ours = mine ? readMasonryWallSettings(mine).settings.layout : null;
         // The engineer can state how a corner that doesn't interlock cleanly is made.
         const stated = ours?.junctions[other.id] ?? theirs?.junctions[wall.id];
+        if (stated?.how === "isolated") findings.push({ code: "junction-open", severity: "warning", subject: which, message: `The corner with ${other.id} is stated as kept apart, and its units still interlock. Give the joint's width, in jointIn, to lay it open.` });
+        else if (stated?.bars) findings.push({ code: "tie", severity: "warning", subject: which, message: `Bent bars are stated for the corner with ${other.id} in junctions. At a corner cornerBars lays them: none come from junctions.` });
         if (stated) findings.push({ code: "junction", severity: "info", subject: which, message: `The corner with ${other.id}, as stated: ${stated.detail}. The parts are not laid out or counted.` });
         else if (theirs && ours && theirs.unit.nominalThicknessIn !== ours.unit.nominalThicknessIn) findings.push({ code: "corner-units", severity: "warning", subject: which, message: `The corner with ${other.id} joins ${ours.unit.nominalThicknessIn} in and ${theirs.unit.nominalThicknessIn} in units: the pieces there are cut. State how that corner is made, in junctions.` });
         const linesOf = (w: Wall, layout: MasonryWallSettings["layout"]) => { const h = heightsOf(w); return courseLines((h.topMm - h.baseMm) / 25.4, layout?.halfHigh).lines; };
@@ -145,9 +167,42 @@ function endsOf(elements: Elements, wall: Wall, findings: FramingFinding[], say:
     const other = wallAt(elements, f.otherId);
     if (!other) return [];
     const p = f.otherEnd === "start" ? other.start : other.end;
-    return [{ otherId: other.id, atMm: (p.x - wall.start.x) * me.x + (p.y - wall.start.y) * me.y, masonry: index.has(other.id), thicknessMm: other.thickness }];
+    const masonry = index.has(other.id);
+    const said = masonry ? layoutOf(elements, other.id)?.junctions[wall.id] : undefined, mine = layoutOf(elements, wall.id)?.junctions[other.id];
+    if (masonry && (mine?.bars || mine?.jointIn !== undefined)) findings.push({ code: "tie", severity: "error", subject: `tee:${other.id}`, message: `How ${other.id} is ${mine.bars ? "tied to" : "kept apart from"} this wall is stated here. Wall ${other.id} ends at it and lays that: state it there.` });
+    return [{ otherId: other.id, atMm: (p.x - wall.start.x) * me.x + (p.y - wall.start.y) * me.y, masonry, thicknessMm: other.thickness, ...(said?.bars ? { tied: true } : said?.jointIn === undefined ? {} : { isolated: said.detail }) }];
   }).sort((a, b) => a.atMm - b.atMm);
   return { ...out, tees, met };
+}
+
+/** A masonry wall laid by itself: where its beams and joints are, for a wall that ties into it. */
+const plain = new WeakMap<object, Map<string, MasonryWallResult | null>>();
+function laidAlone(elements: Elements, wall: Wall): MasonryWallResult | null {
+  const known = plain.get(elements) ?? new Map<string, MasonryWallResult | null>();
+  plain.set(elements, known);
+  const hit = known.get(wall.id);
+  if (hit !== undefined) return hit;
+  const l = layoutOf(elements, wall.id), dir = dirOf(wall), h = heightsOf(wall);
+  const ends = l && dir && h.flat ? endsOf(elements, wall, [], String, true) : null;
+  const out = l && dir && ends ? layMasonryWall({ lengthMm: dir.l, heightMm: h.topMm - h.baseMm, thicknessMm: wall.thickness, openings: openingsOf(elements, wall), start: ends.start, end: ends.end, tees: ends.tees, layout: l, junctions: l.junctions }) : null;
+  known.set(wall.id, out);
+  return out;
+}
+/** What the wall it stops at offers a bent bar: its bond beams over this wall's base, and where they are masonry, across this wall. */
+function tieInto(elements: Elements, wall: Wall, other: Wall, at: Vec2, legIn: number): TeeTie | undefined {
+  const [mine, theirs, me, o] = [layoutOf(elements, wall.id), layoutOf(elements, other.id), dirOf(wall), dirOf(other)];
+  const laid = laidAlone(elements, other);
+  if (!mine || !theirs || !me || !o || !laid) return undefined;
+  const up = (levelMm(elements, other) + heightsOf(other).baseMm - levelMm(elements, wall) - heightsOf(wall).baseMm) / 25.4;
+  const along = ((at.x - other.start.x) * o.x + (at.y - other.start.y) * o.y) / 25.4;
+  // The other wall's direction against this wall's own across direction.
+  const way = o.x * -me.y + o.y * me.x > 0 ? 1 : -1;
+  const size = (n: number | undefined) => (n === undefined ? 0 : rebarOf(n)?.diameterIn ?? 0);
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  return {
+    legIn, halfIn: (theirs.unit.nominalThicknessIn - 0.375) / 2, shellIn: theirs.unit.faceShellIn, verticalIn: Math.max(size(theirs.vertical?.size), size(theirs.dowels?.size)), ...(mine.lapIn === undefined ? {} : { lapIn: mine.lapIn }),
+    beams: laid.bondBeams.map((b) => ({ topIn: r3((laid.courseLinesIn[b.course] ?? 0) + up), runs: b.runs.map(([s, e]) => { const [x, y] = [(s / 25.4 - along) * way, (e / 25.4 - along) * way]; return [r3(Math.min(x, y)), r3(Math.max(x, y))] as const; }) })),
+  };
 }
 
 interface SupportRead extends MasonrySupport { /** Lengths of the base it carries, mm along the wall. Null while nothing says what is there. */ readonly runs: (readonly [number, number])[] | null; readonly ids: readonly string[] }
@@ -211,7 +266,7 @@ function neighbourWords(elements: Elements, id: string | undefined, local: (p: V
 }
 
 /** Findings an acceptance has to answer for, beside every error and anything incomplete. */
-const OPEN_CODES: ReadonlySet<string> = new Set(["support-unknown", "preliminary", "unit-unverified", "tee", "corner-bars", "corner-leg", "corner-units", "corner-beams", "above-off", "above-past", "no-anchors", "anchor-deep", "dowel-embed", "dowel-short", "precast-over-bars", "thickness"]);
+const OPEN_CODES: ReadonlySet<string> = new Set(["support-unknown", "preliminary", "unit-unverified", "tee", "corner-bars", "corner-leg", "corner-units", "corner-beams", "tie-beams", "tie-lap", "tie-cell", "junction-open", "junction-other", "above-off", "above-past", "no-anchors", "anchor-deep", "dowel-embed", "dowel-short", "precast-over-bars", "thickness"]);
 
 const NO_QUANTITIES: MasonryQuantities = { units: [], bars: [], mortarFt3: 0, mortarToOrderFt3: 0, groutFt3: 0, groutToOrderFt3: 0, anchors: 0, joints: { count: 0, lengthFt: 0, sleeves: 0 }, weightLb: null, facePsf: null };
 
@@ -256,7 +311,7 @@ function quantitiesOf(r: MasonryWallResult, s: MasonryWallSettings): MasonryQuan
     units: [...groups.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.sizeIn.localeCompare(b.sizeIn)).map((g) => ({ ...g, toOrder: Math.ceil(more(g.pieces, waste.units) - 1e-9) })),
     bars: [...bySize.values()].sort((a, b) => a.size - b.size).map((b) => ({ ...b, toOrderFt: more(b.lengthFt + b.lapFt, waste.bars) })),
     mortarFt3: r.mortarFt3, mortarToOrderFt3: more(r.mortarFt3, waste.mortar), groutFt3, groutToOrderFt3: more(groutFt3, waste.grout), anchors: r.bars.filter((b) => b.role === "anchor").length,
-    joints: { count: r.joints.length, lengthFt: r.joints.reduce((n, j) => n + (j.z1 - j.z0) / 304.8, 0), sleeves: r.parts.filter((p) => p.kind === "sleeve").length },
+    joints: { count: r.joints.filter((j) => j.kind === "movement").length, lengthFt: r.joints.filter((j) => j.kind === "movement").reduce((n, j) => n + (j.z1 - j.z0) / 304.8, 0), sleeves: r.parts.filter((p) => p.kind === "sleeve").length },
     weightLb, facePsf: weightLb === null || !(faceFt2 > 0) ? null : weightLb / faceFt2,
   };
 }
@@ -280,7 +335,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   const findings: FramingFinding[] = problems.map((p, i) => ({ code: "bad-setting", severity: "error", subject: String(i), message: `A stored masonry setting can't be read: ${p}.` }));
   const base = {
     id: el.id, wallId: settings.wallId, settings, code, design: [], support: { id: null, state: "unknown" as const, why: "" }, quantities: NO_QUANTITIES, items: [], engineering: "none" as const, unresolved: ["the wall is not laid"], despite: null, choice: "none" as const, digest: "", openings: [], baseMm: 0, lengthMm: 0,
-    units: [], bars: [], grout: [], lintels: [], bondBeams: [], joints: [], parts: [], mortarFt3: 0, courses: 0, courseLinesIn: [], startMm: 0, endMm: 0,
+    units: [], bars: [], grout: [], lintels: [], bondBeams: [], joints: [], junctions: [], parts: [], mortarFt3: 0, courses: 0, courseLinesIn: [], startMm: 0, endMm: 0,
     toPlan: (u: number, v: number): Vec2 => ({ x: u, y: v }), dependsOn: [...(settings.wallId ? [settings.wallId] : []), ...codeRecordIds(elements, "tms402")],
   };
   const fail = (why: string, message: string, more: readonly string[] = []): MasonryWallRead => {
@@ -356,10 +411,10 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   // Everything the drawing and the checks come from: this wall, what it meets, what is under it and what is over it.
   const topMm = levelMm(elements, wall) + h.topMm;
   const digest = inputDigest([
-    l, { ...settings.design, acceptedFor: undefined, acceptedDespite: undefined }, dir.l, heightMm, wall.thickness, topMm, openings, ends.start, ends.end, ends.tees.map(({ thicknessMm: _t, ...x }) => x), code.ok ? code.record.edition : code.state,
+    l, { ...settings.design, acceptedFor: undefined, acceptedDespite: undefined }, dir.l, heightMm, wall.thickness, topMm, openings, ends.start, ends.end, ends.tees.map(({ otherId, atMm, masonry }) => ({ otherId, atMm, masonry })), code.ok ? code.record.edition : code.state,
     support.state, neighbourWords(elements, l.supportId, local, topMm - heightMm), neighbourWords(elements, l.aboveId, local, topMm),
     // Only where they are used, so a wall without them keeps its digest.
-    ...(laid.joints.length ? [laid.joints.map((j) => [j.key, j.widthIn])] : []),
+    ...(laid.joints.length ? [laid.joints.map((j) => [j.key, j.widthIn])] : []), ...(ends.tees.some((t) => t.tied || t.isolated !== undefined) ? [ends.tees.map((t) => [t.otherId, t.tied ?? null, t.isolated ?? null])] : []),
   ]);
   const accepted = settings.design?.acceptedFor;
   const choice = !accepted ? "none" : accepted === digest ? "current" : "stale";
@@ -378,6 +433,8 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   const despite = settings.design?.acceptedDespite ?? null;
   if (choice === "current" && unresolved.length) findings.push({ code: "accepted-open", severity: "warning", message: `Accepted with ${unresolved.length} items open. Reason given: ${despite ?? "none"}` });
   const neighbours = ends.met.flatMap((id) => [id, ...(masonryWallIndex(elements).get(id) ?? []).map((e) => e.id)]);
+  // A bent bar's leg has to stay in the other wall's masonry, so that wall's openings count too.
+  for (const e of [ends.start, ends.end]) if (e.kind === "stop" && e.tie) neighbours.push(...openingsOf(elements, wallAt(elements, e.otherId) ?? wall).map((o) => o.id));
   return {
     ...base, ...laid, findings, complete: isComplete(findings.filter((f) => f.code !== "design-over")), design, items: designed.items, engineering: designed.engineering === "complete" && unresolved.length ? "open" : designed.engineering, unresolved, despite,
     support: { id: support.id, state: support.state, why: support.why }, quantities: quantitiesOf(laid, settings), choice, digest, openings, baseMm: h.baseMm, lengthMm: dir.l, toPlan,

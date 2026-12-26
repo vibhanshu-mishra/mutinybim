@@ -2,7 +2,7 @@
 import type { BimElement } from "@permitzip/bim-kernel";
 import {
   checkMasonryLintel, checkMasonryShearWall, checkMasonryWall, isMasonryWall, MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonryLintelSchema, masonryModule, masonryShearWallSchema, masonryWallIndex, masonryWallOf, masonryWallSchema, masonryWallValues, otherWallMaterial, readMasonryWallSettings, storedMasonryLayout,
-  type MasonryCheck, type MasonryLintelInput, type MasonryOpenItem, type MasonryQuantities, type MasonryResult, type MasonryShearWallInput, type MasonrySupport, type MasonryWallInput, type MasonryWallSettingsInput,
+  type MasonryCheck, type MasonryJunction, type MasonryLintelInput, type MasonryOpenItem, type MasonryQuantities, type MasonryResult, type MasonryShearWallInput, type MasonrySupport, type MasonryWallInput, type MasonryWallSettingsInput,
 } from "@permitzip/bim-pack-structural";
 import { measure, measureIn, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
@@ -43,6 +43,8 @@ export interface MasonryWallInfo {
   readonly bondBeams: readonly { readonly course: number; readonly continuous: boolean; readonly runs: number }[];
   /** Movement joints: their middles from the wall's first face. */
   readonly joints: readonly { readonly key: string; readonly kind: string; readonly atMm: number; readonly widthMm: number }[];
+  /** How it is joined to each wall it meets. `laid` false: only described, so no bar or joint is there. */
+  readonly junctions: readonly MasonryJunction[];
   readonly quantities: MasonryQuantities;
   readonly support: MasonrySupport;
   readonly code: string;
@@ -68,6 +70,7 @@ function info(ctx: ScriptContext, call: string, el: BimElement): MasonryWallInfo
     lintels: r.lintels.map((p) => ({ openingId: p.openingId, clearMm: p.clearIn * 25.4, depthMm: p.depthIn * 25.4, bearingMm: [p.bearingIn[0] * 25.4, p.bearingIn[1] * 25.4], type: p.made.type ?? "masonry", inBondBeam: p.inBondBeam })),
     bondBeams: r.bondBeams.map((b) => ({ course: b.course, continuous: b.continuous, runs: b.runs.length })),
     joints: r.joints.map((j) => ({ key: j.key, kind: j.kind, atMm: (j.u0 + j.u1) / 2 - r.startMm, widthMm: j.u1 - j.u0 })),
+    junctions: r.junctions,
     code: r.code.ok ? `TMS 402-${r.code.record.edition}` : r.code.reason,
     design: r.design.map((d) => ({ target: d.target, status: d.status, worst: d.result?.worst ?? null, why: d.why, checks: d.result?.checks ?? [] })),
     findings: r.findings.map((f) => ({ severity: f.severity, code: f.code, message: f.message })),
