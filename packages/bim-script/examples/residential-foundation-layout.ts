@@ -65,7 +65,7 @@ export default defineScript({
       columns: [{ column: inner, name: name(inner), pad: { ...pad, mark: "XP1" }, pedestal: { ...pedestal, mark: "XD1" } }, { column: porch, name: name(porch), pad: { ...pad, mark: "XP2" }, pedestal: { ...pedestal, mark: "XD2" } }],
       design: {
         allowableBearingPsf: 2000, soilSource: "SAMPLE: replace with the soil report", loadSource: "SAMPLE: loads on top of each footing, stem or pedestal included", soilDepthFt: 1, fcPsi: 3000,
-        // The strips are plain across their width, so no bars are given: their soil pressure is checked and their concrete isn't.
+        // No bars are given for the strips and they aren't said to be plain concrete: their soil pressure is checked and their concrete isn't.
         pad: { size: "#4", count: 6 },
         // The garden walls' loads aren't known yet, so they aren't given.
         loads: { [south]: { dead: 900, live: 600 }, [north]: { dead: 900, live: 600 }, [east]: { dead: 700 }, [west]: { dead: 700 }, [middle]: { dead: 800, live: 1100 }, [inner]: { dead: 3000, live: 4000 }, [porch]: { dead: 1200, live: 1800 } },

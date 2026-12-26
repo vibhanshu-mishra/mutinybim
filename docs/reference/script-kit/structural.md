@@ -9653,13 +9653,13 @@ export default defineScript({
 
 ## structural.foundationPlan
 
-Work out a house's footings from the walls and columns you name as bearing; changes nothing. Each wall states its strip (width, thickness, top as an elevation, optionally end past a free end) and the stem wall between strip and wall; each column states its pad, or on_strip, and its pedestal. A wall you don't name gets nothing. Returns lengths, which strip runs through and which butts at each corner, tee and crossing, steps in a straight run, concrete counted once, and what stops it: angles that aren't square, tops that differ at a junction, gaps, overlaps, footings already there. design states soil pressure, bars and service loads by wall or column id, with sources; soil pressure is worked out without bars, the concrete only with them, and what isn't stated is not_checked. Plain concrete footings, frost depth and settlement are not covered.
+Work out a house's footings from the walls and columns you name as bearing; changes nothing. Walls can be straight or one arc, meet at any angle from 30 degrees, and step: at a corner or tee the higher strip steps down on a leg (strip.leg). Each states its strip (width, thickness, top as an elevation, optionally end past a free end) and the stem wall on it; a curved stem is straight pieces along the curve. Each column states its pad, or on_strip, and its pedestal; combined puts two or more in a line on one pad. A wall you don't name gets nothing. Returns lengths, which strip runs through and which butts or is cut, concrete counted once, and what stops it: tops that differ with no leg, gaps, overlaps, footings already there. design states soil, bars and service loads by wall or column id, with sources, and checks soil pressure with moments and partial contact, uplift, sliding, overturning, bending, shear, punching, bar development, plain concrete (ACI 318-19 chapter 14), concentrated loads on a strip (needs subgrade), pedestal bearing and bars, and settlement (needs the soil profile). design.transfer takes loads from structural.gravityTransfer; a wall's own weight is still stated. Anything but dead and live load needs the ASCE 7 edition, stated or in the Code of Record. checks lists each item with its combination and clause; what isn't stated is not_checked, and open says what no check covers. A combined pad is taken as stiff, loaded along its length. Frost depth is a separate check. Not a review.
 
 ```ts
 foundationPlan(ctx: ScriptContext, spec: FoundationSpec): FoundationInfo
 ```
 
-Topics: structural, foundation, foundation layout, footing, strip footing, continuous footing, pad footing, isolated footing, stem wall, pedestal, bearing wall, stepped footing, footing step, soil bearing, concrete, takeoff, residential
+Topics: structural, foundation, foundation layout, footing, strip footing, continuous footing, pad footing, isolated footing, stem wall, pedestal, bearing wall, stepped footing, footing step, soil bearing, concrete, takeoff, residential, combined footing, plain concrete, settlement, sliding, overturning, angled wall, curved wall
 
 <details><summary>Example script</summary>
 
@@ -9731,7 +9731,7 @@ export default defineScript({
       columns: [{ column: inner, name: name(inner), pad: { ...pad, mark: "XP1" }, pedestal: { ...pedestal, mark: "XD1" } }, { column: porch, name: name(porch), pad: { ...pad, mark: "XP2" }, pedestal: { ...pedestal, mark: "XD2" } }],
       design: {
         allowableBearingPsf: 2000, soilSource: "SAMPLE: replace with the soil report", loadSource: "SAMPLE: loads on top of each footing, stem or pedestal included", soilDepthFt: 1, fcPsi: 3000,
-        // The strips are plain across their width, so no bars are given: their soil pressure is checked and their concrete isn't.
+        // No bars are given for the strips and they aren't said to be plain concrete: their soil pressure is checked and their concrete isn't.
         pad: { size: "#4", count: 6 },
         // The garden walls' loads aren't known yet, so they aren't given.
         loads: { [south]: { dead: 900, live: 600 }, [north]: { dead: 900, live: 600 }, [east]: { dead: 700 }, [west]: { dead: 700 }, [middle]: { dead: 800, live: 1100 }, [inner]: { dead: 3000, live: 4000 }, [porch]: { dead: 1200, live: 1800 } },
@@ -9763,7 +9763,7 @@ export default defineScript({
 
 ## structural.layFoundation
 
-Lay the plan structural.foundationPlan works out, as ordinary footings, stem walls and pedestals that can be edited, tagged and scheduled (mark, typeId). Strips butt to what runs through, stem walls stand on their strips and follow them. Refused while the plan has an error. Returns the plan and the ids made, by wall or column. Check struct.foundation_moved says when a wall or column has since moved off its footing.
+Lay the plan structural.foundationPlan works out, as ordinary footings, stem walls and pedestals that can be edited, tagged and scheduled (mark, typeId). Strips butt to what runs through, stem walls stand on their strips and follow them. Refused while the plan has an error. replace: true lays a new plan on the footings, stem walls and pedestals already there for these walls and columns, ids kept, and removes what no longer has a place. With a design each footing keeps its result (struct.foundation_soil_psf, struct.foundation_governs; schedule them with the Footing Check Schedule). Returns the plan and the ids made, by wall or column. Check struct.foundation_moved says when a wall or column has since moved off its footing, struct.foundation_check_stale when a footing's check is out of date or not met.
 
 ```ts
 layFoundation(ctx: ScriptContext, spec: FoundationSpec): LaidFoundation
@@ -9776,95 +9776,102 @@ Topics: structural, foundation, foundation layout, footing, strip footing, conti
 ```ts
 // SPDX-License-Identifier: Apache-2.0
 /**
- * A house's footings laid out from the walls and posts you say bear.
+ * Footings that take their loads from the framing above, then laid again wider.
  *
- * A 36 ft x 24 ft house on 8 in stem walls: four outside walls, a bearing wall
- * down the middle, a garden wall that carries on from the south wall and steps
- * its footing down 6 in, two posts and one partition. The partition isn't named, so it gets
- * nothing.
+ * A 20 ft x 14 ft floor of 2x10 joists on two walls, one with a 6 ft door; a
+ * wing wall that leaves the north-east corner at an angle, and two porch posts
+ * on one pad.
  *
- * 1. The walls and posts, 24 in above the footings.
- * 2. The plan (structural.foundationPlan): strips, stem walls, pads and
- *    pedestals, which strip runs through at each junction, the step, concrete
- *    counted once, and strength from the stated soil, bars and loads.
- * 3. A plan it refuses, and why.
- * 4. The plan laid (structural.layFoundation): ordinary footings, stem walls
- *    and pedestals you can edit, tag and schedule like any other.
+ * 1. The walls, posts and floor framing, and the gravity transfer that brings
+ *    the floor's load down to the walls.
+ * 2. The plan (structural.foundationPlan) with design.transfer: a line load
+ *    under the joists, a point load under each door jamb, each with the members
+ *    it came from. A wall's own weight isn't in the framing, so it is stated.
+ *    Wind on the porch posts is combined to ASCE 7-16.
+ * 3. What it says when a wall's own weight is left out: not checked, never
+ *    zero.
+ * 4. The plan laid, then laid again 4 in wider with replace: true: the same
+ *    footings, ids kept.
  *
  * Every size, load and soil value is a SAMPLE number, not a design.
  *
- * Run it: `npm run example -- residential-foundation-layout`.
+ * Run it: `npm run example -- foundation-under-framing`.
  */
 import { building, defineScript, structural, units, type FoundationSpec } from "@permitzip/bim-script";
 
 const { ft, in: inch } = units;
-const X0 = 1500;
+const X0 = 1600;
 const Y0 = -900;
 const at = (x: number, y: number) => ({ x: ft(X0 + x), y: ft(Y0 + y) });
-const CUBIC_YARD = 914.4 ** 3;
 
 export default defineScript({
   kind: "layout",
   reads: { all: true },
   parameters: {},
-  notes: { publicNote: "Lay out strip footings, stem walls, pads and pedestals under the walls and posts named as bearing, for a small house on SAMPLE soil and loads." },
+  notes: { publicNote: "Lay out footings under a small framed floor, taking their loads from the gravity transfer on SAMPLE soil and loads, then lay them again wider." },
   run(ctx) {
-    // 1. The house. Its walls stand on Level 1; the footings are 24 in below.
-    const level = building.level(ctx, { name: "Foundation example", elevation: ft(0) });
-    const wall = (a: [number, number], b: [number, number]) => building.wall(ctx, { level, from: at(...a), to: at(...b), thickness: inch(5.5), height: ft(9) });
-    const south = wall([0, 0], [36, 0]);
-    const east = wall([36, 0], [36, 24]);
-    const north = wall([36, 24], [0, 24]);
-    const west = wall([0, 24], [0, 0]);
-    const middle = wall([20, 0], [20, 24]);
-    const garden = wall([36, 0], [40, 0]);
-    const lower = wall([40, 0], [46, 0]);
-    wall([0, 10], [8, 10]);
-    const post = (label: string, x: number, y: number) => building.column(ctx, { level, at: at(x, y), width: inch(5.5), depth: inch(5.5), height: ft(9), material: "wood", mark: label });
-    const inner = post("Inside post", 28, 12);
-    const porch = post("Porch post", 10, -8);
+    // 1. The building and its load path.
+    const l1 = building.level(ctx, { name: "Foundation loads 1", elevation: ft(0) });
+    const l2 = building.level(ctx, { name: "Foundation loads 2", elevation: ft(10) });
+    const wall = (a: [number, number], b: [number, number], height = ft(9)) => building.wall(ctx, { level: l1, from: at(...a), to: at(...b), thickness: inch(5.5), height });
+    // The joists' underside is 10 ft less the 3/4 in deck and the 9-1/4 in 2x10.
+    const top = inch(110);
+    const south = wall([0, 0], [20, 0], top);
+    const north = wall([0, 14], [20, 14], top);
+    const wing = wall([20, 14], [28, 20]);
+    building.door(ctx, { wall: south, along: ft(10), width: inch(72), height: inch(80) });
+    const post = (x: number) => building.column(ctx, { level: l1, at: at(x, -6), width: inch(5.5), depth: inch(5.5), height: ft(9), material: "wood" });
+    const west = post(4), east = post(10);
+    const floor = building.floor(ctx, { level: l2, thickness: inch(0.75), points: [at(0, -0.23), at(20, -0.23), at(20, 14.23), at(0, 14.23)] });
+    const framing = structural.frameFloor(ctx, { floor, joistSize: "2x10", spacing: inch(16), direction: 90, supports: [south, north] });
+    const transfer = structural.gravityTransfer(ctx, { framing: [framing], floorLoads: { dead: { psf: 12, source: "SAMPLE dead load takeoff" }, live: { psf: 40, source: "SAMPLE residential live load" } } });
 
-    const NAMES: Readonly<Record<string, string>> = { [south]: "south wall", [east]: "east wall", [north]: "north wall", [west]: "west wall", [middle]: "middle wall", [garden]: "garden wall", [lower]: "lower garden wall", [inner]: "inside post", [porch]: "porch post" };
+    const NAMES: Readonly<Record<string, string>> = { [south]: "south wall", [north]: "north wall", [wing]: "wing wall", [west]: "west post", [east]: "east post" };
     const name = (id: string) => NAMES[id] ?? id;
 
-    // 2. What bears, and every size, stated.
-    const strip = { width: inch(16), thickness: inch(8), top: inch(-24) };
-    const stem = { thickness: inch(8), fc: units.of("stress", 3000, "psi") };
-    const pad = { width: inch(48), thickness: inch(12), top: inch(-24) };
+    // 2. The foundation, with its loads from the framing.
+    const stem = { thickness: inch(8) };
     const pedestal = { width: inch(12) };
-    const spec: FoundationSpec = {
-      level,
-      walls: [
-        ...[south, east, north, west, middle, garden].map((w, i) => ({ wall: w, name: name(w), strip: { ...strip, mark: `XF${i + 1}` }, stem: { ...stem, mark: `XS${i + 1}` } })),
-        { wall: lower, name: name(lower), strip: { ...strip, top: inch(-30), mark: "XF7" }, stem: { ...stem, mark: "XS7" } },
-      ],
-      columns: [{ column: inner, name: name(inner), pad: { ...pad, mark: "XP1" }, pedestal: { ...pedestal, mark: "XD1" } }, { column: porch, name: name(porch), pad: { ...pad, mark: "XP2" }, pedestal: { ...pedestal, mark: "XD2" } }],
-      design: {
-        allowableBearingPsf: 2000, soilSource: "SAMPLE: replace with the soil report", loadSource: "SAMPLE: loads on top of each footing, stem or pedestal included", soilDepthFt: 1, fcPsi: 3000,
-        // The strips are plain across their width, so no bars are given: their soil pressure is checked and their concrete isn't.
-        pad: { size: "#4", count: 6 },
-        // The garden walls' loads aren't known yet, so they aren't given.
-        loads: { [south]: { dead: 900, live: 600 }, [north]: { dead: 900, live: 600 }, [east]: { dead: 700 }, [west]: { dead: 700 }, [middle]: { dead: 800, live: 1100 }, [inner]: { dead: 3000, live: 4000 }, [porch]: { dead: 1200, live: 1800 } },
-      },
+    const spec = (width: number): FoundationSpec => {
+      const strip = { width: inch(width), thickness: inch(10), top: inch(-30) };
+      return {
+        level: l1,
+        walls: [{ wall: south, name: name(south), strip, stem }, { wall: north, name: name(north), strip, stem }, { wall: wing, name: name(wing), strip, stem }],
+        combined: [{ columns: [{ column: west, name: name(west), pedestal }, { column: east, name: name(east), pedestal }], pad: { width: ft(11), depth: ft(4), thickness: inch(14), top: inch(-30) } }],
+        design: {
+          transfer, allowableBearingPsf: 2000, soilSource: "SAMPLE: replace with the soil report", loadSource: "SAMPLE", soilDepthFt: 1, fcPsi: 3000,
+          loading: { edition: "2016", source: "SAMPLE: the project's adopted code" },
+          // Without bars the strips are plain concrete, which ACI 318-19 14.1.4 limits by seismic design category.
+          plain: { seismicCategory: "B" },
+          subgrade: { pci: 100, source: "SAMPLE soil report" }, stability: { friction: 0.35, factor: 1.5, source: "SAMPLE soil report" },
+          combined: { bottom: { size: "#4", count: 5 }, top: { size: "#4", count: 5 }, across: { size: "#4", spacingIn: 8 } },
+          loads: {
+            // The walls' own weight, a foot. The transfer brings the floor, and the stem wall is added from its size.
+            [south]: { dead: 90 }, [north]: { dead: 90 }, [wing]: { dead: 90 },
+            [west]: { dead: 1200, roofLive: 1500, wind: -600 }, [east]: { dead: 1200, roofLive: 1500, wind: -600 },
+          },
+        },
+      };
     };
-    const plan = structural.foundationPlan(ctx, spec);
-    const yards = (mm3: number) => `${(mm3 / CUBIC_YARD).toFixed(2)} cu yd`;
-    ctx.report("2. The plan", {
+    const plan = structural.foundationPlan(ctx, spec(20));
+    ctx.report("2. Loads and checks", {
       canBeLaid: plan.complete,
-      strips: plan.strips.map((s) => `${name(s.wall)}: ${(s.lengthMm / 304.8).toFixed(2)} ft${s.buttsTo.length ? `, butts to ${s.buttsTo.map(name).join(" and ")}` : ", runs through"}`),
-      concrete: { strips: yards(plan.concreteMm3.strips), stemWalls: yards(plan.concreteMm3.stems), pads: yards(plan.concreteMm3.pads), pedestals: yards(plan.concreteMm3.pedestals), total: yards(plan.concreteMm3.total) },
-      strength: plan.checks.map((c) => `${name(c.hostId)}: ${c.status}${c.bearingPsf === null ? "" : `, soil ${c.bearingPsf} psf`}${c.concreteRatio === null ? "" : `, concrete ${c.concreteRatio.toFixed(2)}`}. ${c.why}`),
-      findings: plan.findings.map((f) => `${f.severity}: ${f.message}`),
+      fromTheFraming: plan.demands.map((d) => `${name(d.hostId)}: D ${d.line.dead.toFixed(0)} + L ${d.line.live.toFixed(0)} lb/ft from ${d.from.length} members${d.points.map((p) => `, D ${p.dead.toFixed(0)} + L ${p.live.toFixed(0)} lb at ${p.atFt.toFixed(1)} ft`).join("")}`),
+      checks: plan.checks.map((c) => `${name(c.hostId)}: ${c.status}. ${c.why}`),
+      closest: plan.checks.map((c) => { const i = c.items.filter((x) => x.ratio !== null).sort((a, b) => (b.ratio ?? 0) - (a.ratio ?? 0))[0]; return i ? `${name(c.hostId)}: ${i.words} (${i.combination ?? ""}; ${i.basis})` : ""; }),
+      stillOpen: [...new Set(plan.checks.flatMap((c) => c.open))],
     });
 
-    // 3. Footing tops that don't match at a corner are refused, not averaged.
-    const wrong = structural.foundationPlan(ctx, { level, walls: [{ wall: south, name: name(south), strip, stem }, { wall: east, name: name(east), strip: { ...strip, top: inch(-28) }, stem }] });
-    ctx.report("3. A plan it refuses", { canBeLaid: wrong.complete, why: wrong.findings.map((f) => f.message) });
+    // 3. A wall whose own weight isn't stated isn't taken as weighing nothing.
+    const full = spec(20);
+    const short = structural.foundationPlan(ctx, { ...full, combined: [], design: full.design ? { ...full.design, loads: { [wing]: { dead: 90 } } } : undefined });
+    ctx.report("3. A load left out", short.checks.map((c) => `${name(c.hostId)}: ${c.status}. ${c.why}`));
 
-    // 4. Laid as ordinary elements.
-    const laid = structural.layFoundation(ctx, spec);
-    ctx.report("4. Laid", { strips: Object.keys(laid.made.strips).length, stemWalls: Object.keys(laid.made.stems).length, pads: Object.keys(laid.made.pads).length, pedestals: Object.keys(laid.made.pedestals).length, southStem: building.wallSupport(ctx, laid.made.stems[south] ?? "").state });
-    ctx.label(`Foundation: ${plan.strips.length} strips and ${plan.pads.length} pads, ${yards(plan.concreteMm3.total)}. SAMPLE values, not for construction.`);
+    // 4. Laid, then laid again wider on the same footings.
+    const first = structural.layFoundation(ctx, spec(20));
+    const second = structural.layFoundation(ctx, { ...spec(24), replace: true });
+    ctx.report("4. Laid, then wider", { sameFootings: Object.entries(first.made.strips).every(([w, id]) => second.made.strips[w] === id), soilPsf: { before: first.checks.map((c) => c.bearingPsf), after: second.checks.map((c) => c.bearingPsf) } });
+    ctx.label(`Foundation from framing loads: ${second.strips.length} strips and ${second.pads.length} pad. SAMPLE values, not for construction.`);
   },
 });
 ```

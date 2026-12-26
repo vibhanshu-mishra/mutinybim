@@ -5,12 +5,12 @@ import { FOUNDATION_DEPTH_CATEGORY, FOUNDATION_DEPTH_CLASS, FOUNDATION_DEPTH_SHE
 import { FOUNDATION_LAYOUT_GROUP, FOUNDATION_LAYOUT_IDS } from "./showcase-foundation-layout";
 
 /**
- * S-618: how deep S-617's footings bear below sloping ground, against a stated
+ * S-625: how deep S-624's footings bear below sloping ground, against a stated
  * frost depth and the IRC 2021 least depth, and the sill bolts of its north and
  * west walls (structural.foundationDepth). The ground is two surfaces, the
  * undisturbed one falling east under level finished grade; the lower counts.
  *
- * It adds the ground, two framing sets and the review to S-617's house. Every
+ * It adds the ground, two framing sets and the review to S-624's house. Every
  * depth is synthetic.
  */
 const IN = 25.4;
@@ -45,9 +45,9 @@ export function showcaseFoundationDepth(): readonly Command[] {
     footings: F.footings.map((id) => id === "s617-f-middle" || id === "s617-f-inner" ? { id, place: "interior" as const, exception: { kind: "heated_space" as const, source: "Synthetic: the space stays heated" } } : { id, place: "exterior" as const }),
     anchors: { rule: "irc", diameterIn: 0.5, embedIn: 7, walls: [...ids.walls] },
   });
-  if ("refused" in encoded) throw new Error(`S-618: ${encoded.refused}`);
+  if ("refused" in encoded) throw new Error(`S-625: ${encoded.refused}`);
   return [
-    ground(ids.undisturbed, "S-618 undisturbed ground", "existing", -2, -14), ground(ids.finished, "S-618 finished ground", "proposed", -6, -6),
+    ground(ids.undisturbed, "S-625 undisturbed ground", "existing", -2, -14), ground(ids.finished, "S-625 finished ground", "proposed", -6, -6),
     ...ids.walls.map((wall, i) => component(ids.framing[i] ?? "", WALL_FRAMING_CATEGORY, WALL_FRAMING_CLASS, i === 0 ? 18 : 0, i === 0 ? 24 : 12, {
       [FRAMING_KEYS.wall]: wall, [FRAMING_KEYS.studSize]: "2x6", [FRAMING_KEYS.studSpacing]: 16 * IN, [FRAMING_KEYS.topPlates]: 2, [FRAMING_KEYS.bearing]: "bearing", [FRAMING_KEYS.headerSize]: "2-2x10", [FRAMING_KEYS.jacksPerSide]: 1,
     })),
@@ -60,14 +60,14 @@ export function showcaseFoundationDepthSheet(): readonly Command[] {
   const sheetId = FOUNDATION_DEPTH_SHEET_ID_S618;
   const above = [...F.walls, F.partition, ...F.posts, ...ids.framing];
   return [
-    { type: "create_group", groupId: FOUNDATION_DEPTH_GROUP, name: "S-618 Foundation Depth", description: "The ground, sill bolts and depth review of S-617's synthetic house; shown only on S-618.", defaultVisibility: "hide" },
+    { type: "create_group", groupId: FOUNDATION_DEPTH_GROUP, name: "S-625 Foundation Depth", description: "The ground, sill bolts and depth review of S-624's synthetic house; shown only on S-625.", defaultVisibility: "hide" },
     { type: "assign_elements_to_group", groupId: FOUNDATION_DEPTH_GROUP, ids: [ids.undisturbed, ids.finished, ...ids.framing, ids.review] },
     { type: "create_view", viewId: ids.plan, name: "Foundation Depth and Sill Bolts", viewType: "floor_plan", crop: { min: at(-3, -11), max: at(49, 27) }, props: { ...show, hiddenElementIds: [...above, ids.undisturbed, ids.finished], discipline: "structure", level: "Level 1", scale: 48, detailLevel: "medium" } } as Command,
     {
       type: "create_view", viewId: ids.section, name: "Across the Footings", viewType: "section", crop: { min: { x: 0, y: -4 * FT }, max: { x: 50 * FT, y: 1 * FT } },
       props: { ...show, hiddenElementIds: [...above, ids.undisturbed, ids.finished], discipline: "structure", scale: 48, section: { start: at(-2, 6), end: at(48, 6), depthMm: 8 * FT, direction: 1, referencingViewId: ids.plan, showInDisciplines: ["structure"] } },
     } as Command,
-    { type: "create_sheet", sheetId, number: "S-618", name: "FOUNDATION DEPTH AND SILL BOLTS", discipline: "structure", group: "Structural", sortOrder: 367.9990234375 },
+    { type: "create_sheet", sheetId, number: "S-625", name: "FOUNDATION DEPTH AND SILL BOLTS", discipline: "structure", group: "Structural", sortOrder: 367.9990234375 },
     { type: "place_viewport", viewportId: "vp-s618-plan", sheetId, viewId: ids.plan, center: { x: 190, y: 145 } },
     { type: "place_viewport", viewportId: "vp-s618-section", sheetId, viewId: ids.section, center: { x: 190, y: 330 } },
     {

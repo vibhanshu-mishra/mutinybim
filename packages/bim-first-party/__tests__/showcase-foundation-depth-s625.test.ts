@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  *
- * Showcase S-618: S-617's footings measured against sloping ground, and its
+ * Showcase S-625: S-624's footings measured against sloping ground, and its
  * sill bolts. The sheet prints clean and nothing is left unchecked.
  */
 import { createShowcaseDemoModel } from "../src/seed/showcase";
@@ -14,7 +14,7 @@ import { FOUNDATION_BOLTS_DRAWN_KEY, foundationDepthOf, readDrawnBolts } from "@
 const model = createShowcaseDemoModel("showcase-s618");
 const read = withModelStatePacks(model, () => foundationDepthOf(model.elements, model.elements[FOUNDATION_DEPTH_IDS.review]!)!);
 
-describe("Showcase S-618", () => {
+describe("Showcase S-625", () => {
   it("prints clean", () => {
     expect(withModelStatePacks(model, () => sheetProof(model, FOUNDATION_DEPTH_SHEET_ID_S618).findings)).toEqual([]);
   });
