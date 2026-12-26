@@ -70,8 +70,6 @@ export const CONNECTOR_PLAY_VALUES: PlayValuesRow = {
   forClass: {
     classId: CONNECTOR_CLASS, keys: [CONNECTORS_DRAWN_KEY],
     read(el, elements): Record<string, string> {
-      // Lists the ids itself, so this is read again after any edit. `elementKeys` can answer from an index another reader built, and then nothing is noted.
-      Object.keys(elements);
       const read = connectorSetOf(elements, el);
       const at = read ? boxes(read) : [];
       return at.length ? { [CONNECTORS_DRAWN_KEY]: JSON.stringify(at) } : {};
