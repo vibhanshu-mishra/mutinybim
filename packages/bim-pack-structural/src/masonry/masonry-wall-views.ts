@@ -70,14 +70,14 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
   const accepted = read.choice === "current" ? (read.unresolved.length ? `ACCEPTED WITH ${read.unresolved.length} OPEN: ${read.despite ?? "no reason given"}` : "accepted for these loads") : read.choice === "stale" ? "ACCEPTED FOR OTHER LOADS OR GEOMETRY" : "not accepted";
   const bars = (b: { size: number; count: number }) => `${b.count}-No. ${b.size}`;
   const waste = l?.wastePct;
-  const groupRows = (detailing: boolean) => read.design.flatMap((r) => (r.result?.checks ?? []).filter((c) => (c.group === "detailing") === detailing).map((c) => [print(r.target), print(c.label), c.clause.replace("TMS 402-16 ", ""), c.ratio === null || !Number.isFinite(c.ratio) ? "-" : c.ratio.toFixed(2), c.status === "ok" ? "OK" : c.status === "over" ? "NOT MET" : "NOT CHECKED"]));
+  const groupRows = (detailing: boolean) => read.design.flatMap((r) => (r.result?.checks ?? []).filter((c) => (c.group === "detailing") === detailing).map((c) => [print(r.target), print(c.label), c.clause.replace(/^TMS 402-\d\d /, ""), c.ratio === null || !Number.isFinite(c.ratio) ? "-" : c.ratio.toFixed(2), c.status === "ok" ? "OK" : c.status === "over" ? "NOT MET" : "NOT CHECKED"]));
   return {
     template: MASONRY_SHEET_ID,
     title: `Masonry of wall ${read.wallId ?? "?"}: ${state}`,
     inputs: [{ key: "units", label: "Masonry units", unit: "1", bind: { from: "typed", value: read.units.length }, basis: "laid from the wall and its openings" }],
     lookups: [], steps: [], checks: [],
     citations: [
-      { section: "TMS 402-16", note: `${d ? `Strength design, ${print(d.combination)}. ` : ""}Code of Record: ${read.code.ok ? `TMS 402-${read.code.record.edition}` : print(read.code.reason)}` },
+      { section: read.code.ok ? `TMS 402-${read.code.record.edition.slice(-2)}` : "TMS 402", note: `${d ? `${d.method === "strength" ? "Strength design" : "Allowable stress design"}, ${print(d.combination)}. ` : ""}Code of Record: ${read.code.ok ? `TMS 402-${read.code.record.edition}` : print(read.code.reason)}` },
       { section: "Quantities", note: `Net, with ${waste ? `${waste.units}% units, ${waste.mortar}% mortar, ${waste.grout}% grout and ${waste.bars}% bars` : "nothing"} added to order. A cut piece takes a whole unit. Mortar is on the face shells only; bars are not taken out of the grout.` },
       { section: "Acceptance", note: print(accepted) },
       { section: "Not covered", note: MASONRY_NOT_CHECKED },
@@ -98,7 +98,7 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
       ] },
       { title: "Strength and service", headers: ["Part", "Check", "Section", "Ratio", "Result"], rows: read.design.length ? [...groupRows(false), ...read.design.filter((r) => !r.result).map((r) => [print(r.target), "-", "-", "-", "NOT CHECKED"])] : [["-", "-", "-", "-", "NO LOADS STATED"]] },
       { title: "Detailing", headers: ["Part", "Limit", "Section", "Ratio", "Result"], rows: groupRows(true).length ? groupRows(true) : [["-", "-", "-", "-", "NOT CHECKED"]] },
-      { title: "Worked out elsewhere", headers: ["Item", "Status", "Where"], rows: read.items.length ? read.items.map((i) => [i.label, i.status === "stated" ? "STATED" : "OPEN", print(i.why)]) : [["-", "-", "-"]] },
+      { title: "Worked out elsewhere", headers: ["Item", "Status", "Where"], rows: read.items.length ? read.items.map((i) => [i.label, i.status === "stated" ? "STATED" : i.status === "worked" ? "CHECKED HERE" : "OPEN", print(i.why)]) : [["-", "-", "-"]] },
       { title: "Units", headers: ["Unit", "Nominal size, in", "In the wall", "To order"], rows: q.units.map((u) => [u.kind, u.sizeIn, String(u.pieces), String(u.toOrder)]) },
       { title: "Bars, mortar and grout", headers: ["Item", "Net", "Laps", "To order"], rows: [
         ...q.bars.map((b) => [`No. ${b.size} bars`, say(b.lengthFt * 304.8), b.laps ? `${b.laps}, ${say(b.lapFt * 304.8)}` : "none", `${say(b.toOrderFt * 304.8)}, ${Math.round(b.weightLb)} lb net`]),

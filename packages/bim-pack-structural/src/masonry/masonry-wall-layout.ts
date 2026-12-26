@@ -22,7 +22,7 @@ const LEAST_PIECE_IN = 2;
 
 export interface MasonryBars { readonly size: number; readonly count: number }
 export type MasonryLintel =
-  | { readonly type?: "masonry" | undefined; readonly courses: number; readonly bearingIn: number; readonly bars: MasonryBars; /** From the lintel's top to its bars. */ readonly barDepthIn?: number | undefined; readonly hooked?: boolean | undefined }
+  | { readonly type?: "masonry" | undefined; readonly courses: number; readonly bearingIn: number; readonly bars: MasonryBars; /** From the lintel's top to its bars. */ readonly barDepthIn?: number | undefined; readonly hooked?: boolean | undefined; readonly stirrups?: { readonly size: number; readonly spacingIn: number; readonly topBars: MasonryBars } | undefined }
   | { readonly type: "precast"; readonly courses: number; readonly bearingIn: number; readonly product: string; readonly source: string; readonly capacityPlf?: number | undefined; readonly weightPlf?: number | undefined };
 export interface MasonryLayout {
   readonly unit: MasonryUnit;
@@ -62,7 +62,7 @@ export interface MasonryPiece extends MasonryBox {
   /** Its webs are cut down for a bond beam or lintel, so its core is one grouted trough. */
   readonly trough: boolean;
 }
-export type MasonryBarRole = "vertical" | "jamb" | "end" | "corner" | "bond_beam" | "corner_bar" | "lintel" | "dowel" | "anchor";
+export type MasonryBarRole = "vertical" | "jamb" | "end" | "corner" | "bond_beam" | "corner_bar" | "lintel" | "stirrup" | "dowel" | "anchor";
 export interface MasonryBar extends MasonryBox { readonly key: string; readonly role: MasonryBarRole; readonly size: number | null; readonly lengthIn: number; readonly openingId?: string; /** The rest of a bent bar, past the box above. */ readonly legs?: readonly MasonryBox[] }
 export interface MasonryGrout extends MasonryBox { readonly key: string; readonly kind: "cell" | "course"; readonly ft3: number }
 export interface MasonryLintelPlace {
@@ -437,6 +437,8 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
     const z = p.z1 / IN - p.barDepthIn;
     // In a bond beam's course both sets of bars are laid; a lintel bar at the same height goes beside it.
     for (let n = 0; n < p.bars.count; n++) bars.push({ key: `l:${p.openingId}:${n}`, role: "lintel", openingId: p.openingId, size: p.bars.size, lengthIn: b - a + (hook ? 2 * hookLengthIn(r, 180) : 0), ...alongBox(a, b, across(p.bars.count, n, r.diameterIn), z, r.diameterIn / 2) });
+    const st = p.made.stirrups;
+    if (st) bars.push(...stirrupsOf(p, st, cell.acrossIn, findings));
   }
 
   // Anchor bolts for the plate of the wall above.
@@ -469,6 +471,41 @@ export function layMasonryWall(input: MasonryWallInputs): MasonryWallResult {
       : { code: "tee", severity: "warning", subject: `tee:${w.id}`, message: `Wall ${w.id} ${w.how}${w.masonry ? " in masonry" : ""}, and nobody states whether the two are tied or kept apart. State it in junctions.` });
   }
   return { units, bars, grout, lintels, bondBeams, mortarFt3: mortarIn3 / 1728, courses, findings, complete: isComplete(findings), startMm: first * IN, endMm: last * IN };
+}
+
+/** From a lintel's top to the bars its stirrups hang from. */
+export const STIRRUP_TOP_IN = 2.5;
+/** Where a lintel's stirrups stand along its clear opening, from its start: half a spacing in from each support, and no further apart than stated. */
+export function stirrupPlaces(clearIn: number, spacingIn: number): readonly number[] {
+  if (clearIn <= spacingIn) return [clearIn / 2];
+  const n = Math.ceil((clearIn - spacingIn) / spacingIn - 1e-6);
+  return Array.from({ length: n + 1 }, (_, k) => spacingIn / 2 + ((clearIn - spacingIn) * k) / n);
+}
+/** A lintel's stirrups, each one leg with a hook at both ends, and the bars at its top that they hang from. */
+function stirrupsOf(p: MasonryLintelPlace, st: { readonly size: number; readonly spacingIn: number; readonly topBars: MasonryBars }, acrossIn: number, findings: FramingFinding[]): MasonryBar[] {
+  const [leg, top, low] = [rebarOf(st.size), rebarOf(st.topBars.size), rebarOf(p.bars?.size ?? 0)];
+  if (!leg || !top || !low) { findings.push({ code: "lintel-bar", severity: "error", subject: "stirrups", openingId: p.openingId, message: `The stirrups over ${p.mark} name a bar size there is none of.` }); return []; }
+  const box = (u0: number, u1: number, v0: number, v1: number, z0: number, z1: number): MasonryBox => ({ u0: u0 * IN, u1: u1 * IN, v0: v0 * IN, v1: v1 * IN, z0: z0 * IN, z1: z1 * IN });
+  const [start, end, lid] = [p.u0 / IN, p.u1 / IN, p.z1 / IN], ds = leg.diameterIn;
+  const out: MasonryBar[] = [];
+  const zTop = lid - STIRRUP_TOP_IN, n = st.topBars.count, room = Math.max(0, acrossIn - 1 - top.diameterIn);
+  for (let k = 0; k < n; k++) { const v = n === 1 ? 0 : (k - 0.5) * room; out.push({ key: `lt:${p.openingId}:${k}`, role: "lintel", openingId: p.openingId, size: st.topBars.size, lengthIn: end - start - 2 * BAR_END_COVER_IN, ...box(start + BAR_END_COVER_IN, end - BAR_END_COVER_IN, v - top.diameterIn / 2, v + top.diameterIn / 2, zTop - top.diameterIn / 2, zTop + top.diameterIn / 2) }); }
+  // Outside of the hooks: over the top bars and under the bottom ones.
+  const z1 = zTop + top.diameterIn / 2 + ds, z0 = lid - p.barDepthIn - low.diameterIn / 2 - ds;
+  if (z0 < p.z0 / IN + 0.5) findings.push({ code: "stirrup-fit", severity: "error", openingId: p.openingId, message: `The stirrups over ${p.mark} hook under bars that leave them less than 1/2 in to the lintel's bottom. Raise the bars.` });
+  if (z1 - z0 < 8 * ds) { findings.push({ code: "stirrup-fit", severity: "error", openingId: p.openingId, message: `The lintel over ${p.mark} is too shallow for a stirrup with a hook at both ends.` }); return out; }
+  // Straight between the bends, which take 4 diameters of the height at each end, and then the hooks.
+  const lengthIn = z1 - z0 - 8 * ds + 2 * hookLengthIn(leg, 180);
+  const from = start + p.bearingIn[0];
+  for (const [k, u] of stirrupPlaces(p.clearIn, st.spacingIn).entries()) {
+    const at = from + u, tail = Math.max(4 * ds, 2.5) + 4 * ds, v = 3.5 * ds;
+    // The leg on one side, the two hooks' tails on the other.
+    out.push({ key: `st:${p.openingId}:${k}`, role: "stirrup", openingId: p.openingId, size: st.size, lengthIn, ...box(at - ds / 2, at + ds / 2, -v - ds / 2, -v + ds / 2, z0, z1), legs: [
+      box(at - ds / 2, at + ds / 2, -v - ds / 2, v + ds / 2, z0, z0 + ds), box(at - ds / 2, at + ds / 2, -v - ds / 2, v + ds / 2, z1 - ds, z1),
+      box(at - ds / 2, at + ds / 2, v - ds / 2, v + ds / 2, z0, Math.min(z1, z0 + tail)), box(at - ds / 2, at + ds / 2, v - ds / 2, v + ds / 2, Math.max(z0, z1 - tail), z1),
+    ] });
+  }
+  return out;
 }
 
 /** Lengths of a run that a stock bar can't make, and the laps they need: the engineer states the longest bar and the lap. */

@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { CodeRecordRead } from "../code-record";
 import type { FramingOpeningInput } from "../wood-framing/wall-framing-members";
-import { checkMasonryDowels, checkMasonryLintel, checkMasonryShearWall, checkMasonryWall, checkPrecastLintel, masonryDevelopmentIn, type MasonryResult } from "./masonry-strength";
-import { rebarOf } from "./masonry-units";
-import { BAR_END_COVER_IN, type MasonryEnd, type MasonryWallResult } from "./masonry-wall-layout";
+import { checkMasonryLintelAllowable, checkMasonryShearWallAllowable, checkMasonryWallAllowable, inAllowableEdition } from "./masonry-allowable";
+import { boltShares, checkMasonryAnchor, masonryAnchorSchema } from "./masonry-anchors";
+import { editionOf, MASONRY_EDITIONS } from "./masonry-edition";
+import { checkMasonryFootingDowels, masonryFootingDowelSchema, rodGap, toEdge, type MasonryFootingRead, type Rod } from "./masonry-foundation";
+import { checkMasonryJunction, masonryJunctionSchema } from "./masonry-junction";
+import { checkMasonryPlainWall } from "./masonry-unreinforced";
+import { checkMasonryDowels, checkMasonryLintel, checkMasonryShearWall, checkMasonryWall, checkPrecastLintel, masonryDevelopmentIn, upTo, type MasonryResult } from "./masonry-strength";
+import { cellSize, masonrySection, rebarOf, type MasonryUnit } from "./masonry-units";
+import { BAR_END_COVER_IN, STIRRUP_TOP_IN, stirrupPlaces, type MasonryEnd, type MasonryWallResult } from "./masonry-wall-layout";
 import type { MasonrySeparateItem, MasonryWallSettings } from "./masonry-wall-settings";
 
 /**
  * What of a masonry wall is checked, and what isn't. The wall, the strips
  * beside its openings, each stated segment, each lintel and the dowels get a
- * row. What this can't work out is a named item, open until the engineer says
- * where it is worked out. Nothing left out reads as passed.
+ * row, and so do the bolts, the dowels in their footing and the walls that
+ * work with this one, once what they carry is stated. What this can't work out
+ * is a named item, open until the engineer says where it is worked out. An item
+ * this does work out closes when it passes. Nothing left out reads as passed.
  *
  * Horizontal bars count in shear only as they are laid: a bond beam counts for
  * a segment when it runs its whole length, and the spacing is the greatest
@@ -26,8 +34,8 @@ export interface MasonryDesignRow {
   readonly status: "ok" | "over" | "not_checked";
   readonly why: string;
 }
-/** Something this can't work out, and where the engineer says it is worked out. */
-export interface MasonryOpenItem { readonly item: MasonrySeparateItem; readonly label: string; readonly status: "stated" | "open"; readonly why: string }
+/** Something the wall's own checks leave: worked out here, worked out where the engineer says, or open. */
+export interface MasonryOpenItem { readonly item: MasonrySeparateItem; readonly label: string; readonly status: "worked" | "stated" | "open"; readonly why: string }
 export interface MasonryDesignRead {
   readonly rows: readonly MasonryDesignRow[];
   readonly items: readonly MasonryOpenItem[];
@@ -42,6 +50,13 @@ const ITEMS: Readonly<Record<MasonrySeparateItem, readonly [label: string, open:
   movement_joints: ["Movement joints", "where they go, or that none are needed, is not worked out"],
   lateral: ["The building's lateral system", "no load along the wall is stated: say whether this wall is part of it"],
 };
+
+/** A lintel's stirrups as they are laid, for its shear check. */
+function stirrupsAt(clearIn: number, st: Extract<MasonryWallResult["lintels"][number]["made"], { bars: unknown }>["stirrups"]) {
+  if (!st) return {};
+  const at = stirrupPlaces(clearIn, st.spacingIn), firstIn = at[0] ?? clearIn;
+  return { stirrups: { size: st.size, spacingIn: at.length > 1 ? (at[1] ?? 0) - firstIn : st.spacingIn, firstIn, topBar: st.topBars.size, topBarDepthIn: STIRRUP_TOP_IN } };
+}
 
 export interface HorizontalBars { readonly size: number; readonly count: number; readonly spacingIn: number; readonly fromTopIn: number; readonly hooked?: boolean }
 
@@ -99,21 +114,26 @@ export function stripsBeside(openings: readonly { readonly mark: string; readonl
   return out;
 }
 
-export interface MasonryDesignInput { readonly settings: MasonryWallSettings; readonly laid: MasonryWallResult; readonly openings: readonly FramingOpeningInput[]; readonly heightMm: number; readonly code: CodeRecordRead; readonly start: MasonryEnd; readonly end: MasonryEnd }
+export interface MasonryDesignInput { readonly settings: MasonryWallSettings; readonly laid: MasonryWallResult; readonly openings: readonly FramingOpeningInput[]; readonly heightMm: number; readonly code: CodeRecordRead; readonly start: MasonryEnd; readonly end: MasonryEnd; /** The footing under the wall, in the wall's own frame, or why there is none to read. */ readonly footing?: MasonryFootingRead | string; /** Each wall that meets this one, by id. */ readonly junctions?: Readonly<Record<string, JunctionRead | string>> }
+/** What two masonry walls share where they meet: the bond beams both run through it, and the thinner one's unit. */
+export interface JunctionRead { readonly heightIn: number; readonly beamsAtIn: readonly number[]; readonly unit: MasonryUnit; readonly grout: "solid" | "partial" }
 
-export function designMasonryWall({ settings: s, laid: r, openings, heightMm, code, start, end }: MasonryDesignInput): MasonryDesignRead {
+export function designMasonryWall({ settings: s, laid: r, openings, heightMm, code, start, end, footing, junctions }: MasonryDesignInput): MasonryDesignRead {
   const { layout: l, design: d } = s;
   if (!l || !r.units.length) return { rows: [], items: [], engineering: "none" };
-  const items = (Object.keys(ITEMS) as MasonrySeparateItem[]).filter((item) => (item === "anchors" ? r.bars.some((b) => b.role === "anchor") : item === "lateral" ? !d?.segments.length : true)).map((item): MasonryOpenItem => {
+  const listed = (Object.keys(ITEMS) as MasonrySeparateItem[]).filter((item) => (item === "anchors" ? r.bars.some((b) => b.role === "anchor") : item === "lateral" ? !d?.segments.length : true)).map((item): MasonryOpenItem => {
     const where = d?.separately[item];
     const [label, open] = ITEMS[item];
     return { item, label, status: where ? "stated" : "open", why: where ?? open };
   });
-  if (!d) return { rows: [], items, engineering: "none" };
+  if (!d) return { rows: [], items: listed, engineering: "none" };
+  const sd = d.method === "strength", edition = editionOf(code.ok ? code.record.edition : undefined);
   const row = (target: string, make: (() => MasonryResult | { readonly refused: string }) | string): MasonryDesignRow => {
     const none = (why: string): MasonryDesignRow => ({ target, result: null, status: "not_checked", why });
     if (!code.ok) return none(code.reason);
     if (typeof make === "string") return none(make);
+    // Never another edition's rules in its place.
+    if (!MASONRY_EDITIONS.some((e) => e === code.record.edition)) return none(`No checks are here for the ${code.record.edition} edition.`);
     const out = make();
     if ("refused" in out) return none(out.refused);
     const over = out.checks.filter((c) => c.status === "over");
@@ -122,7 +142,7 @@ export function designMasonryWall({ settings: s, laid: r, openings, heightMm, co
     return left ? { target, result: out, status: "not_checked", why: `${left.label}: ${left.how}` } : { target, result: out, status: "ok", why: `worst ratio ${(out.worst ?? 0).toFixed(2)}` };
   };
   const heightFt = heightMm / 304.8;
-  const words = { combination: d.combination, loadSource: d.loadSource };
+  const words = { edition, combination: d.combination, loadSource: d.loadSource };
   const rows: MasonryDesignRow[] = [];
   const v = l.vertical;
   const lap = l.lapIn === undefined ? {} : { lapIn: l.lapIn };
@@ -131,21 +151,27 @@ export function designMasonryWall({ settings: s, laid: r, openings, heightMm, co
   const full = standing.filter((b) => b.z1 > (r.courses - 1) * COURSE * IN);
   const mid = (b: { u0: number; u1: number }) => (b.u0 + b.u1) / 2 / IN;
   const w = d.wall;
-  const bare = "No vertical bars are stated, and unreinforced masonry is not covered.";
-  rows.push(row("Wall, each foot out of plane", !w ? "State the load down and across the wall." : !v ? bare : () => checkMasonryWall({
-    unit: l.unit, material: d.material, grout: l.grout, bar: v.size, spacingIn: v.spacingIn, ...lap, heightFt, ...w, ...words,
-  })));
+  const plain = v ? undefined : d.unreinforced;
+  const bare = "No vertical bars are stated. To check it as unreinforced masonry, state the tension it may take, in unreinforced.";
+  const both = v && d.unreinforced ? "Vertical bars are laid and the design states unreinforced masonry. Leave one out." : null;
+  type Out = NonNullable<typeof w>;
+  const alone = (x: { readonly wall?: { axialPlf: number; eccentricityIn: number; wallPsf: number; transversePsf: number }; readonly segment?: { lengthIn: number; axialLb: number; shearLb: number; momentLbFt: number } }) => () => checkMasonryPlainWall({ method: d.method, loads: sd ? "factored" : "service", unit: l.unit, grout: l.grout === "solid" ? "solid" : "none", fmPsi: d.material.fmPsi, tensionPsi: plain?.tensionPsi ?? 0, tensionSource: plain?.source ?? "", heightFt, ...x, ...words });
+  /** A strip of wall out of plane, by the method and edition of the design. */
+  const across = (load: Out, spacingIn: number) => {
+    const { service, ductilityAxialPlf, ...each } = load;
+    if (!v) return alone({ wall: { axialPlf: each.axialPlf, eccentricityIn: each.eccentricityIn, wallPsf: each.wallPsf, transversePsf: each.transversePsf } });
+    const of = { unit: l.unit, material: d.material, grout: l.grout, bar: v.size, spacingIn, ...lap, heightFt, ...each, ...words };
+    return () => (sd ? checkMasonryWall({ ...of, ...(service ? { service } : {}), ...(ductilityAxialPlf === undefined ? {} : { ductilityAxialPlf }) }) : checkMasonryWallAllowable(of));
+  };
+  rows.push(row("Wall, each foot out of plane", !w ? "State the load down and across the wall." : both ?? (!v && !plain ? bare : across(w, v?.spacingIn ?? 0))));
   if (openings.length) {
     const marks = openings.map((o) => ({ mark: o.mark || o.id, span: [(o.centerMm - o.widthMm / 2) / IN, (o.centerMm + o.widthMm / 2) / IN] as Span }));
-    if (!d.strips || !w || !v) rows.push(row("Wall strips beside openings", !w ? "State the load down and across the wall." : !v ? bare : "What an opening sheds goes to the strips beside it. State the width of strip that takes it, in strips."));
+    if (!d.strips || !w || (!v && !plain)) rows.push(row("Wall strips beside openings", !w ? "State the load down and across the wall." : !v && !plain ? bare : "What an opening sheds goes to the strips beside it. State the width of strip that takes it, in strips."));
     else for (const p of stripsBeside(marks, face, d.strips.widthIn)) {
       const inside = full.filter((b) => mid(b) > p.fromIn && mid(b) < p.toIn);
       const wide = p.toIn - p.fromIn, k = p.share;
-      rows.push(row(p.name, !inside.length ? "No bar runs its full height." : wide / inside.length < 8 ? "Its bars are closer than one to a cell." : () => checkMasonryWall({
-        unit: l.unit, material: d.material, grout: l.grout, bar: v.size, spacingIn: Math.min(120, wide / inside.length), ...lap, heightFt, ends: w.ends, eccentricityIn: w.eccentricityIn,
-        axialPlf: w.axialPlf * k, wallPsf: w.wallPsf * k, transversePsf: w.transversePsf * k, ...(w.ductilityAxialPlf === undefined ? {} : { ductilityAxialPlf: w.ductilityAxialPlf * k }),
-        ...(w.service ? { service: { axialPlf: w.service.axialPlf * k, wallPsf: w.service.wallPsf * k, transversePsf: w.service.transversePsf * k } } : {}), ...words,
-      })));
+      const load: Out = { ...w, axialPlf: w.axialPlf * k, wallPsf: w.wallPsf * k, transversePsf: w.transversePsf * k, ...(w.ductilityAxialPlf === undefined ? {} : { ductilityAxialPlf: w.ductilityAxialPlf * k }), ...(w.service ? { service: { axialPlf: w.service.axialPlf * k, wallPsf: w.service.wallPsf * k, transversePsf: w.service.transversePsf * k } } : {}) };
+      rows.push(row(p.name, both ?? (plain ? across(load, 0) : !inside.length ? "No bar runs its full height." : wide / inside.length < 8 ? "Its bars are closer than one to a cell." : across(load, Math.min(120, wide / inside.length)))));
     }
   }
   const develop = (size: number) => {
@@ -158,15 +184,22 @@ export function designMasonryWall({ settings: s, laid: r, openings, heightMm, co
     const hit = openings.find((o) => (o.centerMm - o.widthMm / 2) / IN < to - 0.05 && (o.centerMm + o.widthMm / 2) / IN > from + 0.05);
     const inside = full.filter((b) => mid(b) > from && mid(b) < to);
     const horizontal = horizontalOver(r, from, to, { start, end }, face, { beamHooks: l.beamHooks, developIn: develop });
-    rows.push(row(`Segment ${g.name}, in plane`, to > face[1] + 0.05 || g.toIn - g.fromIn < 16 ? `It is not a length of this wall: ${g.fromIn} to ${g.toIn} in.` : hit ? `Opening ${hit.mark || hit.id} is inside it. State the lengths between openings.` : !inside.length ? "No vertical bars stand in it." : () => checkMasonryShearWall({
-      unit: l.unit, material: d.material, grout: l.grout, lengthIn: g.toIn - g.fromIn, heightFt, bars: inside.map((b) => ({ atIn: mid(b) - from, size: b.size ?? 0 })),
-      ...(horizontal ? { horizontal } : {}),
-      axialLb: g.axialLb, shearLb: g.shearLb, momentLbFt: g.momentLbFt, type: g.type, ...(g.ductilityAxialLb === undefined ? {} : { ductilityAxialLb: g.ductilityAxialLb }), ...(g.frictionMu === undefined ? {} : { frictionMu: g.frictionMu }), ...words,
-    })));
+    const { ductilityAxialLb, ...load } = { axialLb: g.axialLb, shearLb: g.shearLb, momentLbFt: g.momentLbFt, ductilityAxialLb: g.ductilityAxialLb };
+    const lengthIn = g.toIn - g.fromIn;
+    const of = {
+      unit: l.unit, material: d.material, grout: l.grout, lengthIn, heightFt, bars: inside.map((b) => ({ atIn: mid(b) - from, size: b.size ?? 0 })),
+      ...(horizontal ? { horizontal } : {}), ...load, type: g.type, ...(g.frictionMu === undefined ? {} : { frictionMu: g.frictionMu }), ...words,
+    };
+    rows.push(row(`Segment ${g.name}, in plane`, to > face[1] + 0.05 || lengthIn < 16 ? `It is not a length of this wall: ${g.fromIn} to ${g.toIn} in.` : hit ? `Opening ${hit.mark || hit.id} is inside it. State the lengths between openings.`
+      : both ?? (plain ? (g.type === "ordinary" ? alone({ segment: { lengthIn, ...load } }) : `This one is stated as unreinforced, and a segment of type ${g.type} has bars.`)
+        : !inside.length ? "No vertical bars stand in it." : () => (sd ? checkMasonryShearWall({ ...of, ...(ductilityAxialLb === undefined ? {} : { ductilityAxialLb }) }) : checkMasonryShearWallAllowable(of)))));
   }
   if (v) {
     const dw = l.dowels;
-    rows.push(row("Dowels at the base", !dw || !dowelled ? "No dowels are laid, so no bar crosses the base." : standing.some((b) => !r.bars.some((x) => x.role === "dowel" && x.key.slice(1) === b.key.slice(1).split(":")[0])) ? "Some bars have no dowel." : () => checkMasonryDowels({ unit: l.unit, material: d.material, bar: v.size, dowel: dw.size, projectIn: dw.projectIn })));
+    rows.push(row("Dowels at the base", !dw || !dowelled ? "No dowels are laid, so no bar crosses the base." : standing.some((b) => !r.bars.some((x) => x.role === "dowel" && x.key.slice(1) === b.key.slice(1).split(":")[0])) ? "Some bars have no dowel." : () => {
+      const of = { unit: l.unit, material: d.material, bar: v.size, dowel: dw.size, projectIn: dw.projectIn, edition };
+      return sd ? checkMasonryDowels(of) : inAllowableEdition(checkMasonryDowels({ ...of, edition: "2016" }), edition);
+    }));
   }
   for (const p of r.lintels) {
     // Its bottom bars are lapped only where they are longer than the longest bar bought.
@@ -175,12 +208,107 @@ export function designMasonryWall({ settings: s, laid: r, openings, heightMm, co
     const [bars, made] = [p.bars, p.made];
     const bearing = { clearSpanIn: p.clearIn, bearingIn: Math.min(...p.bearingIn), groutedBearingIn: Math.min(...p.groutedIn) };
     rows.push(row(`Lintel over ${p.mark}`, !load ? "State the load along this lintel."
-      : made.type === "precast" ? () => checkPrecastLintel({ unit: l.unit, material: d.material, ...bearing, uniformPlf: load.uniformPlf, capacityPlf: made.capacityPlf, source: `${made.product}: ${made.source}` })
-        : !bars ? "Its bars are not stated." : () => checkMasonryLintel({
-          unit: l.unit, material: d.material, ...bearing, depthIn: p.depthIn, barDepthIn: p.barDepthIn, bar: bars.size, count: bars.count, endCoverIn: BAR_END_COVER_IN, ...(made.hooked ? { hooked: true } : {}), ...(lapped ? lap : {}),
+      : made.type === "precast" ? !sd ? "A precast lintel is checked against its maker's capacity by strength design only." : () => checkPrecastLintel({ unit: l.unit, material: d.material, ...bearing, uniformPlf: load.uniformPlf, capacityPlf: made.capacityPlf, source: `${made.product}: ${made.source}` })
+        : !bars ? "Its bars are not stated." : () => (sd ? checkMasonryLintel : checkMasonryLintelAllowable)({
+          unit: l.unit, material: d.material, ...bearing, depthIn: p.depthIn, barDepthIn: p.barDepthIn, bar: bars.size, count: bars.count, endCoverIn: BAR_END_COVER_IN, ...(made.hooked ? { hooked: true } : {}), ...(lapped ? lap : {}), ...stirrupsAt(p.clearIn, made.stirrups),
           uniformPlf: load.uniformPlf, lateralSupportIn: load.lateralSupportIn ?? p.clearIn, ...(load.service ? { service: load.service } : {}), ...words,
         })));
   }
+  // Bolts, from the plate's loads and the bolts that are laid. The worst one is shown.
+  const bolts = r.bars.filter((b) => b.role === "anchor");
+  const closes = new Map<MasonrySeparateItem, MasonryDesignRow>();
+  const a = d.anchors, an = l.anchors;
+  if (a && an) {
+    const done = row("Anchor bolts", !bolts.length ? "No anchor bolts are laid." : () => {
+      const topIn = r.courses * COURSE, t = l.unit.nominalThicknessIn - 0.375;
+      const shift = (an.diameterIn + (v ? rebarOf(v.size)?.diameterIn ?? 0 : 0)) / 2 + 0.5;
+      const beam = (k: number) => r.bondBeams.find((b) => b.course === k)?.runs.map(([x, y]): Span => [x / IN - BAR_END_COVER_IN, y / IN + BAR_END_COVER_IN]);
+      const ends = beam(r.courses) ?? [face];
+      let worst: { of: string; result: MasonryResult } | null = null;
+      for (const plate of new Set(bolts.map((b) => b.key.split(".")[0]))) {
+        const at = bolts.filter((b) => b.key.split(".")[0] === plate).map(mid);
+        const run = ends.find(([x, y]) => at.every((u) => u > x && u < y));
+        if (!run) return { refused: "A bolt stands outside the grouted length at the wall's top." };
+        // A bolt moved off a bar may stand that much further from its plate's end.
+        for (const [k, p] of boltShares([Math.min(...at) - an.endIn - shift, Math.max(...at) + an.endIn + shift], at, run).entries()) {
+          let deep = 0;
+          while (deep < r.courses && (l.grout === "solid" || beam(r.courses - deep)?.some(([x, y]) => p.atIn > x && p.atIn < y))) deep++;
+          const under = openings.filter((o) => Math.abs(o.centerMm / IN - p.atIn) < o.widthMm / 2 / IN + an.embedIn).map((o) => topIn - (o.sillMm + o.heightMm) / IN);
+          const parsed = masonryAnchorSchema.safeParse({
+            edition, method: d.method, loads: sd ? "factored" : "service", fmPsi: d.material.fmPsi, type: a.type, diameterIn: an.diameterIn, fyPsi: a.fyPsi, ...(a.fuPsi === undefined ? {} : { fuPsi: a.fuPsi }), ...(a.threadsPerIn === undefined ? {} : { threadsPerIn: a.threadsPerIn }), ...(a.legIn === undefined ? {} : { legIn: a.legIn }), ...(a.groutKind ? { groutKind: a.groutKind } : {}),
+            embedIn: an.embedIn, thicknessIn: t, groutWidthIn: cellSize(l.unit).acrossIn, groutedDepthIn: Math.max(0, Math.min(deep * COURSE, ...under)),
+            endLeftIn: p.endLeftIn, endRightIn: p.endRightIn, ...(p.spacingLeftIn === undefined ? {} : { spacingLeftIn: p.spacingLeftIn }), ...(p.spacingRightIn === undefined ? {} : { spacingRightIn: p.spacingRightIn }),
+            tensionLb: a.upliftPlf * p.shareFt, alongLb: a.alongPlf * p.shareFt, acrossLb: a.acrossPlf * p.shareFt, combination: d.combination, loadSource: a.source,
+          });
+          if (!parsed.success) return { refused: `Bolt data can't be used: ${parsed.error.issues[0]?.path.join(".") ?? ""} ${parsed.error.issues[0]?.message ?? ""}.` };
+          const got = checkMasonryAnchor(parsed.data);
+          if ("refused" in got) return got;
+          const rank = (x: MasonryResult) => (x.checks.some((c) => c.status === "over") ? 1e9 : x.checks.some((c) => c.status === "not_checked") ? 1e6 : 0) + (x.worst ?? 0);
+          if (!worst || rank(got) > rank(worst.result)) worst = { of: `Bolt ${k + 1} of ${at.length}, ${p.atIn.toFixed(1)} in along, takes ${p.shareFt.toFixed(2)} ft of plate.`, result: got };
+        }
+      }
+      if (!worst) return { refused: "No anchor bolts are laid." };
+      const { of, result } = worst;
+      // What the wall's own check takes as holding its top has to be in the load on the bolts.
+      const lean = w ? w.transversePsf * (heightFt / 2) + (w.axialPlf * w.eccentricityIn) / (heightFt * 12) : null;
+      const holds = lean === null ? [] : [upTo("top_reaction", "Load across the plate: at least what the wall's top leans on it", "strength", lean, a.acrossPlf, "lbf", "9.3.5", "Each foot. The wall is checked as held at its top, so the bolts carry at least this much.")].map((c) => ({ ...c, clause: "Fit" }));
+      const checks = [...result.checks, ...holds];
+      return { ...result, checks: checks.map((c, k) => (k === 0 ? { ...c, how: `${of} ${c.how}` } : c)), worst: Math.max(result.worst ?? 0, ...holds.map((c) => c.ratio ?? 0)), passes: result.passes && holds.every((c) => c.status === "ok") };
+    });
+    rows.push(done);
+    closes.set("anchors", done);
+  }
+  // The dowels in the footing, from the footing and the bars that are modeled there.
+  const b = d.base, dw = l.dowels;
+  if (b) {
+    const done = row("Dowels in the footing", !dw || !dowelled ? "No dowels are laid, so nothing holds the wall to its footing." : footing === undefined || typeof footing === "string" ? footing ?? "No footing is declared under the wall."
+      : footing.stepped ? `${footing.id} is stepped, so its depth under each dowel can't be read.` : footing.thicknessMm === null ? `The thickness of ${footing.id} can't be read.` : () => {
+        const laid = r.bars.filter((x) => x.role === "dowel");
+        const db = rebarOf(dw.size)?.diameterIn ?? 0, clashes: string[] = [];
+        const at = laid.map((x): readonly [number, number] => [(x.u0 + x.u1) / 2, (x.v0 + x.v1) / 2]);
+        let [edge, room, spacing] = [Infinity, Infinity, Infinity];
+        for (const [k, x] of laid.entries()) {
+          const p = at[k] ?? [0, 0], half = (db * IN) / 2, foot = -dw.embedIn * IN;
+          edge = Math.min(edge, toEdge(footing.outline, p)); room = Math.min(room, toEdge(footing.outline, p, true));
+          for (const [n, q] of at.entries()) if (n !== k) spacing = Math.min(spacing, Math.hypot(p[0] - q[0], p[1] - q[1]));
+          const rods: Rod[] = [{ id: x.key, a: [p[0], p[1], 0], b: [p[0], p[1], foot], r: half }, ...(x.legs ?? []).map((leg): Rod => ({ id: x.key, a: [leg.u0, (leg.v0 + leg.v1) / 2, (leg.z0 + leg.z1) / 2], b: [leg.u1, (leg.v0 + leg.v1) / 2, (leg.z0 + leg.z1) / 2], r: half }))];
+          // Bars that only touch are tied to each other. Half a millimetre is the drawing's own rounding.
+          for (const rod of footing.rods) if (rods.some((y) => rodGap(y, rod) < y.r + rod.r - 0.5)) clashes.push(`dowel ${(p[0] / IN).toFixed(1)} in along with ${rod.id}`);
+        }
+        const net = masonrySection(l.unit, l.grout === "solid" ? "solid" : v?.spacingIn ?? null).netAreaIn2;
+        const axial = sd ? (w ? Math.max(w.axialPlf, w.ductilityAxialPlf ?? 0) + w.wallPsf * heightFt : undefined) : b.factoredAxialPlf;
+        const shear = sd ? (w ? w.transversePsf * (heightFt / 2) : undefined) : b.factoredShearPlf;
+        const lengthFt = (face[1] - face[0]) / 12;
+        const parsed = masonryFootingDowelSchema.safeParse({
+          dowel: dw.size, hooked: dw.hooked ?? false, fyPsi: d.material.fyPsi, fcPsi: b.fcPsi, lambda: b.lambda ?? 1, embedIn: dw.embedIn, thicknessIn: (footing.thicknessMm ?? 0) / IN, coverIn: b.coverIn,
+          spacingIn: Math.min(spacing, 1e4 * IN) / IN, edgeIn: Math.max(0.01, edge / IN), ...(dw.hooked && Number.isFinite(room) ? { hookRoomIn: Math.max(0.01, room / IN) } : {}), compression: b.compression ?? false,
+          ...(axial === undefined ? {} : { bearing: { axialPlf: axial, areaIn2: net } }), ...(shear === undefined ? {} : { shear: { shearPlf: shear, dowelIn2PerFt: (laid.length * (rebarOf(dw.size)?.areaIn2 ?? 0)) / lengthFt, areaIn2: net, fmPsi: d.material.fmPsi } }),
+          ...(footing.rods.length ? { bars: { modeled: footing.rods.length, clashes: clashes.slice(0, 200) } } : {}), source: b.source,
+        });
+        return parsed.success ? checkMasonryFootingDowels(parsed.data) : { refused: `Dowel data can't be used: ${parsed.error.issues[0]?.path.join(".") ?? ""} ${parsed.error.issues[0]?.message ?? ""}.` };
+      });
+    rows.push(done);
+    closes.set("base", done);
+  }
+  for (const [id, j] of Object.entries(d.junctions ?? {}).sort(([x], [y]) => (x < y ? -1 : 1))) {
+    const met = junctions?.[id];
+    rows.push(row(`Junction with ${id}`, met === undefined ? `Wall ${id} does not meet this one.` : typeof met === "string" ? met : () => {
+      const parsed = masonryJunctionSchema.safeParse({ edition, unit: met.unit, material: d.material, grout: met.grout, heightIn: met.heightIn, beamsAtIn: met.beamsAtIn, bar: j.bars.size, count: j.bars.count, legIn: j.legIn, hooked: j.hooked ?? false, shearLb: j.factoredShearLb, combination: d.combination, loadSource: j.source });
+      return parsed.success ? checkMasonryJunction(parsed.data) : { refused: `Junction data can't be used: ${parsed.error.issues[0]?.path.join(".") ?? ""} ${parsed.error.issues[0]?.message ?? ""}.` };
+    }));
+  }
+  const WORKED: Partial<Record<MasonrySeparateItem, string>> = {
+    anchors: "Worked out here for every bolt laid. The plate, its washers and what is fixed to it are not.",
+    base: "The dowels' hold in the footing, bearing and shear are worked out here. The footing's own bending, shear and soil bearing are its own calculation.",
+  };
+  const items = listed.map((i): MasonryOpenItem => {
+    const got = closes.get(i.item);
+    if (got?.status === "ok") return { ...i, status: "worked", why: `${WORKED[i.item] ?? ""} ${got.why[0]?.toUpperCase() ?? ""}${got.why.slice(1)}.`.trim() };
+    // A failure is open whatever is said to be worked out elsewhere.
+    if (got?.status === "over") return { ...i, status: "open", why: `it does not meet a check: ${got.why}` };
+    if (i.item === "top" && i.status === "open" && closes.get("anchors")?.status === "ok") return { ...i, why: "the bolts are worked out. The plate, and what holds it across the wall and against uplift, are not" };
+    return i;
+  });
   const engineering = rows.some((x) => x.status === "over") ? "over" : rows.some((x) => x.status !== "ok") || items.some((i) => i.status === "open") ? "open" : "complete";
   return { rows, items, engineering };
 }
