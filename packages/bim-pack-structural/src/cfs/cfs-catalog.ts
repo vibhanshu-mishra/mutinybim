@@ -12,6 +12,9 @@ import { cfsWebIn, parseCfsDesignation, type CfsParse } from "./cfs-section";
 const words = z.string().trim().min(2).max(200);
 const inches = z.number().finite().positive().max(24);
 
+/** A maker's own geometry, where it differs from the generic designation. */
+export const cfsDimensionsSchema = z.strictObject({ webIn: inches.optional(), flangeIn: inches.optional(), lipIn: inches.optional(), radiusIn: inches.optional(), thicknessIn: inches.optional() });
+
 export const cfsProductSchema = z.strictObject({
   designation: z.string().trim().min(6).max(20),
   maker: words,
@@ -22,8 +25,7 @@ export const cfsProductSchema = z.strictObject({
   source: words,
   revision: words.optional(),
   status: z.enum(["verified", "unverified"]),
-  /** The maker's own geometry, where it differs from the generic designation. */
-  dimensions: z.strictObject({ webIn: inches.optional(), flangeIn: inches.optional(), lipIn: inches.optional(), radiusIn: inches.optional(), thicknessIn: inches.optional() }).optional(),
+  dimensions: cfsDimensionsSchema.optional(),
   fuKsi: z.number().finite().min(30).max(100).optional(),
   /** This is the product to be bought: its geometry and strength are what is drawn, checked and weighed. */
   selected: z.boolean().default(false),
