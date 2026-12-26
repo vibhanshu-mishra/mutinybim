@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+import type { BimElement } from "@permitzip/bim-kernel";
+
+/** The laid footings a strip's end was cut to, or a step's leg joins, `{ ids }`: with it they carry the wall's whole length. */
+export const FOUNDATION_WITH_KEY = "struct.foundation_with";
+/** "leg" or "infill", on the concrete of a step. */
+export const FOUNDATION_PART_KEY = "struct.foundation_part";
+
+const valueOf = (el: BimElement, key: string): unknown => ("values" in el ? (el.values as Readonly<Record<string, unknown>> | undefined)?.[key] : undefined);
+/** The element ids a footing keeps under one of these keys. */
+export function linkedIds(el: BimElement, key: string): readonly string[] {
+  const v = valueOf(el, key);
+  if (typeof v !== "string") return [];
+  try { const ids = (JSON.parse(v) as { ids?: unknown } | null)?.ids; return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : []; } catch { return []; }
+}
+export const foundationPart = (el: BimElement): string | null => { const v = valueOf(el, FOUNDATION_PART_KEY); return typeof v === "string" ? v : null; };

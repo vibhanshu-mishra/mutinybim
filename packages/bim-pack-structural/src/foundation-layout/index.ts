@@ -3,3 +3,6 @@ export * from "./foundation-plan";
 export * from "./foundation-checks";
 export * from "./foundation-from-model";
 export * from "./foundation-lint";
+export * from "./foundation-loads";
+export type { WallArc } from "./strip-shapes";
+export { FOUNDATION_PART_KEY, FOUNDATION_WITH_KEY, linkedIds } from "./footing-links";
