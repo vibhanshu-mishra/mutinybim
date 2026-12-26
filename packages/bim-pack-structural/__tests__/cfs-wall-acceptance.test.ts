@@ -153,6 +153,10 @@ describe("accepting a steel wall", () => {
     const again = spec(w.wall, settled);
     const product = { designation: "600S162-54", maker: "TEST", fyKsi: 50, fuKsi: 65, source: "TEST sheet 1", status: "verified" as const, selected: true, dimensions: { lipIn: 0.4 } };
     expect(await later((ctx) => { structural.steelWall(ctx, { ...again, products: [product] }); })).toBe("stale");
+    // A product nobody compared with its maker's document needs a reason too.
+    const guess = await run(model, (ctx) => { structural.steelWall(ctx, { ...again, products: [{ ...product, status: "unverified" }] }); });
+    expect(await read(guess.model, w.set)).toMatchObject({ engineering: "open", unresolved: [expect.stringContaining("not verified against its maker")] });
+    await expect(accept(guess.model, w.set)).rejects.toThrow(/not verified/);
     expect(await later((ctx) => { structural.steelWall(ctx, { ...again, design: { ...again.design!, transversePsf: 16 } }); })).toBe("stale");
     expect(await later((ctx) => { structural.steelWall(ctx, again); })).toBe("current");
   });
