@@ -1307,6 +1307,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "wood", "wall bracing", "braced wall line", "braced wall panel", "prescriptive", "WSP", "wind", "seismic", "IRC 2021", "R602.10", "multi-story", "residential"],
   },
   {
+    name: "residential-concealed-spaces",
+    title: "Soffits, stringers, chimneys, chases and cornices (IRC 2021 R302.11)",
+    builds: "Builds a small two-family wood house and states the concealed spaces its model doesn't draw with structural.fireBlocking's spaces: blocks behind a soffit and between stair stringers, sheet steel round a masonry chimney, material over a chase and the two cornices on the units' line. Then draws the chimney 26 in. square in the same opening, and reports the framing inside its 2 in. clearance. Statements are SAMPLE.",
+    topics: ["structural", "wood", "fire blocking", "fireblocking", "concealed space", "soffit", "dropped ceiling", "stair stringer", "chimney", "chase", "cornice", "two-family", "draftstopping", "firestop", "noncombustible", "clearance", "IRC 2021", "R302.11", "R1003.18", "R1003.19", "residential"],
+  },
+  {
     name: "residential-portal-frames",
     title: "Portal frames beside a garage door (IRC 2021 R602.10.6)",
     builds: "Builds a 20 ft x 22 ft wood garage whose 16 ft door leaves 24 in. piers, and braces its front line with structural.wallBracing as WSP, PFG, CS-PF and PFH: the ordinary panel doesn't count and each portal frame counts by its own rule. Then widens the door past the opening its strap was read for, and the piers stop counting. Lengths and forces are SAMPLE numbers; read your own.",

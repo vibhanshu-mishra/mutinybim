@@ -297,36 +297,36 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.fireBlocking",
-    summary: "Coordinate residential fireblocking from the wall and floor framing, by IRC 2021 R302.11 and R302.12 under a confirmed IRC 2021 Code of Record. State framing (wall and floor framing set ids), dwelling, material (an R302.11.1 item) and local amendments, each with its source. It cuts 2x blocks where a wall's stud spaces run past a floor or ceiling, counts plates that already close a wall, and asks for a decision wherever the model can't settle it (dropped ceilings, parallel rows of studs, stairs, two-family cornices, draftstopping over 1,000 sq ft). Answer with decisions: { at (the place's key), do: block or noted, note, source }, and floors for draftstopping: deciding block at a floor's draftstop place lays the fewest draftstops out beside its joists, in about equal areas of 1,000 sq ft at most. Structural blocking is counted apart, chimneys (item 5) are not covered, and no fire-resistance rating or penetration firestop is claimed. Give id to rewrite a set. Read component, wall, slab, ceiling, architecture.stair, part and determination.",
-    topics: ["structural", "wood", "fire blocking", "fireblocking", "fire block", "draftstopping", "draftstop", "concealed space", "stud space", "stud cavity", "balloon framing", "soffit", "stairs", "penetration", "blocking", "cut list", "IRC", "IRC 2021", "R302.11", "R302.12", "residential"],
+    summary: "Coordinate residential fireblocking from the wall and floor framing, by IRC 2021 R302.11 and R302.12 under a confirmed IRC 2021 Code of Record. State framing (wall and floor framing set ids), dwelling, material (an R302.11.1 item) and local amendments, each with its source. It cuts 2x blocks where a wall's stud spaces run past a floor or ceiling, counts plates that already close a wall, and asks for a decision wherever the model can't settle it (dropped ceilings, parallel rows of studs, stairs, two-family cornices, draftstopping over 1,000 sq ft). Answer with decisions: { at (the place's key), do: block or noted, note, source }, and floors for draftstopping: deciding block at a floor's draftstop place lays the fewest draftstops out beside its joists, in about equal areas of 1,000 sq ft at most. State what the model doesn't draw in spaces: a soffit, a stair's stringers, a chimney, a chase, the line between two dwelling units, the space under a stair. Each is measured against the framing: stud spaces behind a soffit, blocks placed between stringers at the foot and head of each run, framing inside a chimney's clearance (R1003.18, or its listing's), the space round it at each floor, which takes noncombustible material and never lumber (R1003.19), and the cornices the units' line crosses. Nothing is moved or cut. Each place says what closes it: fireblocking, draftstopping, noncombustible, or rated. Under a stair, kind under_stair says whether the space is open, sealed or accessed by a door or panel (then R302.7 asks for 1/2 in. gypsum board on the enclosed side of its walls, the stair's underside and any soffits) and lists its linings; the wall faces and their areas are read from the model, and a door added or removed shows. Fireblocking never answers for that lining, and a lining is never read as a rating. A rated shaft, or a pipe or duct through a rated wall, stays unverified until assemblies lists a tested or listed assembly for it: its design, document, standard, hours, what it permits, its limits and who compared it. Each is checked against what is drawn, and a note never settles it. Example: residential-concealed-spaces. Structural blocking is counted apart, and no fire-resistance rating or penetration firestop is claimed. Give id to rewrite a set. Read component, wall, slab, ceiling, architecture.stair, part and determination.",
+    topics: ["structural", "wood", "fire blocking", "fireblocking", "fire block", "draftstopping", "draftstop", "concealed space", "stud space", "stud cavity", "balloon framing", "soffit", "stairs", "penetration", "blocking", "cut list", "IRC", "IRC 2021", "R302.11", "R302.12", "R302.7", "under stairs", "closet under stairs", "gypsum board", "listed assembly", "firestop", "rated shaft", "chimney clearance", "residential"],
     signature: "fireBlocking(ctx: ScriptContext, spec: FireBlockingSpec): string",
     example: kitExampleSource("residential-wood-design"),
   },
   {
     name: "structural.fireBlockingOf",
     summary: "Read a fire blocking set as the model is now: each place with its IRC item and status (met, blocked, input, noted), the blocks with stable ids, their cut list and material area, whether saved blocks are stale, and findings.",
-    topics: ["structural", "wood", "fire blocking", "fireblocking", "fire block", "draftstopping", "draftstop", "concealed space", "stud space", "stud cavity", "balloon framing", "soffit", "stairs", "penetration", "blocking", "cut list", "IRC", "IRC 2021", "R302.11", "R302.12", "residential"],
+    topics: ["structural", "wood", "fire blocking", "fireblocking", "fire block", "draftstopping", "draftstop", "concealed space", "stud space", "stud cavity", "balloon framing", "soffit", "stairs", "penetration", "blocking", "cut list", "IRC", "IRC 2021", "R302.11", "R302.12", "R302.7", "under stairs", "closet under stairs", "gypsum board", "listed assembly", "firestop", "rated shaft", "chimney clearance", "residential"],
     signature: "fireBlockingOf(ctx: ScriptContext, id: string): FireBlockingInfo",
     example: kitExampleSource("residential-wood-design"),
   },
   {
     name: "structural.fireBlockingSets",
     summary: "Every fire blocking set in the model, read as structural.fireBlockingOf reads one.",
-    topics: ["structural", "wood", "fire blocking", "fireblocking", "fire block", "draftstopping", "draftstop", "concealed space", "stud space", "stud cavity", "balloon framing", "soffit", "stairs", "penetration", "blocking", "cut list", "IRC", "IRC 2021", "R302.11", "R302.12", "residential"],
+    topics: ["structural", "wood", "fire blocking", "fireblocking", "fire block", "draftstopping", "draftstop", "concealed space", "stud space", "stud cavity", "balloon framing", "soffit", "stairs", "penetration", "blocking", "cut list", "IRC", "IRC 2021", "R302.11", "R302.12", "R302.7", "under stairs", "closet under stairs", "gypsum board", "listed assembly", "firestop", "rated shaft", "chimney clearance", "residential"],
     signature: "fireBlockingSets(ctx: ScriptContext): FireBlockingInfo[]",
     example: kitExampleSource("residential-wood-design"),
   },
   {
     name: "structural.saveFireBlocking",
     summary: "Save a set's fire blocks as parts a person owns, each tagged with its set and block. Saving again replaces only the parts this set saved. Returns their ids. A later change to the framing reads as stale.",
-    topics: ["structural", "wood", "fire blocking", "fireblocking", "fire block", "draftstopping", "draftstop", "concealed space", "stud space", "stud cavity", "balloon framing", "soffit", "stairs", "penetration", "blocking", "cut list", "IRC", "IRC 2021", "R302.11", "R302.12", "residential"],
+    topics: ["structural", "wood", "fire blocking", "fireblocking", "fire block", "draftstopping", "draftstop", "concealed space", "stud space", "stud cavity", "balloon framing", "soffit", "stairs", "penetration", "blocking", "cut list", "IRC", "IRC 2021", "R302.11", "R302.12", "R302.7", "under stairs", "closet under stairs", "gypsum board", "listed assembly", "firestop", "rated shaft", "chimney clearance", "residential"],
     signature: "saveFireBlocking(ctx: ScriptContext, id: string): readonly string[]",
     example: kitExampleSource("residential-wood-design"),
   },
   {
     name: "structural.unsaveFireBlocking",
     summary: "Delete the parts a fire blocking set saved and work its blocks out from the framing again.",
-    topics: ["structural", "wood", "fire blocking", "fireblocking", "fire block", "draftstopping", "draftstop", "concealed space", "stud space", "stud cavity", "balloon framing", "soffit", "stairs", "penetration", "blocking", "cut list", "IRC", "IRC 2021", "R302.11", "R302.12", "residential"],
+    topics: ["structural", "wood", "fire blocking", "fireblocking", "fire block", "draftstopping", "draftstop", "concealed space", "stud space", "stud cavity", "balloon framing", "soffit", "stairs", "penetration", "blocking", "cut list", "IRC", "IRC 2021", "R302.11", "R302.12", "R302.7", "under stairs", "closet under stairs", "gypsum board", "listed assembly", "firestop", "rated shaft", "chimney clearance", "residential"],
     signature: "unsaveFireBlocking(ctx: ScriptContext, id: string): void",
     example: kitExampleSource("residential-wood-design"),
   },
@@ -2751,13 +2751,31 @@ export interface FireBlockingSpec {
   readonly decisions?: readonly { readonly at: string; readonly do: "block" | "noted"; readonly note?: string; readonly source: string }[];
   /** What draftstopping (R302.12) turns on, for a floor over 1,000 sq ft. */
   readonly floors?: readonly { readonly framing: string; readonly members: "solid" | "open_web"; readonly ceiling: "direct" | "suspended"; readonly source: string }[];
+  /** Concealed spaces the model doesn't draw. Heights are above the level's floor. */
+  readonly spaces?: readonly FireBlockingSpace[];
+  /** The level a new set stands on, whose plan draws its blocks and spaces. The highest of its framing's when left out. */
+  readonly level?: string;
   readonly id?: string;
 }
+type SpacePoint = { readonly x: Measure; readonly y: Measure };
+export type FireBlockingSpace =
+  | { readonly kind: "soffit"; readonly id: string; readonly level: string; readonly what: "soffit" | "dropped_ceiling" | "cove"; readonly outline: readonly SpacePoint[]; readonly underside: Measure; readonly top?: Measure; readonly source: string }
+  /** underside: closed when board is fixed under the stringers, open when nothing is. */
+  | { readonly kind: "stringers"; readonly stair: string; readonly count: number; readonly size: "2x8" | "2x10" | "2x12"; readonly underside: "closed" | "open"; readonly source: string }
+  /** listing: a factory-built chimney's, or a masonry one's listed lining: its clearance is then used. closure: what fills the space round it at floors and ceilings (R1003.19); listed_part is a factory-built chimney's own. */
+  | { readonly kind: "chimney"; readonly id: string; readonly level: string; readonly build: "masonry" | "factory_built"; readonly stands: "interior" | "outside"; readonly outline: readonly SpacePoint[]; readonly top?: Measure;
+      readonly listing?: { readonly text: string; readonly clearanceIn: number; readonly source: string }; readonly closure?: { readonly material: string; readonly noncombustible: true; readonly fastened: true; readonly support: "self_supporting" | "metal_strips" | "listed_part"; readonly source: string }; readonly source: string }
+  | { readonly kind: "chase"; readonly id: string; readonly level: string; readonly outline: readonly SpacePoint[]; readonly top?: Measure; readonly rating?: { readonly text: string; readonly source: string }; readonly source: string }
+  /** The line between two dwelling units, from outside the roof to outside it (R302.11 item 6). */
+  | { readonly kind: "unit_separation"; readonly from: SpacePoint; readonly to: SpacePoint; readonly source: string };
 export interface FireBlockingInfo {
   readonly id: string; readonly codeOfRecord: { readonly ok: boolean; readonly text: string }; readonly complete: boolean;
-  readonly places: readonly { readonly at: string; readonly kind: string; readonly section: string; readonly status: "met" | "blocked" | "input" | "noted"; readonly text: string; readonly spaces: number }[];
+  readonly places: readonly { readonly at: string; readonly kind: string; readonly closure: "fireblocking" | "draftstopping" | "noncombustible" | "rated"; readonly section: string; readonly status: "met" | "blocked" | "input" | "noted"; readonly text: string; readonly spaces: number }[];
   readonly blocks: readonly { readonly id: string; readonly key: string; readonly place: string; readonly wall: string; readonly size: string; readonly length: Measure }[];
   readonly cutList: readonly { readonly size: string; readonly length: Measure; readonly count: number }[];
+  /** Blocks between stated stringers: in the cut list, not placed or saved. */
+  readonly stringerBlocks: readonly { readonly place: string; readonly size: string; readonly length: Measure }[];
+  readonly chimneyRings: readonly { readonly place: string; readonly area: Measure; readonly material: string }[];
   /** Laid out beside the joists where the engineer decided "block" at a floor's draftstop place (R302.12). */
   readonly draftstops: readonly { readonly place: string; readonly length: Measure; readonly height: Measure }[];
   readonly materialArea: Measure; readonly structuralBlocking: number; readonly saved: boolean; readonly stale: boolean;
