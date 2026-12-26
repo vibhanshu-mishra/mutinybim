@@ -234,7 +234,7 @@ export function showcaseHouseSheets(m: ModelState): readonly Command[] {
   if (isRefused(geometry) || geometry.bearingNeeded) throw new Error(`S-615: ${isRefused(geometry) ? geometry.refused : geometry.bearingNeeded}`);
   const plan = (viewId: string, name: string, level: string, hidden: readonly string[] = [], services = false): Command => ({
     type: "create_view", viewId, name, viewType: "floor_plan", crop: viewId === v.loads ? { min: at(-24, -30), max: at(W + 24, D + 24) } : { min: at(-36, -36), max: at(W + 36, D + 36) },
-    props: { ...show, ...(services ? {} : { discipline: "structure" }), level, scale: viewId === v.loads ? 32 : 48, detailLevel: "medium", ...(hidden.length ? { hiddenElementIds: hidden } : {}) },
+    props: { ...show, ...(services ? {} : { discipline: "structure" }), level, scale: viewId === v.loads ? 32 : 48, detailLevel: "medium", ...(services ? {} : { hiddenCategories: ["opening_tags"] }), ...(hidden.length ? { hiddenElementIds: hidden } : {}) },
   } as Command);
   const section = (viewId: string, name: string, a: readonly [number, number], b: readonly [number, number], depthFt: number, scale: number, max: { x: number; y: number }, min = { x: -2 * FT, y: -2 * FT }): Command => ({
     type: "create_view", viewId, name, viewType: "section", crop: { min, max }, props: { ...show, discipline: "structure", scale, section: { start: at(...a), end: at(...b), depthMm: depthFt * FT, direction: 1, referencingViewId: v.planL2 } },
@@ -265,7 +265,7 @@ export function showcaseHouseSheets(m: ModelState): readonly Command[] {
     block("joist", framing, 705, 24, "Floor joist check (NDS 2018 ASD)", ids.floorFraming, "J1 JOIST CHECK (SAMPLE VALUES)", WOOD_DESIGN_SHEET_ID, { member: joist }),
     block("roof", framing, 560, 250, "Roof framing schedule", ids.roofFraming, "ROOF FRAMING SCHEDULE AND CUT LIST", ROOF_FRAMING_SHEET_ID, {}),
 
-    plan(v.loads, "House, Shear Walls, Level 1", "Level 1", [ids.transfer]),
+    plan(v.loads, "House, Shear Walls, Level 1", "Level 1", [ids.transfer, ...ids.footings.slice(0, 4)]),
     sheet(loads, "S-616", "TWO-STORY WOOD HOUSE: LOADS", 367.992),
     port(loads, v.loads, 200, 155),
     block("gravity", loads, 390, 24, "Gravity load path schedule", ids.transfer, "GRAVITY LOAD PATH (SYNTHETIC LOADS)", GRAVITY_TRANSFER_SHEET_ID, { memberRows: 0 }),

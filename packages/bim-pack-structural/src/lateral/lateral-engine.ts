@@ -196,7 +196,7 @@ export function solveStoryCase(input: StoryCaseInput): StoryCaseResult {
         if (after.area > 0) loads.push({ f: uniform * after.area, at: after.at });
         // An edge within OUTER_SLACK_MM of its line (the wall's own half-thickness, a rim) is the line's edge, not a cantilever.
         for (const [what, a, s, reach] of [["before", before.area, first, first.position - lo], ["past", after.area, last, hi - last.position]] as const) {
-          if (reach > OUTER_SLACK_MM && a > 0.005 * whole.area) findings.push({ code: "diaphragm-cantilever", severity: "warning", ids: [input.diaphragmId, ...s.lines.map((l) => l.id)], message: `Diaphragm ${input.diaphragmId} reaches ${Math.round(a / 92903)} ft² ${what} line ${s.lines.map((l) => l.id).join("/")} in ${dir}: that area is carried as an overhang of the end span, so the line takes its force and its moment and the next line in is relieved. The cantilevered diaphragm itself is not checked.` });
+          if (reach > OUTER_SLACK_MM && a > 0.005 * whole.area) findings.push({ code: "diaphragm-cantilever", severity: "warning", ids: [input.diaphragmId, ...s.lines.map((l) => l.id)], message: `Diaphragm ${input.diaphragmId} reaches ${Math.round(a / 92903)} ft² ${what} line ${s.lines.map((l) => l.id).join("/")} in ${dir}: that area is carried as an overhang of the end span, so the line takes its force and its moment and the next line in is relieved. The overhang's own shear and chord are checked only where the diaphragm states its SDPWS assembly.` });
         }
         for (let i = 0; i + 1 < sup.length; i++) {
           const band = bandArea(input.shape, dir, (sup[i] as Support).position, (sup[i + 1] as Support).position);

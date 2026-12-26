@@ -157,7 +157,7 @@ export function lateralSheetSpec(model: ModelState, request: CalcSheetBuildReque
     checks: [],
     citations: [
       { section: "Stated forces and capacities", note: "Story forces, eccentricities, allowable unit shears, aspect limits, hold-down and anchorage allowables and factors are the engineer's, each with its source. None is looked up; no load combination is formed." },
-      ...(read.sdpws ? [{ section: "ANSI/AWC SDPWS-2021", note: "4.1.4 (ASD and LRFD factors), 4.1.8, 4.1.10, 4.2.2, 4.2.3 (Eq. 4.2-1, 4.2-2), 4.2.5.1, 4.2.6.1, 4.2.8.1, 4.3.2.2, 4.3.2.3, 4.3.3, 4.3.4 (Eq. 4.3-1), 4.3.5.3, 4.3.5.5.1, 4.3.5.6, 4.3.7.1 and the footnotes of Tables 4.2A, 4.2C and 4.3A. The nominal unit shears and Ga are the engineer's, read from those tables for the stated assembly. Perforated walls, force transfer around openings, sheathing on both faces and cantilevered diaphragms are not covered." }] : []),
+      ...(read.sdpws ? [{ section: "ANSI/AWC SDPWS-2021", note: "4.1.4 (ASD and LRFD factors), 4.1.8, 4.1.10, 4.2.2, 4.2.3 (Eq. 4.2-1, 4.2-2), 4.2.5.1, 4.2.6.1, 4.2.8.1, 4.3.2.2, 4.3.2.3, 4.3.3, 4.3.4 (Eq. 4.3-1), 4.3.5.3, 4.3.5.5.1, 4.3.5.6, 4.3.7.1 and the footnotes of Tables 4.2A, 4.2C and 4.3A. The nominal unit shears and Ga are the engineer's, read from those tables for the stated assembly. Not covered: sheathing on both faces, gypsum and other panels, a diaphragm with an opening or another shape (its deflection), and the deflection of a force transfer wall." }] : []),
       { section: "Not for construction", note: "A layout of lateral demands, not a design. Check every force, capacity, connection and detail before relying on it." },
     ],
     sections: shownSections([
