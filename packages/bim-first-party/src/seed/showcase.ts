@@ -8604,7 +8604,7 @@ function buildShowcase(modelId: string): ModelState {
   m = runCmds(m, showcaseHouseSheets(m));
   // S-622: a garage braced by portal frames and alternate panels (IRC 2021 R602.10.6).
   m = runCmds(m, showcasePortalFrames());
-  // S-623: a soffit, stringers, a chimney and a chase the model doesn't draw (IRC 2021 R302.11).
+  // S-623: a soffit, a chimney and a chase the model doesn't draw (IRC 2021 R302.11).
   m = runCmds(m, showcaseConcealedSpaces());
   // A-202: partitions whose tops stop short of the slab or flat roof over them (wall-top-structure-gap).
   m = runCmds(m, showcaseWallHeadGap());

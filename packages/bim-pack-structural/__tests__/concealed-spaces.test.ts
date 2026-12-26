@@ -170,6 +170,12 @@ describe("a stated chimney", () => {
     expect(place(await restate({ spaces: [chimney(24, { build: "factory_built", listing, closure })] }), "chimney")).toMatchObject([{ status: "input" }]);
     expect(place(await restate({ spaces: [chimney(24, { build: "factory_built", listing, closure: { ...closure, support: "listed_part" } })] }), "chimney")).toMatchObject([{ status: "blocked" }]);
   });
+  it("closes the space at a ceiling it passes through too, and says that ceiling has no opening round it", async () => {
+    const m = await run(house, (ctx) => { ids.ceiling = building.ceiling(ctx, { level: ids.l1!, outline: box(13, 5, 19, 11), height: ft(7) }); });
+    const r = await restate({ spaces: [chimney(24, { closure })] }, m);
+    expect(place(r, "chimney").map((p) => p.key).sort()).toEqual([`chimney:CH1/${ids.ceiling}`, `chimney:CH1/${ids.floor}`].sort());
+    expect(read(r).findings.filter((f) => f.code === "chimney-no-opening").map((f) => f.message)).toEqual([expect.stringMatching(/ceiling .* has no opening round the whole chimney/)]);
+  });
   it("says when the floor has no opening round it", async () => {
     expect(codes(await restate({ spaces: [chimney(24, { outline: box(4, 9, 6, 11), closure })] }))).toEqual(expect.arrayContaining(["chimney-no-opening", "chimney-clearance"]));
   });

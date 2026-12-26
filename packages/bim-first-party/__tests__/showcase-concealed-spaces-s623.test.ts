@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  *
- * Showcase S-623: a soffit, a stair's stringers, a chimney and a chase the model doesn't draw, stated and measured
+ * Showcase S-623: a soffit, a chimney and a chase the model doesn't draw, stated and measured
  * against the framing (IRC 2021 R302.11, R1003.18, R1003.19).
  */
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
@@ -24,7 +24,7 @@ describe("Showcase S-623: concealed spaces", () => {
   it("closes every space it states, each with its own kind of closure", () => {
     const r = read(model);
     expect(r.findings.filter((f) => f.severity !== "info").map((f) => f.message)).toEqual([]);
-    expect(r.places.filter((p) => p.status === "blocked").map((p) => [p.kind, p.closure, p.spaces]).sort()).toEqual([["chase", "fireblocking", 1], ["chimney", "noncombustible", 1], ["soffit", "fireblocking", 8], ["stairs", "fireblocking", 4]]);
+    expect(r.places.filter((p) => p.status === "blocked").map((p) => [p.kind, p.closure, p.spaces]).sort()).toEqual([["chase", "fireblocking", 1], ["chimney", "noncombustible", 1], ["soffit", "fireblocking", 8]]);
     // 28 in. square opening less a 24 in. square chimney: 208 sq in.
     expect(r.chimneyRings.map((c) => Math.round(c.areaMm2 / 645.16))).toEqual([208]);
     expect(lint(model)).toEqual([]);

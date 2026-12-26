@@ -66,6 +66,23 @@ const pipe = (ctx: ScriptContext, name: string, x: number, y = 0) => routes.alon
 }).segment(1);
 
 describe("services through fireblocked framing", () => {
+  it("reports a pipe through a block behind a stated soffit, and moves neither", async () => {
+    // A soffit 6 ft up the south wall. The pipe runs from 4 ft up to 8 ft, inside the stud spaces: through the block and no plate.
+    const soffit = (ctx: ScriptContext) => fire(ctx, {
+      spaces: [{ kind: "soffit", id: "K1", level: ids.l1!, what: "soffit", outline: [at(1, 0.23), at(5, 0.23), at(5, 2), at(1, 2)], underside: ft(6), source: "test" }],
+      decisions: [{ at: `${ids.wall}/soffit:K1/underside`, do: "block", source: "test" }],
+    }, ids.fb);
+    let riser = "";
+    const piped = await run(house, (ctx) => {
+      riser = routes.along(ctx, { level: ids.l1!, domain: "pipe", size: routes.pipe(inch(1), "copper"), system: { id: "dcw-s", kind: "domestic_cold_water", name: "s" }, height: ft(4), points: [{ ...at(2.6, 0), height: ft(4) }, { ...at(2.6, 0), height: ft(7.5) }] }).segment(1);
+    });
+    expect(found(piped, [SERVICES])).toEqual([]);
+    const m = await run(piped, (ctx) => { soffit(ctx); });
+    const hits = found(m, [SERVICES]);
+    expect(hits.map((f) => f.message)).toEqual([expect.stringMatching(/a fire block in a stud wall/)]);
+    expect(hits[0]?.elementIds).toContain(riser);
+    expect(m.elements[riser]).toEqual(piped.elements[riser]);
+  });
   it("reports each pipe once for each thing it passes through, and a stated seal clears only its own", async () => {
     expect(found(house)).toEqual([]);
     const pipes: string[] = [];
