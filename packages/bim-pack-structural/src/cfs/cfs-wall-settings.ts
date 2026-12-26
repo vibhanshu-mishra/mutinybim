@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { elementsOfKind, type BimElement } from "@permitzip/bim-kernel";
+import { elementsOfKind, hostedOpenings, type BimElement } from "@permitzip/bim-kernel";
 import type { PackParameterSet } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
 import { jsonParameters, partKeys, readJson, readJsonValues, writeJson, type JsonField } from "../json-parts";
-import { cfsProductSchema, cfsRollFormerSchema, sectionFor, type CfsProduct, type CfsRollFormer } from "./cfs-catalog";
-import { parseCfsDesignation } from "./cfs-section";
+import { cfsDimensionsSchema, cfsProductSchema, cfsRollFormerSchema, sectionFor, selectedProduct, type CfsProduct, type CfsRollFormer } from "./cfs-catalog";
+import { cfsWebIn, parseCfsDesignation, type CfsEnteredDimensions, type CfsParse } from "./cfs-section";
 
 /**
  * What a cold-formed steel wall framing set stores: the wall it frames, the
@@ -117,6 +117,14 @@ const FASTENERS: JsonField<CfsWallFasteners> = {
   key: "struct.cfs_fasteners", max: 2000, label: "Steel framing screws", property: "Fasteners", schema: fasteners,
   description: "JSON for counting screws: { studToTrack?: { size, perEnd, source }, layers?: [{ face, board, screw, sheetWidthIn, sheetHeightIn, edgeIn, fieldIn }], wastePercent? }. A count, not a connection check.",
 };
+/**
+ * Only in a guest's copy, and so not a parameter anyone can set: the sizes of
+ * the selected products, by designation, where they change what is drawn.
+ */
+const SHAPES: JsonField<Record<string, CfsEnteredDimensions>> = {
+  key: "struct.cfs_shapes", max: 3200, label: "Steel framing sizes", property: "Sizes", schema: z.record(code, cfsDimensionsSchema),
+  description: "JSON: the drawn dimensions of a designation, in inches.",
+};
 
 export function cfsWallParameters(): PackParameterSet["parameters"] {
   const at = { classId: CFS_WALL_CLASS, group: "Steel wall framing", pset: "MutinyBIM_SteelWallFraming" };
@@ -135,7 +143,13 @@ export interface CfsWallSettings {
   readonly products: readonly CfsProduct[];
   readonly rollFormer: CfsRollFormer | null;
   readonly fasteners: CfsWallFasteners | null;
+  /** A guest's copy holds these in place of the products. */
+  readonly shapes: Readonly<Record<string, CfsEnteredDimensions>>;
 }
+
+/** A designation as this set draws it: the selected product's size, or what a guest was sent of it. */
+export const drawnSection = (s: Pick<CfsWallSettings, "products" | "shapes">, designation: string): CfsParse =>
+  s.products.length ? sectionFor(s.products, designation) : parseCfsDesignation(designation, s.shapes[designation.trim().toUpperCase()] ?? {});
 
 const settingsMemo = new WeakMap<BimElement, { settings: CfsWallSettings; problems: readonly string[] }>();
 
@@ -144,11 +158,15 @@ export function readCfsWallSettings(el: BimElement): { readonly settings: CfsWal
   if (hit) return hit;
   const problems: string[] = [];
   const raw = el.kind === "component" ? el.values?.[CFS_WALL_ID_KEY] : undefined;
+  const design = readJson(el, DESIGN, problems) ?? null;
+  const products = readJson(el, PRODUCTS, problems) ?? [];
   const out = {
     settings: {
       wallId: typeof raw === "string" && raw.trim() ? raw.trim() : null,
-      layout: readJson(el, LAYOUT, problems) ?? null, design: readJson(el, DESIGN, problems) ?? null,
-      products: readJson(el, PRODUCTS, problems) ?? [], rollFormer: readJson(el, MACHINE, problems) ?? null, fasteners: readJson(el, FASTENERS, problems) ?? null,
+      layout: readJson(el, LAYOUT, problems) ?? null, design, products,
+      // Beside loads or products these would draw one size and check another.
+      shapes: design || products.length ? {} : (readJson(el, SHAPES, problems) ?? {}),
+      rollFormer: readJson(el, MACHINE, problems) ?? null, fasteners: readJson(el, FASTENERS, problems) ?? null,
     },
     problems,
   };
@@ -184,25 +202,69 @@ export function trialCfsWallSettings(s: CfsWallSettingsInput): CfsWallSettings |
   const problems: string[] = [];
   const out = {
     wallId: s.wallId, layout: readJsonValues(encoded.values, LAYOUT, problems) ?? null, design: readJsonValues(encoded.values, DESIGN, problems) ?? null, products: readJsonValues(encoded.values, PRODUCTS, problems) ?? [],
-    rollFormer: readJsonValues(encoded.values, MACHINE, problems) ?? null, fasteners: readJsonValues(encoded.values, FASTENERS, problems) ?? null,
+    rollFormer: readJsonValues(encoded.values, MACHINE, problems) ?? null, fasteners: readJsonValues(encoded.values, FASTENERS, problems) ?? null, shapes: {},
   };
   return problems[0] ? { refused: problems[0] } : out;
 }
 
-/** What a guest's copy keeps: the wall and the layout its members are laid from, and nothing stated about either. */
-export const CFS_GUEST_KEYS: readonly string[] = [CFS_WALL_ID_KEY, ...partKeys(LAYOUT)];
+/** Which dimensions change what is laid or drawn. A track is laid as deep as its stud, whatever its own web. A bend is drawn square, so a radius counts only where it leaves a punched stud's flat web too narrow. */
+function drawnDimensions(designation: string, own: CfsEnteredDimensions, punched: boolean): CfsEnteredDimensions {
+  const p = parseCfsDesignation(designation, own);
+  if (!p.ok) return {};
+  const kind = p.shape.kind;
+  const web = kind === "track" ? undefined : own.webIn;
+  const lip = kind === "stud" ? own.lipIn : undefined;
+  const radius = kind === "stud" && punched ? own.radiusIn : undefined;
+  // What the designation gives by itself says nothing of a product, so it isn't sent. The usual radius goes with the thickness.
+  const plain = parseCfsDesignation(designation);
+  const usual = parseCfsDesignation(designation, { ...(own.lipIn ? { lipIn: own.lipIn } : {}), ...(own.thicknessIn ? { thicknessIn: own.thicknessIn } : {}) });
+  const said = (v: number | undefined, given: number | undefined) => v !== undefined && (given === undefined || Math.abs(v - given) > 1e-9);
+  const is = plain.ok ? plain.shape : undefined;
+  return {
+    ...(said(web, is && cfsWebIn(is)) ? { webIn: web } : {}), ...(said(own.flangeIn, is?.flangeIn) ? { flangeIn: own.flangeIn } : {}), ...(said(lip, is?.lipIn) ? { lipIn: lip } : {}),
+    ...(said(radius, usual.ok ? usual.shape.radiusIn : undefined) ? { radiusIn: radius } : {}), ...(said(own.thicknessIn, is?.thicknessIn) ? { thicknessIn: own.thicknessIn } : {}),
+  };
+}
+
+/**
+ * What a guest's copy keeps: the wall, the layout its members are laid from,
+ * and the selected products' sizes where they change what is drawn. A guest
+ * can measure those from the drawing anyway. No maker, product, strength,
+ * source, load or note goes with them.
+ */
+export const CFS_GUEST_KEYS: readonly string[] = [CFS_WALL_ID_KEY, ...partKeys(LAYOUT), ...partKeys(SHAPES)];
 export function cfsGuestValues(el: BimElement, elements: Readonly<Record<string, BimElement>>): Record<string, string> {
   if (!isCfsWall(el)) return {};
-  const { wallId, layout: l } = readCfsWallSettings(el).settings;
+  const { settings } = readCfsWallSettings(el);
+  const { wallId, layout: l } = settings;
   const wall = wallId ? elements[wallId] : undefined;
   if (!l || wall?.kind !== "wall") return {};
   const { coating: _, openings, ...rest } = l;
   const mine = Object.entries(openings).filter(([id]) => { const o = elements[id]; return o?.kind === "opening" && o.hostId === wall.id; });
   // A code is free text until it parses: words typed where a size goes stay behind, and lay nothing.
-  const codes = [l.stud, l.track, l.header, l.bridging?.designation, ...mine.map(([, o]) => o.header)];
-  if (codes.some((c) => c !== undefined && !parseCfsDesignation(c).ok)) return {};
+  const codes = [l.stud, l.track, l.header, l.bridging?.designation, ...mine.map(([, o]) => o.header)].filter((c) => c !== undefined);
+  if (codes.some((c) => !drawnSection(settings, c).ok)) return {};
+  const shapes: Record<string, CfsEnteredDimensions> = {};
+  const size = (c: string | undefined, punched = false) => {
+    const key = c?.trim().toUpperCase();
+    if (!key || shapes[key]) return;
+    const own = drawnDimensions(key, settings.products.length ? (selectedProduct(settings.products, key)?.dimensions ?? {}) : (settings.shapes[key] ?? {}), punched);
+    if (Object.keys(own).length) shapes[key] = own;
+  };
+  size(l.stud, l.punchouts !== undefined);
+  for (const c of [l.track, l.bridging?.designation, ...mine.map(([, o]) => (o.skip ? undefined : o.header))]) size(c);
+  // The usual header's size goes only where an opening uses it.
+  const before = Object.keys(shapes).length;
+  size(l.header);
+  if (l.header && Object.keys(shapes).length > before) {
+    // Any opening added or moved could change this answer, so listing the keys has this read again after every edit.
+    // `elementKeys` wouldn't: it answers from an index another record's reading may have built.
+    const seen = Object.keys(elements).length > 0;
+    if (!seen || !hostedOpenings(elements, wall.id).some((o) => !openings[o.id]?.header && !openings[o.id]?.skip)) delete shapes[l.header.trim().toUpperCase()];
+  }
   const out: Record<string, string | null> = { [CFS_WALL_ID_KEY]: wall.id };
   if (writeJson(LAYOUT, { ...rest, openings: Object.fromEntries(mine) }, out)) return {};
+  if (Object.keys(shapes).length && writeJson(SHAPES, shapes, out)) return {};
   return Object.fromEntries(Object.entries(out).flatMap(([k, v]) => (v === null ? [] : [[k, v]])));
 }
 
@@ -224,8 +286,8 @@ export function cfsWallFramingIndex(elements: Readonly<Record<string, BimElement
     list.sort((a, b) => (a.id < b.id ? -1 : 1));
     const first = list[0] && readCfsWallSettings(list[0]).settings;
     const l = first?.layout;
-    const stud = l ? sectionFor(first.products, l.stud) : null;
-    const track = l ? sectionFor(first.products, l.track) : null;
+    const stud = l ? drawnSection(first, l.stud) : null;
+    const track = l ? drawnSection(first, l.track) : null;
     const depthMm = stud?.ok && track?.ok ? (stud.shape.depthIn + 2 * track.shape.thicknessIn) * 25.4 : null;
     out.set(wallId, { setIds: list.map((e) => e.id), depthMm });
   }

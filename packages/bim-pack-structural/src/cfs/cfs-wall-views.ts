@@ -3,13 +3,13 @@ import { lengthText, unitSystemOf, type ClassPlanGraphicsRow, type ClassSolidPar
 import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import type { BlockDependencyDef, PlayValuesRow } from "@permitzip/bim-pack/runtime";
 import { printableCalcText as print } from "../calc-words";
-import { sectionFor, selectedProduct } from "./cfs-catalog";
+import { selectedProduct } from "./cfs-catalog";
 import { cfsGross } from "./cfs-section";
 import { cfsFasteners } from "./cfs-fasteners";
 import { CFS_NOT_CHECKED } from "./cfs-calcs";
 import { cfsSolids, cfsWallOf, type CfsWallRead } from "./cfs-wall-from-model";
 import { cfsCutList } from "./cfs-wall-members";
-import { CFS_GUEST_KEYS, CFS_WALL_CLASS, cfsGuestValues, isCfsWall } from "./cfs-wall-settings";
+import { CFS_GUEST_KEYS, CFS_WALL_CLASS, cfsGuestValues, drawnSection, isCfsWall } from "./cfs-wall-settings";
 
 /**
  * What a steel wall framing set draws and prints. In 3D each member is its
@@ -49,7 +49,7 @@ export const CFS_WALL_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
   },
 };
 
-/** A guest gets the sizes and spacings the members are laid from, as for a wood wall. No load, source, product or name. */
+/** A guest gets the sizes and spacings the members are laid from, with a selected product's own where they differ. No load, strength, source, maker or product name. */
 export const CFS_WALL_PLAY_VALUES: PlayValuesRow = {
   id: "structural.cfs_wall_framing", keys: [],
   forClass: { classId: CFS_WALL_CLASS, keys: CFS_GUEST_KEYS, read: cfsGuestValues },
@@ -61,7 +61,7 @@ export interface CfsTakeoffRow { readonly designation: string; readonly pieces: 
 export function cfsTakeoff(read: CfsWallRead): CfsTakeoffRow[] {
   const rows = new Map<string, CfsTakeoffRow>();
   for (const m of read.members) {
-    const p = sectionFor(read.settings.products, m.designation);
+    const p = drawnSection(read.settings, m.designation);
     const perFt = p.ok ? cfsGross(p.shape).weightLbPerFt : null;
     const was = rows.get(m.designation);
     rows.set(m.designation, {
