@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
-  checkFoundation, outlineCornersText, differentialSettlement, FOOTING_BUTTS_KEY, FOOTING_OUTLINE_KEY, FOUNDATION_ALSO_KEY, FOUNDATION_FOR_KEY, FOUNDATION_PART_KEY, FOUNDATION_WITH_KEY, foundationCheckValues, foundationForOf, foundationLoadsFrom, STRUCT_STEM_WALL_CLASS, structuralLoadingStandardOfRecord, WALL_SUPPORT_KEY, foundationColumnOf, foundationDesignSchema, foundationWallOf, occupiedFindings, planFoundation, wallKindOf,
+  checkFoundation, stemPieces, footingInItsFrame, outlineCornersText, differentialSettlement, FOOTING_BUTTS_KEY, FOOTING_OUTLINE_KEY, FOUNDATION_ALSO_KEY, FOUNDATION_FOR_KEY, FOUNDATION_PART_KEY, FOUNDATION_WITH_KEY, foundationCheckValues, foundationForOf, foundationLoadsFrom, STRUCT_STEM_WALL_CLASS, structuralLoadingStandardOfRecord, WALL_SUPPORT_KEY, foundationColumnOf, foundationDesignSchema, foundationWallOf, occupiedFindings, planFoundation, wallKindOf,
   type FoundationCheck, type FoundationColumn, type FoundationDesign, type FoundationFinding, type FoundationPlan, type FoundationPlanInputs, type HostLoad, type OutlineCorner, type PlannedJoint, type PlannedPad, type PlannedStrip,
 } from "@permitzip/bim-pack-structural";
 import { levelOf as levelOfElement, type BimElement, type Command, type Vec2 } from "@permitzip/bim-kernel";
@@ -78,7 +78,7 @@ export interface FoundationInfo {
 }
 export interface LaidFoundation extends FoundationInfo {
   /** What was made, by the wall or column it is under. */
-  readonly made: { readonly strips: Readonly<Record<string, string>>; readonly stems: Readonly<Record<string, string>>; readonly pads: Readonly<Record<string, string>>; readonly pedestals: Readonly<Record<string, string>>; readonly legs: readonly string[] };
+  readonly made: { readonly strips: Readonly<Record<string, string>>; /** A curved wall\'s stem is straight pieces along the curve: `stems` has the first, `curvedStems` all of them. */ readonly stems: Readonly<Record<string, string>>; readonly curvedStems: Readonly<Record<string, readonly string[]>>; readonly pads: Readonly<Record<string, string>>; readonly pedestals: Readonly<Record<string, string>>; readonly legs: readonly string[] };
 }
 
 const SPEC = knownOptionKeys<FoundationSpec>({ level: true, walls: true, columns: true, combined: true, design: true, replace: true });
@@ -94,9 +94,9 @@ const PEDESTAL = knownOptionKeys<NonNullable<FoundationColumnSpec["pedestal"]>>(
 const CONCRETE_PCF = 150;
 const FOOT = 304.8;
 /** What an earlier layout made for these walls and columns, by what it is under. */
-interface Laid { readonly footings: ReadonlyMap<string, string>; readonly pedestals: ReadonlyMap<string, string>; readonly stems: ReadonlyMap<string, string>; readonly legs: readonly string[]; readonly all: readonly string[] }
+interface Laid { readonly footings: ReadonlyMap<string, string>; readonly pedestals: ReadonlyMap<string, string>; readonly stems: ReadonlyMap<string, readonly string[]>; readonly legs: readonly string[]; readonly all: readonly string[] }
 function laidFor(elements: Readonly<Record<string, BimElement>>, hosts: ReadonlySet<string>): Laid {
-  const footings = new Map<string, string>(), pedestals = new Map<string, string>(), stems = new Map<string, string>(), legs: string[] = [];
+  const footings = new Map<string, string>(), pedestals = new Map<string, string>(), stems = new Map<string, string[]>(), legs: string[] = [];
   const valueOf = (el: BimElement, key: string) => ("values" in el ? (el.values as Readonly<Record<string, unknown>> | undefined)?.[key] : undefined);
   const under = new Map<string, string>();
   for (const el of Object.values(elements)) {
@@ -108,9 +108,9 @@ function laidFor(elements: Readonly<Record<string, BimElement>>, hosts: Readonly
   }
   for (const el of Object.values(elements)) {
     const on = el.kind === "wall" && el.classId === STRUCT_STEM_WALL_CLASS ? under.get(String(valueOf(el, WALL_SUPPORT_KEY))) : undefined;
-    if (on) stems.set(on, el.id);
+    if (on) stems.set(on, [...(stems.get(on) ?? []), el.id]);
   }
-  return { footings, pedestals, stems, legs, all: [...footings.values(), ...pedestals.values(), ...stems.values(), ...legs] };
+  return { footings, pedestals, stems, legs, all: [...footings.values(), ...pedestals.values(), ...[...stems.values()].flat(), ...legs] };
 }
 
 function planned(ctx: ScriptContext, call: string, spec: FoundationSpec): { plan: FoundationPlan; info: FoundationInfo; levelMm: number; laid: Laid; transfer: string | null } {
@@ -235,18 +235,17 @@ export const foundationLayout = {
     const up = (elevationMm: number) => tidy(elevationMm - levelMm);
     const at = (p: Vec2) => ({ x: mm(p.x), y: mm(p.y) });
     const before = elementsOf(ctx), keep = spec.replace ? laid : null;
-    const made = { strips: {} as Record<string, string>, stems: {} as Record<string, string>, pads: {} as Record<string, string>, pedestals: {} as Record<string, string>, legs: [] as string[] };
+    const made = { strips: {} as Record<string, string>, stems: {} as Record<string, string>, curvedStems: {} as Record<string, readonly string[]>, pads: {} as Record<string, string>, pedestals: {} as Record<string, string>, legs: [] as string[] };
     // What no longer has a place goes first; what does keeps its id. A stem wall or pedestal is made again under the same id.
     if (keep) {
       const pads = new Map(plan.pads.map((p) => [p.hostId, true])), strips = new Set(plan.strips.map((s) => s.hostId));
-      const gone = [...keep.legs, ...[...keep.footings].flatMap(([host, id]) => (pads.has(host) || strips.has(host) ? [] : [id])), ...keep.stems.values(), ...keep.pedestals.values()];
+      const gone = [...keep.legs, ...[...keep.footings].flatMap(([host, id]) => (pads.has(host) || strips.has(host) ? [] : [id])), ...[...keep.stems.values()].flat(), ...keep.pedestals.values()];
       if (gone.length) ctx.edit({ type: "delete_elements", ids: gone, policy: "cascade" });
     }
     for (const p of plan.pads) made.pads[p.hostId] = keep?.footings.get(p.hostId) ?? ctx.id("ftg");
     for (const s of plan.strips) made.strips[s.hostId] = keep?.footings.get(s.hostId) ?? ctx.id("ftg");
     const footing = (id: string, f: { readonly at: Vec2; readonly rotationDeg: number; readonly outline: readonly Vec2[]; readonly corners?: readonly OutlineCorner[]; readonly topMm: number; readonly thicknessMm: number }, box: { readonly w: number; readonly d: number } | null, classId: string, named: { readonly mark?: string; readonly typeId?: string }, values: Readonly<Record<string, string | null>>) => {
-      const r = (-f.rotationDeg * Math.PI) / 180;
-      const corners = (f.corners ?? f.outline).map((q: OutlineCorner) => { const [x, y] = [q.x - f.at.x, q.y - f.at.y]; return { x: tidy(x * Math.cos(r) - y * Math.sin(r)), y: tidy(x * Math.sin(r) + y * Math.cos(r)), ...(q.bulge ? { bulge: q.bulge } : {}) }; });
+      const { corners } = footingInItsFrame(f);
       const had = keep && before[id];
       if (had) {
         ctx.edit({ type: "set_element_placement", elementId: id, placement: { kind: "point", levelId: spec.level, position: f.at, rotationDeg: f.rotationDeg, offsetMm: up(f.topMm) } } as Command);
@@ -274,8 +273,10 @@ export const foundationLayout = {
     }
     for (const s of plan.strips) if (s.buttsTo.length) building.buttFooting(ctx, { strip: made.strips[s.hostId] ?? "", to: s.buttsTo.map(idOf) });
     for (const s of plan.stems) {
-      const w = spec.walls?.find((x) => x.wall === s.hostId)?.stem, id = keep?.stems.get(s.hostId);
-      made.stems[s.hostId] = building.stemWall(ctx, { ...(id ? { id } : {}), footing: made.strips[s.hostId] ?? "", thickness: mm(s.thicknessMm), height: mm(s.heightMm), from: at(s.start), to: at(s.end), ...(s.arc ? { bulge: Math.tan(s.arc.sweep / 4) } : {}), ...(w?.mark ? { mark: w.mark } : {}), ...(w?.fc ? { fc: w.fc } : {}), ...(w?.reinforcementNotes ? { reinforcementNotes: w.reinforcementNotes } : {}) });
+      const w = spec.walls?.find((x) => x.wall === s.hostId)?.stem, ids = keep?.stems.get(s.hostId) ?? [];
+      const laid = stemPieces(s).map(([from, to], i) => building.stemWall(ctx, { ...(ids[i] ? { id: ids[i] } : {}), footing: made.strips[s.hostId] ?? "", thickness: mm(s.thicknessMm), height: mm(s.heightMm), from: at(from), to: at(to), ...(w?.mark ? { mark: w.mark } : {}), ...(w?.fc ? { fc: w.fc } : {}), ...(w?.reinforcementNotes ? { reinforcementNotes: w.reinforcementNotes } : {}) }));
+      made.stems[s.hostId] = laid[0] ?? "";
+      if (s.arc) made.curvedStems[s.hostId] = laid;
     }
     for (const p of plan.pedestals) {
       const c = spec.columns?.find((x) => x.column === p.hostId)?.pedestal ?? spec.combined?.flatMap((g) => g.columns).find((x) => x.column === p.hostId)?.pedestal, id = keep?.pedestals.get(p.hostId);

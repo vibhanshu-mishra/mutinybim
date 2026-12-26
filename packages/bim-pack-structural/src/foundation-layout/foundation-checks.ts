@@ -167,10 +167,10 @@ export function checkFoundation(plan: FoundationPlan, design: Design | null, wal
   };
 
   /** Soil pressure, uplift, sliding and overturning over the allowable stress combinations. Pressure in psf, sizes in feet. */
-  const soil = (t: Tally, combos: readonly LoadCombination[], v: { readonly vertical: CaseValues; readonly weight: number; readonly push: CaseValues; readonly turn: CaseValues; readonly pushAcross: CaseValues; readonly turnAcross: CaseValues; readonly along: number; readonly across: number; readonly thickness: number }) => {
+  const soil = (t: Tally, combos: readonly LoadCombination[], v: { readonly vertical: CaseValues; readonly weight: number; readonly push: CaseValues; readonly turn: CaseValues; readonly pushAcross: CaseValues; readonly turnAcross: CaseValues; /** False when the only moment is loads standing off center: soil pressure covers that. */ readonly tipped?: boolean; readonly along: number; readonly across: number; readonly thickness: number }) => {
     if (!d) return { contact: 1, max: 0 };
     let contact = 1, max = 0;
-    const pushed = casesIn(v.push, v.pushAcross).size > 0, turned = pushed || casesIn(v.turn, v.turnAcross).size > 0;
+    const pushed = casesIn(v.push, v.pushAcross).size > 0, turned = v.tipped ?? (pushed || casesIn(v.turn, v.turnAcross).size > 0);
     for (const { name, factors } of combos) {
       const load = combine(v.vertical, factors) + (factors.dead ?? 0) * v.weight;
       const [hx, hy] = [combine(v.push, factors), combine(v.pushAcross, factors)];
@@ -370,7 +370,7 @@ export function checkFoundation(plan: FoundationPlan, design: Design | null, wal
     const covered = list.reduce((n, c) => n + (c.pedestal ? planArea(c.pedestal) : 0), 0), weight = lx * ly * h * CONCRETE_PCF + (lx * ly - covered) * d.soilDepthFt * SOIL_PCF;
     const vertical = all.reduce<CaseValues>((n, x) => plus(n, own(x)), {}), push = all.reduce<CaseValues>((n, x) => plus(n, x.lateral), {});
     const turn = all.reduce<CaseValues>((n, x, i) => plus(plus(n, x.moment), own(x), ((at[i] ?? 0) - lIn / 2) / 12), {});
-    const ground = soil(t, combos.allowable, { vertical, weight, push, turn, pushAcross: {}, turnAcross: {}, along: lx, across: ly, thickness: h });
+    const ground = soil(t, combos.allowable, { vertical, weight, push, turn, tipped: casesIn(push, ...all.map((x) => x.moment)).size > 0, pushAcross: {}, turnAcross: {}, along: lx, across: ly, thickness: h });
     let note: string | null = !d.combined ? "state the combined pad's bars along it, top and bottom, and across it" : list.some((c) => !c.pedestal) ? "every column on it needs a pedestal" : null;
     if (!note && d.combined) {
       const { bottom, top, across } = d.combined, ab = bar(bottom.size), dt = bar(across.size), deep = hIn - 3 - ab.db / 2, deepTop = hIn - 2 - dt.db - bar(top.size).db / 2, asB = ab.area * bottom.count, asT = bar(top.size).area * top.count;

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { BimElement } from "@permitzip/bim-kernel";
 
+/** On a footing or pedestal laid out for a wall or column: that element's id. */
+export const FOUNDATION_FOR_KEY = "struct.foundation_for";
 /** The laid footings a strip's end was cut to, or a step's leg joins, `{ ids }`: with it they carry the wall's whole length. */
 export const FOUNDATION_WITH_KEY = "struct.foundation_with";
 /** "leg" or "infill", on the concrete of a step. */

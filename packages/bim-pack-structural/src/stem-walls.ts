@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { areaConvexPieces, clipPolygonToConvex, fineLengthText, lengthText, isLiveElement, pathPieces, pointInPolygon, signedPolygonArea, organizationOf, phaseCoversOverlap, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
+import { areaConvexPieces, clipPolygonToConvex, fineLengthText, lengthText, isLiveElement, pointInPolygon, signedPolygonArea, subtractPlanPrisms, organizationOf, phaseCoversOverlap, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
 import { drawnFootingThicknessMm, footingPlanOutline, footingTopMm } from "./bodies";
 import { FOUNDATION_WITH_KEY, foundationPart, linkedIds } from "./foundation-layout/footing-links";
 
@@ -109,12 +109,12 @@ export function footingRun(elements: Elements, footing: BimElement, units: UnitS
   return { start: a, end: b, widthMm, lengthMm, topMm: top, levelId: place.levelId, offsetMm: place.offsetMm };
 }
 
-/** The concrete a wall on this footing may stand on: its own outline, and at a step the piece laid to carry it on at the same top. */
+/** The concrete a wall on this footing may stand on: its own outline, then each footing it was laid to meet at the same top. They can overlap where one butts to another. */
 export function bearingOutlines(elements: Elements, footing: BimElement): readonly (readonly Vec2[])[] {
   const own = footingPlanOutline(footing), top = footingTopMm(elements, footing);
   if (!own) return [];
   return [own, ...linkedIds(footing, FOUNDATION_WITH_KEY).flatMap((id) => {
-    const el = elements[id], at = el && isWallFooting(el) && foundationPart(el) === "infill" ? footingTopMm(elements, el) : null, outline = el ? footingPlanOutline(el) : null;
+    const el = elements[id], at = el && isWallFooting(el) && foundationPart(el) !== "leg" ? footingTopMm(elements, el) : null, outline = el ? footingPlanOutline(el) : null;
     return outline && at !== null && top !== null && Math.abs(at - top) <= BASE_TOLERANCE_MM ? [outline] : [];
   })];
 }
@@ -128,8 +128,14 @@ export function overFooting(outline: readonly Vec2[], p: Vec2, toleranceMm = ON_
 
 const manyOf = (o: readonly Vec2[] | readonly (readonly Vec2[])[]): readonly (readonly Vec2[])[] => (Array.isArray(o[0]) ? (o as readonly (readonly Vec2[])[]) : [o as readonly Vec2[]]);
 
+/** Whether a convex patch is over the outlines together: what is left of it once each is taken away. Pieces meet to a hair, so a millimeter's width of it may be. */
+function coveredBy(patch: readonly Vec2[], outlines: readonly (readonly Vec2[])[], widthMm: number): boolean {
+  const left = subtractPlanPrisms({ outline: patch, fromMm: 0, toMm: 1 }, outlines.flatMap((o) => areaConvexPieces(o)).map((piece) => ({ outline: piece, fromMm: 0, toMm: 1 })));
+  return left.reduce((sum, p) => sum + Math.abs(signedPolygonArea(p.outline)), 0) <= widthMm * ON_FOOTING_TOLERANCE_MM;
+}
+
 /** Test the whole bearing strip, including concave cuts between the ends, over one outline or several
- * that don't overlap. Use local coordinates so the area comparison stays precise on a large site. */
+ * together. Use local coordinates so the area comparison stays precise on a large site. */
 export function supportsStrip(outline: readonly Vec2[] | readonly (readonly Vec2[])[], start: Vec2, end: Vec2, thickness: number): boolean {
   const dx = end.x - start.x, dy = end.y - start.y;
   const length = Math.hypot(dx, dy);
@@ -140,34 +146,9 @@ export function supportsStrip(outline: readonly Vec2[] | readonly (readonly Vec2
   })));
   const trim = Math.min(ON_FOOTING_TOLERANCE_MM, length / 4, thickness / 4);
   const h = thickness / 2 - trim;
-  const held = local.reduce((sum, one) => sum + Math.abs(signedPolygonArea(clipPolygonToConvex(one, [
-    { x: trim, y: -h }, { x: length - trim, y: -h }, { x: length - trim, y: h }, { x: trim, y: h },
-  ]))), 0);
-  return held + EPS >= (length - trim * 2) * 2 * h;
-}
-
-/** The same for a wall along a circular arc: its band in short pieces, each wholly over the footing. */
-export function supportsArc(outline: readonly Vec2[] | readonly (readonly Vec2[])[], start: Vec2, end: Vec2, bulge: number, thickness: number): boolean {
-  const arc = pathPieces({ start, segments: [{ kind: "arc", to: end, bulge }] })[0];
-  if (arc?.kind !== "arc") return supportsStrip(outline, start, end, thickness);
-  // The chords of a curved footing's edge sit up to a millimetre inside the arc.
-  const h = thickness / 2 - 2 * ON_FOOTING_TOLERANCE_MM;
-  if (!(h > 0) || h >= arc.radiusMm) return false;
-  const n = Math.max(4, Math.min(120, Math.ceil(arc.lengthMm / 300))), trim = Math.min(0.1, ON_FOOTING_TOLERANCE_MM / arc.lengthMm), pieces = manyOf(outline).flatMap((one) => areaConvexPieces(one));
-  const at = (u: number, r: number): Vec2 => { const a = arc.startAngle + arc.sweep * (trim + u * (1 - 2 * trim)); return { x: arc.center.x + r * Math.cos(a), y: arc.center.y + r * Math.sin(a) }; };
-  return Array.from({ length: n }, (_, i) => {
-    const quad = [at(i / n, arc.radiusMm - h), at(i / n, arc.radiusMm + h), at((i + 1) / n, arc.radiusMm + h), at((i + 1) / n, arc.radiusMm - h)];
-    const held = pieces.reduce((sum, p) => { const q = clipPolygonToConvex(quad, p); return sum + (q.length < 3 ? 0 : Math.abs(signedPolygonArea(q))); }, 0);
-    return held >= Math.abs(signedPolygonArea(quad)) * (1 - 1e-6) - EPS;
-  }).every(Boolean);
-}
-
-/** Where a wall runs: its ends, and its bulge when it is one arc. Null for any other placement. */
-function runOf(wall: BimElement): { readonly start: Vec2; readonly end: Vec2; readonly bulge: number } | null {
-  const place = wall.kind === "wall" ? wall.placement : undefined;
-  if (place?.kind === "line") return { start: place.start, end: place.end, bulge: 0 };
-  const seg = place?.kind === "path" && place.segments.length === 1 && !place.profile ? place.segments[0] : undefined;
-  return place?.kind === "path" && seg?.kind === "arc" ? { start: place.start, end: seg.to, bulge: seg.bulge } : null;
+  const band = [{ x: trim, y: -h }, { x: length - trim, y: -h }, { x: length - trim, y: h }, { x: trim, y: h }], [own] = local;
+  if (!own || local.length > 1) return coveredBy(band, local, thickness);
+  return Math.abs(signedPolygonArea(clipPolygonToConvex(own, band))) + EPS >= (length - trim * 2) * 2 * h;
 }
 
 export interface StemWallInput {
@@ -188,8 +169,6 @@ export interface StemWallInput {
   /** Absent: the footing's own long axis end to end. With `to`: this stretch instead, which must lie over the footing. */
   readonly from?: Vec2;
   readonly to?: Vec2;
-  /** With `from` and `to`: a circular arc between them, as the tangent of a quarter of its angle (positive turning left). A curved wall follows no surface, so it is always fixed. */
-  readonly bulge?: number;
   /** Absent: associative. */
   readonly mode?: WallSupportMode;
   readonly kind?: StructuralWallKind;
@@ -228,8 +207,6 @@ function checkSizes(input: StemWallInput, units: UnitSystem): string | null {
   if (input.heightMm !== undefined && input.topElevationMm !== undefined) return "Give the wall either a height or a top elevation, not both";
   if (input.heightMm === undefined && input.topElevationMm === undefined) return "Give the wall a height or a top elevation; none is assumed";
   if (input.heightMm !== undefined && !(input.heightMm >= MIN_HEIGHT_MM)) return `The wall's height must be at least ${lengthText(MIN_HEIGHT_MM, units, { round: "up" })}`;
-  if (input.bulge !== undefined && (input.from === undefined || !Number.isFinite(input.bulge) || input.bulge === 0 || Math.abs(input.bulge) > 1)) return "A curved wall needs both ends, and a bulge other than zero up to a half circle";
-  if (input.bulge !== undefined && input.mode === "associative") return "A curved wall can't follow a footing's top. Place it fixed";
   if ((input.from === undefined) !== (input.to === undefined)) return "Give both ends of the wall (from and to), or neither to run it along the footing";
   if (input.from !== undefined && input.alignment !== undefined) return "The ends you gave already say where the wall sits across the footing; leave alignment out";
   if (input.offsetMm !== undefined && !Number.isFinite(input.offsetMm)) return "Give a finite offset";
@@ -290,12 +267,12 @@ function wallCommand(elements: Elements, footing: BimElement, input: StemWallInp
   const level = elements[place.levelId];
   if (level?.kind !== "level") return { ok: false, reason: `Footing ${footing.id}'s level isn't in this model` };
   const outline = bearingOutlines(elements, footing);
-  if (!outline.length || !(input.bulge ? supportsArc(outline, start, end, input.bulge, input.thicknessMm) : supportsStrip(outline, start, end, input.thicknessMm))) {
+  if (!outline.length || !supportsStrip(outline, start, end, input.thicknessMm)) {
     return { ok: false, reason: `The full wall width must be over footing ${footing.id} along its length. Check its ends, alignment and the footing outline.` };
   }
   const h = heightOver(input, topMm, units);
   if (!h.ok) return h;
-  const mode = input.mode ?? (input.bulge ? "fixed" : "associative");
+  const mode = input.mode ?? "associative";
   const kind = input.kind ?? "stem";
   const command: Record<string, unknown> = {
     type: "create_element",
@@ -316,7 +293,7 @@ function wallCommand(elements: Elements, footing: BimElement, input: StemWallInp
  * Plan one structural wall or stem wall over a footing. The wall runs along the footing's long axis (or between the two
  * points given), its base at the footing's top, its thickness and height as given. Nothing is written to the footing.
  */
-export function planStemWall(elements: Elements, input: StemWallInput, units: UnitSystem = "metric"): Plan<{ readonly wallId: string; readonly command: Record<string, unknown>; /** A curved wall is drawn straight between its ends, then bent by this. */ readonly bend?: Record<string, unknown>; readonly heightMm: number }> {
+export function planStemWall(elements: Elements, input: StemWallInput, units: UnitSystem = "metric"): Plan<{ readonly wallId: string; readonly command: Record<string, unknown>; readonly heightMm: number }> {
   const bad = checkSizes(input, units);
   if (bad) return { ok: false, reason: bad };
   const footing = elements[input.footingId];
@@ -328,9 +305,7 @@ export function planStemWall(elements: Elements, input: StemWallInput, units: Un
   const made = wallCommand(elements, footing, input, line.start, line.end, line.alignment, units);
   if (!made.ok) return made;
   const size = made.command.size as { heightMm: number };
-  const level = elements[footing.kind === "component" && footing.placement?.kind === "point" ? footing.placement.levelId : ""], top = footingTopMm(elements, footing);
-  const bend = input.bulge && level?.kind === "level" && top !== null ? { type: "set_element_placement", elementId: input.wallId, placement: { kind: "path", levelId: level.id, start: line.start, segments: [{ kind: "arc", to: line.end, bulge: input.bulge }], offsetMm: r1(top - level.elevationMm), lateral: "center" } } : null;
-  return { ok: true, wallId: input.wallId, command: made.command, ...(bend ? { bend } : {}), heightMm: size.heightMm };
+  return { ok: true, wallId: input.wallId, command: made.command, heightMm: size.heightMm };
 }
 
 export interface PerimeterInput extends Omit<StemWallInput, "wallId" | "footingId" | "from" | "to" | "alignment"> {
@@ -440,10 +415,9 @@ export interface SupportStatus {
 const BASE_TOLERANCE_MM = 1;
 
 function wallBaseMm(elements: Elements, wall: BimElement): number | null {
-  const place = wall.kind === "wall" ? wall.placement : undefined;
-  if (!place || (place.kind !== "line" && place.kind !== "path")) return null;
-  const level = elements[place.levelId];
-  return level?.kind === "level" ? level.elevationMm + (place.kind === "line" ? place.startOffsetMm : place.offsetMm) : null;
+  if (wall.kind !== "wall" || wall.placement?.kind !== "line") return null;
+  const level = elements[wall.placement.levelId];
+  return level?.kind === "level" ? level.elevationMm + wall.placement.startOffsetMm : null;
 }
 
 function valueOf(el: BimElement, key: string): unknown {
@@ -479,11 +453,10 @@ export function wallSupportStatus(elements: Elements, wall: BimElement, units: U
   const bound = wall.placement?.kind === "line" ? wall.placement.baseSurface : undefined;
   const result = (state: SupportState, message: string): SupportStatus => ({ state, footingId: id, mode, message, wallBaseMm: base, footingTopMm: top });
   if (top === null || base === null) return result("incompatible", `${label}'s footing ${id} or level can't be read, so the base can't be checked.`);
-  const run = runOf(wall);
-  if (!outline.length || !run) return result("incompatible", `${label} or footing ${id} has no usable outline. Verify its geometry.`);
+  if (!outline.length || wall.placement?.kind !== "line") return result("incompatible", `${label} or footing ${id} has no usable outline. Verify its geometry.`);
   if (mode === "fixed" && bound) return result("stale", `${label} is marked fixed but follows a surface. Set its support again.`);
   if (mode === "associative" && (bound?.elementId !== id || bound.to !== "floor" || bound.face !== "top")) return result("stale", `${label} is marked associative on footing ${id}, but its base isn't bound to that footing's top any more. Re-associate it, or mark it fixed.`);
-  const endBase = base + (wall.placement?.kind === "line" ? wall.placement.endOffsetMm - wall.placement.startOffsetMm : 0);
+  const endBase = base + (wall.placement.endOffsetMm - wall.placement.startOffsetMm);
   const worst = Math.abs(base - top) >= Math.abs(endBase - top) ? base : endBase;
   if (Math.abs(worst - top) > BASE_TOLERANCE_MM) {
     const by = worst - top;
@@ -492,7 +465,7 @@ export function wallSupportStatus(elements: Elements, wall: BimElement, units: U
       ? `${label} is fixed with its base ${gap} ${by > 0 ? "above" : "below"} the top of footing ${id}. Re-seat it on the footing, or leave it if that is intended.`
       : `${label}'s base is ${gap} ${by > 0 ? "above" : "below"} the top of footing ${id}; it should follow the footing. Re-associate it.`);
   }
-  if (!(run.bulge ? supportsArc(outline, run.start, run.end, run.bulge, wall.thickness) : supportsStrip(outline, run.start, run.end, wall.thickness))) {
+  if (!supportsStrip(outline, wall.placement.start, wall.placement.end, wall.thickness)) {
     return result("off_footing", `${label} runs past footing ${id}. Check both ends and the full width of the wall.`);
   }
   return result("ok", "");

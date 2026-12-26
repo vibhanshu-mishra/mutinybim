@@ -35,8 +35,6 @@ export interface StemWallSpec {
   /** The wall's two ends when it covers only part of the footing; both must lie over it. Absent: the whole footing. */
   readonly from?: PlanPoint;
   readonly to?: PlanPoint;
-  /** With `from` and `to`: a circular arc between them, as the tangent of a quarter of its angle, positive turning left (0.4142 is a quarter circle). A curved wall keeps its own base elevation. */
-  readonly bulge?: number;
   /** `true` (default): the base follows the footing's top. `false`: the wall keeps its own elevation, with the footing recorded. */
   readonly associative?: boolean;
   /** A structural concrete wall (`struct.wall`) instead of a stem wall (`struct.stem_wall`, the default). */
@@ -50,7 +48,7 @@ export interface StemWallSpec {
   readonly id?: string;
 }
 
-export interface StemWallRunSpec extends Omit<StemWallSpec, "footing" | "from" | "to" | "bulge" | "align"> {
+export interface StemWallRunSpec extends Omit<StemWallSpec, "footing" | "from" | "to" | "align"> {
   /** The footings in order around the run; neighbours meet at a corner. */
   readonly footings: readonly string[];
   /** Join the last footing back to the first. */
@@ -126,8 +124,7 @@ function inputOf(spec: StemWallSpec | StemWallRunSpec, wallId: string, footingId
     ...(offset !== undefined ? { offsetMm: offset } : {}),
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
-    ...("bulge" in spec && spec.bulge !== undefined ? { bulge: spec.bulge } : {}),
-    mode: spec.associative === false || ("bulge" in spec && spec.bulge !== undefined && spec.associative === undefined) ? "fixed" : "associative",
+    mode: spec.associative === false ? "fixed" : "associative",
     ...(spec.kind ? { kind: spec.kind } : {}),
     ...(spec.mark !== undefined ? { mark: spec.mark } : {}),
     ...(fc !== undefined ? { fcPsi: fc } : {}),
@@ -145,7 +142,6 @@ export function stemWall(ctx: ScriptContext, spec: StemWallSpec): string {
   const plan = planStemWall(elements, inputOf(spec, wallId, spec.footing, fail), onWorkingIfAny(ctx, unitSystemOf));
   if (!plan.ok) return fail(plan.reason);
   ctx.edit(plan.command as Command);
-  if (plan.bend) ctx.edit(plan.bend as Command);
   return plan.wallId;
 }
 

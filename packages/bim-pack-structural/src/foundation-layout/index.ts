@@ -5,4 +5,4 @@ export * from "./foundation-from-model";
 export * from "./foundation-lint";
 export * from "./foundation-loads";
 export type { WallArc } from "./strip-shapes";
-export { FOUNDATION_PART_KEY, FOUNDATION_WITH_KEY, linkedIds } from "./footing-links";
+export { FOUNDATION_FOR_KEY, FOUNDATION_PART_KEY, FOUNDATION_WITH_KEY, linkedIds } from "./footing-links";

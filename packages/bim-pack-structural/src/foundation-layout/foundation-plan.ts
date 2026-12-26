@@ -459,3 +459,19 @@ export function planFoundation(input: FoundationPlanInputs): FoundationPlan {
     concreteMm3: { ...mm3, total: mm3.strips + mm3.legs + mm3.stems + mm3.pads + mm3.pedestals },
   };
 }
+
+/** A planned footing's outline as an element keeps it: corners about its own point, before its turn, and the size they span. */
+export function footingInItsFrame(f: { readonly at: Vec2; readonly rotationDeg: number; readonly outline: readonly Vec2[]; readonly corners?: readonly OutlineCorner[] }): { readonly corners: readonly OutlineCorner[]; readonly widthMm: number; readonly depthMm: number } {
+  const r = (-f.rotationDeg * Math.PI) / 180;
+  const corners = (f.corners ?? f.outline).map((q: OutlineCorner): OutlineCorner => { const [x, y] = [q.x - f.at.x, q.y - f.at.y]; return { x: tidy(x * Math.cos(r) - y * Math.sin(r)), y: tidy(x * Math.sin(r) + y * Math.cos(r)), ...(q.bulge ? { bulge: q.bulge } : {}) }; });
+  const chords = outlineChords(corners), span = (v: readonly number[]) => Math.max(...v) - Math.min(...v);
+  return { corners, widthMm: span(chords.map((c) => c.x)), depthMm: span(chords.map((c) => c.y)) };
+}
+
+/** The straight pieces a stem wall is drawn in: one, or along a curve as many as keep each within 6 mm of it. Walls here are drawn straight. */
+export function stemPieces(s: PlannedStem): readonly (readonly [Vec2, Vec2])[] {
+  const { arc } = s;
+  if (!arc) return [[s.start, s.end]];
+  const n = Math.max(2, Math.ceil(Math.abs(arc.sweep) / (2 * Math.acos(1 - 6 / arc.radiusMm)))), at = (i: number) => (i === 0 ? s.start : i === n ? s.end : arcPoint(arc, i / n));
+  return Array.from({ length: n }, (_, i) => [at(i), at(i + 1)] as const);
+}

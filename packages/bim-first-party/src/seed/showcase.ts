@@ -227,7 +227,7 @@ import { showcaseFloorFraming, showcaseFloorFramingSheet } from "./showcase-floo
 import { showcaseRoofFraming, showcaseRoofFramingSheet } from "./showcase-roof-framing";
 import { showcaseGravityTransfer, showcaseGravityTransferSheet } from "./showcase-gravity-transfer";
 import { showcaseLateral, showcaseLateralSheet } from "./showcase-lateral";
-import { showcaseFoundationLayout, showcaseFoundationLayoutSheet } from "./showcase-foundation-layout";
+import { showcaseFoundationChecks, showcaseFoundationLayout, showcaseFoundationLayoutSheet } from "./showcase-foundation-layout";
 import { showcaseMasonry, showcaseMasonrySheet } from "./showcase-masonry";
 import { showcaseSteelFraming, showcaseSteelFramingSheet } from "./showcase-steel-framing";
 import { showcaseResidentialChoices, showcaseResidentialConnectors, showcaseResidentialDesign, showcaseResidentialDesignSheets } from "./showcase-residential-design";
@@ -8602,8 +8602,9 @@ function buildShowcase(modelId: string): ModelState {
   // S-616: a small garage in reinforced concrete masonry on strip footings, checked to TMS 402-16 from stated synthetic loads.
   m = runCmds(m, showcaseMasonry());
   m = runCmds(m, showcaseMasonrySheet());
-  // S-617: a house's footings, stem walls, pads and pedestals laid out under the walls and posts named as bearing.
+  // S-624: a house's footings, stem walls, pads and pedestals laid out and checked under the walls and posts named as bearing.
   m = runCmds(m, showcaseFoundationLayout());
+  m = runCmds(m, showcaseFoundationChecks(m));
   m = runCmds(m, showcaseFoundationLayoutSheet());
   // A-202: partitions whose tops stop short of the slab or flat roof over them (wall-top-structure-gap).
   m = runCmds(m, showcaseWallHeadGap());

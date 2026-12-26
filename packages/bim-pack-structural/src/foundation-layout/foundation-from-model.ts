@@ -8,7 +8,7 @@ import { masonryWallIndex } from "../masonry/masonry-wall-settings";
 import { isStructuralWall, isWallFooting } from "../stem-walls";
 import { gravityTransferOf } from "../gravity-transfer";
 import type { FoundationCheck } from "./foundation-checks";
-import { FOUNDATION_PART_KEY, FOUNDATION_WITH_KEY, foundationPart, linkedIds } from "./footing-links";
+import { FOUNDATION_FOR_KEY, FOUNDATION_PART_KEY, FOUNDATION_WITH_KEY, foundationPart, linkedIds } from "./footing-links";
 import { arcPoint, sharedArea } from "./strip-shapes";
 import type { FoundationColumn, FoundationFinding, FoundationPlan, FoundationWall } from "./foundation-plan";
 
@@ -18,8 +18,6 @@ const storedCheckSchema: z.ZodType<StoredFoundationCheck> = z.looseObject({ stat
 
 type Elements = Readonly<Record<string, BimElement>>;
 
-/** On a footing or pedestal laid out for a wall or column: that element's id. */
-export const FOUNDATION_FOR_KEY = "struct.foundation_for";
 /** The other columns of a combined pad, `{ ids }`. */
 export const FOUNDATION_ALSO_KEY = "struct.foundation_for_also";
 /** What the strength check that laid it found, and what it was found from. */
@@ -145,7 +143,8 @@ export function foundationBasis(model: Pick<ModelState, "elements">, el: BimElem
 }
 /** What to keep on a laid footing: the result, and what it was found from. */
 export function foundationCheckValues(model: Pick<ModelState, "elements">, el: BimElement, check: FoundationCheck, transferId: string | null): Readonly<Record<string, string | number | null>> {
-  const worst = check.items.reduce<FoundationCheck["items"][number] | null>((n, i) => (i.ratio !== null && i.ratio > (n?.ratio ?? -1) ? i : n), null);
+  // The fixed minimums (thickness, least steel, spacing) are met or not; what governs is the load's own check.
+  const worst = check.items.filter((i) => !/thickness|min_depth|steel|spacing|dowels/.test(i.key) || i.status === "over").reduce<FoundationCheck["items"][number] | null>((n, i) => (i.ratio !== null && i.ratio > (n?.ratio ?? -1) ? i : n), null);
   const signature = transferId ? transferSignature(model.elements, transferId) : null;
   return {
     [FOUNDATION_CHECK_KEY]: JSON.stringify({ status: check.status, basis: foundationBasis(model, el), ...(transferId && signature ? { transfer: { id: transferId, signature } } : {}) }),

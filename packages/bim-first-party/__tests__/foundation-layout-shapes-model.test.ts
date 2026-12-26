@@ -76,8 +76,10 @@ describe("shaped footings in the model", () => {
     const measured = feet.reduce((n, id) => n + (footingVolumeMm3(model.elements, model.elements[id]!, statedFootingThicknessMm(model.elements, model.elements[id]!)) ?? NaN), 0);
     expect(measured / (laid.concreteMm3.strips + laid.concreteMm3.pads + laid.concreteMm3.legs)).toBeCloseTo(1, 5);
     expect(laid.legs.map((l) => l.kind)).toContain("leg");
-    for (const id of Object.values(laid.made.stems)) expect(wallSupportStatus(model.elements, model.elements[id]!, "imperial")).toMatchObject({ state: "ok" });
-    expect(model.elements[laid.made.stems[h.bay]!]).toMatchObject({ kind: "wall", placement: { kind: "path" } });
+    const curved = laid.made.curvedStems[h.bay]!, piece = (id: string) => { const e = model.elements[id]!; return e.kind === "wall" ? Math.hypot(e.end.x - e.start.x, e.end.y - e.start.y) : NaN; };
+    // A 10 ft quarter circle is 15.71 ft long: the straight pieces that stand in for it add up to it within a quarter percent.
+    expect(curved.reduce((n, id) => n + piece(id), 0) / FT / (5 * Math.PI)).toBeCloseTo(1, 2);
+    for (const id of [...Object.values(laid.made.stems), ...curved]) expect(wallSupportStatus(model.elements, model.elements[id]!, "imperial")).toMatchObject({ state: "ok" });
     expect(rules(model)).toEqual([]);
   });
 
