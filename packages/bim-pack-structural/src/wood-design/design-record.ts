@@ -309,9 +309,10 @@ export function roofMemberGeometryOf(elements: Elements, framing: BimElement, me
   if (read.system === "trusses") return { refused: `Roof ${read.roofId ?? ""} is framed with manufactured trusses: they are designed by their supplier, and not here.` };
   const m = read.members.find((x) => x.key === memberKey);
   if (!m) return { refused: `Roof framing ${framing.id} has no member ${memberKey} now.` };
-  if (m.role === "hip_rafter" || m.role === "jack_rafter") return { refused: `${memberKey} is a ${m.role.replace("_", " ")}: hips and jacks are not designed here (a hip carries the jacks' point loads on a skew).` };
+  if (m.role === "hip_rafter" || m.role === "jack_rafter" || m.role === "valley_rafter" || m.role === "purlin") return { refused: `${memberKey} is a ${m.role.replace("_", " ")}: its load comes from the members on it, so it is not designed here from a stated line load. Carry the roof with structural.gravityTransfer and design it with structural.designPathMember.` };
+  if (m.role === "rafter_tie") return { refused: `${memberKey} is a rafter tie: structural.designRafterTies gives its force.` };
   if (!(ROOF_DESIGN_ROLES as readonly string[]).includes(m.role)) return { refused: `${memberKey} is a ${m.role.replace("_", " ")}: only rafters, tail rafters, trimmers, headers and ridge beam pieces are designed here.` };
-  if (m.bearsOn?.some((on) => /^RG\d/.test(on))) return { refused: `${memberKey} leans on a ridge board: its thrust needs rafter ties or ceiling joists, which are not framed, so it is not designed here. Make the ridge a beam to design the rafters as beams.` };
+  if (m.bearsOn?.some((on) => /^RG\d/.test(on))) return { refused: `${memberKey} leans on a ridge board: it pushes out on its wall, which rafter ties must hold (structural.designRafterTies), so it is not a beam on two supports. Make the ridge a beam to design the rafters as beams.` };
   if (m.bearsOn?.includes("nothing") || m.bearsOn?.includes("apex")) return { refused: `${memberKey} has an end on nothing that carries it.` };
   if ((m.supportCount ?? 2) > 2) return { refused: `${memberKey} runs over ${m.supportCount} supports: continuous members are not designed here. Cut it over the interior support, or design it by hand.` };
   if (m.spanMm === undefined || !(m.spanMm > 0)) return { refused: `${memberKey} has no span between bearings.` };

@@ -229,6 +229,7 @@ import { showcaseGravityTransfer, showcaseGravityTransferSheet } from "./showcas
 import { showcaseLateral, showcaseLateralSheet } from "./showcase-lateral";
 import { showcaseResidentialChoices, showcaseResidentialConnectors, showcaseResidentialDesign, showcaseResidentialDesignSheets } from "./showcase-residential-design";
 import { showcaseConcealedSpaces } from "./showcase-concealed-spaces";
+import { showcaseHouseSetup, showcaseHouseSetupFraming, showcaseHouseSetupSheet } from "./showcase-house-setup";
 import { showcaseLoadPath, showcaseLoadPathSheet } from "./showcase-load-path";
 import { showcasePortalFrames } from "./showcase-portal-frames";
 import { HOUSE_IDS, showcaseHouse, showcaseHouseChoices, showcaseHouseConnectors, showcaseHouseSheets } from "./showcase-residential-house";
@@ -8610,6 +8611,10 @@ function buildShowcase(modelId: string): ModelState {
   // S-624: supplier trusses to footings, and members designed under what reaches them.
   m = runCmds(m, showcaseLoadPath());
   m = runCmds(m, showcaseLoadPathSheet(m));
+  // S-625: a house with crossing gables and a tied garage, framed as the whole-house setup proposes.
+  m = runCmds(m, showcaseHouseSetup());
+  m = runCmds(m, showcaseHouseSetupFraming(m));
+  m = runCmds(m, showcaseHouseSetupSheet(m));
   // A-202: partitions whose tops stop short of the slab or flat roof over them (wall-top-structure-gap).
   m = runCmds(m, showcaseWallHeadGap());
   // A-203: a ceiling out through a roof, a truss through brick and one through a roof, each beside a clear one.

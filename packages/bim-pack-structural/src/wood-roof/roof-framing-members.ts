@@ -971,7 +971,7 @@ export function roofSchedule(members: readonly RoofMember[]): RoofScheduleRow[] 
     const row = map.get(k);
     map.set(k, { role: m.role, size: m.size, count: (row?.count ?? 0) + 1, totalLengthMm: r1((row?.totalLengthMm ?? 0) + m.lengthMm) });
   }
-  const order: RoofRole[] = ["rafter", "jack_rafter", "tail_rafter", "trimmer", "header", "hip_rafter", "ridge_board", "ridge_beam", "post", "blocking"];
+  const order: RoofRole[] = ["rafter", "jack_rafter", "tail_rafter", "trimmer", "header", "hip_rafter", "valley_rafter", "valley_plate", "ridge_board", "ridge_beam", "purlin", "rafter_tie", "collar_tie", "post", "blocking"];
   return [...map.values()].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || (a.size < b.size ? -1 : 1));
 }
 

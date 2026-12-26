@@ -111,7 +111,10 @@ const MAX_INTERIOR = 24;
 
 const levelMm = (elements: Elements, el: BimElement): number => levelOf(elements, el)?.elevationMm ?? 0;
 const levelIdOf = (elements: Elements, el: BimElement): string | null => levelOf(elements, el)?.id ?? null;
-const nameOf = (el: BimElement | undefined, id: string): string => (el as { readonly name?: unknown } | undefined)?.name as string || id;
+const nameOf = (el: BimElement | undefined, id: string): string => {
+  const { mark, name } = { ...(el as { readonly mark?: unknown; readonly name?: unknown } | undefined) };
+  return [mark, name].find((x): x is string => typeof x === "string" && x.length > 0) ?? id;
+};
 const drop = (values: Record<string, string | number | null>): Record<string, string | number> => Object.fromEntries(Object.entries(values).filter((e): e is [string, string | number] => e[1] !== null));
 
 function nonWood(el: BimElement): string | null {
@@ -434,7 +437,7 @@ function roofItem(elements: Elements, group: readonly RoofShape[], stock: HouseR
   const because: string[] = [];
   if (best.joined.length) because.push(`${nameOf(best.main, best.main.id)} and ${best.joined.map((id) => nameOf(elements[id], id)).join(", ")} cross, so they are framed together: ${best.valley === "rafters" ? "valley rafters carry the jacks of both" : "the lower roof is built over the main one on plates along the valleys"}.`);
   if (best.valley === "overbuilt" && stock.valleySize) because.push("Valley rafters were tried first and are not complete here.");
-  because.push(used.length ? `Rafters sit on ${used.length} of the ${walls.length} walls under the roof.` : "No wall's top meets the rafters: check the roof's height against the walls.");
+  because.push(used.length ? `Rafters sit on ${used.length} walls: ${used.map((id) => nameOf(elements[id], id)).join(", ")}.` : "No wall's top meets the rafters: check the roof's height against the walls.");
   if (stock.ridge === "beam") because.push(...(best.posts.length ? best.posts : ["A ridge beam needs posts: state their size and the longest spacing."]));
   else because.push("The ridge is a board and carries nothing: the rafters push out on the walls, which ties must hold.");
   return { ...base, key: base.key, elementIds: [best.main.id, ...best.joined], action: best.read.complete ? "frame" : "manual", because, findings: findingsOf(best.read), supports: used, members: best.read.members.length, values: best.values };

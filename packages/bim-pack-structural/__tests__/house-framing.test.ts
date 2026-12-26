@@ -43,7 +43,7 @@ const WALLS = { studSize: "2x6", studSpacing: inch(16), topPlates: 2, headerSize
 const GIRDER = { size: "3-2x10", postSize: "4x4", maxPostSpacing: ft(8), postBaseBelowJoists: inch(119.25) } as const;
 
 /** The box: walls named w<side><storey>, the long wall `mid`, a short one `closet`, and the second floor `FL`. */
-const box = async (middle: boolean): Promise<ModelState> => (await run(empty(), (ctx) => {
+const box = async (middle: boolean, unitSystem: "imperial" | "metric" = "imperial"): Promise<ModelState> => (await run(empty(unitSystem), (ctx) => {
   building.level(ctx, { id: "L1", name: "Level 1", elevation: ft(0) });
   building.level(ctx, { id: "L2", name: "Level 2", elevation: ft(10) });
   const w = (id: string, level: string, from: [number, number], to: [number, number], height: number) => building.wall(ctx, { id, level, from: { x: inch(from[0]), y: inch(from[1]) }, to: { x: inch(to[0]), y: inch(to[1]) }, thickness: inch(5.5), height: inch(height) });
@@ -76,6 +76,17 @@ it("runs the joists the short way, on the middle wall and not on the closet's", 
   const unsaid = await propose(await box(true), { floors: FLOORS, walls: { ...WALLS, others: undefined } });
   expect(of(unsaid.items, "wall:closet-1")).toMatchObject({ action: "manual" });
   expect(of(unsaid.items, "wall:closet-1").because[0]).toMatch(/not framed until then/);
+});
+
+it("frames a metric model the same, and speaks in its units", async () => {
+  const metric = { ...FLOORS, spacing: units.mm(400), maxSpan: units.m(3.7) };
+  const { items, model } = await propose(await box(true, "metric"), { floors: metric, walls: { ...WALLS, studSpacing: units.mm(400) } }, true);
+  expect(of(items, "floor:FL").action).toBe("frame");
+  expect(of(items, "floor:FL").because.join(" ")).toMatch(/3[ ,]?700 mm|3\.7\d* m/);
+  expect(items.flatMap((i) => i.because).join(" ")).not.toMatch(/\d'-\d/);
+  expect(floorFramingOf(model.elements, Object.values(model.elements).find(isFloorFraming)!, "metric")!.complete).toBe(true);
+  // 3.5 m is under the 3.588 m the middle wall leaves: no way to frame it.
+  expect(of((await propose(await box(true, "metric"), { floors: { ...metric, maxSpan: units.m(3.5) } })).items, "floor:FL").action).toBe("manual");
 });
 
 it("keeps what is framed, changed by hand or not, and proposes it no more", async () => {
