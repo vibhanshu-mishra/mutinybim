@@ -6,18 +6,19 @@
  * the engineer says, and what is reported when something is missing.
  */
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
-import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, KINDS_ADDON_OWNED_FEATURE, PARTS_PACK_VALUES_FEATURE, withUpgradePolicy, type BimElement, type ModelState, type Revision } from "@permitzip/bim-kernel";
+import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, GRAPH_DETERMINATIONS_FEATURE, KINDS_ADDON_OWNED_FEATURE, PARTS_PACK_VALUES_FEATURE, withUpgradePolicy, type BimElement, type ModelState, type Revision } from "@permitzip/bim-kernel";
 import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
 import {
-  LUMBER_ORDER_BLOCK_DEPENDENCY, LUMBER_ORDER_RULE_ID, lumberOrderOf, lumberOrders, lumberOrderSheet, lumberOrderValues, readLumberOrderSettings, wallFramingOf,
+  isRoofFraming, LUMBER_ORDER_BLOCK_DEPENDENCY, LUMBER_ORDER_RULE_ID, lumberOrderOf, lumberOrders, lumberOrderSheet, lumberOrderValues, readLumberOrderSettings, roofFramingOf, wallFramingOf,
   type LumberOrderInput, type LumberOrderRead,
 } from "@permitzip/bim-pack-structural";
 import { building, defineScript, runScript, sliceModel, structural, units, type ScriptContext } from "@permitzip/bim-script";
 import example from "../../bim-script/examples/lumber-order";
+import roofExample from "../../bim-script/examples/wood-roof-framing";
 
 installFirstPartyAddOns();
 const { ft, in: inch } = units;
-const FEATURES = [ELEMENTS_CREATE_FEATURE, ELEMENTS_CORE_FEATURE, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE, KINDS_ADDON_OWNED_FEATURE, "kinds:addon_shapes", "parts:unit_codes", "parts:long_text_values"];
+const FEATURES = [GRAPH_DETERMINATIONS_FEATURE, ELEMENTS_CREATE_FEATURE, ELEMENTS_CORE_FEATURE, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE, KINDS_ADDON_OWNED_FEATURE, "kinds:addon_shapes", "parts:unit_codes", "parts:long_text_values"];
 async function runOn(model: ModelState, script: ReturnType<typeof defineScript>): Promise<ModelState> {
   const slice = sliceModel(model, script.manifest.reads, [], FEATURES);
   const output = await withUpgradePolicy(() => true, () => runScript(script, { slice, values: {}, scriptHash: "sha256:lumber-order" }));
@@ -128,19 +129,39 @@ describe("lumber order", () => {
     const wall = Object.values(room.elements).find((e) => e.kind === "wall")!.id;
     await expect(run(room, (ctx) => { structural.lumberOrder(ctx, { ...stated(), sets: [wall] }); })).rejects.toThrow(/is not a wood wall, floor or roof framing set/);
   });
-  it("orders floor and roof framing too, and leaves trusses to their maker", async () => {
+  /** One floor on two walls, framed as given, and an order for it. */
+  const floorOrder = async (joist: Partial<Parameters<typeof structural.frameFloor>[1]>): Promise<LumberOrderRead> => {
     const m = await run(empty, (ctx) => {
       const l1 = building.level(ctx, { name: "L1", elevation: ft(0) });
       const l2 = building.level(ctx, { name: "L2", elevation: ft(10) });
       const walls = [0, 12].map((y) => building.wall(ctx, { level: l1, from: { x: ft(0), y: ft(y) }, to: { x: ft(16), y: ft(y) }, thickness: inch(5.5), height: inch(110) }));
       const floor = building.floor(ctx, { level: l2, thickness: inch(0.75), points: [{ x: ft(0), y: ft(0) }, { x: ft(16), y: ft(0) }, { x: ft(16), y: ft(12) }, { x: ft(0), y: ft(12) }] });
-      const set = structural.frameFloor(ctx, { floor, joistSize: "2x10", spacing: inch(16), direction: 90, supports: walls });
+      const set = structural.frameFloor(ctx, { floor, spacing: inch(16), direction: 90, supports: walls, ...joist });
       structural.lumberOrder(ctx, { sets: [set], kerfIn: 0.125, materials: [{ id: "joists", sizes: ["2x10"], species: "SPF", grade: "No. 2", stockIn: [144, 192], source: "Test list" }] });
     });
-    const r = lumberOrderOf(m.elements, lumberOrders(m.elements)[0]!)!;
+    return lumberOrderOf(m.elements, lumberOrders(m.elements)[0]!)!;
+  };
+  it("orders floor framing", async () => {
+    const r = await floorOrder({ joistSize: "2x10" });
     expect(r.groups).toHaveLength(1);
     expect(r.count.leftOut).toBe(0);
     expect(r.groups[0]!.pieces.filter((p) => p.role === "joist").length).toBeGreaterThan(10);
+  });
+  it("leaves engineered joists to their maker", async () => {
+    const r = await floorOrder({ joistProduct: { kind: "lvl", label: "1.75x9.25 SAMPLE", manufacturer: "SAMPLE", width: inch(1.75), depth: inch(9.25) }, rimSize: "2x10" });
+    expect(r.leftOut.length).toBeGreaterThan(10);
+    expect(r.leftOut.every((l) => l.why === "not_sawn" && l.piece.role !== "rim")).toBe(true);
+    expect(r.findings.map((f) => f.code)).toContain("not-sawn");
+  });
+  it("orders rafters at their longest length", async () => {
+    const roof = await runOn(empty, roofExample);
+    const set = Object.values(roof.elements).find(isRoofFraming)!;
+    const m = await run(roof, (ctx) => { structural.lumberOrder(ctx, { sets: [set.id], kerfIn: 0.125, materials: [{ id: "roof", sizes: ["2x8", "2x12", "6x6"], species: "SPF", grade: "No. 2", stockIn: [96, 144, 192, 240, 480], source: "Test list" }] }); });
+    const r = lumberOrderOf(m.elements, lumberOrders(m.elements)[0]!)!;
+    const members = roofFramingOf(roof.elements, set)!.members;
+    expect(r.count).toMatchObject({ framing: members.length, whole: members.length, leftOut: 0 });
+    const longest = (role: string, of: readonly { role: string; lengthMm: number }[]) => Math.max(...of.filter((x) => x.role === role).map((x) => x.lengthMm));
+    expect(Math.abs(longest("rafter", r.groups.flatMap((g) => g.pieces)) - longest("rafter", members))).toBeLessThan(1);
   });
   it("prints the order, and redraws when the framing changes", () => {
     const s = lumberOrderSheet(room, { subjectId: order } as never);
