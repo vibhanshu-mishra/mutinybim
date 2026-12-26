@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { elementKeys, fineLengthText, levelOf, lengthText, unitSystemOf, type ClassPlanGraphicsRow, type ClassSolidPart, type ClassSolidsRow, type ModelState, type PlanGraphic, type Vec2 } from "@permitzip/bim-kernel";
+import { fineLengthText, levelOf, lengthText, unitSystemOf, type ClassPlanGraphicsRow, type ClassSolidPart, type ClassSolidsRow, type ModelState, type PlanGraphic, type Vec2 } from "@permitzip/bim-kernel";
 import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import type { BlockDependencyDef, PlayValuesRow } from "@permitzip/bim-pack/runtime";
 import { printableCalcText as print } from "../calc-words";
@@ -33,9 +33,9 @@ export const FOUNDATION_DEPTH_PLAY_VALUES: PlayValuesRow = {
   forClass: {
     classId: FOUNDATION_DEPTH_CLASS, keys: [FOUNDATION_BOLTS_DRAWN_KEY],
     read(el, elements): Record<string, string> {
-      // The walls, framing and records it reads can be added later, so it is read again after any edit.
-      elementKeys(elements);
-      const read = foundationDepthOf(elements, el);
+      // The walls, framing and records it reads can be added later, so it is read again after any edit. Listing the keys
+      // asks for that. `elementKeys` may not: it answers from an index another record's reading has built.
+      const read = Object.keys(elements).length ? foundationDepthOf(elements, el) : null;
       const at = read ? boltsOf(read) : [];
       return at.length ? { [FOUNDATION_BOLTS_DRAWN_KEY]: JSON.stringify(at) } : {};
     },
