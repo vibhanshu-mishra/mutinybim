@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { BimElement } from "@permitzip/bim-kernel";
 import {
-  CFS_WALL_CATEGORY, CFS_WALL_CLASS, cfsCutList, cfsMemberSchema, cfsScrewSchema, cfsSelectSchema, cfsTakeoff, cfsWallFramingIndex, cfsWallOf, cfsWallValues, checkCfsMember, checkCfsScrews, isCfsWall, otherWallMaterial, readCfsWallSettings, selectCfsSection,
-  CFS_ROLL_FORMERS, cfsFasteners, cfsGenericSections, cfsPrescriptiveSchema, cfsPunchouts, cfsStrapWallSchema, cfsWallOptions, checkCfsPrescriptive, checkCfsStrapWall, rollFormerRecord,
+  CFS_WALL_CATEGORY, CFS_WALL_CLASS, cfsWallCutList, cfsMemberSchema, cfsScrewSchema, cfsSelectSchema, cfsTakeoff, cfsWallFramingIndex, cfsWallOf, cfsWallValues, checkCfsMember, checkCfsScrews, isCfsWall, otherWallMaterial, readCfsWallSettings, selectCfsSection,
+  CFS_ROLL_FORMERS, sectionFor, type CfsProduct, cfsFasteners, cfsGenericSections, cfsPrescriptiveSchema, cfsPunchouts, cfsStrapWallSchema, cfsWallOptions, checkCfsPrescriptive, checkCfsStrapWall, rollFormerRecord,
+  cfsBuiltUpColumnSchema, cfsHeaderSchema, cfsShearWallSchema, cfsSpansSchema, cfsTrackSchema, cfsUpliftSchema, checkBuiltUpColumn, checkCfsHeader, checkCfsShearWall, checkCfsSpans, checkCfsTrack, checkCfsUplift,
+  type CfsBuiltUpColumn, type CfsBuiltUpColumnInput, type CfsHeader, type CfsHeaderInput, type CfsPanel, type CfsShearWallInput, type CfsShearWallResult, type CfsSpansInput, type CfsSpansResult, type CfsTrackInput, type CfsTrackResult, type CfsUplift, type CfsUpliftInput,
   type CfsFastenerRow, type CfsOpenItem, type CfsPrescriptive, type CfsPrescriptiveInput, type CfsPunchoutPreset, type CfsRollFormer, type CfsRollFormerRow, type CfsScrewResult, type CfsStrapWallInput, type CfsStrapWallResult, type CfsWallOption, type CfsWallOptionInput,
   type CfsCandidate, type CfsCheck, type CfsMemberInput, type CfsScrewInput, type CfsSelectInput, type CfsServicePassage, type CfsWallSettingsInput,
 } from "@permitzip/bim-pack-structural";
@@ -13,7 +15,8 @@ import { assertKnownOptions, knownOptionKeys } from "./option-keys";
 /**
  * structural.steelWall / steelWallOf / steelWalls / steelWallOptions /
  * acceptSteelWall / steelMember / steelSections / steelScrews / steelStrapWall /
- * steelPrescriptive / steelProfiles / steelRollFormers / steelPunchouts:
+ * steelSpans / steelBuiltUpColumn / steelHeader / steelTrack / steelUplift /
+ * steelShearWall / steelPrescriptive / steelProfiles / steelRollFormers / steelPunchouts:
  * cold-formed steel framing.
  *
  * A set frames one wall with the sections, spacing and classification the
@@ -41,6 +44,8 @@ export interface SteelWallInfo {
   readonly design: readonly { readonly target: string; readonly designation: string; readonly status: "ok" | "over" | "not_checked"; readonly worst: number | null; readonly why: string; readonly unbracedMm: number | null; readonly checks: readonly CfsCheck[] }[];
   /** What the member checks can't settle, and where each is settled. */
   readonly separate: readonly CfsOpenItem[];
+  /** The bracing panels stated in systems, with their load and result. */
+  readonly panels: readonly CfsPanel[];
   /** What an acceptance now would leave open. */
   readonly unresolved: readonly string[];
   /** The recorded acceptance, and its reason for going ahead with something open. */
@@ -53,7 +58,7 @@ export interface SteelWallInfo {
   readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string }[];
 }
 
-const SPEC = knownOptionKeys<SteelWallSpec>({ wallId: true, layout: true, design: true, products: true, rollFormer: true, fasteners: true, id: true });
+const SPEC = knownOptionKeys<SteelWallSpec>({ wallId: true, layout: true, design: true, products: true, rollFormer: true, fasteners: true, systems: true, id: true });
 const fail = (call: string, message: string): never => { throw new ScriptRunError(`${call}: ${message}`); };
 
 function setElement(ctx: ScriptContext, call: string, id: string): BimElement {
@@ -66,11 +71,11 @@ function info(ctx: ScriptContext, call: string, el: BimElement): SteelWallInfo {
   const screws = cfsFasteners(r);
   const by = new Map(r.coverage.map((c) => [c.key, c.where]));
   return {
-    engineering: r.engineering, separate: r.items, unresolved: r.unresolved, screws: screws.rows, strapBlocks: screws.strapBlocks,
+    engineering: r.engineering, separate: r.items, panels: r.panels, unresolved: r.unresolved, screws: screws.rows, strapBlocks: screws.strapBlocks,
     acceptance: r.choice === "none" ? null : { state: r.choice, despite: r.despite },
     id: r.id, wallId: r.wallId, complete: r.complete, bracedMm: r.bracedMm, choice: r.choice, passages: r.passages,
     members: r.members.map((m) => ({ key: m.key, id: m.id, role: m.role, designation: m.designation, lengthMm: m.lengthMm, openingId: m.openingId ?? null, by: by.get(m.key) ?? "", ...(m.punchoutsMm ? { punchoutsMm: m.punchoutsMm } : {}) })),
-    cutList: cfsCutList(r.members), takeoff: cfsTakeoff(r), code: r.code.ok ? `AISI S100-${r.code.record.edition}` : r.code.reason,
+    cutList: cfsWallCutList(r), takeoff: cfsTakeoff(r), code: r.code.ok ? `AISI S100-${r.code.record.edition}` : r.code.reason,
     design: r.design.map((d) => ({ target: d.target, designation: d.designation, status: d.status, worst: d.checks.reduce<number | null>((w, c) => (c.ratio === null ? w : Math.max(w ?? 0, c.ratio)), null), why: d.why, unbracedMm: d.unbracedMm, checks: d.checks })),
     rolling: r.rolling.map((x) => ({ designation: x.designation, ...x.rolling })),
     findings: r.findings.map((f) => ({ severity: f.severity, code: f.code, message: f.message })),
@@ -158,11 +163,11 @@ export const steelFraming = {
     const despite = options?.despite?.trim();
     if (r.unresolved.length && !(despite && despite.length > 9)) {
       const more = r.unresolved.length > 4 ? ` And ${r.unresolved.length - 4} more.` : "";
-      fail(call, `${r.unresolved.length} open: ${r.unresolved.slice(0, 4).join(" | ")}.${more} Settle them (design.separately names where something is worked out), or give despite with the engineer's reason.`);
+      fail(call, `${r.unresolved.length} open: ${r.unresolved.slice(0, 4).join(" | ")}.${more} Settle them (systems works most of these out from the wall; design.separately names where something is worked out instead), or give despite with the engineer's reason.`);
     }
     const encoded = cfsWallValues({
       wallId: settings.wallId, layout: settings.layout, design: { ...settings.design, acceptedFor: r.digest, acceptedDespite: r.unresolved.length ? despite : undefined }, products: settings.products,
-      ...(settings.rollFormer ? { rollFormer: settings.rollFormer } : {}), ...(settings.fasteners ? { fasteners: settings.fasteners } : {}),
+      ...(settings.rollFormer ? { rollFormer: settings.rollFormer } : {}), ...(settings.fasteners ? { fasteners: settings.fasteners } : {}), ...(settings.systems ? { systems: settings.systems } : {}),
     });
     if ("refused" in encoded) return fail(call, encoded.refused);
     ctx.edit({ type: "set_element_values", elementIds: [el.id], values: encoded.values });
@@ -197,6 +202,48 @@ export const steelFraming = {
     return "refused" in r ? fail(call, r.refused) : r;
   },
 
+  /** A joist, girt or stud over several supports or past one, as calc struct.cfs_spans does. */
+  steelSpans(input: CfsSpansInput): CfsSpansResult {
+    const call = "structural.steelSpans";
+    const r = checkCfsSpans(parsed(call, cfsSpansSchema.safeParse(input)));
+    return "refused" in r ? fail(call, r.refused) : r;
+  },
+
+  /** Two studs back to back as a column, as calc struct.cfs_built_up_column does. */
+  steelBuiltUpColumn(input: CfsBuiltUpColumnInput): CfsBuiltUpColumn {
+    const call = "structural.steelBuiltUpColumn";
+    const r = checkBuiltUpColumn(parsed(call, cfsBuiltUpColumnSchema.safeParse(input)));
+    return "refused" in r ? fail(call, r.refused) : r;
+  },
+
+  /** A box or back-to-back header, as calc struct.cfs_header does. */
+  steelHeader(input: CfsHeaderInput): CfsHeader {
+    const call = "structural.steelHeader";
+    const r = checkCfsHeader(parsed(call, cfsHeaderSchema.safeParse(input)));
+    return "refused" in r ? fail(call, r.refused) : r;
+  },
+
+  /** A track in bending between studs, between anchors or across an opening, as calc struct.cfs_track does. */
+  steelTrack(input: CfsTrackInput): CfsTrackResult {
+    const call = "structural.steelTrack";
+    const r = checkCfsTrack(parsed(call, cfsTrackSchema.safeParse(input)));
+    return "refused" in r ? fail(call, r.refused) : r;
+  },
+
+  /** Uplift through one stud, its screws and the track to an anchor or hold-down, as calc struct.cfs_uplift does. */
+  steelUplift(input: CfsUpliftInput): CfsUplift {
+    const call = "structural.steelUplift";
+    const r = checkCfsUplift(parsed(call, cfsUpliftSchema.safeParse(input)));
+    return "refused" in r ? fail(call, r.refused) : r;
+  },
+
+  /** One story of a sheathed Type I or Type II shear wall, as calc struct.cfs_shear_wall does. */
+  steelShearWall(input: CfsShearWallInput): CfsShearWallResult {
+    const call = "structural.steelShearWall";
+    const r = checkCfsShearWall(parsed(call, cfsShearWallSchema.safeParse(input)));
+    return "refused" in r ? fail(call, r.refused) : r;
+  },
+
   /** Whether a building is inside AISI S230-19's limits for prescriptive framing, as calc struct.cfs_prescriptive does. */
   steelPrescriptive(input: CfsPrescriptiveInput): CfsPrescriptive {
     return checkCfsPrescriptive(parsed("structural.steelPrescriptive", cfsPrescriptiveSchema.safeParse(input)));
@@ -215,9 +262,9 @@ export const steelFraming = {
     return CFS_ROLL_FORMERS.map((r) => ({ ...r, record: rollFormerRecord(r.id) }));
   },
 
-  /** A common punchout pattern for a stud, for layout.punchouts. Compare it with the maker's sheet. */
-  steelPunchouts(preset: CfsPunchoutPreset, stud: string): NonNullable<SteelWallSpec["layout"]["punchouts"]> {
-    const r = cfsPunchouts(preset, stud);
+  /** A common punchout pattern for a stud, for layout.punchouts, by the web of the product selected for it if there is one. Compare it with the maker's sheet. */
+  steelPunchouts(preset: CfsPunchoutPreset, stud: string, products: NonNullable<SteelWallSpec["products"]> = []): NonNullable<SteelWallSpec["layout"]["punchouts"]> {
+    const r = cfsPunchouts(preset, sectionFor(products as readonly CfsProduct[], stud));
     return "refused" in r ? fail("structural.steelPunchouts", r.refused) : r;
   },
 };

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Command } from "@permitzip/bim-kernel";
 import {
-  CFS_SHEET_ID, CFS_WALL_CATEGORY, CFS_WALL_CLASS, cfsWallValues, FLOOR_FRAMING_CATEGORY, FLOOR_FRAMING_CLASS, floorSettingValues, FRAMING_KEYS, WALL_FRAMING_CATEGORY, WALL_FRAMING_CLASS,
+  CFS_SHEET_ID, CFS_WALL_CATEGORY, CFS_WALL_CLASS, cfsWallValues, FLOOR_FRAMING_CATEGORY, FLOOR_FRAMING_CLASS, floorSettingValues, FRAMING_KEYS, WALL_FRAMING_CATEGORY, WALL_FRAMING_CLASS, type CfsWallSettingsInput,
 } from "@permitzip/bim-pack-structural";
 
 /**
@@ -42,6 +42,20 @@ const ok = (r: { readonly values: Values } | { readonly refused: string }): Reco
   if ("refused" in r) throw new Error(`S-615: ${r.refused}`);
   return Object.fromEntries(Object.entries(r.values).flatMap(([k, v]) => (v === null ? [] : [[k, v]])));
 };
+/** From the window's far king to the end stud: over twice as tall as long, so its chords are checked as a frame too. */
+const BAY = [181.605 * IN, 230.802 * IN] as const;
+const SOUTH: NonNullable<CfsWallSettingsInput["systems"]> = {
+  landing: { spacingMm: 16 * IN, firstMm: 5 * IN, loadLb: 120, source: SYN },
+  openings: { bracedIn: "held", bracingSource: SYN, end: { availableLb: 400, source: SYN } },
+  header: { assembly: "box", detail: SYN, topTrackFlanges: "down_over_header", ends: { availableLb: 1600, source: SYN } },
+  uplift: { combination: "0.6D + 0.6W", source: SYN, studLb: 120, headerPlf: 60, offAnchorIn: 4, screws: { size: "No. 10", diameterIn: 0.19, nominalShearLb: 1400, count: 2, edgeIn: 0.6, source: SYN }, opening: { headerTieLb: 500, holdDownLb: 900, kingNetAreaIn2: 0.3, source: SYN } },
+  anchors: { spacingMm: 32 * IN, shearLb: 900, tensionLb: 1200, bearingLb: 4000, source: SYN },
+  panels: [{
+    kind: "strap", name: "A", fromMm: BAY[0], toMm: BAY[1], shearLb: 300, combination: "0.6D + 0.6W", loadSource: SYN, basis: "other", strap: { widthIn: 2, thicknessIn: 0.0451, fyKsi: 33, fuKsi: 45, faces: 1, source: SYN }, strapEnd: { kind: "welded", availableLb: 2500, source: SYN },
+    frame: { topInertiaIn4: 0.05, topAreaIn2: 0.48, holdDownHeightIn: 10, source: SYN }, chord: { count: 1, gravityLb: 500, leastGravityLb: 300, lyIn: 48, ltIn: 48, bracingSource: SYN, end: { kind: "connector", source: SYN } },
+    holdDown: { availableLb: 3500, stretchIn: 0.1, source: SYN }, shearAnchorage: { availableLb: 1500, source: SYN }, drift: { amplify: 1, limitIn: 0.54, source: SYN },
+  }],
+};
 type Ends = readonly [readonly [number, number], readonly [number, number]];
 type Side = readonly [string, Ends];
 const SIDES: readonly [Side, Side, Side, Side] = [
@@ -65,9 +79,10 @@ export function showcaseSteelFraming(): readonly Command[] {
         method: "ASD", combination: "D + L with 0.6W", loadSource: SYN, fyKsi: 50, fuKsi: 65, trackFuKsi: 65, materialSource: "Synthetic: Grade 50 steel as stated",
         studAxialLb: 600, transversePsf: 18, servicePsf: 12, spanOver: 360, headerPlf: { "*": 450 }, headerServicePlf: { "*": 360 },
         seat: { gapIn: 0.125, source: SYN }, bracing: { perStudLb: 200, anchorLb: 1500, stiffnessLbPerIn: 2000, anchored: ["*"], source: SYN },
-        // Uplift and the building's lateral system are left open on purpose: the schedule prints both as open.
-        separately: Object.fromEntries((["connections", "anchorage", "top_track", "opening_track", "header_ends"] as const).map((k) => [k, SYN])),
+        // The south wall works its track, headers, uplift, anchors and bracing out. On the others uplift and the building's lateral system are left open on purpose.
+        separately: Object.fromEntries((i === 0 ? (["connections"] as const) : (["connections", "anchorage", "top_track", "opening_track", "header_ends"] as const)).map((k) => [k, SYN])),
       },
+      ...(i === 0 ? { systems: SOUTH } : {}),
       fasteners: { studToTrack: { size: "No. 8", perEnd: 2, source: SYN }, layers: [{ face: "left", board: "Gypsum board", screw: { size: "No. 6", source: SYN }, sheetWidthIn: 48, sheetHeightIn: 96, edgeIn: 12, fieldIn: 12 }], wastePercent: 10 },
     })));
   };
@@ -124,7 +139,7 @@ export function showcaseSteelFramingSheet(): readonly Command[] {
         "2. STRENGTH IS WORKED OUT BY AISI S100-16 (EFFECTIVE WIDTH METHOD): LOCAL, DISTORTIONAL AND GLOBAL BUCKLING, SHEAR AND BENDING AT PUNCHOUTS, STUD ENDS IN TRACK, AND DEFLECTION. ANOTHER EDITION, OR NONE RECORDED, IS NOT CHECKED.",
         "3. THE WEST WALL IS WOOD. STEEL TRACK AND WOOD PLATES BUTT AT THE CORNERS AND ARE NEVER LAPPED.",
         "4. BRIDGING COUNTS AS BRACING ONLY FOR THE STRENGTH, STIFFNESS AND ANCHORAGE STATED FOR IT.",
-        "5. PASSING MEMBERS DO NOT MAKE A FINISHED DESIGN. THE SCHEDULE LISTS WHAT IS SETTLED ELSEWHERE AND WHAT IS STILL OPEN; UPLIFT AND THE LATERAL SYSTEM ARE LEFT OPEN HERE.",
+        "5. PASSING MEMBERS DO NOT MAKE A FINISHED DESIGN. THE SOUTH WALL'S TRACK, HEADERS, UPLIFT, ANCHORS AND STRAPPED BAY ARE WORKED OUT FROM THE WALL AS WELL, FROM STATED LOADS AND CONNECTION STRENGTHS. THE OTHER WALLS LEAVE UPLIFT AND THE LATERAL SYSTEM OPEN.",
         "SYNTHETIC LOADS AND STRENGTHS. NOT FOR CONSTRUCTION.",
       ].map((text) => ({ runs: [{ text }] }))],
     } as Command,
