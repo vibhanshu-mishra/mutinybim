@@ -70,6 +70,7 @@ import { CFS_WALL_BLOCK_DEPENDENCY, CFS_WALL_BODY, CFS_WALL_PLAN_GRAPHICS, CFS_W
 import { MASONRY_CALCS } from "./masonry/masonry-calcs";
 import { masonryWallInputsRule, masonryWallReviewRule } from "./masonry/masonry-wall-lint";
 import { MASONRY_WALL_BLOCK_DEPENDENCY, MASONRY_WALL_BODY, MASONRY_WALL_PLAN_GRAPHICS, MASONRY_WALL_PLAY_VALUES, MASONRY_WALL_SHEET } from "./masonry/masonry-wall-views";
+import { MASONRY_LINTEL_FIELD_PROVIDER, MASONRY_LINTEL_FIELD_RESOLVER, MASONRY_LINTEL_TAG_PRESETS } from "./masonry/masonry-lintels";
 import { lateralClashRule, lateralPathRule, lateralReviewRule } from "./lateral/lateral-checks";
 import { LATERAL_SYSTEM_BODY, LATERAL_SYSTEM_PLAN_GRAPHICS } from "./lateral/lateral-views";
 import { LATERAL_BLOCK_DEPENDENCY, LATERAL_SHEET } from "./lateral/lateral-sheet";
@@ -330,10 +331,10 @@ export const STRUCTURAL_PACK = definePack(STRUCTURAL_MANIFEST, [
   contribute(CLASS_POINT, [...STRUCTURAL_CLASSES, ...STRUCT_CLASSES]),
   contribute(CATALOG_ENTRY_POINT, STRUCTURAL_CATALOG_ENTRY_ROWS),
   contribute(PACK_READ_POINT, [STRUCTURAL_LOAD_CRITERIA_READ]),
-  contribute(FIELD_PROVIDER_POINT, [{ id: "struct.members", provider: STRUCTURAL_FIELD_PROVIDER, rank: 10 }, { id: "struct.anchorage", provider: ANCHOR_FIELD_PROVIDER, rank: 20 }]),
-  contribute(FIELD_RESOLVER_POINT, [STRUCTURAL_TAG_FIELD_RESOLVER, SLAB_TAG_FIELD_RESOLVER, FOUNDATION_TAG_FIELD_RESOLVER]),
+  contribute(FIELD_PROVIDER_POINT, [{ id: "struct.members", provider: STRUCTURAL_FIELD_PROVIDER, rank: 10 }, { id: "struct.anchorage", provider: ANCHOR_FIELD_PROVIDER, rank: 20 }, { id: "struct.masonry_lintels", provider: MASONRY_LINTEL_FIELD_PROVIDER, rank: 30 }]),
+  contribute(FIELD_RESOLVER_POINT, [STRUCTURAL_TAG_FIELD_RESOLVER, SLAB_TAG_FIELD_RESOLVER, FOUNDATION_TAG_FIELD_RESOLVER, MASONRY_LINTEL_FIELD_RESOLVER]),
   contribute(VIEW_GRAPHICS_POINT, [STRUCTURAL_ANNOTATION_VIEW_GRAPHICS]),
-  contribute(TAG_STYLE_PRESET_POINT, STRUCTURAL_TAG_PRESETS),
+  contribute(TAG_STYLE_PRESET_POINT, [...STRUCTURAL_TAG_PRESETS, ...MASONRY_LINTEL_TAG_PRESETS]),
   contribute(PARAMETER_SET_POINT, [STRUCT_PARAMETER_SET]),
   contribute(SERVICE_POINT, [GRAVITY_LOAD_SERVICE]),
   contribute(NETWORK_ADAPTER_POINT, [LOAD_PATH_ADAPTER]),

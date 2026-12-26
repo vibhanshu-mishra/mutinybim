@@ -103,10 +103,10 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
         ...(l.jointReinforcement ? [["Joint reinforcement", `every ${l.jointReinforcement.everyCourses} course${l.jointReinforcement.everyCourses > 1 ? "s" : ""}, ${l.jointReinforcement.wireIn} in side wires ${l.jointReinforcement.widthIn} in wide, ${l.jointReinforcement.lapIn} in laps, not counted for strength: ${print(l.jointReinforcement.product)}`]] : []),
         ...(read.support.id && read.quantities.weightLb !== null ? [["Service weight", `${Math.round(read.quantities.weightLb).toLocaleString("en-US")} lb, ${tenth(read.quantities.facePsf ?? 0)} psf`]] : []),
       ] : [["-", "NOT STATED"]] },
-      { title: "Lintels and bond beams", headers: ["Mark", "Course", "Length", "Bars", "Bearing"], rows: [
-        ...read.lintels.map((p) => [print(p.mark), `${nth(p.z0) + 1}${p.depthIn > 8 ? ` to ${nth(p.z1)}` : ""}`, say(p.u1 - p.u0), p.bars ? bars(p.bars) : `precast: ${print(p.made.type === "precast" ? p.made.product : "")}`, `${p.bearingIn.map((b) => say(b * 25.4)).join(", ")}`]),
-        ...read.bondBeams.map((b) => [`Bond beam ${b.key.slice(2)}`, String(b.course), b.runs.map(([s, e]) => say(e - s)).join(", "), bars(b.bars), b.broken ? "BROKEN" : b.continuous ? "continuous" : "to movement joints"]),
-        ...(read.lintels.length + read.bondBeams.length ? [] : [["-", "-", "-", "-", "none"]]),
+      { title: "Lintels and bond beams", headers: ["Mark", "Over", "Course", "Length", "Bars", "Bearing"], rows: [
+        ...read.lintels.map((p) => [p.lintelMark ?? "-", print(p.mark), `${nth(p.z0) + 1}${p.depthIn > 8 ? ` to ${nth(p.z1)}` : ""}`, say(p.u1 - p.u0), p.bars ? bars(p.bars) : `precast: ${print(p.made.type === "precast" ? p.made.product : "")}`, `${p.bearingIn.map((b) => say(b * 25.4)).join(", ")}`]),
+        ...read.bondBeams.map((b) => [`Bond beam ${b.key.slice(2)}`, "-", String(b.course), b.runs.map(([s, e]) => say(e - s)).join(", "), bars(b.bars), b.broken ? "BROKEN" : b.continuous ? "continuous" : "to movement joints"]),
+        ...(read.lintels.length + read.bondBeams.length ? [] : [["-", "-", "-", "-", "-", "none"]]),
       ] },
       ...(read.junctions.length ? [{ title: "Junctions with other walls", headers: ["Wall", "At", "Made", "Laid", "Bars or joint"], rows: read.junctions.map((j) => [print(j.otherId), j.where === "face" ? "face" : `${j.where} of this wall`, j.how === "undecided" ? "NOT STATED" : j.how, j.laid ? (j.countedOn ? `with ${print(j.countedOn)}` : "here") : j.how === "undecided" ? "NO" : "DESCRIBED ONLY",
         j.bars ? `${j.bars} bent, ${say(j.barFt * 304.8)}` : j.jointFt ? `open joint, ${say(j.jointFt * 304.8)}` : j.laid ? "-" : print(j.detail || "-")]) }] : []),

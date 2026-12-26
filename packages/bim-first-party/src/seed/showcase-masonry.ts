@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Command } from "@permitzip/bim-kernel";
-import { FRAMING_KEYS, MASONRY_SHEET_ID, MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonryWallValues, WALL_FRAMING_CATEGORY, WALL_FRAMING_CLASS, type MasonryWallSettingsInput } from "@permitzip/bim-pack-structural";
+import { FRAMING_KEYS, MASONRY_LINTEL_SCHEDULE_DEFINITION, MASONRY_LINTEL_STYLE_NAME, MASONRY_LINTEL_TAG_PRESETS, MASONRY_SHEET_ID, MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonryWallValues, WALL_FRAMING_CATEGORY, WALL_FRAMING_CLASS, type MasonryWallSettingsInput } from "@permitzip/bim-pack-structural";
 
 /**
  * S-616: a small garage in reinforced concrete masonry on strip footings
@@ -39,6 +39,10 @@ export const MASONRY_IDS = {
   plan: "view-s616-plan",
   section: "view-s616-section",
   north: "view-s616-north",
+  west: "view-s616-west",
+  lintel: "view-s616-lintel",
+  lintels: "view-s616-lintel-schedule",
+  lintelTag: "tag-style-s616-lintel",
 } as const;
 const ids = MASONRY_IDS;
 // Not rounded: masonry closes on its module to the thirty-second of an inch.
@@ -97,7 +101,7 @@ export function showcaseMasonry(): readonly Command[] {
     { type: "create_hosted", elementId: ids.openings[1], kind: "opening", openingType: "window", hostId: south, s: 188 * IN, side: 1, mark: "S616-N1", size: { widthMm: 48.375 * IN, heightMm: 48 * IN }, values: { "opening.sill_mm": 40 * IN } } as Command,
     { type: "create_hosted", elementId: ids.openings[2], kind: "opening", openingType: "window", hostId: west, s: 72 * IN, side: 1, mark: "S616-N2", size: { widthMm: 24.375 * IN, heightMm: 24 * IN }, values: { "opening.sill_mm": 64 * IN } } as Command,
     masonry(m1, W / 2, T, {
-      wallId: south, layout: { ...layout, supportId: f1, junctions: low },
+      wallId: south, layout: { ...layout, supportId: f1, junctions: low, openings: { [ids.openings[0]]: { lintelMark: "L1" }, [ids.openings[1]]: { lintelMark: "L2" } } },
       design: {
         ...design, segments: [{ name: "east of S616-N1", fromIn: 216, toIn: 287.625, axialLb: 6000, shearLb: 2500, momentLbFt: 12_000, ductilityAxialLb: 6500, type: "ordinary", frictionMu: 0.7 }],
         lintels: { "*": { uniformPlf: 1100, service: { uniformPlf: 800, spanOver: 600 } } },
@@ -130,7 +134,7 @@ export function showcaseMasonry(): readonly Command[] {
       wallId: west,
       layout: {
         ...layout, grout: "solid", vertical: { size: 5, spacingIn: 48 }, jambCells: 0, supportId: f3,
-        openings: { [ids.openings[2]]: { lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "Synthetic 8 in precast lintel", source: SYN, capacityPlf: 2000, weightPlf: 60 } } },
+        openings: { [ids.openings[2]]: { lintelMark: "L3", lintel: { type: "precast", courses: 1, bearingIn: 7.625, product: "Synthetic 8 in precast lintel", source: SYN, capacityPlf: 2000, weightPlf: 60 } } },
       },
       design: { ...design, lintels: { "*": { uniformPlf: 1100 } } },
     }),
@@ -142,9 +146,20 @@ export function showcaseMasonry(): readonly Command[] {
   ];
 }
 
-/** The plan, a section along each long wall, their schedules and notes. */
+/**
+ * One lintel's tag, `x` along the view from where its cut starts and `up` from the floor to the opening's head: in the
+ * opening under its lintel, or beside the wall where the view cuts across it. As structural.tagMasonryLintels places them.
+ */
+const lintelTag = (view: string, opening: string, x: number, up: number, scale: number, across = false): Command => ({
+  type: "add_drawing_item", itemId: `${view}-tag-${opening}`, ownerId: view, shape: "tag", points: [across ? { x: x * IN + 30 * scale, y: up * IN } : { x: x * IN, y: up * IN - 14 * scale }],
+  tag: { elementId: opening, template: "auto", leader: true, styleId: ids.lintelTag, anchorPoint: { x: x * IN, y: up * IN } },
+} as Command);
+
+/** The plan, a section along each long wall, an elevation and a cut at two lintels, their schedules and notes. */
 export function showcaseMasonrySheet(): readonly Command[] {
-  const show = { groupDisplay: { [MASONRY_GROUP]: "show" as const } };
+  const { id: _preset, description: _about, trade: _trade, ...lintelStyle } = (MASONRY_LINTEL_TAG_PRESETS[0] as (typeof MASONRY_LINTEL_TAG_PRESETS)[number]).preset;
+  // The openings are the architect's, and would grey their lintels' tags with them.
+  const show = { groupDisplay: { [MASONRY_GROUP]: "show" as const }, categoryOverrides: { "arch.door": { halftone: false }, "arch.window": { halftone: false } } };
   return [
     { type: "create_group", groupId: MASONRY_GROUP, name: "S-616 Reinforced Masonry", description: "A synthetic garage in reinforced concrete masonry on strip footings, with one low wall under a wood wall; shown only on S-616.", defaultVisibility: "hide" },
     { type: "assign_elements_to_group", groupId: MASONRY_GROUP, ids: [...ids.footings, ...[1, 2, 3, 4].map((i) => `s616-f2-bar-${i}`), ...ids.walls, ids.wood, ...ids.openings, ...ids.masonry, ids.woodFraming] },
@@ -159,20 +174,35 @@ export function showcaseMasonrySheet(): readonly Command[] {
       // Cut through the short wall a unit from where it meets this one.
       props: { ...show, discipline: "structure", scale: 32, hiddenElementIds: [...ids.walls, ids.wood, ...ids.openings, ids.woodFraming, ids.masonry[0], ids.masonry[2], ids.masonry[3]], section: { start: at(0, D - 2 * T - 12), end: at(W, D - 2 * T - 12), depthMm: 2 * FT, direction: 1, referencingViewId: ids.plan } },
     } as Command,
+    {
+      type: "create_view", viewId: ids.west, name: "West Wall Lintel", viewType: "elevation", crop: { min: { x: 82 * IN, y: 60 * IN }, max: { x: 150 * IN, y: 104 * IN } },
+      props: { ...show, discipline: "structure", scale: 16, hiddenElementIds: ["L1_CLG", ...ids.walls, ids.wood, ...ids.openings, ids.woodFraming, ids.masonry[0], ids.masonry[1], ids.masonry[3], ids.masonry[4]], section: { start: at(-6, D), end: at(-6, 0), depthMm: 2 * FT, direction: 1, referencingViewId: ids.plan } },
+    } as Command,
+    {
+      type: "create_view", viewId: ids.lintel, name: "Lintel at Door", viewType: "section", crop: { min: { x: 12 * IN, y: 72 * IN }, max: { x: 46 * IN, y: 124 * IN } },
+      props: { ...show, discipline: "structure", scale: 12, hiddenElementIds: ["L1_CLG", ...ids.walls, ids.wood, ...ids.openings, ids.woodFraming, ...ids.masonry.slice(1)], section: { start: at(T + 86, -16), end: at(T + 86, 40), depthMm: FT, direction: 1, referencingViewId: ids.plan } },
+    } as Command,
+    // The lintels' marks, sizes and bars, in the views and in one schedule: both read the walls.
+    { type: "create_tag_style", styleId: ids.lintelTag, ...lintelStyle, mask: true, name: `S-616 ${MASONRY_LINTEL_STYLE_NAME.toLowerCase()}` } as Command,
+    lintelTag(ids.section, ids.openings[0], T + 68, 88, 32), lintelTag(ids.section, ids.openings[1], T + 188, 88, 32), lintelTag(ids.west, ids.openings[2], D - T - 72, 88, 16), lintelTag(ids.lintel, ids.openings[0], 16 + T, 88, 12, true),
+    { type: "create_view", viewId: ids.lintels, name: "Masonry Lintel Schedule", viewType: "schedule", props: { ...show, discipline: "structure", scheduleV2: { ...MASONRY_LINTEL_SCHEDULE_DEFINITION, display: { textSizeMm: 2, emptyText: "NONE" } } } } as Command,
     { type: "create_sheet", sheetId: MASONRY_SHEET, number: "S-616", name: "REINFORCED MASONRY WALLS", discipline: "structure", group: "Structural", sortOrder: 367.99609375 },
     { type: "place_viewport", viewportId: "vp-s616-plan", sheetId: MASONRY_SHEET, viewId: ids.plan, center: { x: 165, y: 130 } },
     { type: "place_viewport", viewportId: "vp-s616-section", sheetId: MASONRY_SHEET, viewId: ids.section, center: { x: 155, y: 340 } },
     { type: "place_viewport", viewportId: "vp-s616-north", sheetId: MASONRY_SHEET, viewId: ids.north, center: { x: 155, y: 500 } },
+    { type: "place_viewport", viewportId: "vp-s616-west", sheetId: MASONRY_SHEET, viewId: ids.west, center: { x: 720, y: 160 } },
+    { type: "place_viewport", viewportId: "vp-s616-lintel", sheetId: MASONRY_SHEET, viewId: ids.lintel, center: { x: 722, y: 330 } },
+    { type: "place_viewport", viewportId: "vp-s616-lintels", sheetId: MASONRY_SHEET, viewId: ids.lintels, center: { x: 580, y: 484 } },
     {
       type: "add_field_block", itemId: "calc-s616-south", sheetId: MASONRY_SHEET, at: { x: 320, y: 24 }, textSize: 1.4,
       block: { template: "Masonry wall schedule and checks", subjectId: ids.masonry[0], title: "SOUTH WALL MASONRY (SYNTHETIC)", calc: { template: MASONRY_SHEET_ID } },
     } as Command,
     {
-      type: "add_field_block", itemId: "calc-s616-north", sheetId: MASONRY_SHEET, at: { x: 570, y: 84 }, textSize: 1.4,
+      type: "add_field_block", itemId: "calc-s616-north", sheetId: MASONRY_SHEET, at: { x: 482, y: 84 }, textSize: 1.4,
       block: { template: "Masonry wall schedule and checks", subjectId: ids.masonry[1], title: "NORTH WALL MASONRY (SYNTHETIC)", calc: { template: MASONRY_SHEET_ID } },
     } as Command,
     {
-      type: "create_text_note", itemId: "note-s616-basis", ownerId: MASONRY_SHEET, at: { x: 570, y: 24 }, width: 190, textSize: 2.1,
+      type: "create_text_note", itemId: "note-s616-basis", ownerId: MASONRY_SHEET, at: { x: 482, y: 24 }, width: 190, textSize: 2.1,
       paragraphs: [{ runs: [{ text: "MASONRY LAID FROM THE WALLS", bold: true }] }, ...[
         "1. THE ENGINEER STATES UNITS, GROUT, BARS, LINTELS, BOND BEAMS, SUPPORT, BEARING AND LOADS. UNITS AND CUTS FOLLOW THE WALL AND ITS OPENINGS, AND CHANGE WITH THEM.",
         "2. STRENGTH IS WORKED OUT BY TMS 402-16 STRENGTH DESIGN. ANOTHER EDITION, OR NONE RECORDED, IS NOT CHECKED. DETAILING LIMITS ARE LISTED APART.",
@@ -180,6 +210,7 @@ export function showcaseMasonrySheet(): readonly Command[] {
         "4. THE EAST WALL IS SIX COURSES WITH A WOOD-FRAMED WALL BOLTED ON TOP. THE WEST WINDOW HAS A PRECAST LINTEL, HELD TO THE STRENGTH STATED FOR IT.",
         "5. A STRIP BESIDE AN OPENING TAKES HALF OF WHAT THE OPENING SHEDS. HORIZONTAL BARS COUNT BY THE GREATEST HEIGHT WITHOUT ONE.",
         "6. THE NORTH WALL HAS A MOVEMENT JOINT, WIRE IN ITS BED JOINTS AND BRICK OUTSIDE. WIRE AND BRICK ADD NO STRENGTH. THE SHORT WALL INSIDE IS TIED TO IT BY BENT BARS AT TWO BOND BEAMS.",
+        "7. L1 TO L3 NAME THE LINTELS. THEIR TAGS AND THE LINTEL SCHEDULE READ THE SAME LINTELS AS LAID.",
         "SYNTHETIC LOADS AND STRENGTHS. NOT FOR CONSTRUCTION.",
       ].map((text) => ({ runs: [{ text }] }))],
     } as Command,

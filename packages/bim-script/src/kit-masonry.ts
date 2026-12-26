@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { BimElement } from "@permitzip/bim-kernel";
 import {
-  checkMasonryAnchor, checkMasonryFootingDowels, checkMasonryJunction, checkMasonryLintel, checkMasonryLintelAllowable, checkMasonryPlainWall, checkMasonryShearWall, checkMasonryShearWallAllowable, checkMasonryWall, checkMasonryWallAllowable, isMasonryWall,
+  checkMasonryAnchor, checkMasonryFootingDowels, checkMasonryJunction, checkMasonryLintel, checkMasonryLintelAllowable, checkMasonryPlainWall, checkMasonryShearWall, checkMasonryShearWallAllowable, checkMasonryWall, checkMasonryWallAllowable, isMasonryWall, lintelTagPlaces, MASONRY_LINTEL_STYLE_NAME, MASONRY_LINTEL_TAG_STYLE,
   masonryAnchorSchema, masonryFootingDowelSchema, masonryJunctionSchema, masonryLintelAllowableSchema, masonryPlainWallSchema, masonryShearWallAllowableSchema, masonryWallAllowableSchema, MASONRY_WALL_CATEGORY, MASONRY_WALL_CLASS, masonryLintelSchema, masonryModule, masonryShearWallSchema, masonryWallIndex, masonryWallOf, masonryWallSchema, masonryWallValues, otherWallMaterial, readMasonryWallSettings, storedMasonryLayout,
   type MasonryAnchorInput, type MasonryFootingDowelInput, type MasonryJunctionInput, type MasonryLintelAllowableInput, type MasonryPlainWallInput, type MasonryShearWallAllowableInput, type MasonryWallAllowableInput,
   type MasonryCheck, type MasonryJunction, type VeneerQuantities, type MasonryLintelInput, type MasonryOpenItem, type MasonryQuantities, type MasonryResult, type MasonryShearWallInput, type MasonrySupport, type MasonryWallInput, type MasonryWallSettingsInput,
 } from "@permitzip/bim-pack-structural";
 import { measure, measureIn, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
+import { documents } from "./kit-documents";
 import { elementsOf, unitsOf } from "./kit-wall-framing";
 import { assertKnownOptions, knownOptionKeys } from "./option-keys";
 
@@ -41,7 +42,7 @@ export interface MasonryWallInfo {
   readonly courses: number;
   readonly units: readonly { readonly key: string; readonly kind: string; readonly course: number; readonly fromMm: number; readonly lengthMm: number }[];
   readonly bars: readonly { readonly key: string; readonly role: string; readonly size: number | null; readonly lengthMm: number; readonly openingId: string | null }[];
-  readonly lintels: readonly { readonly openingId: string; readonly clearMm: number; readonly depthMm: number; readonly bearingMm: readonly [number, number]; readonly type: "masonry" | "precast"; readonly inBondBeam: boolean }[];
+  readonly lintels: readonly { readonly openingId: string; /** As stated: L1. Null when the lintel has none. */ readonly mark: string | null; readonly clearMm: number; readonly depthMm: number; readonly bearingMm: readonly [number, number]; readonly type: "masonry" | "precast"; readonly inBondBeam: boolean }[];
   readonly bondBeams: readonly { readonly course: number; readonly continuous: boolean; readonly runs: number }[];
   /** Movement joints: their middles from the wall's first face. */
   readonly joints: readonly { readonly key: string; readonly kind: string; readonly atMm: number; readonly widthMm: number }[];
@@ -71,7 +72,7 @@ function info(ctx: ScriptContext, call: string, el: BimElement): MasonryWallInfo
     id: r.id, wallId: r.wallId, complete: r.complete, courses: r.courses, quantities: r.quantities, support: r.support, choice: r.choice, engineering: r.engineering, separate: r.items, unresolved: r.unresolved, despite: r.despite,
     units: r.units.map((u) => ({ key: u.key, kind: u.kind, course: u.course, fromMm: u.u0, lengthMm: u.u1 - u.u0 })),
     bars: r.bars.map((b) => ({ key: b.key, role: b.role, size: b.size, lengthMm: b.lengthIn * 25.4, openingId: b.openingId ?? null })),
-    lintels: r.lintels.map((p) => ({ openingId: p.openingId, clearMm: p.clearIn * 25.4, depthMm: p.depthIn * 25.4, bearingMm: [p.bearingIn[0] * 25.4, p.bearingIn[1] * 25.4], type: p.made.type ?? "masonry", inBondBeam: p.inBondBeam })),
+    lintels: r.lintels.map((p) => ({ openingId: p.openingId, mark: p.lintelMark ?? null, clearMm: p.clearIn * 25.4, depthMm: p.depthIn * 25.4, bearingMm: [p.bearingIn[0] * 25.4, p.bearingIn[1] * 25.4], type: p.made.type ?? "masonry", inBondBeam: p.inBondBeam })),
     bondBeams: r.bondBeams.map((b) => ({ course: b.course, continuous: b.continuous, runs: b.runs.length })),
     joints: r.joints.map((j) => ({ key: j.key, kind: j.kind, atMm: (j.u0 + j.u1) / 2 - r.startMm, widthMm: j.u1 - j.u0 })),
     junctions: r.junctions,
@@ -161,6 +162,25 @@ export const masonry = {
     const encoded = masonryWallValues({ wallId: settings.wallId, layout: storedMasonryLayout(settings.layout), design: { ...settings.design, acceptedFor: r.digest, acceptedDespite: r.unresolved.length ? despite : undefined } });
     if ("refused" in encoded) return fail(call, encoded.refused);
     ctx.edit({ type: "set_element_values", elementIds: [el.id], values: encoded.values });
+  },
+
+  /**
+   * Tag the lintels of one masonry wall in a section or elevation: mark, size, bearing, reinforcement and the sheet the
+   * lintel schedule is on, read from the lintel as laid. A lintel the view already tags is left alone. `styleId` is a tag
+   * style of the project; left out, the "Masonry lintel" preset is added once and used. Returns the new tags' ids.
+   */
+  tagMasonryLintels(ctx: ScriptContext, id: string, options: { readonly view: string; readonly styleId?: string }): string[] {
+    const call = "structural.tagMasonryLintels";
+    assertKnownOptions(options, knownOptionKeys<typeof options>({ view: true, styleId: true }), call);
+    const el = setElement(ctx, call, id);
+    const elements = elementsOf(ctx);
+    const places = lintelTagPlaces(elements, el.id, options.view) ?? fail(call, `${options.view} is not a section or elevation.`);
+    const tagged = new Set(Object.values(elements).flatMap((x) => (x.kind === "drawing_item" && !x.deleted && x.ownerId === options.view && x.tag ? [x.tag.elementId] : [])));
+    const open = places.filter((p) => !tagged.has(p.openingId));
+    if (!open.length) return [];
+    const styleId = options.styleId ?? documents.tagStyles(ctx).find((s) => s.name === MASONRY_LINTEL_STYLE_NAME)?.id ?? documents.tagStyle(ctx, { preset: MASONRY_LINTEL_TAG_STYLE, mask: true });
+    const mm = (p: { readonly x: number; readonly y: number }) => ({ x: measure("length", p.x, "mm"), y: measure("length", p.y, "mm") });
+    return open.map((p) => documents.tag(ctx, { view: options.view, element: p.openingId, at: mm(p.at), anchorPoint: mm(p.anchorPoint), leader: true, styleId }));
   },
 
   /** The nearest sizes on the 8 in masonry module, at or under and at or over the one asked for: a wall height, a length face to face, or an opening. */
