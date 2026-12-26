@@ -374,7 +374,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.steelRollFormers",
-    summary: "Published figures for roll formers by FRAMECAD, Howick, Scottsdale and Pinnacle, with their sources and, in read, the day a row was compared with its maker's page. Every one is unverified, and record is what structural.steelWall takes as rollFormer. What a maker doesn't publish is left out, so a section it might make reads unknown.",
+    summary: "Published figures for roll formers by FRAMECAD, Howick, Scottsdale and Pinnacle, with their sources and, in read, the day a row was compared with its maker's page. tooling says what one machine is set up to make out of its range, and thicknessBasis whether the thickness counts the coating. Every one is unverified, and record is what structural.steelWall takes as rollFormer. What a maker doesn't publish is left out, so a section it might make reads unknown.",
     topics: ["structural", "cold-formed steel", "light gauge", "steel stud", "metal stud", "track", "CFS", "AISI S100", "AISI S240", "framing", "header", "jack stud", "king stud", "cripple", "bridging", "strap", "punchout", "service penetration", "cut list", "takeoff", "roll former", "commercial", "residential"],
     signature: "steelRollFormers(): SteelRollFormerRow[]",
     example: kitExampleSource("steel-stud-framing"),
@@ -383,7 +383,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
     name: "structural.steelPunchouts",
     summary: "A common punchout pattern for a stud, for layout.punchouts: standard (1-1/2 in x 4 in at 24 in) or largest (the most AISI S240-20 lets a mill leave unreinforced). Makers differ: compare it with the maker's sheet.",
     topics: ["structural", "cold-formed steel", "light gauge", "steel stud", "metal stud", "track", "CFS", "AISI S100", "AISI S240", "framing", "header", "jack stud", "king stud", "cripple", "bridging", "strap", "punchout", "service penetration", "cut list", "takeoff", "roll former", "commercial", "residential"],
-    signature: "steelPunchouts(preset: \"standard\" | \"largest\", stud: string): NonNullable<SteelWallSpec[\"layout\"][\"punchouts\"]>",
+    signature: "steelPunchouts(preset: \"standard\" | \"largest\", stud: string, products?: SteelWallSpec[\"products\"]): NonNullable<SteelWallSpec[\"layout\"][\"punchouts\"]>",
     example: kitExampleSource("steel-stud-framing"),
   },
   {
@@ -2789,7 +2789,7 @@ export interface SteelPrescriptiveInput {
 }
 export interface SteelPrescriptiveResult { readonly verdict: "inside the limits" | "engineered design" | "not settled"; readonly rows: readonly { readonly item: string; readonly status: "inside" | "outside" | "not_stated"; readonly why: string; readonly clause: string }[] }
 export interface SteelProfile { readonly designation: string; readonly kind: string; readonly depthIn: number; readonly flangeIn: number; readonly lipIn: number; readonly thicknessIn: number; readonly radiusIn: number; readonly basis: Readonly<Record<string, string>>; readonly areaIn2: number; readonly ixIn4: number; readonly iyIn4: number; readonly weightLbPerFt: number; readonly customaryFyKsi: number }
-export interface SteelRollFormerRow { readonly id: string; readonly maker: string; readonly machine: string; readonly webMm?: readonly [number, number]; readonly websMm?: readonly number[]; readonly flangeMm?: readonly [number, number]; readonly lipMm?: number; readonly thicknessMm?: readonly [number, number]; readonly maxFyKsi?: number; readonly url: string; /** When the row was compared with the maker's page. */ readonly read?: string; readonly doubts: readonly string[]; readonly record: SteelRollFormer | null }
+export interface SteelRollFormerRow { readonly id: string; readonly maker: string; readonly machine: string; readonly webMm?: readonly [number, number]; readonly websMm?: readonly number[]; readonly flangeMm?: readonly [number, number]; readonly lipMm?: number; readonly thicknessMm?: readonly [number, number]; /** What the thickness measures, where the maker says. */ readonly thicknessBasis?: "base" | "coated"; /** What one machine is set up to make out of those ranges. */ readonly tooling?: string; readonly maxFyKsi?: number; readonly url: string; /** When the row was compared with that page. */ readonly read: string; readonly doubts: readonly string[]; readonly record: SteelRollFormer | null }
 export interface FireBlockingSpec {
   /** Wall and floor framing sets, by id. */
   readonly framing: readonly string[];

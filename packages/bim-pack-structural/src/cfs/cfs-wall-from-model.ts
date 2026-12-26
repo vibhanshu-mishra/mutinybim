@@ -5,7 +5,8 @@ import { inputDigest } from "../json-parts";
 import { framingSetsByWall, otherWallMaterial } from "../wall-material";
 import { framingMemberId, joinsOf, openingsOf } from "../wood-framing/wall-framing-from-model";
 import { isComplete, type FramingFinding } from "../wood-framing/wall-framing-members";
-import { canRoll, selectedProduct, type CfsRolling } from "./cfs-catalog";
+import { canRoll, selectedProduct, twiceSelected, type CfsRolling } from "./cfs-catalog";
+import { designationKey } from "./cfs-section";
 import { designCfsWall, type CfsCoverage, type CfsDesignRow, type CfsOpenItem, type CfsWallDesignRead } from "./cfs-wall-design";
 import { frameCfsWall, type CfsBox, type CfsServicePassage, type CfsWallMember } from "./cfs-wall-members";
 import { cfsWallFramingIndex, drawnSection, isCfsWall, readCfsWallSettings, trialCfsWallSettings, type CfsWallSettings, type CfsWallSettingsInput } from "./cfs-wall-settings";
@@ -92,6 +93,8 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   const wall = elements[settings.wallId];
   if (wall?.kind !== "wall") return fail("wall-missing", `Wall ${settings.wallId} is not in the model. Delete this steel framing or point it at a wall.`);
   if (!settings.layout) return fail("no-layout", "State the steel framing's stud, track, spacing and bearing classification.");
+  const twice = twiceSelected(settings.products);
+  if (twice.length) return fail("product-twice", `Not framed: two selected products stand for ${twice.join(", ")}. Select one.`);
   const conflict = otherWallMaterial(elements, wall.id, "steel");
   if (conflict) return fail(`framed-in-${conflict.material}`, `Not framed: ${conflict.words}.`, conflict.setIds);
   const first = cfsWallFramingIndex(elements).get(wall.id)?.setIds[0];
@@ -140,7 +143,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
     ...(framed ? [] : [`framing incomplete: ${findings.find((f) => f.severity === "error" || f.incomplete)?.message ?? "see its findings"}`]),
     ...(settings.design ? [] : ["no loads are stated"]), ...design.filter((r) => r.status !== "ok").map((r) => `${r.target}: ${r.why}`), ...openItems.map((i) => `${i.label}: ${i.why}`),
     // A product nobody compared with its maker's document has a size and a strength nobody confirmed.
-    ...settings.products.filter((x) => x.selected && x.status === "unverified" && members.some((m) => m.designation === x.designation)).map((x) => `The selected product for ${x.designation} is not verified against its maker's document`),
+    ...settings.products.filter((x) => x.selected && x.status === "unverified" && members.some((m) => m.designation === designationKey(x.designation))).map((x) => `The selected product for ${x.designation} is not verified against its maker's document`),
   ];
   const despite = settings.design?.acceptedDespite ?? null;
   if (choice === "current" && unresolved.length) findings.push({ code: "accepted-open", severity: "warning", message: `Accepted with ${unresolved.length} items open. Reason given: ${despite ?? "none"}` });
@@ -149,10 +152,8 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   const used = [...new Set(members.filter((m) => m.role !== "strap").map((m) => m.designation))].sort();
   const machine = settings.rollFormer;
   const rolling = machine ? used.map((d) => ({ designation: d, rolling: canRoll(d, settings.design?.fyKsi, machine, settings.products) })) : [];
-  for (const d of new Set(settings.products.filter((x) => x.selected).map((x) => x.designation))) {
-    const twice = settings.products.filter((x) => x.selected && x.designation === d).length > 1;
-    if (twice) findings.push({ code: "product-twice", severity: "error", subject: d, message: `Two selected products stand for ${d}. Select one.` });
-    else if (selectedProduct(settings.products, d)?.status === "unverified") findings.push({ code: "product-unverified", severity: "info", subject: d, message: `The selected product for ${d} is not verified against its maker's document.` });
+  for (const d of new Set(settings.products.filter((x) => x.selected).map((x) => designationKey(x.designation)))) {
+    if (selectedProduct(settings.products, d)?.status === "unverified") findings.push({ code: "product-unverified", severity: "info", subject: d, message: `The selected product for ${d} is not verified against its maker's document.` });
   }
   const generic = settings.products.length ? used.filter((d) => !selectedProduct(settings.products, d)) : [];
   if (generic.length) findings.push({ code: "generic-section", severity: "info", message: `No product is selected for ${generic.join(", ")}: the generic section is used.` });

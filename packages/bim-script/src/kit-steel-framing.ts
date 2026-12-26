@@ -2,7 +2,7 @@
 import type { BimElement } from "@permitzip/bim-kernel";
 import {
   CFS_WALL_CATEGORY, CFS_WALL_CLASS, cfsCutList, cfsMemberSchema, cfsScrewSchema, cfsSelectSchema, cfsTakeoff, cfsWallFramingIndex, cfsWallOf, cfsWallValues, checkCfsMember, checkCfsScrews, isCfsWall, otherWallMaterial, readCfsWallSettings, selectCfsSection,
-  CFS_ROLL_FORMERS, cfsFasteners, cfsGenericSections, cfsPrescriptiveSchema, cfsPunchouts, cfsStrapWallSchema, cfsWallOptions, checkCfsPrescriptive, checkCfsStrapWall, rollFormerRecord,
+  CFS_ROLL_FORMERS, sectionFor, type CfsProduct, cfsFasteners, cfsGenericSections, cfsPrescriptiveSchema, cfsPunchouts, cfsStrapWallSchema, cfsWallOptions, checkCfsPrescriptive, checkCfsStrapWall, rollFormerRecord,
   type CfsFastenerRow, type CfsOpenItem, type CfsPrescriptive, type CfsPrescriptiveInput, type CfsPunchoutPreset, type CfsRollFormer, type CfsRollFormerRow, type CfsScrewResult, type CfsStrapWallInput, type CfsStrapWallResult, type CfsWallOption, type CfsWallOptionInput,
   type CfsCandidate, type CfsCheck, type CfsMemberInput, type CfsScrewInput, type CfsSelectInput, type CfsServicePassage, type CfsWallSettingsInput,
 } from "@permitzip/bim-pack-structural";
@@ -215,9 +215,9 @@ export const steelFraming = {
     return CFS_ROLL_FORMERS.map((r) => ({ ...r, record: rollFormerRecord(r.id) }));
   },
 
-  /** A common punchout pattern for a stud, for layout.punchouts. Compare it with the maker's sheet. */
-  steelPunchouts(preset: CfsPunchoutPreset, stud: string): NonNullable<SteelWallSpec["layout"]["punchouts"]> {
-    const r = cfsPunchouts(preset, stud);
+  /** A common punchout pattern for a stud, for layout.punchouts, by the web of the product selected for it if there is one. Compare it with the maker's sheet. */
+  steelPunchouts(preset: CfsPunchoutPreset, stud: string, products: NonNullable<SteelWallSpec["products"]> = []): NonNullable<SteelWallSpec["layout"]["punchouts"]> {
+    const r = cfsPunchouts(preset, sectionFor(products as readonly CfsProduct[], stud));
     return "refused" in r ? fail("structural.steelPunchouts", r.refused) : r;
   },
 };

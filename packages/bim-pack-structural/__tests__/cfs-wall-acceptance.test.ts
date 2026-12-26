@@ -218,7 +218,7 @@ describe("accepting a steel wall", () => {
     });
     // 33 mil is lighter, and still ranks below what fits.
     expect(rows.map((r) => [r.name, r.verdict])).toEqual([["68 mil", "fits"], ["33 mil", "rejected"], ["54 mil", "rejected"], ["mixed depths", "rejected"]]);
-    expect(rows.find((r) => r.name === "mixed depths")).toMatchObject({ verdict: "rejected", reasons: [expect.stringMatching(/depths must match/)] });
+    expect(rows.find((r) => r.name === "mixed depths")).toMatchObject({ verdict: "rejected", reasons: [expect.stringMatching(/not made for 362S162-54 studs/)] });
     expect(rows[0]!.governs!.ratio).toBeLessThan(1);
     expect(verified.map((r) => r.verdict)).toEqual(Array(4).fill("rejected"));
   });
@@ -264,16 +264,17 @@ describe("accepting a steel wall", () => {
     for (const row of CFS_ROLL_FORMERS) {
       const rec = rollFormerRecord(row.id)!;
       expect(rec).toMatchObject({ status: "unverified" });
-      expect(rec.revision).toBe(row.read ? `the page as read ${row.read}` : "as transcribed 2026-08-23");
+      expect([rec.revision, row.url.startsWith("https://")]).toEqual([`as read ${row.read}`, true]);
       expect(canRoll("350S162-43", 33, rec).answer).toBe("unverified");
     }
-    // Only two pages name a steel grade.
-    expect(CFS_ROLL_FORMERS.filter((r) => r.maxFyKsi).map((r) => r.id)).toEqual(["howick-4200", "pinnacle-x80i"]);
-    expect(CFS_ROLL_FORMERS.filter((r) => !r.read).every((r) => r.maker === "FRAMECAD" || r.maker === "Scottsdale")).toBe(true);
+    // A yield limit is recorded only where a maker gives one for the whole thickness range.
+    expect(CFS_ROLL_FORMERS.filter((r) => r.maxFyKsi).map((r) => r.id)).toEqual(["howick-4200", "scottsdale-kfs-1218", "scottsdale-kfs-1420", "scottsdale-kfs-1622", "scottsdale-kfd-2025", "pinnacle-x80i"]);
     // Webs the pages list in inches stay in reach when somebody verifies the row.
     const verified = (id: string) => ({ ...rollFormerRecord(id)!, status: "verified" as const });
     for (const [id, stud] of [["howick-5600", "600S162-54"], ["howick-3200", "550S162-43"], ["pinnacle-x1-18ga", "362S162-43"], ["pinnacle-x1-14ga", "800S200-68"]] as const) expect(canRoll(stud, 50, verified(id)).answer).not.toBe("cannot");
     expect(canRoll("362S162-68", 50, verified("howick-3200")).answer).toBe("cannot");
+    // 1.1 mm may count the zinc, so 43 mil steel (1.09 mm) sits too near its end to say.
+    expect(canRoll("350S147-43", 33, { ...verified("scottsdale-70"), websIn: [3.5], flangeRangeIn: undefined }, [{ designation: "350S147-43", maker: "TEST", fyKsi: 33, source: "TEST", status: "verified", selected: true, dimensions: { lipIn: 0.375 } }])).toMatchObject({ answer: "unknown", reasons: expect.arrayContaining([expect.stringMatching(/43 mil is at the end of a thickness range that may include the coating/)]) });
     const checked = { ...rollFormerRecord("framecad-f325it")!, status: "verified" as const };
     expect(canRoll("550S162-43", 33, checked).answer).toBe("unknown");
     expect(canRoll("800S162-43", 33, checked).answer).toBe("cannot");

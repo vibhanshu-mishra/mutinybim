@@ -97,13 +97,22 @@ it("sends no size that isn't drawn", () => {
   expect(shapes(set(showcase, { products: [product(layout.stud, { webIn: 6, flangeIn: 1.625, lipIn: 0.5 })] }))).toBeNull();
   expect(shapes(set(showcase, { products: [product("362S200-68", { flangeIn: 1.9 })] }))).toBeNull();
   // A header's or a track's bend radius draws nothing, and a track is laid as deep as its stud.
-  expect(shapes(set(showcase, { products: [product(layout.track, { webIn: 5.9, radiusIn: 0.2 })] }))).toBeNull();
+  expect(shapes(set(showcase, { products: [product(layout.track, { webIn: 6.05, radiusIn: 0.2 })] }))).toBeNull();
   expect(shapes(set(showcase, { products: [product(layout.header!, { radiusIn: 0.3 })] }))).toBeNull();
   // A stud's limits its punchouts, and only then goes.
   const radius = [product(layout.stud, { radiusIn: 0.12 })];
   expect(shapes(set(showcase, { products: radius }))).toEqual({ [layout.stud]: { radiusIn: 0.12 } });
   const { punchouts: _, bridging: __, ...solid } = layout;
   expect(shapes(set(showcase, { layout: solid, products: radius }))).toBeNull();
+});
+
+it("sends a track's web only where the pair wouldn't be framed without it, and nothing where it doesn't fit", () => {
+  // 0.4 in under the designation's 6 in: matched to each other, and to nothing generic.
+  const pair = set(showcase, { products: [product(layout.stud, { webIn: 5.6 }), product(layout.track, { webIn: 5.6 })] });
+  expect(shapes(pair)).toEqual({ [layout.stud]: { webIn: 5.6 }, [layout.track]: { webIn: 5.6 } });
+  expect(at(guestOf(pair))).toEqual(at(pair));
+  const misfit = set(showcase, { products: [product(layout.track, { webIn: 5.9 })] });
+  expect([at(misfit).boxes, at(guestOf(misfit)).boxes, shapes(misfit)]).toEqual([[], [], null]);
 });
 
 it("lays nothing where a product's bends leave no flat web for the punchouts, as for the host", () => {

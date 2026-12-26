@@ -22,6 +22,8 @@ export interface CfsShape {
   /** Out-to-out web depth. A track adds two thicknesses and a bend radius to its
    * inside depth, as the published property tables do. */
   depthIn: number;
+  /** The web as it is ordered: a stud's out to out, a track's inside its flanges. The entered one where there is one. */
+  webIn: number;
   flangeIn: number;
   /** Zero for a track, channel, angle or strap. */
   lipIn: number;
@@ -108,6 +110,7 @@ export function parseCfsDesignation(text: string, entered: CfsEnteredDimensions 
     designation,
     kind,
     depthIn: kind === "track" ? web + 2 * t + (entered.radiusIn ?? usualRadius) : web,
+    webIn: web,
     flangeIn,
     lipIn,
     mils,
@@ -185,16 +188,26 @@ export interface CfsGross {
 
 const STEEL_LB_PER_IN3 = 490 / 1728;
 
+/** The one spelling of a designation: two that differ only in case or outer spaces are the same section. */
+export const designationKey = (designation: string): string => designation.trim().toUpperCase();
+
+/** How far a stud's web may be over its track's before it doesn't go in, and under it before it is loose: the web tolerances of AISI S240-15 Table A5-1. */
+const TIGHT_IN = 1 / 32;
+const LOOSE_IN = 1 / 8;
+
+/** Whether a stud goes in a track, by the webs they are rolled to, or why not. The digits of a designation don't settle it: a metric product and an inch one can share them. */
+export function studTrackMisfit(stud: CfsShape, track: CfsShape): string | null {
+  const over = stud.webIn - track.webIn;
+  if (over <= TIGHT_IN + 1e-6 && over >= -LOOSE_IN - 1e-6) return null;
+  const say = (s: CfsShape) => `${+s.webIn.toFixed(3)} in${s.basis.depth === "entered" ? " as entered" : ""}`;
+  return `${track.designation} track is not made for ${stud.designation} studs. The stud is ${say(stud)} deep and the track is ${say(track)} between its flanges`;
+}
+
 /**
  * Gross properties of a C or track by the linear method: each flat and bend is
  * a line at mid-thickness. The shear centre and warping constant take square
  * corners, as the trade's published tables do.
  */
-/** The web depth in a designation's own digits, inches: a track's is the stud it takes, not its outside depth. */
-export function cfsWebIn(s: Pick<CfsShape, "designation">): number {
-  return hundredths(/^\d+/.exec(s.designation)?.[0] ?? "0");
-}
-
 export function cfsGross(s: CfsShape): CfsGross {
   if (s.kind !== "stud" && s.kind !== "track" && s.kind !== "channel") {
     throw new RangeError(`${s.designation}: properties are worked out for C-shapes and tracks only.`);

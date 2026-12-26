@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
-import { cfsEndSchema, cfsHoleSchema, checkCfsMember, type CfsCheck } from "./cfs-member";
+import { cfsEndSchema, cfsHoleSchema, cfsMemberSchema, checkCfsMember, shapeOf, type CfsCheck } from "./cfs-member";
 import { CFS_E } from "./cfs-strength";
-import { cfsGross, parseCfsDesignation } from "./cfs-section";
+import { cfsGross } from "./cfs-section";
 
 /**
  * One storey of a strap-braced wall: flat tension straps corner to corner, a
@@ -45,7 +45,7 @@ export const cfsStrapWallSchema = z.strictObject({
     z.strictObject({ kind: z.literal("tested"), source: words }),
   ]).optional(),
   chord: z.strictObject({
-    designation: z.string().trim().min(6).max(20), count: z.union([z.literal(1), z.literal(2)]), fyKsi: plus.max(80), fuKsi: plus.max(100), materialSource: words,
+    designation: z.string().trim().min(6).max(20), dimensions: cfsMemberSchema.shape.dimensions, count: z.union([z.literal(1), z.literal(2)]), fyKsi: plus.max(80), fuKsi: plus.max(100), materialSource: words,
     /** Compression and least compression from gravity in the same combination, on the whole chord. */
     gravityLb: n.nonnegative(), leastGravityLb: n.nonnegative(), lyIn: plus, ltIn: plus, bracingSource: words, hole: cfsHoleSchema.optional(), end: cfsEndSchema.optional(),
   }),
@@ -80,7 +80,7 @@ export function checkCfsStrapWall(i: z.output<typeof cfsStrapWallSchema>): CfsSt
   if (ratio > (seismic ? 1.9 : 2) + 1e-9) return { refused: `The wall is ${ratio.toFixed(2)} times as tall as it is long. Past ${seismic ? "1.9" : "2"} the chords bend as a frame (S400-15 E3.4.1, S240-15 B5.3), which this does not work out.` };
   if (i.strap.fuKsi < i.strap.fyKsi) return { refused: "The strap's Fu is less than its Fy." };
   if (seismic && (i.strap.ry === undefined || i.strap.rt === undefined)) return { refused: "State the strap's ry and rt from S400-15 Table A3.2-1 for its grade." };
-  const section = parseCfsDesignation(i.chord.designation);
+  const section = shapeOf(i.chord);
   if (!section.ok) return { refused: section.reason };
   if (i.chord.leastGravityLb > i.chord.gravityLb) return { refused: "The least gravity load on the chord is more than the most." };
 
@@ -125,7 +125,7 @@ export function checkCfsStrapWall(i: z.output<typeof cfsStrapWallSchema>): CfsSt
   const compression = lift + i.chord.gravityLb;
   const uplift = Math.max(0, lift - i.chord.leastGravityLb);
   const chord = checkCfsMember({
-    designation: i.chord.designation, count: i.chord.count, fyKsi: i.chord.fyKsi, fuKsi: i.chord.fuKsi, materialSource: i.chord.materialSource, method: i.method, lengthFt: i.heightFt, lyIn: i.chord.lyIn, ltIn: i.chord.ltIn,
+    designation: i.chord.designation, ...(i.chord.dimensions ? { dimensions: i.chord.dimensions } : {}), count: i.chord.count, fyKsi: i.chord.fyKsi, fuKsi: i.chord.fuKsi, materialSource: i.chord.materialSource, method: i.method, lengthFt: i.heightFt, lyIn: i.chord.lyIn, ltIn: i.chord.ltIn,
     bracingSource: i.chord.bracingSource, flangeBraced: false, axialLb: compression, uniformPlf: 0, combination: i.combination, loadSource: i.loadSource,
     // Straps on one face pull the chord half its depth off center.
     momentLbFt: i.strap.faces === 1 ? (lift * section.shape.depthIn) / 24 : 0, ...(i.chord.hole ? { hole: i.chord.hole } : {}), ...(i.chord.end ? { end: i.chord.end } : {}),
