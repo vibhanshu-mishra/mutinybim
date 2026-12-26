@@ -816,8 +816,8 @@ describe("createShowcaseDemoModel", () => {
     // Three building roofs plus the P-001 vent detail, M-212 wing, A-202 partition,
     // A-501 cool roof, A-1097 gable roof, A-1110 clay barrel tile gable, the M-307 stand-in roof, A-203's five bays, the one A-204's
     // sloped wall follows, A-205's three, the A-1109 gable roof with openings
-    // S-610's framed gable, S-611's two-story house, S-612's and S-613's.
-    expect(count("architecture.roof")).toBe(23);
+    // S-610's framed gable, S-611's two-story house, S-612's, S-613's and S-615's.
+    expect(count("architecture.roof")).toBe(24);
     expect(count("architecture.stair")).toBe(1);
     expect(count("part")).toBeGreaterThanOrEqual(70);
     expect(count("run_segment")).toBeGreaterThanOrEqual(45);
@@ -1410,6 +1410,10 @@ describe("createShowcaseDemoModel", () => {
       "S-612",
       "S-613",
       "S-614",
+      "S-615",
+      "S-616",
+      "S-617",
+      "S-618",
       doorHoleSheet,
       storefrontSheet,
       mullionSheet,
@@ -2802,7 +2806,8 @@ describe("createShowcaseDemoModel", () => {
       .filter((v) => v.viewType !== "three_d")
       .filter((v) => !resolveViewProps(model.elements, v).props.discipline)
       .map((v) => v.id);
-    expect(missingDisciplineViews).toEqual([]);
+    // S-617's coordination plan has none on purpose: a plan for one discipline leaves out every other trade's runs.
+    expect(missingDisciplineViews).toEqual(["view-s617-plan-l2"]);
 
     // Verify new-feature showcase coverage:
     // 1. Live feeder kVA demand load tags enabled on both One-Line diagrams (#168)

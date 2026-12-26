@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { isCodeRecordOf } from "../code-record";
 import { lengthText, unitSystemOf, type ClassPlanGraphicsRow, type ClassSolidsRow, type ModelState, type PlanGraphic, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
 import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import type { BlockDependencyDef } from "@permitzip/bim-pack/runtime";
@@ -85,5 +86,5 @@ export const WALL_BRACING_BLOCK_DEPENDENCY: BlockDependencyDef = {
     for (const dep of wallBracingOf(elements, el)?.dependsOn ?? []) if (elements[dep]) out.add(elements[dep].id);
     return true;
   },
-  couldRead: (elements, id, candidate) => isWallBracing(elements[id]) && ["wall", "opening", "determination"].includes(candidate.kind),
+  couldRead: (elements, id, candidate) => isWallBracing(elements[id]) && (candidate.kind === "determination" ? isCodeRecordOf(candidate, "irc") : candidate.kind === "wall" || candidate.kind === "opening"),
 };

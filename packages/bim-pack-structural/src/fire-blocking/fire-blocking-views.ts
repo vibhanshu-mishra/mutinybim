@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { isCodeRecordOf } from "../code-record";
 import { elementKeys, elementsOfKind, unitSystemOf, lengthText, quantityText, type ClassPlanGraphicsRow, type ClassSolidPart, type ClassSolidsRow, type ModelState, type PlanGraphic, type Vec2 } from "@permitzip/bim-kernel";
 import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import type { BlockDependencyDef, PlayValuesRow } from "@permitzip/bim-pack/runtime";
@@ -107,5 +108,5 @@ export const FIRE_BLOCKING_BLOCK_DEPENDENCY: BlockDependencyDef = {
     for (const dep of fireBlockingOf(elements, el)?.dependsOn ?? []) if (elements[dep]) out.add(elements[dep].id);
     return true;
   },
-  couldRead: (elements, id, candidate) => isFireBlocking(elements[id]) && ["wall", "ceiling", "architecture.stair", "component", "opening", "determination"].includes(candidate.kind),
+  couldRead: (elements, id, candidate) => isFireBlocking(elements[id]) && (candidate.kind === "determination" ? isCodeRecordOf(candidate, "irc") : ["wall", "ceiling", "architecture.stair", "component", "opening"].includes(candidate.kind)),
 };

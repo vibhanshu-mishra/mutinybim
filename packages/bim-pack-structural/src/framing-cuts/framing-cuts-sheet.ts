@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { isCodeRecordOf } from "../code-record";
 import { fineLengthText, unitSystemOf, type ModelState } from "@permitzip/bim-kernel";
 import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import type { BlockDependencyDef } from "@permitzip/bim-pack/runtime";
@@ -42,5 +43,5 @@ export const FRAMING_CUTS_BLOCK_DEPENDENCY: BlockDependencyDef = {
     for (const r of reads(elements, id)) for (const dep of [...r.dependsOn, ...r.groups.flatMap((g) => [g.runId, g.systemId])]) { const d = elements[dep]; if (d) out.add(d.id); }
     return true;
   },
-  couldRead: (elements, id, candidate) => isWoodOrderSubject(elements[id]) && ["wall", "slab", "beam", "architecture.roof", "component", "opening", "determination", "run_segment", "system"].includes(candidate.kind),
+  couldRead: (elements, id, candidate) => isWoodOrderSubject(elements[id]) && (candidate.kind === "determination" ? isCodeRecordOf(candidate, "irc") : ["wall", "slab", "beam", "architecture.roof", "component", "opening", "run_segment", "system"].includes(candidate.kind)),
 };

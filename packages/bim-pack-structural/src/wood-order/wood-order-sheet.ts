@@ -37,5 +37,5 @@ export const WOOD_ORDER_BLOCK_DEPENDENCY: BlockDependencyDef = {
     for (const dep of woodOrderOf(elements, framingSetsOf(elements, el)).dependsOn) { const d = elements[dep]; if (d) out.add(d.id); }
     return true;
   },
-  couldRead: (elements, id, candidate) => isWoodOrderSubject(elements[id]) && ["wall", "slab", "beam", "architecture.roof", "ceiling", "component", "opening", "determination"].includes(candidate.kind),
+  couldRead: (elements, id, candidate) => isWoodOrderSubject(elements[id]) && ["wall", "slab", "beam", "architecture.roof", "ceiling", "component", "opening"].includes(candidate.kind),
 };

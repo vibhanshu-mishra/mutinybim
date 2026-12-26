@@ -48,6 +48,8 @@ export const HOUSE_IDS = {
   wallFraming: ["s615-wf1-south", "s615-wf1-north", "s615-wf1-west", "s615-wf1-east", "s615-wf2-south", "s615-wf2-north", "s615-wf2-west", "s615-wf2-east", "s615-wf1-hall"],
   floorFraming: "s615-floor-framing", roofFraming: "s615-roof-framing", transfer: "s615-transfer", lateral: "s615-lateral", connectors: "s615-connectors", fireBlocking: "s615-fire-blocking", bracing: "s615-bracing",
   runs: { water: "s615-dcw", drain: "s615-san", duct: "s615-sa", sprinkler: "s615-fp" },
+  /** Kept off the main building's plumbing diagrams. */
+  plumbing: { water: "sys-s615-dcw", drain: "sys-s615-san" },
 } as const;
 const ids = HOUSE_IDS;
 
@@ -171,8 +173,8 @@ export function showcaseHouse(): readonly Command[] {
       framing: [...ids.wallFraming, ids.floorFraming, ids.roofFraming], dwelling: { kind: "one_family", source: SYN }, material: { kind: "lumber_2x", source: "Synthetic specification: R302.11.1 item 1" }, amendments: { text: "none", source: "Synthetic: no local amendment" },
     } }))),
     // Services through the framing. Joists run from 133.99 to 143.24 in. above Level 1; their middle is 138.6 in. up.
-    run(ids.runs.water, "pipe", { shape: "pipe", nominalMm: IN, material: "copper" }, { id: "sys-s615-dcw", kind: "domestic_cold_water", name: "S615 DCW" }, 40, [[50, D - T], [130, D - T]]),
-    run(ids.runs.drain, "pipe", { shape: "pipe", nominalMm: 4 * IN, material: "pvc" }, { id: "sys-s615-san", kind: "sanitary", name: "S615 SAN" }, 20, [[260, D - T], [340, D - T]]),
+    run(ids.runs.water, "pipe", { shape: "pipe", nominalMm: IN, material: "copper" }, { id: ids.plumbing.water, kind: "domestic_cold_water", name: "S615 DCW" }, 40, [[50, D - T], [130, D - T]]),
+    run(ids.runs.drain, "pipe", { shape: "pipe", nominalMm: 4 * IN, material: "pvc" }, { id: ids.plumbing.drain, kind: "sanitary", name: "S615 SAN" }, 20, [[260, D - T], [340, D - T]]),
     run(ids.runs.sprinkler, "pipe", { shape: "pipe", nominalMm: 1.25 * IN, material: "cpvc" }, { id: "sys-s615-fp", kind: "fire_protection_wet", name: "S615 FP" }, 138.6, [[20, 200], [180, 200]]),
     run(ids.runs.duct, "duct", { shape: "round", diameter: 8 * IN }, { id: "sys-s615-sa", kind: "supply_air", name: "S615 SA" }, 138.6, [[204, 230], [330, 230]]),
   ];
@@ -264,7 +266,7 @@ export function showcaseHouseSheets(m: ModelState): readonly Command[] {
     block("roof", framing, 560, 250, "Roof framing schedule", ids.roofFraming, "ROOF FRAMING SCHEDULE AND CUT LIST", ROOF_FRAMING_SHEET_ID, {}),
 
     plan(v.loads, "House, Shear Walls, Level 1", "Level 1", [ids.transfer]),
-    sheet(loads, "S-616", "TWO-STORY WOOD HOUSE: LOADS TO THE GROUND", 367.992),
+    sheet(loads, "S-616", "TWO-STORY WOOD HOUSE: LOADS", 367.992),
     port(loads, v.loads, 200, 155),
     block("gravity", loads, 390, 24, "Gravity load path schedule", ids.transfer, "GRAVITY LOAD PATH (SYNTHETIC LOADS)", GRAVITY_TRANSFER_SHEET_ID, { memberRows: 0 }),
     block("walls", loads, 560, 24, "Lateral system schedule", ids.lateral, "SHEAR WALLS AND DIAPHRAGMS BY SDPWS 2021 (SYNTHETIC)", LATERAL_SHEET_ID, { show: "walls" }),
@@ -277,7 +279,7 @@ export function showcaseHouseSheets(m: ModelState): readonly Command[] {
     plan(v.services, "House, Services over Level 1", "Level 1", [ids.transfer, ids.lateral, ...ids.footings], true),
     section(v.duct, "Duct and Sprinkler Pipe through the Joists", [-6, 220], [W + 6, 220], 2, 32, { x: 33 * FT, y: 13 * FT }, { x: -FT, y: 9.5 * FT }),
     section(v.detail, "Stair Hall Wall, Fire Blocks and Hangers at Level 2", [228, 24], [228, 132], 4, 32, { x: 10 * FT, y: 21 * FT }, { x: -FT, y: -FT }),
-    sheet(coordination, "S-617", "TWO-STORY WOOD HOUSE: HARDWARE AND COORDINATION", 367.994),
+    sheet(coordination, "S-617", "TWO-STORY WOOD HOUSE: CLASHES", 367.994),
     port(coordination, v.services, 145, 140), port(coordination, v.detail, 145, 400), port(coordination, v.duct, 590, 480),
     block("cuts", coordination, 290, 24, "Services through wood framing", ids.fireBlocking, "SERVICES THROUGH THE FRAMING BY IRC 2021", FRAMING_CUTS_SHEET_ID),
     block("connectors", coordination, 290, 270, "Wood connector schedule and checks", ids.connectors, "WOOD CONNECTORS (SYNTHETIC PRODUCTS)", CONNECTOR_SHEET_ID),
@@ -288,7 +290,7 @@ export function showcaseHouseSheets(m: ModelState): readonly Command[] {
       "3. RAFTERS SEATED ON PLATES, HANGERS ON HEADERS AND PIPES IN HOLES WITHIN THE LIMITS ARE MEANT TO TOUCH AND ARE NOT LISTED.",
     ]),
 
-    sheet(lists, "S-618", "TWO-STORY WOOD HOUSE: LATERAL CHECKS, BRACING ALTERNATIVE AND LUMBER", 367.996),
+    sheet(lists, "S-618", "TWO-STORY WOOD HOUSE: SCHEDULES", 367.996),
     block("bracing", lists, 30, 24, "Braced wall lines (IRC 2021 R602.10)", ids.bracing, "PRESCRIPTIVE WALL BRACING, AS AN ALTERNATIVE (SYNTHETIC LENGTHS)", WALL_BRACING_SHEET_ID),
     block("lumber", lists, 205, 24, "Wood cut list", ids.fireBlocking, "LUMBER FOR THE WHOLE HOUSE", WOOD_ORDER_SHEET_ID),
     block("checks", lists, 380, 24, "Lateral system schedule", ids.lateral, "CAPACITY AND DRIFT CHECKS BY SDPWS 2021 (SYNTHETIC)", LATERAL_SHEET_ID, { show: "governing" }),

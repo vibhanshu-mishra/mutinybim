@@ -19677,7 +19677,7 @@ export default defineScript({
       const size = structural.floorFraming(ctx, floorSet).members.find((m) => m.key === key)?.size;
       const tributary = spacingIn / 12;
       const r = structural.designFloorMember(ctx, { framing: floorSet, member: key, ...VALUES, size_factor: size === "2x12" ? 1 : 1.1, dead_plf: 10 * tributary, live_plf: livePsf * tributary, load_source: `SAMPLE: 10 psf dead and ${livePsf} psf live on ${spacingIn} in.` });
-      return `${key} ${size}: ${r.status}, ${Math.round(r.maxUtilisation * 100)}% (${r.governing})`;
+      return `${key} ${size}: ${r.status}, ${r.maxUtilisation === null ? "no ratio" : `${Math.round(r.maxUtilisation * 100)}%`} (${r.governing})`;
     };
     ctx.report("3. Joist check", joist());
 
