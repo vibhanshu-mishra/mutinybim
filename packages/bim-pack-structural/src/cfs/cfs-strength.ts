@@ -365,17 +365,32 @@ function cripplingForce(s: CfsShape, fy: number, bearing: number, c: number, cr:
     (1 + cn * Math.sqrt(bearing / t)) * (1 - ch * Math.sqrt(h / t));
 }
 
-/** Web crippling of one web fastened to its support, Section G5. */
-export function webCrippling(s: CfsShape, m: CfsMaterial, bearingIn: number, at: CripplingCase): CfsStrength {
+/** Table G5-2 for an end reaction with the flanges not fastened, as in a slip track: the same coefficients, more safety, tighter bend. */
+const LOOSE_END = { safety: 1.85, phi: 0.8, bend: 5 } as const;
+
+/** Web crippling of one web on its support, Section G5, with G6 for a hole near an end. Fastened to it unless `loose`. */
+export function webCrippling(s: CfsShape, m: CfsMaterial, bearingIn: number, at: CripplingCase, o: { hole?: CfsHole; loose?: boolean } = {}): CfsStrength {
   const no = blocked(s, m, {}, "G5");
   if (no) return no;
   const t = s.thicknessIn;
   const h = cfsFlats(s).web;
-  const [c, cr, cn, ch, safety, phi, bend] = CRIPPLING[at];
+  const [c, cr, cn, ch, ...rest] = CRIPPLING[at];
+  if (o.loose && at !== "end-one-flange") return { ok: false, clause: "G5", reason: "A flange that is not fastened is covered for an end reaction only." };
+  const [safety, phi, bend] = o.loose ? [LOOSE_END.safety, LOOSE_END.phi, LOOSE_END.bend] : rest;
   if (!(bearingIn >= 0.75)) return { ok: false, clause: "G5", reason: "The bearing length must be at least 3/4 in." };
   if (bearingIn / t > 210 || bearingIn / h > 2) return { ok: false, clause: "G5", reason: "The bearing is longer than Table G5-2 covers." };
   if (s.radiusIn / t > bend) return { ok: false, clause: "G5", reason: `R/t is over ${bend}.` };
-  return { ok: true, nominal: cripplingForce(s, m.fyKsi, bearingIn, c, cr, cn, ch), safety, phi, mode: "web crippling", clause: "G5, Table G5-2", notes: [] };
+  let reduce = 1;
+  if (o.hole && at === "end-one-flange") {
+    const clear = o.hole.endClearIn - bearingIn;
+    if (clear < 0) return { ok: false, clause: "G6", reason: "A hole is over the bearing." };
+    if (bearingIn < 1 || o.hole.endClearIn < s.depthIn) return { ok: false, clause: "G6", reason: "The hole is closer to the end than the web is deep, or the bearing is under 1 in." };
+    reduce = Math.min(1, 1.01 - (0.325 * o.hole.depthIn) / h + (0.083 * clear) / h);
+  }
+  return {
+    ok: true, nominal: reduce * cripplingForce(s, m.fyKsi, bearingIn, c, cr, cn, ch), safety, phi, mode: "web crippling",
+    clause: o.hole ? "G5, Table G5-2, G6" : "G5, Table G5-2", notes: reduce < 1 ? [`Rc ${reduce.toFixed(3)} for the hole`] : [],
+  };
 }
 
 export type StudPlace = "interior" | "opening_lips" | "opening_web";
@@ -407,6 +422,63 @@ export function studInTrack(s: CfsShape, m: CfsMaterial, track: { thicknessIn: n
   return { ok: true, nominal, safety: inside ? 1.7 : 1.9, phi: inside ? 0.9 : 0.85, mode, clause, notes: [] };
 }
 
+/** The most axial load a curtain wall stud may have, kips: AISI S240-15's own definition. The tested track rule is written for those studs only. */
+export const CURTAIN_WALL_KIP = 0.2;
+
+/**
+ * A stud's web at its track under a transverse reaction. A curtain wall stud
+ * uses the tested rule. A stud with more axial load is outside that rule's
+ * words, so it takes the lower of it (where its range holds) and Section G5
+ * over a 1-1/4 in track leg.
+ */
+export function studEndInTrack(s: CfsShape, m: CfsMaterial, track: { thicknessIn: number; fuKsi: number }, at: StudPlace, axialKip: number, hole?: CfsHole): CfsStrength {
+  const tested = studInTrack(s, m, track, at);
+  if (axialKip <= CURTAIN_WALL_KIP) return tested;
+  const general = webCrippling(s, m, 1.25, "end-one-flange", { hole });
+  if (!general.ok) return general;
+  if (!tested.ok && (at !== "interior" || track.thicknessIn < s.thicknessIn)) return tested;
+  const lower = tested.ok && tested.nominal / tested.safety < general.nominal / general.safety ? tested : general;
+  return { ...lower, notes: [...lower.notes, "an axial load over 200 lb takes the stud outside S240-15 B3.2.5.1's curtain wall rule, so S100 G5 is checked too"] };
+}
+
+/**
+ * The top of a stud in a slip track, AISI S240-15 B3.2.5.2: the lower of the
+ * stud's web with unfastened flanges, over no more than 1 in of engagement,
+ * and the track's leg bending. Curtain wall studs only.
+ */
+export function studInSlipTrack(
+  s: CfsShape, m: CfsMaterial, track: { thicknessIn: number; fyKsi: number; legIn: number; gapIn: number; studSpacingIn: number }, axialKip: number,
+): CfsStrength {
+  const clause = "S240-15 B3.2.5.2";
+  if (axialKip > 0) return { ok: false, clause, reason: "A slip track carries no axial load." };
+  const t = track.thicknessIn;
+  const between = (v: number, lo: number, hi: number) => v >= lo - 1e-9 && v <= hi + 1e-9;
+  if (!between(s.thicknessIn, 0.0451, 0.0713) || !between(t, 0.0451, 0.0713) || !between(s.depthIn, 3.5, 6) || !between(s.flangeIn, 1.625, 2.5) || !between(track.legIn, 2, 3) ||
+    !between(track.studSpacingIn, 12, 24) || !between(m.fyKsi, 33, 50) || !between(track.fyKsi, 33, 50)) {
+    return { ok: false, clause, reason: "Outside the tested range of the slip track rule: 43 to 68 mil stud and track, 3.5 to 6 in studs, a 2 to 3 in track leg, 12 to 24 in spacing, 33 to 50 ksi." };
+  }
+  if (!(track.gapIn > 0)) return { ok: false, clause, reason: "State the slip gap." };
+  const engaged = Math.min(1, track.legIn - t - track.gapIn);
+  if (engaged < 0.75) return { ok: false, clause, reason: "Less than 3/4 in of the stud stays in the track." };
+  const web = webCrippling(s, m, engaged, "end-one-flange", { loose: true });
+  if (!web.ok) return web;
+  const length = Math.min((0.11 * Math.sqrt(track.gapIn)) / t ** 1.5 + 5.5, track.studSpacingIn);
+  const leg = (length * t ** 2 * track.fyKsi) / (4 * track.gapIn);
+  if (leg / 2.8 < web.nominal / web.safety) return { ok: true, nominal: leg, safety: 2.8, phi: 0.55, mode: "the slip track's leg bending", clause, notes: [`effective track length ${length.toFixed(2)} in`] };
+  return { ...web, mode: "stud web crippling in the slip track", clause: `${clause}, S100 G5` };
+}
+
+/**
+ * The end of an axially loaded stud standing on its track's web: the section at
+ * Fy with no global buckling, Section E3.1. The gap under it is the standard's
+ * own limit (S240-15 C3.4.3), checked by the caller.
+ */
+export function endBearing(s: CfsShape, m: CfsMaterial): CfsStrength {
+  const no = blocked(s, m, {}, "E3.1");
+  if (no) return no;
+  return { ok: true, nominal: effectiveArea(s, m.fyKsi) * m.fyKsi, safety: 1.8, phi: 0.85, mode: "local strength of the stud's end", clause: "S240-15 C3.4.3, S100 E3.1", notes: [] };
+}
+
 /** One screw in shear, Section J4.3: tilting, bearing and the maker's own screw strength. */
 export function screwShear(
   first: { thicknessIn: number; fuKsi: number }, second: { thicknessIn: number; fuKsi: number },
@@ -425,6 +497,22 @@ export function screwShear(
   return {
     ok: true, nominal: Math.min(sheet, screw.nominalShearKip), safety: 3, phi: 0.5,
     mode: own ? "screw shear" : "tilting and bearing", clause: own ? "J4.3.2" : "J4.3.1", notes: [],
+  };
+}
+
+/** One screw in tension, Section J4.4: pulling out of the far sheet, the head pulling through the near one, or the screw. */
+export function screwTension(
+  first: { thicknessIn: number; fuKsi: number }, second: { thicknessIn: number; fuKsi: number },
+  screw: { diameterIn: number; headIn: number; nominalTensionKip: number },
+): Record<"pullOut" | "pullOver" | "screw", CfsStrength> {
+  const no = (clause: string, reason: string): CfsStrength => ({ ok: false, clause, reason });
+  const yes = (nominal: number, mode: string, clause: string): CfsStrength => ({ ok: true, nominal, safety: 3, phi: 0.5, mode, clause, notes: [] });
+  const sized = screw.diameterIn >= 0.08 && screw.diameterIn <= 0.25;
+  const head = screw.headIn >= 5 / 16 - 1e-9;
+  return {
+    pullOut: sized ? yes(0.85 * second.thicknessIn * screw.diameterIn * second.fuKsi, "pull-out", "J4.4.1") : no("J4", "Screws from 0.08 to 0.25 in across are covered."),
+    pullOver: head ? yes(1.5 * first.thicknessIn * Math.min(screw.headIn, 0.75) * first.fuKsi, "pull-over", "J4.4.2") : no("J4.4", "A screw in tension needs a head or washer at least 5/16 in across."),
+    screw: screw.nominalTensionKip > 0 ? yes(screw.nominalTensionKip, "screw tension", "J4.4.3") : no("J4.4.3", "Enter the screw's own tension strength and where it is published."),
   };
 }
 

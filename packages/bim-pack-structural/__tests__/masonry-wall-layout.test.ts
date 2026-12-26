@@ -183,3 +183,102 @@ describe("bars, grout and quantities", () => {
     expect(codes(lay({}, { bondBeams: [], anchors: { diameterIn: 0.5, spacingIn: 48, embedIn: 7, projectIn: 2.5, endIn: 6 } }))).toContain("anchor-no-beam");
   });
 });
+
+describe("what a masonry wall meets", () => {
+  const bent = { kind: "corner" as const, otherId: "other", otherThicknessIn: 7.625, leads: true, side: 1 as const, otherBeams: [14], bent: true };
+  it("lays bent bars round a corner once, from the wall that owns it, for the beams both walls have", () => {
+    const own = lay({ start: bent }, { cornerBars: { legIn: 30 }, bondBeams: [{ at: "top", bars: { size: 5, count: 2 } }, { at: 48, bars: { size: 5, count: 2 } }] });
+    const bars = own.bars.filter((b) => b.role === "corner_bar");
+    expect(bars.map((b) => [b.key, b.lengthIn])).toEqual([["cbstart15.0", 60], ["cbstart15.1", 60]]);
+    expect(bars[0]!.legs![0]!.v1 / IN).toBeCloseTo(30, 9);
+    expect(lay({ start: { ...bent, side: -1 } }, { cornerBars: { legIn: 30 } }).bars.find((b) => b.role === "corner_bar")!.legs![0]!.v0 / IN).toBeCloseTo(-30, 9);
+    expect(lay({ start: { ...bent, leads: false } }, { cornerBars: { legIn: 30 } }).bars.some((b) => b.role === "corner_bar")).toBe(false);
+  });
+
+  it("reports a tee nobody has decided, and keeps what the engineer states", () => {
+    const tees = [{ otherId: "t1", atMm: 2000, masonry: true }];
+    expect(lay({ tees }).findings.find((f) => f.code === "tee")).toMatchObject({ severity: "warning" });
+    const stated = lay({ tees, junctions: { t1: { how: "tied", detail: "Detail 4 on S-501" } } });
+    expect(codes(stated)).not.toContain("tee");
+    expect(stated.findings.find((f) => f.code === "junction")?.message).toMatch(/Detail 4/);
+    expect(codes(lay({ end: { kind: "over", otherId: "w", extendIn: 3 } }))).toContain("tee");
+  });
+});
+
+describe("precast lintels", () => {
+  const made = { type: "precast" as const, courses: 2, bearingIn: 7.625, product: "SAMPLE lintel", source: "SAMPLE sheet" };
+  const window = opening("w1", 47.625, 48.375, 40, 48);
+  it("lays one piece, with no unit, grout or bar through it, and says which bars it stops", () => {
+    const r = lay({ openings: [window] }, { lintel: made });
+    const piece = r.units.filter((u) => u.kind === "precast_lintel");
+    expect(piece).toHaveLength(1);
+    expect(piece[0]!.lengthIn).toBeCloseTo(48.375 + 2 * 7.625, 9);
+    expect(clashes(r.units)).toEqual([]);
+    for (const x of [...r.grout, ...r.bars]) expect(overlap(piece[0]!, x)).toBe(false);
+    expect(r.lintels[0]!.bars).toBeNull();
+    expect(codes(r)).toContain("precast-over-bars");
+  });
+});
+
+describe("lintel bearing", () => {
+  it("counts only grouted cells under it", () => {
+    const window = opening("w1", 47.625, 48.375, 40, 48);
+    expect(lay({ openings: [window] }).lintels[0]!.groutedIn.map((x) => Math.round(x * 1000) / 1000)).toEqual([7.625, 7.625]);
+    expect(lay({ openings: [window] }, { vertical: undefined }).lintels[0]!.groutedIn).toEqual([0, 0]);
+    expect(lay({ openings: [window] }, { vertical: undefined, grout: "solid" }).lintels[0]!.groutedIn[0]).toBeCloseTo(7.625, 9);
+  });
+
+  it("refuses two lintels on one bearing", () => {
+    const pair = [opening("w1", 47.625, 48.375, 40, 48), opening("w2", 103.625, 48.375, 40, 48)];
+    expect(lay({ openings: pair }).findings.find((f) => f.code === "lintels-overlap")).toMatchObject({ severity: "error", openingId: "w2" });
+    expect(codes(lay({ openings: [pair[0]!, opening("w2", 111.625, 48.375, 40, 48)] }))).not.toContain("lintels-overlap");
+  });
+});
+
+describe("dowels and bolts only where something is there", () => {
+  const dowels = { size: 5, embedIn: 8, projectIn: 24 };
+  it("lays no dowel past what carries the wall", () => {
+    const all = lay({}, { dowels }).bars.filter((b) => b.role === "dowel").length;
+    const half = lay({ baseRuns: [[0, 100 * IN]] }, { dowels });
+    const laid = half.bars.filter((b) => b.role === "dowel");
+    expect(laid.length).toBeLessThan(all);
+    expect(Math.max(...laid.map((b) => b.u1)) / IN).toBeLessThan(101);
+    expect(codes(half)).toContain("dowel-unsupported");
+  });
+
+  it("says when a knee wall is too low for the lap, and adds a hook to the length", () => {
+    expect(codes(lay({ heightMm: 24 * IN }, { dowels }))).toContain("dowel-high");
+    const d = lay({}, { dowels: { ...dowels, hooked: true } }).bars.find((b) => b.role === "dowel")!;
+    // 90 degrees at 7 db to the bar's centre line across, and 12 db straight.
+    expect(d.lengthIn).toBeCloseTo(32 + (Math.PI * 7 * 0.625) / 4 + 7.5, 9);
+  });
+
+  it("keeps bolts under the plate and out of its doorway", () => {
+    const anchors = { diameterIn: 0.5, spacingIn: 48, embedIn: 7, projectIn: 2.5, endIn: 6 };
+    const r = lay({ plateRuns: [[0, 96 * IN], [136 * IN, 239 * IN]] }, { anchors });
+    const at = r.bars.filter((b) => b.role === "anchor").map((b) => (b.u0 + b.u1) / 2 / IN);
+    expect(at.length).toBeGreaterThan(5);
+    expect(at.filter((u) => u > 90.01 && u < 141.99)).toEqual([]);
+    expect(lay({ plateRuns: [] }, { anchors }).bars.some((b) => b.role === "anchor")).toBe(false);
+    expect(codes(lay({}, { anchors: { ...anchors, embedIn: 12 } }))).toContain("anchor-deep");
+  });
+});
+
+describe("any unit thickness and opening", () => {
+  // Openings on and off the module, precast and masonry lintels, both groutings, both ends of a corner.
+  const cases = ([6, 8, 10, 12] as const).flatMap((t) => [0, 1, 2, 3].map((n) => [t, n] as const));
+  it.each(cases)("%i in units, case %i: nothing overlaps and the units fill the wall", (t, n) => {
+    const holes = [opening("a", 40 + 3.1 * n, 36 + 5 * n, 40, 40), opening("b", 150 - 2.3 * n, 32.375, 0, 88, "door")];
+    const thick = t - 0.375;
+    const lintel = n % 2 ? { type: "precast" as const, courses: 1, bearingIn: 7.625, product: "SAMPLE", source: "SAMPLE" } : layout.lintel;
+    const r = lay({ thicknessMm: thick * IN, openings: holes, ...(n > 1 ? { start: { kind: "corner" as const, otherId: "o", otherThicknessIn: 7.625, leads: n === 2 }, lengthMm: 235.8125 * IN } : {}) }, { unit: { ...unit, nominalThicknessIn: t, faceShellIn: 1 }, lintel, grout: n === 1 ? "solid" : "partial" });
+    expect(clashes(r.units)).toEqual([]);
+    expect(clashes(r.grout)).toEqual([]);
+    expect(new Set([...r.units, ...r.bars, ...r.grout].map((x) => x.key)).size).toBe(r.units.length + r.bars.length + r.grout.length);
+    for (const h of holes) {
+      const hole = { u0: h.centerMm - h.widthMm / 2, u1: h.centerMm + h.widthMm / 2, v0: -500, v1: 500, z0: h.sillMm + 10, z1: h.sillMm + h.heightMm - 10 };
+      expect([...r.units, ...r.bars, ...r.grout].filter((x) => overlap(hole, x)).map((x) => x.key)).toEqual([]);
+    }
+    expect(Math.min(...r.units.filter((u) => u.kind !== "precast_lintel").map((u) => u.lengthIn))).toBeGreaterThan(1.5);
+  });
+});
