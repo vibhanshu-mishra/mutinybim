@@ -27,7 +27,7 @@ export function showcaseLumberOrder(): readonly Command[] {
   const r = lumberOrderValues({
     sets: [...house.wallFraming, house.floorFraming, house.fireBlocking], kerfIn: 0.125,
     materials: [
-      { id: "SPF", sizes: ["2x4", "2x6", "2x10", "2x12", "4x4", "6x6"], species: "Spruce-Pine-Fir", grade: "No. 2", stockIn, source: SYN },
+      { id: "SPF", sizes: ["2x4", "2x6", "2x10", "2x12", "4x4", "6x6"], species: "Spruce-Pine-Fir", grade: "No. 2", stockIn, source: SYN, spare: { percent: 5, source: "Synthetic" } },
       { id: "SILLS", sizes: ["2x4", "2x6"], roles: ["bottom_plate"], species: "Southern Pine", grade: "No. 2", treatment: "Preservative treated", stockIn, source: SYN },
     ],
     joined: { roles: ["bottom_plate", "top_plate", "rim_joist", "band_joist"], minPieceIn: 48, source: `${SYN}: laps per the framing details` },

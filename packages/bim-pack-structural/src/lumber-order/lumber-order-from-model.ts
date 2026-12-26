@@ -34,7 +34,8 @@ export interface OrderGroup {
   readonly material: LumberOrderSettings["materials"][number];
   readonly size: string;
   readonly pieces: readonly OrderPiece[];
-  readonly buy: readonly { readonly stockMm: number; readonly count: number }[];
+  /** spare: sticks over the plan's count, by the engineer's allowance. Everything else here is the plan alone. */
+  readonly buy: readonly { readonly stockMm: number; readonly count: number; readonly spare: number }[];
   readonly patterns: readonly OrderPattern[];
   /** bought = net + saw cuts + offcuts. */
   readonly netMm: number;
@@ -44,8 +45,9 @@ export interface OrderGroup {
   /** No plan from these lengths buys less than this. */
   readonly boundMm: number;
   readonly least: boolean;
-  /** Nominal, of what is bought. */
+  /** Nominal, of the plan, and with the spare sticks. */
   readonly boardFeet: number;
+  readonly orderedBoardFeet: number;
 }
 export interface LeftOut { readonly why: "no_material" | "too_long" | "not_sawn"; readonly piece: OrderPiece }
 export interface OrderFinding { readonly code: string; readonly severity: "error" | "warning" | "info"; readonly message: string; readonly ids: readonly string[] }
@@ -61,7 +63,7 @@ export interface LumberOrderRead {
   readonly dependsOn: readonly string[];
 }
 
-export const LUMBER_ORDER_NOT_COVERED = "Prices, delivery, offcuts already on site, how many of a length the yard has, spare pieces, sheathing, trusses, steel studs and fasteners. Cuts are square: two bevelled ends are never nested. Lumber is taken as long as it is sold, with no trimming of its ends.";
+export const LUMBER_ORDER_NOT_COVERED = "Prices, delivery, offcuts already on site, how many of a length the yard has, sheathing, trusses, steel studs and fasteners. Cuts are square: two bevelled ends are never nested. Lumber is taken as long as it is sold, with no trimming of its ends.";
 
 const cache = new WeakMap<Elements, Map<string, LumberOrderRead>>();
 export function lumberOrderOf(elements: Elements, el: BimElement, units: UnitSystem = "imperial"): LumberOrderRead | null {
@@ -179,9 +181,12 @@ function readOrder(elements: Elements, el: BimElement, units: UnitSystem): Lumbe
     const buy = new Map<number, number>();
     for (const x of r.sticks) buy.set(x.stockMm, (buy.get(x.stockMm) ?? 0) + 1);
     const [w = 0, d = 0] = size.split("x").map(Number);
+    const feet = (mm: number) => (w * d * (mm / 304.8)) / 12;
+    // 5% of 40 is 2, not 3: the sum in binary can land a hair over a whole number.
+    const list = [...buy].map(([stockMm, count]) => ({ stockMm, count, spare: Math.ceil((count * (material.spare?.percent ?? 0)) / 100 - 1e-9) })).sort((a, b) => a.stockMm - b.stockMm);
     return {
-      material, size, pieces, patterns: [...patterns.values()], buy: [...buy].map(([stockMm, count]) => ({ stockMm, count })).sort((a, b) => a.stockMm - b.stockMm),
-      netMm: r.netMm, boughtMm: r.boughtMm, kerfMm: r.kerfMm, offcutMm: r.offcutMm, boundMm: r.boundMm, least: r.least, boardFeet: (w * d * (r.boughtMm / 304.8)) / 12,
+      material, size, pieces, patterns: [...patterns.values()], buy: list,
+      netMm: r.netMm, boughtMm: r.boughtMm, kerfMm: r.kerfMm, offcutMm: r.offcutMm, boundMm: r.boundMm, least: r.least, boardFeet: feet(r.boughtMm), orderedBoardFeet: feet(list.reduce((n, b) => n + b.stockMm * (b.count + b.spare), 0)),
     };
   }).sort((a, b) => s.materials.indexOf(a.material) - s.materials.indexOf(b.material) || a.size.localeCompare(b.size, "en", { numeric: true }));
 

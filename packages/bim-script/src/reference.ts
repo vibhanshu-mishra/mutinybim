@@ -325,7 +325,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.lumberOrder",
-    summary: "State a lumber order for wood wall, floor and roof framing and fire blocking sets: the species, grade, treatment and lengths sold for each size, with a source, and the saw cut. A later material goes over an earlier one, by size, role or set. Members longer than any length are left out unless joined names their role. It assumes no wood or length, and never changes framing. Read the cutting plan with structural.lumberOrderOf.",
+    summary: "State a lumber order for wood wall, floor and roof framing and fire blocking sets: the species, grade, treatment and lengths sold for each size, with a source, any spare percent, and the saw cut. A later material goes over an earlier one, by size, role or set. Members longer than any length are left out unless joined names their role. It assumes no wood or length, and never changes framing. Read the cutting plan with structural.lumberOrderOf.",
     topics: ["structural", "wood", "lumber", "lumber order", "cut list", "cutting plan", "stock length", "purchasing", "offcut", "waste", "kerf", "board feet", "takeoff", "residential"],
     signature: "lumberOrder(ctx: ScriptContext, spec: LumberOrderSpec): string",
     example: kitExampleSource("lumber-order"),
@@ -2875,7 +2875,7 @@ export interface LumberOrderSpec {
   /** One saw cut, inches. */
   readonly kerfIn: number;
   /** By size as the framing lists it (2x6). roles (bottom_plate) and sets narrow one; a later entry goes over an earlier one. stockIn: lengths sold, inches. */
-  readonly materials: readonly { readonly id: string; readonly sizes: readonly string[]; readonly roles?: readonly string[]; readonly sets?: readonly string[]; readonly species: string; readonly grade: string; readonly treatment?: string; readonly stockIn: readonly number[]; readonly source: string }[];
+  readonly materials: readonly { readonly id: string; readonly sizes: readonly string[]; readonly roles?: readonly string[]; readonly sets?: readonly string[]; readonly species: string; readonly grade: string; readonly treatment?: string; readonly stockIn: readonly number[]; readonly source: string; readonly spare?: { readonly percent: number; readonly source: string } }[];
   /** Members that may be made of shorter pieces end to end when no length reaches. */
   readonly joined?: { readonly roles: readonly string[]; readonly minPieceIn: number; readonly source: string };
   readonly level?: string;
@@ -2889,8 +2889,9 @@ export interface LumberOrderInfo {
 }
 export interface LumberGroupInfo {
   readonly material: string; readonly size: string; readonly species: string; readonly grade: string; readonly treatment: string | null; readonly source: string; readonly pieces: number;
-  readonly buy: readonly { readonly lengthIn: number; readonly count: number }[];
-  readonly netIn: number; readonly sawCutsIn: number; readonly offcutsIn: number; readonly boughtIn: number; readonly boardFeet: number;
+  /** spare: sticks over the plan's count, from the stated percent of each length, rounded up. Only orderedBoardFeet counts them. */
+  readonly buy: readonly { readonly lengthIn: number; readonly count: number; readonly spare: number }[];
+  readonly netIn: number; readonly sawCutsIn: number; readonly offcutsIn: number; readonly boughtIn: number; readonly boardFeet: number; readonly orderedBoardFeet: number;
   /** No plan from these lengths buys less than leastIn. */
   readonly leastIn: number; readonly least: boolean;
   readonly cuts: readonly { readonly sticks: number; readonly lengthIn: number; readonly each: readonly { readonly lengthIn: number; readonly count: number }[]; readonly offcutIn: number; readonly pieces: readonly string[] }[];

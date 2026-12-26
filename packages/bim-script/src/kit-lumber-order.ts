@@ -28,8 +28,9 @@ export type LumberOrderSpec = LumberOrderInput & {
 export interface LumberGroupInfo {
   readonly material: string; readonly size: string; readonly species: string; readonly grade: string; readonly treatment: string | null; readonly source: string;
   readonly pieces: number;
-  readonly buy: readonly { readonly lengthIn: number; readonly count: number }[];
-  readonly netIn: number; readonly sawCutsIn: number; readonly offcutsIn: number; readonly boughtIn: number; readonly boardFeet: number;
+  /** spare: sticks over the plan's count. The other figures are the plan alone. */
+  readonly buy: readonly { readonly lengthIn: number; readonly count: number; readonly spare: number }[];
+  readonly netIn: number; readonly sawCutsIn: number; readonly offcutsIn: number; readonly boughtIn: number; readonly boardFeet: number; readonly orderedBoardFeet: number;
   /** No plan from the stated lengths buys less than leastIn; least says whether this plan reaches the least there is. */
   readonly leastIn: number; readonly least: boolean;
   readonly cuts: readonly { readonly sticks: number; readonly lengthIn: number; readonly each: readonly { readonly lengthIn: number; readonly count: number }[]; readonly offcutIn: number; readonly pieces: readonly string[] }[];
@@ -55,7 +56,7 @@ function info(ctx: ScriptContext, el: BimElement): LumberOrderInfo {
     id: r.id, complete: r.complete,
     groups: r.groups.map((g) => ({
       material: g.material.id, size: g.size, species: g.material.species, grade: g.material.grade, treatment: g.material.treatment ?? null, source: g.material.source, pieces: g.pieces.length,
-      buy: g.buy.map((b) => ({ lengthIn: inch(b.stockMm), count: b.count })), netIn: inch(g.netMm), sawCutsIn: inch(g.kerfMm), offcutsIn: inch(g.offcutMm), boughtIn: inch(g.boughtMm), boardFeet: Math.round(g.boardFeet * 10) / 10,
+      buy: g.buy.map((b) => ({ lengthIn: inch(b.stockMm), count: b.count, spare: b.spare })), netIn: inch(g.netMm), sawCutsIn: inch(g.kerfMm), offcutsIn: inch(g.offcutMm), boughtIn: inch(g.boughtMm), boardFeet: Math.round(g.boardFeet * 10) / 10, orderedBoardFeet: Math.round(g.orderedBoardFeet * 10) / 10,
       leastIn: inch(g.boundMm), least: g.least,
       cuts: g.patterns.map((p) => ({ sticks: p.count, lengthIn: inch(p.stockMm), each: p.cuts.map((c) => ({ lengthIn: inch(c.lengthMm), count: c.count })), offcutIn: inch(p.offcutMm), pieces: p.pieces })),
     })),

@@ -46,7 +46,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`structural.roofUplift`](#structuralroofuplift): Carry roof uplift down a gravity transfer's path to the foundations.
 - [`structural.roofUpliftOf`](#structuralroofupliftof): Read a roof uplift set: the net uplift, wind and dead load at each rafter end, truss bearing, stud line (top and base of each wall, openings' jambs marked) and post, by case in pounds; what reaches each foundation; the balance; and findings: a roof with no uplift stated, uplift with nothing under it, a ridge board that needs a strap, a footing that lifts.
 - [`structural.roofUplifts`](#structuralroofuplifts): Every roof uplift set in the model, read as structural.roofUpliftOf reads one.
-- [`structural.lumberOrder`](#structurallumberorder): State a lumber order for wood wall, floor and roof framing and fire blocking sets: the species, grade, treatment and lengths sold for each size, with a source, and the saw cut.
+- [`structural.lumberOrder`](#structurallumberorder): State a lumber order for wood wall, floor and roof framing and fire blocking sets: the species, grade, treatment and lengths sold for each size, with a source, any spare percent, and the saw cut.
 - [`structural.lumberOrderOf`](#structurallumberorderof): Read a lumber order: the lengths to buy of each size and wood, how each stick is cut and which members come from it, net against bought with saw cuts and offcuts, board feet, the least any plan could buy and whether this plan reaches it, the members left out and why, and findings.
 - [`structural.lumberOrders`](#structurallumberorders): Every lumber order in the model, read as structural.lumberOrderOf reads one.
 - [`structural.connectorCatalog`](#structuralconnectorcatalog): Keep the records of one manufacturer's document in the model: source (maker, document, revision, and obtained: how the project came by the values and on what terms) and records by model number.
@@ -5273,7 +5273,7 @@ export default defineScript({
 
 ## structural.lumberOrder
 
-State a lumber order for wood wall, floor and roof framing and fire blocking sets: the species, grade, treatment and lengths sold for each size, with a source, and the saw cut. A later material goes over an earlier one, by size, role or set. Members longer than any length are left out unless joined names their role. It assumes no wood or length, and never changes framing. Read the cutting plan with structural.lumberOrderOf.
+State a lumber order for wood wall, floor and roof framing and fire blocking sets: the species, grade, treatment and lengths sold for each size, with a source, any spare percent, and the saw cut. A later material goes over an earlier one, by size, role or set. Members longer than any length are left out unless joined names their role. It assumes no wood or length, and never changes framing. Read the cutting plan with structural.lumberOrderOf.
 
 ```ts
 lumberOrder(ctx: ScriptContext, spec: LumberOrderSpec): string

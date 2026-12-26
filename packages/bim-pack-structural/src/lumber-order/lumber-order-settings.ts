@@ -36,6 +36,8 @@ const settings = z.strictObject({
     /** The lengths sold, inches, precut studs too. */
     stockIn: z.array(z.number().finite().positive().max(1200)).min(1).max(20),
     source,
+    /** Extra sticks of each length, for culls and mistakes: a share of the plan's own, rounded up. Left out, none. */
+    spare: z.strictObject({ percent: z.number().finite().min(0).max(50), source }).optional(),
   })).min(1).max(20).refine((l) => unique(l.map((m) => m.id)), "names a material twice"),
   /** Members the engineer lets be made of shorter pieces end to end (plates). Nothing else is ever joined. */
   joined: z.strictObject({ roles: z.array(words(40)).min(1).max(10), minPieceIn: z.number().finite().positive().max(240), source }).optional(),
@@ -45,7 +47,7 @@ export type LumberOrderInput = z.input<typeof settings>;
 
 const FIELD: JsonField<LumberOrderSettings> = {
   key: "struct.lumber_order", max: 6400, label: "Lumber order", property: "LumberOrder", schema: settings,
-  description: "JSON: { sets, kerfIn, materials: [{ id, sizes, roles?, sets?, species, grade, treatment?, stockIn, source }], joined?: { roles, minPieceIn, source } }. The wood and the lengths sold are typed by the engineer with a source. None is assumed.",
+  description: "JSON: { sets, kerfIn, materials: [{ id, sizes, roles?, sets?, species, grade, treatment?, stockIn, source, spare?: { percent, source } }], joined?: { roles, minPieceIn, source } }. The wood and the lengths sold are typed by the engineer with a source. None is assumed.",
 };
 export const lumberOrderParameters = (): PackParameterSet["parameters"] => jsonParameters([FIELD], { classId: LUMBER_ORDER_CLASS, group: "Lumber order", pset: "MutinyBIM_LumberOrder" });
 
