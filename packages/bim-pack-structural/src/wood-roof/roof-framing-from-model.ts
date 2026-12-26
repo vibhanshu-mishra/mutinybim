@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { areaRingsProblem, derivedId, elementsOfKind, hostVoidsOf, lengthText, levelOf, planHostHoles, signedPolygonArea, surfaceFaceRow, wallBodyProfile, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
+import { areaRingsProblem, derivedId, hostVoidsOf, lengthText, levelOf, planHostHoles, signedPolygonArea, surfaceFaceRow, wallBodyProfile, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
 import type { PartTypeDefinition } from "@permitzip/bim-kernel";
 import { otherHostMaterial } from "../host-material";
 import { isComplete, type FramingFinding } from "../wood-framing/wall-framing-members";
 import { readWoodTruss } from "../wood-truss-part";
 import { frameRoof, isConvex, planeZ, type RoofFacetInput, type RoofFramingInput, type RoofMember, type RoofOpeningInput, type RoofPlane, type RoofSupportInput } from "./roof-framing-members";
-import { isRoofFraming, missingRoofSettings, readRoofSettings, type ReadRoofSettings } from "./roof-framing-settings";
+import { isRoofFraming, missingRoofSettings, readRoofSettings, roofSetsByRoof, type ReadRoofSettings } from "./roof-framing-settings";
 
 /**
  * A roof framing set read against its model: the roof's planes (through the
@@ -85,21 +85,6 @@ function digest(text: string): string {
 
 const levelMm = (elements: Elements, el: BimElement): number => levelOf(elements, el)?.elevationMm ?? 0;
 
-/** Every roof framing set by the roof it frames, sorted by id: the first frames it. */
-export function roofSetsByRoof(elements: Elements): Map<string, BimElement[]> {
-  const out = new Map<string, BimElement[]>();
-  // The kind index, reused across revisions: this runs on every edit.
-  for (const el of elementsOfKind(elements, "component")) {
-    if (!isRoofFraming(el)) continue;
-    const id = readRoofSettings(el).roofId;
-    if (!id) continue;
-    const list = out.get(id);
-    if (list) list.push(el);
-    else out.set(id, [el]);
-  }
-  for (const list of out.values()) list.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return out;
-}
 const setsIndex = new WeakMap<Elements, Map<string, BimElement[]>>();
 const setsOf = (elements: Elements) => {
   let hit = setsIndex.get(elements);

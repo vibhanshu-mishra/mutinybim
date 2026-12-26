@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { beamTopZ, catalogueSectionOf, derivedId, elementsOfKind, levelOf, memberSectionOutline, sectionOutlineBox, slabIsSloped, slabTop, lengthText, wallBodyProfile, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
+import { beamTopZ, catalogueSectionOf, derivedId, levelOf, memberSectionOutline, sectionOutlineBox, slabIsSloped, slabTop, lengthText, wallBodyProfile, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
 import { otherHostMaterial } from "../host-material";
 import { isComplete, type FramingFinding } from "../wood-framing/wall-framing-members";
 import { frameFloor, type FloorFramingInput, type FloorGirderInput, type FloorMember, type FloorOpeningInput, type FloorSupportInput } from "./floor-framing-members";
-import { isFloorFraming, missingFloorSettings, readFloorSettings, sawnStock, type ReadFloorSettings } from "./floor-framing-settings";
+import { floorSetsByFloor, isFloorFraming, missingFloorSettings, readFloorSettings, sawnStock, type ReadFloorSettings } from "./floor-framing-settings";
 
 /**
  * A floor framing set read against its model: the floor (a slab) and its
@@ -60,21 +60,6 @@ function digest(text: string): string {
 
 const levelMm = (elements: Elements, el: BimElement): number => levelOf(elements, el)?.elevationMm ?? 0;
 
-/** Every floor framing set by the floor it frames, sorted by id: the first frames it. */
-export function floorSetsByFloor(elements: Elements): Map<string, BimElement[]> {
-  const out = new Map<string, BimElement[]>();
-  // The kind index, reused across revisions: this runs on every edit.
-  for (const el of elementsOfKind(elements, "component")) {
-    if (!isFloorFraming(el)) continue;
-    const id = readFloorSettings(el).floorId;
-    if (!id) continue;
-    const list = out.get(id);
-    if (list) list.push(el);
-    else out.set(id, [el]);
-  }
-  for (const list of out.values()) list.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return out;
-}
 const setsIndex = new WeakMap<Elements, Map<string, BimElement[]>>();
 const setsOf = (elements: Elements) => {
   let hit = setsIndex.get(elements);

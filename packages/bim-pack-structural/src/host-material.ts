@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { BimElement } from "@permitzip/bim-kernel";
 import { cfsDeckIndex } from "./cfs/cfs-deck-settings";
-import { floorSetsByFloor } from "./wood-floor/floor-framing-from-model";
-import { roofSetsByRoof } from "./wood-roof/roof-framing-from-model";
+import { floorSetsByFloor } from "./wood-floor/floor-framing-settings";
+import { roofSetsByRoof } from "./wood-roof/roof-framing-settings";
 
 /**
  * What each floor and roof is framed in. A floor or a roof takes one framing
