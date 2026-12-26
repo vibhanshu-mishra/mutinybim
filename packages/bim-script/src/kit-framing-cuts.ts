@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+import { unitSystemOf } from "@permitzip/bim-kernel";
 import { framingCutsOf, isWoodFramingSet, type FramingCutGroup } from "@permitzip/bim-pack-structural";
 import { measure, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
 import { elementsOf } from "./kit-wall-framing";
+import { onWorkingIfAny } from "./working";
 
 /**
  * structural.framingCuts: what the pipes, ducts and conduits cut out of the
@@ -35,7 +37,8 @@ export const framingCuts = {
     const elements = elementsOf(ctx);
     const one = framing === undefined ? undefined : elements[framing];
     if (framing !== undefined && (!one || !isWoodFramingSet(one))) throw new ScriptRunError(`structural.framingCuts: ${framing} is not a wood wall, floor or roof framing set in what this script reads.`);
+    const units = onWorkingIfAny(ctx, unitSystemOf);
     const sets = one ? [one] : Object.values(elements).filter(isWoodFramingSet).sort((a, b) => (a.id < b.id ? -1 : 1));
-    return sets.flatMap((el) => framingCutsOf(elements, el)?.groups ?? []).map(info);
+    return sets.flatMap((el) => framingCutsOf(elements, el, units)?.groups ?? []).map(info);
   },
 };

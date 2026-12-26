@@ -70,11 +70,12 @@ export const LATERAL_SYSTEM_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
         label({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 }, `${s.whole ? (s.whole.method === "ftao" ? "FTAO" : "Perforated") : s.id.split("-").pop()}: ${quantityText(units, "line_load", v * 1000)}`, false, 4.6, upright(s.a, s.b));
       }
       const segs = l.segments;
-      if (!segs.length) continue;
+      const [first] = segs;
+      if (!first) continue;
       const mid = { x: segs.reduce((t, s) => t + (s.a.x + s.b.x) / 2, 0) / segs.length, y: segs.reduce((t, s) => t + (s.a.y + s.b.y) / 2, 0) / segs.length };
       const f = maxBy(read.lineResults.filter((r) => r.lineId === l.id), (r) => Math.abs(r.force));
       // The storey above's label sits beyond this storey's, so a line over a line reads as two.
-      label(mid, `LINE ${l.id}${ink ? `: ${quantityText(units, "force", f)}` : " above"}`, ink, ink ? -4 : -8, upright(segs[0]!.a, segs[0]!.b));
+      label(mid, `LINE ${l.id}${ink ? `: ${quantityText(units, "force", f)}` : " above"}`, ink, ink ? -4 : -8, upright(first.a, first.b));
     }
     const downs = holdDownsOf(read);
     for (const h of downs) {

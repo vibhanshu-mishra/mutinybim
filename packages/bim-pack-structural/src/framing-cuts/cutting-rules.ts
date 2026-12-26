@@ -43,7 +43,9 @@ export interface CutVerdict {
   readonly allowed?: { readonly diameterIn: number; readonly from: number; readonly to: number };
 }
 const EPS = 0.01;
-const inches = (v: number) => `${(Math.round(v * 100) / 100).toString()} in`;
+/** How a length in inches prints; the model's own units when the reader passes them. */
+export type SayLength = (inches: number) => string;
+const SAY_INCHES: SayLength = (v) => `${(Math.round(v * 100) / 100).toString()} in`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const STUD_EDGE_IN = 5 / 8;
 const JOIST_EDGE_IN = 2;
@@ -56,22 +58,22 @@ const hole = (depth: number, share: number, edge: number, want: number) => {
   return { diameterIn, from: edge + r, to: depth - edge - r };
 };
 
-function stud(m: CutMember, c: MemberCut): CutVerdict {
+function stud(m: CutMember, c: MemberCut, say: SayLength): CutVerdict {
   const clause = "R602.6";
   const size = c.to - c.from;
   const share = size / m.depthIn;
   if (c.shape === "notch") {
-    if (share <= 0.25 + EPS / m.depthIn) return { status: "ok", clause, why: `notch ${inches(size)}, ${pct(share)} of the stud's depth (25% allowed)` };
+    if (share <= 0.25 + EPS / m.depthIn) return { status: "ok", clause, why: `notch ${say(size)}, ${pct(share)} of the stud's depth (25% allowed)` };
     if (share <= 0.4 + EPS / m.depthIn && m.bearing !== "bearing") return { status: "review", clause, why: `notch ${pct(share)} of the stud's depth: allowed (to 40%) only in an interior nonbearing wall${m.bearing ? "" : ", and this wall's bearing isn't stated"}` };
-    return { status: "over", clause, why: `notch ${inches(size)}, ${pct(share)} of the stud's depth: over ${m.bearing === "non_bearing" ? "40%" : "25%"}` };
+    return { status: "over", clause, why: `notch ${say(size)}, ${pct(share)} of the stud's depth: over ${m.bearing === "non_bearing" ? "40%" : "25%"}` };
   }
   const allowed = hole(m.depthIn, m.bearing === "non_bearing" ? 0.6 : 0.4, STUD_EDGE_IN, size);
-  if (!c.round) return { status: "review", clause, why: `a ${inches(size)} deep hole that isn't round: the clause gives a diameter only`, allowed };
+  if (!c.round) return { status: "review", clause, why: `a ${say(size)} deep hole that isn't round: the clause gives a diameter only`, allowed };
   const edge = Math.min(c.from, m.depthIn - c.to);
-  if (share > 0.6 + EPS / m.depthIn) return { status: "over", clause, why: `hole ${inches(size)}, ${pct(share)} of the stud's depth: over 60%`, allowed };
-  if (edge < STUD_EDGE_IN - EPS) return { status: "over", clause, why: `hole ${inches(edge)} from the stud's edge: 5/8 in is the least`, allowed };
+  if (share > 0.6 + EPS / m.depthIn) return { status: "over", clause, why: `hole ${say(size)}, ${pct(share)} of the stud's depth: over 60%`, allowed };
+  if (edge < STUD_EDGE_IN - EPS) return { status: "over", clause, why: `hole ${say(edge)} from the stud's edge: ${say(STUD_EDGE_IN)} is the least`, allowed };
   if (share > 0.4 + EPS / m.depthIn && m.bearing !== "non_bearing") return { status: "review", clause, why: `hole ${pct(share)} of the stud's depth: over 40% in a bearing or exterior wall, each stud bored is doubled and no more than two doubled studs in a row are bored${m.bearing ? "" : " (this wall's bearing isn't stated)"}`, allowed };
-  return { status: "ok", clause, why: `hole ${inches(size)}, ${pct(share)} of the stud's depth, ${inches(edge)} from its edge`, allowed };
+  return { status: "ok", clause, why: `hole ${say(size)}, ${pct(share)} of the stud's depth, ${say(edge)} from its edge`, allowed };
 }
 
 function plate(m: CutMember, c: MemberCut): CutVerdict {
@@ -82,46 +84,46 @@ function plate(m: CutMember, c: MemberCut): CutVerdict {
   return { status: "review", clause: "R602.6.1", why: `${pct(share)} of the top plate's width is cut: over 50%, it needs a 0.054 in (16 ga) x 1-1/2 in tie across the cut, or wood structural panels over that whole side` };
 }
 
-function joist(m: CutMember, c: MemberCut): CutVerdict {
+function joist(m: CutMember, c: MemberCut, say: SayLength): CutVerdict {
   const clause = "R502.8.1";
   const size = c.to - c.from;
   if (c.shape === "notch") {
     const long = c.alongTo - c.alongFrom;
     const atEnd = c.alongFrom <= EPS || c.alongTo >= m.lengthIn - EPS;
     const most = atEnd ? m.depthIn / 4 : m.depthIn / 6;
-    if (size > most + EPS) return { status: "over", clause, why: `notch ${inches(size)} deep: ${inches(most)} (1/${atEnd ? 4 : 6} of the depth) is the most ${atEnd ? "at an end" : "along the member"}` };
-    if (atEnd) return { status: "ok", clause, why: `end notch ${inches(size)} deep (${inches(most)} allowed)` };
-    if (long > m.depthIn / 3 + EPS) return { status: "over", clause, why: `notch ${inches(long)} long: ${inches(m.depthIn / 3)} (1/3 of the depth) is the most` };
+    if (size > most + EPS) return { status: "over", clause, why: `notch ${say(size)} deep: ${say(most)} (1/${atEnd ? 4 : 6} of the depth) is the most ${atEnd ? "at an end" : "along the member"}` };
+    if (atEnd) return { status: "ok", clause, why: `end notch ${say(size)} deep (${say(most)} allowed)` };
+    if (long > m.depthIn / 3 + EPS) return { status: "over", clause, why: `notch ${say(long)} long: ${say(m.depthIn / 3)} (1/3 of the depth) is the most` };
     if (c.alongTo > m.lengthIn / 3 && c.alongFrom < (2 * m.lengthIn) / 3) return { status: "over", clause, why: "a notch in the middle third of the span isn't allowed" };
     if (c.edge === "bottom" && m.thicknessIn >= 3.5 - EPS) return { status: "over", clause, why: "a member 4 in or more thick (nominal) isn't notched on its tension side, except at its ends" };
-    return { status: "ok", clause, why: `notch ${inches(size)} deep (${inches(most)} allowed), outside the middle third` };
+    return { status: "ok", clause, why: `notch ${say(size)} deep (${say(most)} allowed), outside the middle third` };
   }
   const allowed = hole(m.depthIn, 1 / 3, JOIST_EDGE_IN, size);
   const fits = allowed.diameterIn > 0 ? { allowed } : {};
-  if (size > m.depthIn / 3 + EPS) return { status: "over", clause, why: `hole ${inches(size)}: ${inches(m.depthIn / 3)} (1/3 of the depth) is the most`, ...fits };
+  if (size > m.depthIn / 3 + EPS) return { status: "over", clause, why: `hole ${say(size)}: ${say(m.depthIn / 3)} (1/3 of the depth) is the most`, ...fits };
   const edge = Math.min(c.from, m.depthIn - c.to);
-  if (edge < JOIST_EDGE_IN - EPS) return { status: "over", clause, why: `hole ${inches(edge)} from the ${c.from < m.depthIn - c.to ? "bottom" : "top"}: 2 in is the least`, ...fits };
+  if (edge < JOIST_EDGE_IN - EPS) return { status: "over", clause, why: `hole ${say(edge)} from the ${c.from < m.depthIn - c.to ? "bottom" : "top"}: ${say(JOIST_EDGE_IN)} is the least`, ...fits };
   if (!c.round) return { status: "review", clause, why: "a hole that isn't round: the clause gives a diameter only", ...fits };
-  return { status: "ok", clause, why: `hole ${inches(size)} (${inches(m.depthIn / 3)} allowed), ${inches(edge)} from the edge`, ...fits };
+  return { status: "ok", clause, why: `hole ${say(size)} (${say(m.depthIn / 3)} allowed), ${say(edge)} from the edge`, ...fits };
 }
 
-export function judgeCut(m: CutMember, c: MemberCut): CutVerdict {
+export function judgeCut(m: CutMember, c: MemberCut, say: SayLength = SAY_INCHES): CutVerdict {
   if (c.shape === "severed" && m.kind !== "top_plate" && m.kind !== "bottom_plate") return { status: "over", clause: m.kind === "stud" ? "R602.6" : m.kind === "engineered" ? "R502.8.2" : "R502.8.1", why: "it cuts the member right through" };
   switch (m.kind) {
-    case "stud": return stud(m, c);
+    case "stud": return stud(m, c, say);
     case "top_plate": case "bottom_plate": return plate(m, c);
-    case "joist": return joist(m, c);
+    case "joist": return joist(m, c, say);
     case "engineered": return { status: "review", clause: "R502.8.2", why: "engineered wood isn't cut, notched or bored except as its manufacturer allows, or as its design considers" };
     default: return { status: "not_covered", clause: "", why: "the code gives this member no limit" };
   }
 }
 
 /** Two cuts in one member: a stud's hole isn't at a notch's section (R602.6); a joist's hole is 2 in from any other hole or notch (R502.8.1). */
-export function cutsTooClose(kind: CutMemberKind, a: MemberCut, b: MemberCut): string | null {
+export function cutsTooClose(kind: CutMemberKind, a: MemberCut, b: MemberCut, say: SayLength = SAY_INCHES): string | null {
   const gap = Math.max(a.alongFrom, b.alongFrom) - Math.min(a.alongTo, b.alongTo);
   if (kind === "stud") return a.shape !== b.shape && gap < -EPS ? "a hole at the same section as a notch (R602.6)" : null;
   if (kind !== "joist" || (a.shape === "notch" && b.shape === "notch")) return null;
   const across = Math.max(a.from, b.from) - Math.min(a.to, b.to);
   const apart = Math.hypot(Math.max(0, gap), Math.max(0, across));
-  return apart < JOIST_EDGE_IN - EPS ? `a hole ${inches(apart)} from another hole or notch: 2 in is the least (R502.8.1)` : null;
+  return apart < JOIST_EDGE_IN - EPS ? `a hole ${say(apart)} from another hole or notch: ${say(JOIST_EDGE_IN)} is the least (R502.8.1)` : null;
 }

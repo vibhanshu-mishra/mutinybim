@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { BimElement, ModelState } from "@permitzip/bim-kernel";
+import { unitSystemOf, type BimElement, type ModelState } from "@permitzip/bim-kernel";
 import type { RuleContext, RuleDef } from "@permitzip/bim-pack/runtime";
 import { cutBoxesOf, framingCutsOf, isWoodFramingSet, type CutBox, type FramingCutsRead } from "./framing-cuts";
 
@@ -30,7 +30,7 @@ function readNear(ctx: RuleContext, el: BimElement): FramingCutsRead | null {
   const box = { min: { x: of("x", Math.min), y: of("y", Math.min), z: of("z", Math.min) }, max: { x: of("x", Math.max), y: of("y", Math.max), z: of("z", Math.max) } };
   const ids = new Set(ctx.obstaclesNear(box).flatMap((b) => (b.elementId ? [b.elementId] : [])));
   const runs = [...ids].sort().flatMap((id) => { const e = ctx.model.elements[id]; return e?.kind === "run_segment" ? [e] : []; });
-  return runs.length ? framingCutsOf(ctx.model.elements, el, runs) : null;
+  return runs.length ? framingCutsOf(ctx.model.elements, el, unitSystemOf(ctx.model), runs) : null;
 }
 
 const run = (rule: string, severity: "error" | "warning") => (ctx: RuleContext, el: BimElement): void => {

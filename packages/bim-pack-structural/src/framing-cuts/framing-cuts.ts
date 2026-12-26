@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { fineLengthText, levelOf, organizationOf, phasesCoexist, runOuterSize, sizeHeight, sizeWidth, tradeSizeEnvelope, unitSystemOf, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
+import { fineLengthText, levelOf, organizationOf, phasesCoexist, runOuterSize, sizeHeight, sizeWidth, tradeSizeEnvelope, type BimElement, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
 import { codeRecordFor, codeRecordIds, type CodeRecordRead } from "../code-record";
 import { floorFramingOf } from "../wood-floor/floor-framing-from-model";
 import { isFloorFraming } from "../wood-floor/floor-framing-settings";
@@ -209,13 +209,14 @@ export function cutOf(box: CutBox, run: RunLine): { readonly shape: FramingCut["
 
 const RANK: Record<FramingCut["status"], number> = { over: 4, review: 3, not_checked: 2, not_covered: 1, ok: 0 };
 
-/** Every run's cuts in one framing set. Give `runs` to look at only those; otherwise every pipe, duct and conduit in the model. */
-export function framingCutsOf(elements: Elements, set: BimElement, runs?: readonly Run[]): FramingCutsRead | null {
+/** Every run's cuts in one framing set. Sentences print in `units`. Give `runs` to look at only those; otherwise every pipe, duct and conduit in the model. */
+export function framingCutsOf(elements: Elements, set: BimElement, units: UnitSystem = "imperial", runs?: readonly Run[]): FramingCutsRead | null {
   if (!isWoodFramingSet(set)) return null;
-  const units = unitSystemOf({ elements } as Parameters<typeof unitSystemOf>[0]);
   const { boxes, dependsOn } = cutBoxesOf(elements, set, units);
   const record = codeRecordFor(elements, "irc", RULE, IMPLEMENTED);
   const words = (mm: number) => fineLengthText(mm, units);
+  // The clauses' own inches, or the model's millimetres.
+  const say = units === "imperial" ? undefined : (inches: number) => words(inches * IN);
   const org = organizationOf({ elements, connections: [] });
   const found: { run: Run; box: CutBox; hit: NonNullable<ReturnType<typeof cutOf>> }[] = [];
   const list = runs ?? Object.values(elements).filter((e): e is Run => e.kind === "run_segment");
@@ -232,9 +233,9 @@ export function framingCutsOf(elements: Elements, set: BimElement, runs?: readon
     const cuts = mine.map(({ box, hit }): FramingCut => {
       const { cut } = hit;
       const member: CutMember = { kind: box.kind, bearing: box.bearing, depthIn: box.depth / IN, thicknessIn: box.thickness / IN, lengthIn: box.length / IN };
-      const verdict = judgeCut(member, cut);
+      const verdict = judgeCut(member, cut, say);
       if (verdict.allowed) bands.push({ ...verdict.allowed, stud: box.kind === "stud" });
-      const near = found.filter((o) => o.run !== run && o.box === box && o.hit.shape !== "lengthwise").map((o) => cutsTooClose(box.kind, cut, o.hit.cut)).find((x) => x !== null);
+      const near = found.filter((o) => o.run !== run && o.box === box && o.hit.shape !== "lengthwise").map((o) => cutsTooClose(box.kind, cut, o.hit.cut, say)).find((x) => x !== null);
       const lengthwise = hit.shape === "lengthwise";
       const deep = lengthwise && cut.alongTo - cut.alongFrom < cut.to - cut.from + 1;
       const edgeIn = Math.min(cut.from, member.depthIn - cut.to);

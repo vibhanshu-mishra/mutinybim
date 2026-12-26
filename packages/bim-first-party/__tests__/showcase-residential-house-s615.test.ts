@@ -6,7 +6,7 @@
  * changing a load, a member or the code record changes it. The sheets print clean, inside the border, in both units.
  */
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
-import { buildSheetBaseScene, buildViewScene, commandSchema, executeCommand, playCopy, sheetProof, withUpgradePolicy, type BimElement, type Command, type ModelState } from "@permitzip/bim-kernel";
+import { buildSheetBaseScene, buildViewScene, commandSchema, evaluateDiagram, executeCommand, playCopy, sheetProof, withUpgradePolicy, type BimElement, type Command, type ModelState } from "@permitzip/bim-kernel";
 import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
 import { connectorSetOf, fireBlockingOf, floorFramingOf, framingCutsOf, gravityTransferOf, lateralSheetSpec, lateralSystemOf, roofFramingOf, wallBracingOf, wallFramingOf, woodOrderOf } from "@permitzip/bim-pack-structural";
 import { createShowcaseDemoModel } from "../src/seed/showcase";
@@ -137,6 +137,26 @@ describe("the sheets", () => {
       expect(t.rows.slice(0, 4).map((r) => r[3])).toEqual(Array(4).fill("not worked out"));
       expect(t.title).toContain(`${total - t.rows.length} more pass`);
     }
+  });
+  it("keep the house's pipes and duct off every diagram of the main building", () => {
+    const leaks = withModelStatePacks(model, () => Object.values(model.elements).flatMap((v) => (v.kind === "view" && v.props?.diagram ? evaluateDiagram(model.elements, v, "imperial")?.texts.filter((x) => x.text.includes("S615")).map((x) => `${v.id}: ${x.text}`) ?? [] : [])));
+    expect(leaks).toEqual([]);
+  });
+  it("name a wall line that comes up short, and a missing code record, in the model's own units", () => {
+    const found = (m: ModelState) => { const e = new LintEngine(); e.build(m, []); return e.check({ config: DEFAULT_LINT_CONFIG }).filter((f) => f.rule.startsWith("struct.wall_bracing") && f.elementIds.includes(ids.bracing)); };
+    expect(found(model)).toEqual([]);
+    const short = run(model, { type: "set_opening_size", elementIds: [ids.openings.patio], widthMm: 25 * 304.8 } as Command);
+    expect(found(short).map((f) => f.message).join()).toMatch(/\d ft/);
+    const metric = found(run(short, { type: "set_model_unit_system", unitSystem: "metric", expected: "imperial" } as Command)).map((f) => f.message).join();
+    expect(metric).toMatch(/\d mm/);
+    expect(metric).not.toMatch(/\d ft\b/);
+    expect(found(without("irc")).map((f) => f.rule)).toEqual(["struct.wall_bracing_inputs"]);
+  });
+  it("say what a duct cuts in the model's own units", () => {
+    const why = (units: "imperial" | "metric") => withModelStatePacks(model, () => framingCutsOf(model.elements, el(model, ids.floorFraming), units)!.groups.flatMap((g) => [...g.cuts.map((c) => c.why), ...g.options.map((o) => o.text)]).join("; "));
+    expect(why("imperial")).toMatch(/\d in\b/);
+    expect(why("metric")).toMatch(/hole \d+(\.\d+)? mm/);
+    expect(why("metric")).not.toMatch(/\d in\b(?!, 16 ga)/);
   });
   it("give a guest nothing about loads, products or codes", () => {
     const guest = playCopy(model).model;

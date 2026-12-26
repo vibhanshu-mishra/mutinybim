@@ -42,7 +42,7 @@ export const WALL_BRACING_SHEET_ID = "struct.wall_bracing_schedule";
 const factorsText = (f: readonly Factor[], units: UnitSystem) => print(feetIn(f.filter((x) => x.factor !== 1).map((x) => `${x.what} ${Math.round(x.factor * 1000) / 1000}`).join("; ") || "1.0", units));
 export function wallBracingSheetSpec(model: ModelState, request: CalcSheetBuildRequest): CalcSheetSpec | { readonly refused: string } {
   const el = request.subjectId ? model.elements[request.subjectId] : undefined;
-  const read = el && isWallBracing(el) ? wallBracingOf(model.elements, el) : null;
+  const read = el && isWallBracing(el) ? wallBracingOf(model.elements, el, unitSystemOf(model)) : null;
   if (!el || !read) return { refused: "Pick a wall bracing set for this block." };
   const units = unitSystemOf(model);
   const ft = (v: number | null) => (v === null ? "-" : lengthText(v * FT, units));
@@ -72,7 +72,7 @@ export function wallBracingSheetSpec(model: ModelState, request: CalcSheetBuildR
         ...(s.seismic ? [[s.id, "Seismic", ft(s.seismic.ft), factorsText(l?.seismicFactors ?? [], units), ft(l?.seismicFt ?? null), print(s.seismic.source)]] : []),
       ]; }) },
       { title: "Braced wall panels", headers: ["Line", "Wall", "Method", "Length", "Counts for", "Note"], rows: read.lines.flatMap((l) => l.panels.map((p) => [l.id, p.wallId, print(BRACING_METHODS[p.method]), lengthText(p.lengthMm, units), p.counted ? lengthText(p.creditMm, units) : "not counted", print(p.why ?? "-")])).slice(0, 120) },
-      { title: "Findings", headers: ["Severity", "Finding"], rows: read.findings.length ? read.findings.slice(0, 40).map((f) => [f.severity, print(feetIn(f.message, units))]) : [["-", "none"]] },
+      { title: "Findings", headers: ["Severity", "Finding"], rows: read.findings.length ? read.findings.slice(0, 40).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },
     ],
     result: { key: "worst", label: "Greatest length needed / provided (prescriptive bracing, not a designed lateral system)" },
   };

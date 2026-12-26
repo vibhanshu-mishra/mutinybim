@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { unitSystemOf, type BimElement, type ModelState } from "@permitzip/bim-kernel";
 import type { RuleContext, RuleDef } from "@permitzip/bim-pack/runtime";
-import { feetIn } from "../feet-text";
 import { wallBracingOf } from "./wall-bracing-from-model";
 import { isWallBracing } from "./wall-bracing-settings";
 
@@ -15,13 +14,13 @@ const run = (rule: string, onWalls: boolean) => (ctx: RuleContext, el: BimElemen
   if (!isWallBracing(el)) return;
   const { elements } = ctx.model;
   const level = el.kind === "component" && el.placement?.kind === "point" ? el.placement.levelId : "";
-  const read = wallBracingOf(elements, el);
+  const read = wallBracingOf(elements, el, unitSystemOf(ctx.model));
   for (const f of read?.findings ?? []) {
     if (f.severity === "info" || ON_THE_WALLS.has(f.code) !== onWalls) continue;
     const at = f.at ?? (el.kind === "component" && el.placement?.kind === "point" ? el.placement.position : { x: 0, y: 0 });
     ctx.emit({
       rule, severity: f.severity, elementIds: [...new Set(f.ids.filter((id) => elements[id]))], subject: `${f.line ?? "set"}:${f.code}:${f.severity}:${f.code === "panel-opening" || f.code === "end-distance" || f.code === "end-panel" || f.code === "panel-gap" || f.code === "wall-missing" || f.code === "unreadable" ? f.message : ""}`,
-      at: { level: read?.lines.find((l) => l.id === f.line)?.levelId ?? level, x_ft: at.x / FT, y_ft: at.y / FT, z_ft: 0 }, message: feetIn(f.message, unitSystemOf(ctx.model)).slice(0, 160),
+      at: { level: read?.lines.find((l) => l.id === f.line)?.levelId ?? level, x_ft: at.x / FT, y_ft: at.y / FT, z_ft: 0 }, message: f.message.slice(0, 160),
       fix: { tool: "bim_run_script", hint: "Read it with structural.wallBracingOf; change the walls, or restate it with structural.wallBracing" },
     });
   }

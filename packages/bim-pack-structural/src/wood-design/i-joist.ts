@@ -96,10 +96,9 @@ export function iJoist(i: IJoistParsed): IJoistResult {
   };
   const live = deflect(i.live_plf);
   const total = CREEP * deflect(i.dead_plf) + live;
-  const inches = (v: number) => `${fmt(v, 3)} in.`;
   checks.push(
-    { key: "live_deflection", label: "Live-load deflection", utilisation: live / ((L * 12) / i.live_deflection_limit), words: `${inches(live)} vs stated L/${i.live_deflection_limit} = ${inches((L * 12) / i.live_deflection_limit)}`, cite: [nds("7.4.5", "bending and shear deflection of an I-joist")] },
-    { key: "total_deflection", label: "Total deflection with creep", utilisation: total / ((L * 12) / i.total_deflection_limit), words: `${CREEP} x dead + live = ${inches(total)} vs stated L/${i.total_deflection_limit} = ${inches((L * 12) / i.total_deflection_limit)}`, cite: [nds("3.5.2", "long-term deflection times the creep factor, plus short-term deflection")] },
+    { key: "live_deflection", label: "Live-load deflection", utilisation: live / ((L * 12) / i.live_deflection_limit), words: `${fmt(live, 3)} in. vs stated L/${i.live_deflection_limit} = ${fmt((L * 12) / i.live_deflection_limit, 3)} in.`, cite: [nds("7.4.5", "bending and shear deflection of an I-joist")] },
+    { key: "total_deflection", label: "Total deflection with creep", utilisation: total / ((L * 12) / i.total_deflection_limit), words: `${CREEP} x dead + live = ${fmt(total, 3)} in. vs stated L/${i.total_deflection_limit} = ${fmt((L * 12) / i.total_deflection_limit, 3)} in.`, cite: [nds("3.5.2", "long-term deflection times the creep factor, plus short-term deflection")] },
   );
   return { momentFtLb: ((i.dead_plf + i.live_plf) * L ** 2) / 8, reactionLb: ((i.dead_plf + i.live_plf) * L) / 2, liveDeflectionIn: live, totalDeflectionIn: total, checks };
 }

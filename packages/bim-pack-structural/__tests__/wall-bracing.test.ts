@@ -7,8 +7,7 @@
  * hand. Table lengths are round numbers for the tests.
  */
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
-import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, KINDS_ADDON_OWNED_FEATURE, PARTS_PACK_VALUES_FEATURE, withUpgradePolicy, type Command, type ModelState, type Revision } from "@permitzip/bim-kernel";
-import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
+import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, KINDS_ADDON_OWNED_FEATURE, PARTS_PACK_VALUES_FEATURE, unitSystemOf, withUpgradePolicy, type Command, type ModelState, type Revision } from "@permitzip/bim-kernel";
 import { building, defineScript, runScript, sliceModel, structural, units, type ScriptContext, type WallBracingSpec } from "@permitzip/bim-script";
 import { panelCredit, seismicFactors, spacingLimit, wallBracingOf, wallBracingSheetSpec, windFactors, type WallBracingBasis, type WallBracingLine, type WallBracingStory } from "../src";
 import { WALL_BRACING_PLAN_GRAPHICS } from "../src/wall-bracing/wall-bracing-views";
@@ -120,7 +119,7 @@ beforeAll(async () => {
   }), [irc("2021")]);
   house = await run(house, (ctx) => { id.set = structural.wallBracing(ctx, spec()); });
 }, 60_000);
-const read = (m: ModelState) => wallBracingOf(m.elements, m.elements[id.set!]!)!;
+const read = (m: ModelState) => wallBracingOf(m.elements, m.elements[id.set!]!, unitSystemOf(m))!;
 const restate = (over: Parameters<typeof spec>[0], m = house) => run(m, (ctx) => { structural.wallBracing(ctx, { ...spec(over), id: id.set! }); });
 const errors = (m: ModelState) => read(m).findings.filter((f) => f.severity === "error").map((f) => f.code);
 
@@ -197,13 +196,10 @@ describe("a house's braced wall lines", () => {
     const [, lines] = sheet.sections ?? [];
     expect(lines?.rows[0]).toEqual(["S", "L1", "30'-0\"", "24'-0\"", "28'-0\"", "wind", "22'-6\"", "SHORT"]);
   });
-  it("the model check names a short line and a missing record, in the model's own units", async () => {
-    const found = (m: ModelState) => { const e = new LintEngine(); e.build(m, []); return e.check({ config: DEFAULT_LINT_CONFIG }).filter((f) => f.rule.startsWith("struct.wall_bracing")).map((f) => [f.rule, f.message]); };
-    expect(found(house)).toEqual([]);
+  it("says what is short in the model's own units", async () => {
     const short = await restate({ south: { gypsumInside: false, blocked: false } });
-    expect(found(short)).toEqual([["struct.wall_bracing_length", expect.stringMatching(/22.50 ft of bracing, 28.00 ft needed/)]]);
-    expect(found(apply(short, [{ type: "set_model_unit_system", unitSystem: "metric", expected: "imperial" } as Command]))[0]?.[1]).toMatch(/6\D858 mm of bracing, 8\D534 mm needed/);
-    const none = { ...house, elements: Object.fromEntries(Object.entries(house.elements).filter(([k]) => k !== "det-irc")) } as ModelState;
-    expect(found(none).map(([rule]) => rule)).toEqual(["struct.wall_bracing_inputs"]);
+    const said = (m: ModelState) => read(m).findings.map((f) => f.message).join();
+    expect(said(short)).toMatch(/22.50 ft of bracing, 28.00 ft needed/);
+    expect(said(apply(short, [{ type: "set_model_unit_system", unitSystem: "metric", expected: "imperial" } as Command]))).toMatch(/6\D858 mm of bracing, 8\D534 mm needed/);
   });
 });

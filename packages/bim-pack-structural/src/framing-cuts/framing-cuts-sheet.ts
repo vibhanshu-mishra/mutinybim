@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { isCodeRecordOf } from "../code-record";
-import { fineLengthText, unitSystemOf, type ModelState } from "@permitzip/bim-kernel";
+import { fineLengthText, unitSystemOf, type ModelState, type UnitSystem } from "@permitzip/bim-kernel";
 import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import type { BlockDependencyDef } from "@permitzip/bim-pack/runtime";
 import { printableCalcText as print } from "../calc-words";
@@ -11,15 +11,15 @@ import { framingCutsOf, type FramingCutsRead } from "./framing-cuts";
 export const FRAMING_CUTS_SHEET_ID = "struct.framing_cuts_schedule";
 const STATUS = { over: "OVER", review: "REVIEW", not_covered: "NOT COVERED", not_checked: "NOT CHECKED", ok: "OK" } as const;
 type Elements = ModelState["elements"];
-const reads = (elements: Elements, id: string): FramingCutsRead[] => {
+const reads = (elements: Elements, id: string, units?: UnitSystem): FramingCutsRead[] => {
   const el = elements[id];
-  return el ? framingSetsOf(elements, el).flatMap((s) => { const set = elements[s]; const r = set ? framingCutsOf(elements, set) : null; return r ? [r] : []; }) : [];
+  return el ? framingSetsOf(elements, el).flatMap((s) => { const set = elements[s]; const r = set ? framingCutsOf(elements, set, units) : null; return r ? [r] : []; }) : [];
 };
 export function framingCutsSheetSpec(model: ModelState, request: CalcSheetBuildRequest): CalcSheetSpec | { readonly refused: string } {
   const el = request.subjectId ? model.elements[request.subjectId] : undefined;
   if (!isWoodOrderSubject(el)) return { refused: "Pick a wood framing set, or a house's fire blocking set, for this block." };
   const units = unitSystemOf(model);
-  const all = reads(model.elements, el.id);
+  const all = reads(model.elements, el.id, units);
   const groups = all.flatMap((r) => r.groups);
   const record = all[0]?.record;
   const over = groups.filter((g) => g.status === "over").length;

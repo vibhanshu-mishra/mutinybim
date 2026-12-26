@@ -48,8 +48,8 @@ export const HOUSE_IDS = {
   wallFraming: ["s615-wf1-south", "s615-wf1-north", "s615-wf1-west", "s615-wf1-east", "s615-wf2-south", "s615-wf2-north", "s615-wf2-west", "s615-wf2-east", "s615-wf1-hall"],
   floorFraming: "s615-floor-framing", roofFraming: "s615-roof-framing", transfer: "s615-transfer", lateral: "s615-lateral", connectors: "s615-connectors", fireBlocking: "s615-fire-blocking", bracing: "s615-bracing",
   runs: { water: "s615-dcw", drain: "s615-san", duct: "s615-sa", sprinkler: "s615-fp" },
-  /** Kept off the main building's plumbing diagrams. */
-  plumbing: { water: "sys-s615-dcw", drain: "sys-s615-san" },
+  /** Kept off the main building's plumbing diagrams and air schematics. */
+  plumbing: { water: "sys-s615-dcw", drain: "sys-s615-san" }, air: "sys-s615-sa",
 } as const;
 const ids = HOUSE_IDS;
 
@@ -176,7 +176,7 @@ export function showcaseHouse(): readonly Command[] {
     run(ids.runs.water, "pipe", { shape: "pipe", nominalMm: IN, material: "copper" }, { id: ids.plumbing.water, kind: "domestic_cold_water", name: "S615 DCW" }, 40, [[50, D - T], [130, D - T]]),
     run(ids.runs.drain, "pipe", { shape: "pipe", nominalMm: 4 * IN, material: "pvc" }, { id: ids.plumbing.drain, kind: "sanitary", name: "S615 SAN" }, 20, [[260, D - T], [340, D - T]]),
     run(ids.runs.sprinkler, "pipe", { shape: "pipe", nominalMm: 1.25 * IN, material: "cpvc" }, { id: "sys-s615-fp", kind: "fire_protection_wet", name: "S615 FP" }, 138.6, [[20, 200], [180, 200]]),
-    run(ids.runs.duct, "duct", { shape: "round", diameter: 8 * IN }, { id: "sys-s615-sa", kind: "supply_air", name: "S615 SA" }, 138.6, [[204, 230], [330, 230]]),
+    run(ids.runs.duct, "duct", { shape: "round", diameter: 8 * IN }, { id: ids.air, kind: "supply_air", name: "S615 SA" }, 138.6, [[204, 230], [330, 230]]),
   ];
 }
 

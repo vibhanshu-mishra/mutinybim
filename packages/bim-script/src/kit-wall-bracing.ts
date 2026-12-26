@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { BimElement } from "@permitzip/bim-kernel";
+import { unitSystemOf, type BimElement } from "@permitzip/bim-kernel";
 import { highestLevelOf, isWallBracing, WALL_BRACING_CATEGORY, WALL_BRACING_CLASS, wallBracingOf, wallBracingSets, wallBracingValues, type WallBracingBasis, type WallBracingLine, type WallBracingStory } from "@permitzip/bim-pack-structural";
 import { measure, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
 import { elementsOf } from "./kit-wall-framing";
 import { assertKnownOptions, knownOptionKeys } from "./option-keys";
+import { onWorkingIfAny } from "./working";
 
 /**
  * structural.wallBracing / wallBracingOf / wallBracings: a house's prescriptive
@@ -41,7 +42,7 @@ const mm = (v: number) => measure("length", Math.round(v * 10) / 10, "mm");
 const feet = (v: number | null) => (v === null ? null : mm(v * 304.8));
 
 function info(ctx: ScriptContext, el: BimElement): WallBracingInfo {
-  const r = wallBracingOf(elementsOf(ctx), el) ?? fail("structural.wallBracingOf", `${el.id} is not a wall bracing set.`);
+  const r = wallBracingOf(elementsOf(ctx), el, onWorkingIfAny(ctx, unitSystemOf)) ?? fail("structural.wallBracingOf", `${el.id} is not a wall bracing set.`);
   return {
     id: r.id, complete: r.complete, codeOfRecord: { ok: r.record.ok, text: r.record.ok ? `IRC ${r.record.record.edition} (${r.record.record.source})` : r.record.reason },
     lines: r.lines.map((l) => ({
