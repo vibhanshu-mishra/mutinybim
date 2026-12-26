@@ -259,7 +259,7 @@ describe("accepting a steel wall", () => {
     expect(r.screws[1]!.net).toBe(132);
   });
 
-  it("holds makers' machines as unverified, and says which rows were read", () => {
+  it("holds makers' machines as unverified, each read from its maker's own page", () => {
     expect(new Set(CFS_ROLL_FORMERS.map((r) => r.maker)).size).toBe(4);
     for (const row of CFS_ROLL_FORMERS) {
       const rec = rollFormerRecord(row.id)!;
@@ -269,6 +269,8 @@ describe("accepting a steel wall", () => {
     }
     // A yield limit is recorded only where a maker gives one for the whole thickness range.
     expect(CFS_ROLL_FORMERS.filter((r) => r.maxFyKsi).map((r) => r.id)).toEqual(["howick-4200", "scottsdale-kfs-1218", "scottsdale-kfs-1420", "scottsdale-kfs-1622", "scottsdale-kfd-2025", "pinnacle-x80i"]);
+    const site = { FRAMECAD: "framecad.com", Howick: "howickltd.com", Scottsdale: "scottsdalesteelframes.com", Pinnacle: "pinnaclelgs.com" };
+    for (const r of CFS_ROLL_FORMERS) expect([r.id, r.read, new URL(r.url).host.split(".").slice(-2).join(".")]).toEqual([r.id, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), site[r.maker]]);
     // Webs the pages list in inches stay in reach when somebody verifies the row.
     const verified = (id: string) => ({ ...rollFormerRecord(id)!, status: "verified" as const });
     for (const [id, stud] of [["howick-5600", "600S162-54"], ["howick-3200", "550S162-43"], ["pinnacle-x1-18ga", "362S162-43"], ["pinnacle-x1-14ga", "800S200-68"]] as const) expect(canRoll(stud, 50, verified(id)).answer).not.toBe("cannot");

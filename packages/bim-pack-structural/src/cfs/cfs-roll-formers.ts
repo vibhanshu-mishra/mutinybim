@@ -3,8 +3,8 @@ import type { CfsRollFormer } from "./cfs-catalog";
 
 /**
  * Published figures for some makers' roll forming machines, as a place to
- * start. Each was compared with the maker's own page or sheet on the day in
- * `read` (the first list came from the Bones plugin: see NOTICE). Every row is
+ * start. Each was read from the maker's own page or sheet on the day in `read`.
+ * Every row is
  * unverified all the same: a page says what a model can be ordered as, not how
  * the one in the shop is tooled. Read the maker's current sheet, correct the
  * row, and mark it verified with that sheet as its source.
@@ -30,7 +30,7 @@ export interface CfsRollFormerRow {
   /** The highest steel grade the page names for the whole thickness range, ksi. */
   readonly maxFyKsi?: number;
   readonly url: string;
-  /** When the row was compared with that page. */
+  /** When the row was read from the maker's page or sheet. */
   readonly read: string;
   /** Where the maker's own documents disagree, or say too little. */
   readonly doubts: readonly string[];
@@ -68,6 +68,7 @@ export const CFS_ROLL_FORMERS: readonly CfsRollFormerRow[] = [
   { id: "howick-7600", maker: "Howick", machine: "FRAMA 7600", websMm: [75, 76.2, 89, 100, 101.6, 150, 152.4, 200, 203.2], flangeMm: [41.3, 45], thicknessMm: [0.95, 1.55], url: `${HK}frama-7600`, read: READ, doubts: ["The lip changes with the web and between the tables, from 3/8 to 5/8 in, so none is recorded.", "The metric table gives 45 mm flanges, the inch table 1-5/8 in."] },
   { id: "howick-7800", maker: "Howick", machine: "FRAMA 7800", websMm: [150, 152.4, 200, 203.2, 250, 254, 300, 304.8, 350, 355.6], flangeMm: [50, 50.8], lipMm: 15, thicknessMm: [1.85, 2.5], url: `${HK}frama-7800`, read: READ, doubts: ["The inch table gives a 2 in flange and a 5/8 in lip."] },
   { id: "howick-xtenda-3600", maker: "Howick", machine: "X-TENDA 3600", websMm: [63.5, 92, 152.4], flangeMm: [41.3, 41.3], lipMm: 10, url: `${HK}x-tenda-3600`, read: READ, doubts: ["The brochures say 0.8 to 1.2 mm and the page's table 0.55 to 1.15 mm, so none is recorded."] },
+  { id: "scottsdale-8140", maker: "Scottsdale", machine: "SCOTPANEL 8140", websMm: [140], flangeMm: [46, 46], thicknessMm: [0.75, 1.5], tooling: MODEL_SIZE, url: `${SC}/scotpanel-machines`, read: READ, doubts: [NO_LIP, GRADE_FALLS] },
   { id: "scottsdale-70", maker: "Scottsdale", machine: "SCOTPANEL 70 series (7063, 7070, 7076, 7090, 7140)", websMm: [63, 70, 76, 90, 140], flangeMm: [37, 37], thicknessMm: [0.55, 1.1], tooling: MODEL_SIZE, url: `${SC}/scotpanel-machines`, read: READ, doubts: [NO_LIP, GRADE_FALLS, "Second and third generation machines go to 1.2 mm."] },
   { id: "scottsdale-50", maker: "Scottsdale", machine: "SCOTPANEL 50 series (5090, 5140)", websMm: [90, 140], flangeMm: [46, 46], thicknessMm: [0.55, 1.1], tooling: MODEL_SIZE, url: `${SC}/scotpanel-machines`, read: READ, doubts: [NO_LIP, GRADE_FALLS, "Second and third generation machines go to 1.2 mm."] },
   { id: "scottsdale-kfs-1220", maker: "Scottsdale", machine: "KFS FRAMEMAKER 1220G3", webMm: [89, 305], flangeMm: [41, 89], thicknessMm: [0.84, 2.7], tooling: "Any size in the range.", url: `${SC}/knudson-by-scottsdale-kfs-framemaker-rollformers`, read: READ, doubts: ["A lip up to 25 mm.", "The page gives 65 ksi, and the 2026 specification under 50 ksi at 2.7 mm, 60 ksi to 1.9 mm and 80 ksi to 1.5 mm, so none is recorded."] },
