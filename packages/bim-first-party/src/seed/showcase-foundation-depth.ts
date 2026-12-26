@@ -7,8 +7,9 @@ import { FOUNDATION_LAYOUT_GROUP, FOUNDATION_LAYOUT_IDS } from "./showcase-found
 /**
  * S-625: how deep S-624's footings bear below sloping ground, against a stated
  * frost depth and the IRC 2021 least depth, and the sill bolts of its north and
- * west walls (structural.foundationDepth). The ground is two surfaces, the
- * undisturbed one falling east under level finished grade; the lower counts.
+ * west walls with their strength (structural.foundationDepth). The ground is two
+ * surfaces, the undisturbed one falling east through level finished grade, with
+ * a bank to the south; the lower counts.
  *
  * It adds the ground, two framing sets and the review to S-624's house. Every
  * depth is synthetic.
@@ -36,18 +37,24 @@ export function showcaseFoundationDepth(): readonly Command[] {
     // An add-on's command: it has a type like any other, and Civil checks the rest when it runs.
     const command: { readonly type: string } & Readonly<Record<string, unknown>> = {
       type: BUILD_GRADING_SURFACE, id, name, role, levelId: "L1", featureLineIds: [], // left out, it takes in the campus grading too
-      spotPoints: ([[-8, -14, west], [52, -14, east], [52, 32, east], [-8, 32, west]] as const).map(([x, y, z]) => ({ xMm: at(x, y).x, yMm: at(x, y).y, elevationMm: z * IN })),
+      // Falls evenly from west to east under the house, and 3 ft at 1 in 2 past y = -30 ft.
+      spotPoints: ([[-55, west], [-8, west], [52, east], [95, east]] as const).flatMap(([x, z]) => ([[-60, z - 36], [-36, z - 36], [-30, z], [80, z]] as const).map(([y, h]) => ({ xMm: at(x, y).x, yMm: at(x, y).y, elevationMm: h * IN }))),
     };
     return command as Command;
   };
   const encoded = foundationDepthValues({
-    frost: { depthIn: 18, status: "confirmed", source: SYN }, jurisdiction: "Synthetic County", geotechnical: SYN, grade: { surfaces: [ids.undisturbed, ids.finished] },
+    frost: { depthIn: 12, status: "confirmed", source: SYN }, jurisdiction: "Synthetic County", geotechnical: SYN, grade: { surfaces: [ids.undisturbed, ids.finished] },
     footings: F.footings.map((id) => id === "s617-f-middle" || id === "s617-f-inner" ? { id, place: "interior" as const, exception: { kind: "heated_space" as const, source: "Synthetic: the space stays heated" } } : { id, place: "exterior" as const }),
-    anchors: { rule: "irc", diameterIn: 0.5, embedIn: 7, walls: [...ids.walls] },
+    anchors: {
+      rule: "irc", diameterIn: 0.5, embedIn: 7, walls: [...ids.walls], stockFt: 16, washer: { widthIn: 3, lengthIn: 3, thicknessIn: 0.229, holeIn: 0.5625 },
+      seismic: { category: "B", townhouse: false, stories: 1, source: SYN },
+      design: { fcPsi: 3000, kind: "headed", fyPsi: 36_000, fuPsi: 58_000, ductile: true, headAreaIn2: 0.291, plate: { specificGravity: 0.5, fcPerpPsi: 625, source: SYN, cd: 1.6 } },
+      loads: [{ walls: [...ids.walls], strength: { alongPlf: 250, acrossPlf: 60, combination: "1.2D + 1.0W + L", source: SYN }, service: { alongPlf: 150, acrossPlf: 36, combination: "D + 0.6W", source: SYN } }],
+    },
   });
   if ("refused" in encoded) throw new Error(`S-625: ${encoded.refused}`);
   return [
-    ground(ids.undisturbed, "S-625 undisturbed ground", "existing", -2, -14), ground(ids.finished, "S-625 finished ground", "proposed", -6, -6),
+    ground(ids.undisturbed, "S-625 undisturbed ground", "existing", 0, -12), ground(ids.finished, "S-625 finished ground", "proposed", -6, -6),
     ...ids.walls.map((wall, i) => component(ids.framing[i] ?? "", WALL_FRAMING_CATEGORY, WALL_FRAMING_CLASS, i === 0 ? 18 : 0, i === 0 ? 24 : 12, {
       [FRAMING_KEYS.wall]: wall, [FRAMING_KEYS.studSize]: "2x6", [FRAMING_KEYS.studSpacing]: 16 * IN, [FRAMING_KEYS.topPlates]: 2, [FRAMING_KEYS.bearing]: "bearing", [FRAMING_KEYS.headerSize]: "2-2x10", [FRAMING_KEYS.jacksPerSide]: 1,
     })),
@@ -62,16 +69,16 @@ export function showcaseFoundationDepthSheet(): readonly Command[] {
   return [
     { type: "create_group", groupId: FOUNDATION_DEPTH_GROUP, name: "S-625 Foundation Depth", description: "The ground, sill bolts and depth review of S-624's synthetic house; shown only on S-625.", defaultVisibility: "hide" },
     { type: "assign_elements_to_group", groupId: FOUNDATION_DEPTH_GROUP, ids: [ids.undisturbed, ids.finished, ...ids.framing, ids.review] },
-    { type: "create_view", viewId: ids.plan, name: "Foundation Depth and Sill Bolts", viewType: "floor_plan", crop: { min: at(-3, -11), max: at(49, 27) }, props: { ...show, hiddenElementIds: [...above, ids.undisturbed, ids.finished], discipline: "structure", level: "Level 1", scale: 48, detailLevel: "medium" } } as Command,
+    { type: "create_view", viewId: ids.plan, name: "Foundation Depth and Sill Bolts", viewType: "floor_plan", crop: { min: at(-12, -13), max: at(49, 35) }, props: { ...show, hiddenElementIds: [...above, ids.undisturbed, ids.finished], discipline: "structure", level: "Level 1", scale: 48, detailLevel: "medium" } } as Command,
     {
-      type: "create_view", viewId: ids.section, name: "Across the Footings", viewType: "section", crop: { min: { x: 0, y: -4 * FT }, max: { x: 50 * FT, y: 1 * FT } },
-      props: { ...show, hiddenElementIds: [...above, ids.undisturbed, ids.finished], discipline: "structure", scale: 48, section: { start: at(-2, 6), end: at(48, 6), depthMm: 8 * FT, direction: 1, referencingViewId: ids.plan, showInDisciplines: ["structure"] } },
+      type: "create_view", viewId: ids.section, name: "Across the Footings", viewType: "section", crop: { min: { x: 0, y: -4 * FT }, max: { x: 54 * FT, y: 1 * FT } },
+      props: { ...show, hiddenElementIds: [...above, ids.undisturbed, ids.finished], discipline: "structure", scale: 48, section: { start: at(-6, 6), end: at(48, 6), depthMm: 8 * FT, direction: 1, referencingViewId: ids.plan, showInDisciplines: ["structure"] } },
     } as Command,
     { type: "create_sheet", sheetId, number: "S-625", name: "FOUNDATION DEPTH AND SILL BOLTS", discipline: "structure", group: "Structural", sortOrder: 367.9990234375 },
-    { type: "place_viewport", viewportId: "vp-s618-plan", sheetId, viewId: ids.plan, center: { x: 190, y: 145 } },
-    { type: "place_viewport", viewportId: "vp-s618-section", sheetId, viewId: ids.section, center: { x: 190, y: 330 } },
+    { type: "place_viewport", viewportId: "vp-s618-plan", sheetId, viewId: ids.plan, center: { x: 215, y: 185 } },
+    { type: "place_viewport", viewportId: "vp-s618-section", sheetId, viewId: ids.section, center: { x: 205, y: 390 } },
     {
-      type: "add_field_block", itemId: "calc-s618-depth", sheetId, at: { x: 375, y: 24 }, textSize: 2,
+      type: "add_field_block", itemId: "calc-s618-depth", sheetId, at: { x: 440, y: 24 }, textSize: 2,
       block: { template: "Foundation depth and sill bolts", subjectId: ids.review, title: "FOUNDATION DEPTH (SYNTHETIC)", calc: { template: FOUNDATION_DEPTH_SHEET_ID } },
     } as Command,
     {
@@ -80,7 +87,9 @@ export function showcaseFoundationDepthSheet(): readonly Command[] {
         "1. EACH DEPTH IS FROM THE LOWEST GROUND RIGHT BESIDE THE FOOTING, ALL ROUND IT, TO ITS BOTTOM. THE LOWER OF THE UNDISTURBED AND FINISHED GROUND COUNTS.",
         "2. THE ENGINEER STATES THE FROST DEPTH AND WHO CONFIRMED IT. ONE FROM A CLIMATE TABLE IS FOR INFORMATION AND CHECKS NOTHING.",
         "3. AN EXCEPTION, SUCH AS A HEATED SPACE, IS STATED WITH ITS SOURCE. NONE IS ASSUMED.",
-        "4. SILL BOLTS FOLLOW IRC 2021 R403.1.6 AND STAY CLEAR OF THE STUDS. THEIR STRENGTH AND SEISMIC NEEDS ARE NOT CHECKED.",
+        "4. THE GROUND IS ALSO CUT OUT FROM EACH SIDE FOR SLOPES STEEPER THAN 1 IN 3 (IRC 2021 R403.1.7). THE BANK SOUTH OF THE PORCH IS FAR ENOUGH AWAY.",
+        "5. SILL BOLTS FOLLOW IRC 2021 R403.1.6, STAY CLEAR OF THE STUDS AND START AGAIN AT EACH PLATE JOINT. THE CONCRETE AND STEEL ARE CHECKED TO ACI 318-19 AND THE PLATE TO THE NDS, UNDER STATED LOADS.",
+        "6. A TRIANGLE ON THE PLAN MARKS WHERE A FOOTING HAS THE LEAST COVER. ENGINEERING REVIEW STATUS: NONE RECORDED.",
         "SYNTHETIC DEPTHS. NOT FOR CONSTRUCTION.",
       ].map((text) => ({ runs: [{ text }] }))],
     } as Command,

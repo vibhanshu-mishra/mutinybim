@@ -2,6 +2,7 @@
 import { elementsOfKind, type BimElement } from "@permitzip/bim-kernel";
 import type { PackParameterSet } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
+import { sillAnchorDesignSchema, sillLoads } from "./sill-anchor";
 import { jsonParameters, readJson, writeJson, type JsonField } from "../json-parts";
 
 /**
@@ -36,7 +37,7 @@ const grade = z.union([
 ]);
 export type FoundationGrade = z.output<typeof grade>;
 
-export const FROST_EXCEPTIONS = ["heated_space", "insulated_shallow", "solid_rock", "permanently_frozen", "other"] as const;
+export const FROST_EXCEPTIONS = ["heated_space", "insulated_shallow", "solid_rock", "permanently_frozen", "accessory_light_frame", "accessory_other", "other"] as const;
 const settings = z.strictObject({
   /** Only a confirmed depth is a criterion. An informational one (a state climate table, say) is shown and checks nothing. */
   frost: z.strictObject({ depthIn: depth, status: z.enum(["confirmed", "informational"]), source }).optional(),
@@ -48,8 +49,18 @@ const settings = z.strictObject({
   footings: z.array(z.strictObject({
     id, place: z.enum(["exterior", "interior"]), grade: grade.optional(),
     /** Why frost depth doesn't govern this footing, in the engineer's words. */
-    exception: z.strictObject({ kind: z.enum(FROST_EXCEPTIONS), source }).optional(),
+    exception: z.strictObject({
+      kind: z.enum(FROST_EXCEPTIONS), source,
+      /** insulated_shallow: the least depth its insulation design gives. The footing is still held to it. */
+      depthIn: depth.optional(),
+      /** The accessory ones: the building's area and eave height, held to the code's limits. */
+      areaFt2: z.number().finite().positive().max(1e5).optional(), eaveFt: z.number().finite().positive().max(100).optional(),
+    }).optional(),
+    /** A setback from a slope the building official accepted instead (R403.1.7.4), and where that is written. */
+    slopeAlternate: source.optional(),
   })).min(1).max(40).refine((l) => new Set(l.map((f) => f.id)).size === l.length, "names a footing twice"),
+  /** Footings nearby that this review leaves out on purpose. Any other one nearby is reported as not reviewed. */
+  leftOut: z.array(z.strictObject({ id, reason: source })).max(40).optional(),
   anchors: z.strictObject({
     rule: z.union([
       z.literal("irc"),
@@ -59,14 +70,25 @@ const settings = z.strictObject({
     /** Room each side of a bolt for its nut and washer, center to stud. */
     clearIn: inches.max(6).default(1.5),
     walls: z.array(id).min(1).max(30),
+    /** Longest piece of plate, feet. A longer plate is cut into even pieces, each with its own end bolts. */
+    stockFt: z.number().finite().min(4).max(60).optional(),
+    /** Walls that only join offset braced panels, which the code lets off with one bolt or none. */
+    short: z.array(z.strictObject({ wall: id, source })).max(20).optional(),
+    washer: z.strictObject({ widthIn: inches.max(12), lengthIn: inches.max(12), thicknessIn: inches.max(2), holeIn: inches.max(3), slotIn: inches.max(6).optional(), cutWasher: z.boolean().optional() }).optional(),
+    seismic: z.strictObject({ category: z.enum(["A", "B", "C", "D0", "D1", "D2", "E"]), townhouse: z.boolean().default(false), stories: z.number().int().min(1).max(4), source }).optional(),
+    /** A slab poured in one with the footing or wall under it: bolts may go on through. */
+    monolithic: source.optional(),
+    /** Strength of the bolts and of the plate on them. Without it only the layout is checked. */
+    design: sillAnchorDesignSchema.optional(),
+    loads: z.array(z.strictObject({ walls: z.array(id).min(1).max(30), strength: sillLoads, service: sillLoads })).max(20).optional(),
   }).optional(),
 });
 export type FoundationDepthSettings = z.output<typeof settings>;
 export type FoundationDepthInput = z.input<typeof settings>;
 
 const FIELD: JsonField<FoundationDepthSettings> = {
-  key: "struct.foundation_depth", max: 4800, label: "Foundation depth", property: "FoundationDepth", schema: settings,
-  description: "JSON: { frost?: { depthIn, status (confirmed | informational), source }, minimum?, jurisdiction?, geotechnical?, grade?, footings: [{ id, place, grade?, exception? }], anchors? }. Every depth is typed by the engineer with its source.",
+  key: "struct.foundation_depth", max: 8000, label: "Foundation depth", property: "FoundationDepth", schema: settings,
+  description: "JSON: { frost?: { depthIn, status (confirmed | informational), source }, minimum?, jurisdiction?, geotechnical?, grade?, footings: [{ id, place, grade?, exception?, slopeAlternate? }], leftOut?, anchors? }. Every depth is typed by the engineer with its source.",
 };
 export const foundationDepthParameters = (): PackParameterSet["parameters"] => jsonParameters([FIELD], { classId: FOUNDATION_DEPTH_CLASS, group: "Foundation depth", pset: "MutinyBIM_FoundationDepth" });
 
