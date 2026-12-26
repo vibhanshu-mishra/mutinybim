@@ -3,10 +3,10 @@ import type { Command, Vec2 } from "@permitzip/bim-kernel";
 import { CFS_DECK_SHEET_ID, CFS_FLOOR_CATEGORY, CFS_FLOOR_CLASS, CFS_ROOF_CATEGORY, CFS_ROOF_CLASS, cfsDeckValues, type CfsFloorSettingsInput, type CfsRoofSettingsInput } from "@permitzip/bim-pack-structural";
 
 /**
- * S-626 to S-629: floors and roofs framed in cold-formed steel, each member worked out from a native floor or roof.
+ * S-626, S-627, S-629 and S-630: floors and roofs framed in cold-formed steel, each member worked out from a native floor or roof.
  *
  * S-626 a 28 ft x 16 ft floor with a stair hole, over a girder on posts. S-627 an L-shaped floor turned 30 degrees, its
- * joists hung on a flush W10x33. S-628 a 6 in 12 gable on a ridge beam. S-629 a 6 in 12 hip, and a 3 in 12 shed with a
+ * joists hung on a flush W10x33. S-629 a 6 in 12 gable on a ridge beam. S-630 a 6 in 12 hip, and a 3 in 12 shed with a
  * skylight. Checked to AISI S100-16 under the records S-615 makes. Every load, strength and product is invented. Far from
  * the campus, north of S-615.
  */
@@ -28,17 +28,17 @@ const HIP = from(480, 640);
 const SHED = from(960, 640);
 
 export const STEEL_DECKS_GROUP = "group-s626-steel-decks";
-export const STEEL_DECK_SHEETS = { rect: "sheet-s626-steel-floor", ell: "sheet-s627-steel-floor-l", gable: "sheet-s628-steel-gable", hip: "sheet-s629-steel-hip" } as const;
+export const STEEL_DECK_SHEETS = { rect: "sheet-s626-steel-floor", ell: "sheet-s627-steel-floor-l", gable: "sheet-s629-steel-gable", hip: "sheet-s630-steel-hip" } as const;
 export const STEEL_DECKS = {
   rect: { host: "s626-floor", set: "s626-steel-floor", supports: ["s626-w-west", "s626-w-east"] },
   ell: { host: "s627-floor", set: "s627-steel-floor", supports: ["s627-w-west", "s627-w-east", "s627-b1"] },
-  gable: { host: "s628-roof", set: "s628-steel-roof", supports: ["s628-w-south", "s628-w-north"] },
-  hip: { host: "s629-hip", set: "s629-steel-hip", supports: ["s629-w-south", "s629-w-north", "s629-w-west", "s629-w-east"] },
-  shed: { host: "s629-shed", set: "s629-steel-shed", supports: ["s629-w-low", "s629-w-high"] },
+  gable: { host: "s629-roof", set: "s629-steel-roof", supports: ["s629-w-south", "s629-w-north"] },
+  hip: { host: "s630-hip", set: "s630-steel-hip", supports: ["s630-w-south", "s630-w-north", "s630-w-west", "s630-w-east"] },
+  shed: { host: "s630-shed", set: "s630-steel-shed", supports: ["s630-w-low", "s630-w-high"] },
 } as const;
 export const STEEL_DECK_VIEWS = {
   rect: ["view-s626-plan", "view-s626-section", "view-s626-3d"], ell: ["view-s627-plan", "view-s627-section", "view-s627-3d"],
-  gable: ["view-s628-plan", "view-s628-section", "view-s628-3d"], hip: ["view-s629-plan-hip", "view-s629-plan-shed", "view-s629-section", "view-s629-3d"],
+  gable: ["view-s629-plan", "view-s629-section", "view-s629-3d"], hip: ["view-s630-plan-hip", "view-s630-plan-shed", "view-s630-section", "view-s630-3d"],
 } as const;
 
 /** The underside of a 10 in joist under a 3/4 in deck at Level 2, 12 ft up. */
@@ -126,13 +126,13 @@ export function showcaseSteelDecks(): readonly Command[] {
     floor(STEEL_DECKS.ell.host, [ELL(0, 0), ELL(288, 0), ELL(288, 120), ELL(150, 120), ELL(150, 216), ELL(0, 216)], "S627 DECK"),
     set("ell", ELL(80, 60)),
     wall(gs, GABLE, [0, 2.75, 360, 2.75], WALL), wall(gn, GABLE, [0, 285.25, 360, 285.25], WALL),
-    roof(STEEL_DECKS.gable.host, four(GABLE, 0, -12, 360, 300), "gable", 0.5, WALL + PLUMB_8 - 6, "S628 ROOF"),
+    roof(STEEL_DECKS.gable.host, four(GABLE, 0, -12, 360, 300), "gable", 0.5, WALL + PLUMB_8 - 6, "S629 ROOF"),
     set("gable", GABLE(180, 144)),
     wall(hs, HIP, [0, 2.75, 360, 2.75], WALL), wall(hn, HIP, [0, 285.25, 360, 285.25], WALL), wall(hw, HIP, [2.75, 0, 2.75, 288], WALL), wall(he, HIP, [357.25, 0, 357.25, 288], WALL),
-    roof(STEEL_DECKS.hip.host, four(HIP, -12, -12, 372, 300), "hip", 0.5, WALL + PLUMB_8 - 6, "S629 HIP ROOF"),
+    roof(STEEL_DECKS.hip.host, four(HIP, -12, -12, 372, 300), "hip", 0.5, WALL + PLUMB_8 - 6, "S630 HIP ROOF"),
     set("hip", HIP(180, 144)),
     wall(sl, SHED, [0, 2.75, 192, 2.75], WALL), wall(sh, SHED, [0, 141.25, 192, 141.25], SHED_BASE + 0.25 * 150.5 - PLUMB_10),
-    roof(STEEL_DECKS.shed.host, four(SHED, 0, -12, 192, 144), "shed", 0.25, SHED_BASE, "S629 SHED ROOF", [four(SHED, 64, 48, 96, 96)]),
+    roof(STEEL_DECKS.shed.host, four(SHED, 0, -12, 192, 144), "shed", 0.25, SHED_BASE, "S630 SHED ROOF", [four(SHED, 64, 48, 96, 96)]),
     set("shed", SHED(96, 66)),
   ];
 }
@@ -167,7 +167,7 @@ export function showcaseSteelDeckSheets(): readonly Command[] {
   const S = STEEL_DECK_SHEETS;
   const ellBox = [ELL(-24, -24), ELL(312, -24), ELL(312, 144), ELL(174, 240), ELL(-24, 240)];
   return [
-    { type: "create_group", groupId: STEEL_DECKS_GROUP, name: "S-626 to S-629 Steel Floors and Roofs", description: "Synthetic floors and roofs framed in cold-formed steel, their walls and a beam; shown only on S-626 to S-629.", defaultVisibility: "hide" },
+    { type: "create_group", groupId: STEEL_DECKS_GROUP, name: "S-626, S-627, S-629 and S-630 Steel Floors and Roofs", description: "Synthetic floors and roofs framed in cold-formed steel, their walls and a beam; shown only on S-626 to S-630.", defaultVisibility: "hide" },
     { type: "assign_elements_to_group", groupId: STEEL_DECKS_GROUP, ids: every },
 
     plan(r0, "Steel Floor Framing Plan", "Level 2", four(RECT, -24, -24, 360, 216), 48),
@@ -198,9 +198,9 @@ export function showcaseSteelDeckSheets(): readonly Command[] {
     plan(g0, "Steel Roof Framing Plan, Gable", "Level 1", four(GABLE, -24, -36, 384, 324), 64),
     section(g1, "Steel Gable Roof, Section at the Ridge", g0, [GABLE(184, 318), GABLE(184, -30)], 16, 6, 48, [STEEL_DECKS.gable.host]),
     ...threeD(g2, "Steel Gable Roof Framing, 3D", four(GABLE, -24, -36, 384, 324), GABLE(180, 144), [16.5, 14.5, 8.5], 7.8, 64, [STEEL_DECKS.gable.host]),
-    sheet(S.gable, "S-628", "STEEL ROOF FRAMING, GABLE", 367.99999), put(S.gable, g0, 150, 120), put(S.gable, g1, 150, 330), put(S.gable, g2, 610, 300),
+    sheet(S.gable, "S-629", "STEEL ROOF FRAMING, GABLE", 367.99999), put(S.gable, g0, 150, 120), put(S.gable, g1, 150, 330), put(S.gable, g2, 610, 300),
     schedule(S.gable, STEEL_DECKS.gable.set, "GABLE ROOF STEEL FRAMING SCHEDULE AND CHECKS (SYNTHETIC)", 290, 24),
-    note(S.gable, "note-s628-basis", { x: 560, y: 24 }, 200, "STEEL RAFTERS WORKED OUT FROM THE ROOF'S PLANES", [
+    note(S.gable, "note-s629-basis", { x: 560, y: 24 }, 200, "STEEL RAFTERS WORKED OUT FROM THE ROOF'S PLANES", [
       "1. EACH RAFTER FOLLOWS ITS ROOF PLANE, SQUARE TO THE SLOPE, WITH PLUMB CUTS AT THE EAVE AND RIDGE.",
       "2. A STEEL RAFTER IS NEVER NOTCHED OVER THE WALL. IT STAYS WHOLE AND A CONNECTION CARRIES IT, DOWN AND UP, AT THE STRENGTH THE ENGINEER STATES.",
       "3. THE RIDGE CARRIES THE RAFTERS TO ITS POSTS, SO THEY DO NOT PUSH THE WALLS OUT. A GABLE WITHOUT SUCH A RIDGE IS REPORTED, NOT FRAMED.",
@@ -212,10 +212,10 @@ export function showcaseSteelDeckSheets(): readonly Command[] {
     plan(h1, "Steel Roof Framing Plan, Shed", "Level 1", four(SHED, -24, -36, 216, 168), 48),
     section(h2, "Steel Shed Roof, Section", h1, [SHED(82, 162), SHED(82, -30)], 14, 5, 48, [STEEL_DECKS.shed.host]),
     ...threeD(h3, "Steel Hip Roof Framing, 3D", four(HIP, -36, -36, 396, 324), HIP(180, 144), [17, 14.5, 8.5], 7.8, 96, [STEEL_DECKS.hip.host]),
-    sheet(S.hip, "S-629", "STEEL ROOF FRAMING, HIP AND SHED", 367.999995), put(S.hip, h0, 150, 120), put(S.hip, h1, 590, 345), put(S.hip, h2, 590, 480), put(S.hip, h3, 150, 330),
+    sheet(S.hip, "S-630", "STEEL ROOF FRAMING, HIP AND SHED", 367.999995), put(S.hip, h0, 150, 120), put(S.hip, h1, 590, 345), put(S.hip, h2, 590, 480), put(S.hip, h3, 150, 330),
     schedule(S.hip, STEEL_DECKS.hip.set, "HIP ROOF STEEL FRAMING SCHEDULE AND CHECKS (SYNTHETIC)", 290, 24),
     schedule(S.hip, STEEL_DECKS.shed.set, "SHED ROOF STEEL FRAMING SCHEDULE AND CHECKS (SYNTHETIC)", 510, 24),
-    note(S.hip, "note-s629-basis", { x: 30, y: 450 }, 240, "HIPS, JACKS AND A SKYLIGHT", [
+    note(S.hip, "note-s630-basis", { x: 30, y: 450 }, 240, "HIPS, JACKS AND A SKYLIGHT", [
       "1. JACKS HANG ON HIPS OF TWO SECTIONS, AND THE HIPS ON THE RIDGE AND THE CORNER OF THE WALLS. THE ROOF'S SHARE ON EACH JACK TAPERS, AND IS TAKEN AT ITS WIDER END.",
       "2. A ROOF WITH A VALLEY, OR AN OUTLINE ITS PLANES DO NOT FILL, IS REPORTED AS NOT FRAMED AND CAN'T BE SAVED AS PARTS.",
     ]),

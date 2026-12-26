@@ -8598,7 +8598,7 @@ function buildShowcase(modelId: string): ModelState {
   // S-615: a room framed in cold-formed steel, with one wood wall, checked to AISI S100-16 from stated synthetic loads.
   m = runCmds(m, showcaseSteelFraming());
   m = runCmds(m, showcaseSteelFramingSheet());
-  // S-626 to S-629: floors and roofs framed in cold-formed steel, checked under S-615's AISI records.
+  // S-626, S-627, S-629 and S-630: floors and roofs framed in cold-formed steel, checked under S-615's AISI records.
   m = runCmds(m, showcaseSteelDecks());
   m = runCmds(m, showcaseSteelDeckSheets());
   // A-202: partitions whose tops stop short of the slab or flat roof over them (wall-top-structure-gap).
