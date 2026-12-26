@@ -27,6 +27,18 @@ const lintel = z.union([
   z.strictObject({ type: z.literal("precast"), courses: z.number().int().min(1).max(12), bearingIn: inches.max(48), product: words, source: words, capacityPlf: z.number().finite().positive().optional(), weightPlf: z.number().finite().positive().optional() }),
 ]);
 
+/** Movement joints by position or by a rule, never both. */
+const movementJoints = z.strictObject({
+  widthIn: z.number().finite().min(0.25).max(1),
+  /** Middles of the joints from the wall's first face. */
+  at: z.array(z.number().finite().positive().max(12_000)).min(1).max(40).optional(),
+  /** The longest panel: a length, a number of times the wall's height, or the shorter of both. */
+  rule: z.strictObject({ mostIn: z.number().finite().min(32).max(1200).optional(), heightRatio: z.number().finite().min(0.5).max(5).optional() }).optional(),
+  source: words, beamBars: z.enum(["cut", "through"]), /** Through: the sleeve that breaks the bars' bond on one side of the joint. */ sleeveIn: inches.min(1).max(60).optional(),
+  /** Grouted cells with a bar each side of a joint. */
+  cells: z.number().int().min(0).max(2).optional(),
+}).refine((m) => (m.at === undefined) !== (m.rule === undefined), "state at, or a rule, not both").refine((m) => !m.rule || m.rule.mostIn !== undefined || m.rule.heightRatio !== undefined, "a rule needs mostIn, heightRatio or both").refine((m) => (m.beamBars === "through") === (m.sleeveIn !== undefined), "sleeveIn goes with beamBars through, and only there");
+
 const layout = z.strictObject({
   unit: masonryUnitSchema,
   jointIn: z.number().finite().min(0.25).max(0.5).default(0.375),
@@ -59,6 +71,7 @@ const layout = z.strictObject({
   groutPcf: z.number().finite().min(90).max(160).optional(),
   /** Added to quantities to order, percent. */
   wastePct: z.strictObject({ units: non.max(50), mortar: non.max(100), grout: non.max(100), bars: non.max(50) }).optional(),
+  movementJoints: movementJoints.optional(),
 });
 type StoredLayout = z.output<typeof layout>;
 /** As read: the bars of a "preliminary" wall are filled in, and marked. */
@@ -102,8 +115,8 @@ const design = z.strictObject({
 export type MasonryWallDesign = z.output<typeof design>;
 
 const LAYOUT: JsonField<StoredLayout> = {
-  key: "struct.masonry_layout", max: 4800, label: "Masonry layout", property: "Layout", schema: layout,
-  description: "JSON: { unit: { nominalThicknessIn, faceShellIn, webIn, densityPcf?, maker?, source, status }, bearing (bearing | non_bearing), grout (solid | partial), vertical?, jambCells?, bondBeams?, beamHooks?, cornerBars?, junctions?, lintel?, openings?, supportId?, dowels?, aboveId?, anchors?, lapIn?, longestBarFt?, groutPcf?, wastePct? }. The engineer states every size.",
+  key: "struct.masonry_layout", max: 6400, label: "Masonry layout", property: "Layout", schema: layout,
+  description: "JSON: { unit: { nominalThicknessIn, faceShellIn, webIn, densityPcf?, maker?, source, status }, bearing (bearing | non_bearing), grout (solid | partial), vertical?, jambCells?, bondBeams?, beamHooks?, cornerBars?, junctions?, lintel?, openings?, supportId?, dowels?, aboveId?, anchors?, lapIn?, longestBarFt?, groutPcf?, wastePct?, movementJoints? }. The engineer states every size.",
 };
 const DESIGN: JsonField<MasonryWallDesign> = {
   key: "struct.masonry_design", max: 4800, label: "Masonry loads", property: "DesignLoads", schema: design,
@@ -163,7 +176,7 @@ export function masonryGuestValues(el: BimElement, elements: Readonly<Record<str
   const { wallId, layout: l } = readMasonryWallSettings(el).settings;
   const wall = wallId ? elements[wallId] : undefined;
   if (!l || wall?.kind !== "wall") return {};
-  const { unit: { maker: _m, productId: _p, revision: _r, densityPcf: _d, ...unit }, anchors, supportId, aboveId, openings, junctions, lintel: every, groutPcf: _g, wastePct: _w, ...rest } = storedMasonryLayout(l);
+  const { unit: { maker: _m, productId: _p, revision: _r, densityPcf: _d, ...unit }, anchors, supportId, aboveId, openings, junctions, lintel: every, groutPcf: _g, wastePct: _w, movementJoints, ...rest } = storedMasonryLayout(l);
   // A precast lintel keeps its size, and none of its maker's words or strength.
   const bare = (p: NonNullable<typeof every>): NonNullable<typeof every> => (p.type === "precast" ? { type: "precast", courses: p.courses, bearingIn: p.bearingIn, product: UNSHARED, source: UNSHARED } : p);
   // Ids only of records that are there: a stored one could hold any words.
@@ -173,7 +186,7 @@ export function masonryGuestValues(el: BimElement, elements: Readonly<Record<str
   const refused = writeJson(LAYOUT, {
     ...rest, unit: { ...unit, source: UNSHARED }, openings: Object.fromEntries(mine), ...(every ? { lintel: bare(every) } : {}),
     junctions: Object.fromEntries(Object.entries(junctions).filter(([id]) => known(id)).map(([id, j]) => [id, { how: j.how, detail: UNSHARED }])),
-    ...(anchors ? { anchors: { ...anchors, source: UNSHARED } } : {}), ...(known(supportId) ? { supportId } : {}), ...(known(aboveId) ? { aboveId } : {}),
+    ...(anchors ? { anchors: { ...anchors, source: UNSHARED } } : {}), ...(movementJoints ? { movementJoints: { ...movementJoints, source: UNSHARED } } : {}), ...(known(supportId) ? { supportId } : {}), ...(known(aboveId) ? { aboveId } : {}),
   }, out);
   return refused ? {} : Object.fromEntries(Object.entries(out).flatMap(([k, v]) => (v === null ? [] : [[k, v]])));
 }

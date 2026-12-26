@@ -41,6 +41,8 @@ export interface MasonryWallInfo {
   readonly bars: readonly { readonly key: string; readonly role: string; readonly size: number | null; readonly lengthMm: number; readonly openingId: string | null }[];
   readonly lintels: readonly { readonly openingId: string; readonly clearMm: number; readonly depthMm: number; readonly bearingMm: readonly [number, number]; readonly type: "masonry" | "precast"; readonly inBondBeam: boolean }[];
   readonly bondBeams: readonly { readonly course: number; readonly continuous: boolean; readonly runs: number }[];
+  /** Movement joints: their middles from the wall's first face. */
+  readonly joints: readonly { readonly key: string; readonly kind: string; readonly atMm: number; readonly widthMm: number }[];
   readonly quantities: MasonryQuantities;
   readonly support: MasonrySupport;
   readonly code: string;
@@ -65,6 +67,7 @@ function info(ctx: ScriptContext, call: string, el: BimElement): MasonryWallInfo
     bars: r.bars.map((b) => ({ key: b.key, role: b.role, size: b.size, lengthMm: b.lengthIn * 25.4, openingId: b.openingId ?? null })),
     lintels: r.lintels.map((p) => ({ openingId: p.openingId, clearMm: p.clearIn * 25.4, depthMm: p.depthIn * 25.4, bearingMm: [p.bearingIn[0] * 25.4, p.bearingIn[1] * 25.4], type: p.made.type ?? "masonry", inBondBeam: p.inBondBeam })),
     bondBeams: r.bondBeams.map((b) => ({ course: b.course, continuous: b.continuous, runs: b.runs.length })),
+    joints: r.joints.map((j) => ({ key: j.key, kind: j.kind, atMm: (j.u0 + j.u1) / 2 - r.startMm, widthMm: j.u1 - j.u0 })),
     code: r.code.ok ? `TMS 402-${r.code.record.edition}` : r.code.reason,
     design: r.design.map((d) => ({ target: d.target, status: d.status, worst: d.result?.worst ?? null, why: d.why, checks: d.result?.checks ?? [] })),
     findings: r.findings.map((f) => ({ severity: f.severity, code: f.code, message: f.message })),

@@ -28,6 +28,8 @@ export interface MasonryQuantities {
   readonly mortarFt3: number; readonly mortarToOrderFt3: number;
   readonly groutFt3: number; readonly groutToOrderFt3: number;
   readonly anchors: number;
+  /** Movement joints, their length up the wall, and the sleeves on bars that run through them. */
+  readonly joints: { readonly count: number; readonly lengthFt: number; readonly sleeves: number };
   /** Service weight of the laid wall, when the unit's and the grout's densities are stated. */
   readonly weightLb: number | null;
   readonly facePsf: number | null;
@@ -82,7 +84,7 @@ const levelMm = (elements: Elements, el: BimElement): number => levelOf(elements
 const SQUARE = Math.sin(Math.PI / 180);
 
 /** What each end meets. Two masonry walls at a square corner interlock; anything else stops at a face. */
-function endsOf(elements: Elements, wall: Wall, findings: FramingFinding[], say: (mm: number) => string): { start: MasonryEnd; end: MasonryEnd; tees: { otherId: string; atMm: number; masonry: boolean }[]; met: string[] } {
+function endsOf(elements: Elements, wall: Wall, findings: FramingFinding[], say: (mm: number) => string): { start: MasonryEnd; end: MasonryEnd; tees: { otherId: string; atMm: number; masonry: boolean; thicknessMm: number }[]; met: string[] } {
   const meetings = lineMeetingsOf(elements, wall.id);
   const index = masonryWallIndex(elements);
   const me = dirOf(wall);
@@ -140,7 +142,7 @@ function endsOf(elements: Elements, wall: Wall, findings: FramingFinding[], say:
     const other = wallAt(elements, f.otherId);
     if (!other) return [];
     const p = f.otherEnd === "start" ? other.start : other.end;
-    return [{ otherId: other.id, atMm: (p.x - wall.start.x) * me.x + (p.y - wall.start.y) * me.y, masonry: index.has(other.id) }];
+    return [{ otherId: other.id, atMm: (p.x - wall.start.x) * me.x + (p.y - wall.start.y) * me.y, masonry: index.has(other.id), thicknessMm: other.thickness }];
   }).sort((a, b) => a.atMm - b.atMm);
   return { ...out, tees, met };
 }
@@ -208,7 +210,7 @@ function neighbourWords(elements: Elements, id: string | undefined, local: (p: V
 /** Findings an acceptance has to answer for, beside every error and anything incomplete. */
 const OPEN_CODES: ReadonlySet<string> = new Set(["support-unknown", "preliminary", "unit-unverified", "tee", "corner-bars", "corner-leg", "corner-units", "corner-beams", "above-off", "above-past", "no-anchors", "anchor-deep", "dowel-embed", "dowel-short", "precast-over-bars", "thickness"]);
 
-const NO_QUANTITIES: MasonryQuantities = { units: [], bars: [], mortarFt3: 0, mortarToOrderFt3: 0, groutFt3: 0, groutToOrderFt3: 0, anchors: 0, weightLb: null, facePsf: null };
+const NO_QUANTITIES: MasonryQuantities = { units: [], bars: [], mortarFt3: 0, mortarToOrderFt3: 0, groutFt3: 0, groutToOrderFt3: 0, anchors: 0, joints: { count: 0, lengthFt: 0, sleeves: 0 }, weightLb: null, facePsf: null };
 
 function quantitiesOf(r: MasonryWallResult, s: MasonryWallSettings): MasonryQuantities {
   const l = s.layout;
@@ -251,6 +253,7 @@ function quantitiesOf(r: MasonryWallResult, s: MasonryWallSettings): MasonryQuan
     units: [...groups.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.sizeIn.localeCompare(b.sizeIn)).map((g) => ({ ...g, toOrder: Math.ceil(more(g.pieces, waste.units) - 1e-9) })),
     bars: [...bySize.values()].sort((a, b) => a.size - b.size).map((b) => ({ ...b, toOrderFt: more(b.lengthFt + b.lapFt, waste.bars) })),
     mortarFt3: r.mortarFt3, mortarToOrderFt3: more(r.mortarFt3, waste.mortar), groutFt3, groutToOrderFt3: more(groutFt3, waste.grout), anchors: r.bars.filter((b) => b.role === "anchor").length,
+    joints: { count: r.joints.length, lengthFt: r.joints.reduce((n, j) => n + (j.z1 - j.z0) / 304.8, 0), sleeves: r.parts.filter((p) => p.kind === "sleeve").length },
     weightLb, facePsf: weightLb === null || !(faceFt2 > 0) ? null : weightLb / faceFt2,
   };
 }
@@ -274,7 +277,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   const findings: FramingFinding[] = problems.map((p, i) => ({ code: "bad-setting", severity: "error", subject: String(i), message: `A stored masonry setting can't be read: ${p}.` }));
   const base = {
     id: el.id, wallId: settings.wallId, settings, code, design: [], support: { id: null, state: "unknown" as const, why: "" }, quantities: NO_QUANTITIES, items: [], engineering: "none" as const, unresolved: ["the wall is not laid"], despite: null, choice: "none" as const, digest: "", openings: [], baseMm: 0, lengthMm: 0,
-    units: [], bars: [], grout: [], lintels: [], bondBeams: [], mortarFt3: 0, courses: 0, startMm: 0, endMm: 0,
+    units: [], bars: [], grout: [], lintels: [], bondBeams: [], joints: [], parts: [], mortarFt3: 0, courses: 0, startMm: 0, endMm: 0,
     toPlan: (u: number, v: number): Vec2 => ({ x: u, y: v }), dependsOn: [...(settings.wallId ? [settings.wallId] : []), ...codeRecordIds(elements, "tms402")],
   };
   const fail = (why: string, message: string, more: readonly string[] = []): MasonryWallRead => {
@@ -350,8 +353,10 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   // Everything the drawing and the checks come from: this wall, what it meets, what is under it and what is over it.
   const topMm = levelMm(elements, wall) + h.topMm;
   const digest = inputDigest([
-    l, { ...settings.design, acceptedFor: undefined, acceptedDespite: undefined }, dir.l, heightMm, wall.thickness, topMm, openings, ends.start, ends.end, ends.tees, code.ok ? code.record.edition : code.state,
+    l, { ...settings.design, acceptedFor: undefined, acceptedDespite: undefined }, dir.l, heightMm, wall.thickness, topMm, openings, ends.start, ends.end, ends.tees.map(({ thicknessMm: _t, ...x }) => x), code.ok ? code.record.edition : code.state,
     support.state, neighbourWords(elements, l.supportId, local, topMm - heightMm), neighbourWords(elements, l.aboveId, local, topMm),
+    // Only where they are used, so a wall without them keeps its digest.
+    ...(laid.joints.length ? [laid.joints.map((j) => [j.key, j.widthIn])] : []),
   ]);
   const accepted = settings.design?.acceptedFor;
   const choice = !accepted ? "none" : accepted === digest ? "current" : "stale";
@@ -394,6 +399,7 @@ export function masonrySolids(read: MasonryWallRead): { readonly outline: readon
     const mid = (b.u0 + b.u1) / 2;
     for (const u of b.lengthIn > 12 ? [b.u0, mid - web / 2, b.u1 - web] : [b.u0, b.u1 - web]) put(b.key, "unit", u, u + web, b.v0 + shell, b.v1 - shell, b.z0, b.z1);
   }
+  for (const p of read.parts) put(p.key, "bar", p.u0, p.u1, p.v0, p.v1, p.z0, p.z1);
   for (const g of read.grout) put(g.key, "grout", g.u0, g.u1, g.v0, g.v1, g.z0, g.z1);
   for (const b of read.bars) for (const x of [b, ...(b.legs ?? [])]) put(b.key, "bar", x.u0, x.u1, x.v0, x.v1, x.z0, x.z1);
   return out;

@@ -40,6 +40,7 @@ export const MASONRY_WALL_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
     const box = (b: { u0: number; u1: number; v0: number; v1: number }) => [read.toPlan(b.u0, b.v0), read.toPlan(b.u1, b.v0), read.toPlan(b.u1, b.v1), read.toPlan(b.u0, b.v1)];
     for (const u of read.units) if (u.course === course) out.push({ form: "polyline", points: box(u), closed: true, pen: "thin" });
     for (const g of read.grout) if (g.z0 < z && g.z1 > z) out.push({ form: "polyline", points: box(g), closed: true, pen: "thin" });
+    for (const j of read.joints) out.push({ form: "polyline", points: box(j), closed: true, pen: "medium" });
     for (const b of read.bars) if (b.role !== "bond_beam" && b.role !== "corner_bar" && b.role !== "lintel" && b.z0 < z && b.z1 > z) {
       out.push({ form: "polyline", points: box(b), closed: true, pen: "cut" });
     }
@@ -89,11 +90,12 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
         ["Vertical bars", l.vertical ? `${l.preliminary ? "PRELIMINARY, chosen by nobody: " : ""}No. ${l.vertical.size} at ${say(l.vertical.spacingIn * 25.4)}, corners, ends and ${l.jambCells} each side of openings` : "NOT STATED"],
         ["Strengths", d ? `f'm ${d.material.fmPsi} psi, fy ${d.material.fyPsi} psi` : "NOT STATED"], ["Lap", l.lapIn ? say(l.lapIn * 25.4) : "NOT STATED"],
         ["Dowels", l.dowels ? `No. ${l.dowels.size}, ${say(l.dowels.embedIn * 25.4)} below and ${say(l.dowels.projectIn * 25.4)} above` : "NOT STATED"], ["Support", print(read.support.why)],
+        ...(l.movementJoints ? [["Movement joints", `${read.joints.length ? read.joints.map((j) => say((j.u0 + j.u1) / 2 - read.startMm)).join(", ") : "none"} from the first face, ${l.movementJoints.widthIn} in wide, bond beam bars ${l.movementJoints.beamBars === "cut" ? "cut" : `through with ${l.movementJoints.sleeveIn} in sleeves`}: ${print(l.movementJoints.source)}`]] : []),
         ...(read.support.id && read.quantities.weightLb !== null ? [["Service weight", `${Math.round(read.quantities.weightLb).toLocaleString("en-US")} lb, ${tenth(read.quantities.facePsf ?? 0)} psf`]] : []),
       ] : [["-", "NOT STATED"]] },
       { title: "Lintels and bond beams", headers: ["Mark", "Course", "Length", "Bars", "Bearing"], rows: [
         ...read.lintels.map((p) => [print(p.mark), `${Math.round(p.z0 / 203.2) + 1}${p.depthIn > 8 ? ` to ${Math.round(p.z1 / 203.2)}` : ""}`, say(p.u1 - p.u0), p.bars ? bars(p.bars) : `precast: ${print(p.made.type === "precast" ? p.made.product : "")}`, `${p.bearingIn.map((b) => say(b * 25.4)).join(", ")}`]),
-        ...read.bondBeams.map((b) => [`Bond beam ${b.key.slice(2)}`, String(b.course), b.runs.map(([s, e]) => say(e - s)).join(", "), bars(b.bars), b.continuous ? "continuous" : "BROKEN"]),
+        ...read.bondBeams.map((b) => [`Bond beam ${b.key.slice(2)}`, String(b.course), b.runs.map(([s, e]) => say(e - s)).join(", "), bars(b.bars), b.broken ? "BROKEN" : b.continuous ? "continuous" : "to movement joints"]),
         ...(read.lintels.length + read.bondBeams.length ? [] : [["-", "-", "-", "-", "none"]]),
       ] },
       { title: "Strength and service", headers: ["Part", "Check", "Section", "Ratio", "Result"], rows: read.design.length ? [...groupRows(false), ...read.design.filter((r) => !r.result).map((r) => [print(r.target), "-", "-", "-", "NOT CHECKED"])] : [["-", "-", "-", "-", "NO LOADS STATED"]] },
@@ -102,7 +104,7 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
       { title: "Units", headers: ["Unit", "Nominal size, in", "In the wall", "To order"], rows: q.units.map((u) => [u.kind, u.sizeIn, String(u.pieces), String(u.toOrder)]) },
       { title: "Bars, mortar and grout", headers: ["Item", "Net", "Laps", "To order"], rows: [
         ...q.bars.map((b) => [`No. ${b.size} bars`, say(b.lengthFt * 304.8), b.laps ? `${b.laps}, ${say(b.lapFt * 304.8)}` : "none", `${say(b.toOrderFt * 304.8)}, ${Math.round(b.weightLb)} lb net`]),
-        ["Mortar", `${tenth(q.mortarFt3)} cu ft`, "-", `${tenth(q.mortarToOrderFt3)} cu ft`], ["Grout", `${tenth(q.groutFt3)} cu ft`, "-", `${tenth(q.groutToOrderFt3)} cu ft`], ...(q.anchors ? [["Anchor bolts", String(q.anchors), "-", String(q.anchors)]] : []),
+        ["Mortar", `${tenth(q.mortarFt3)} cu ft`, "-", `${tenth(q.mortarToOrderFt3)} cu ft`], ["Grout", `${tenth(q.groutFt3)} cu ft`, "-", `${tenth(q.groutToOrderFt3)} cu ft`], ...(q.joints.count ? [["Movement joints", `${q.joints.count}, ${say(q.joints.lengthFt * 304.8)}`, q.joints.sleeves ? `${q.joints.sleeves} sleeves` : "-", say(q.joints.lengthFt * 304.8)]] : []), ...(q.anchors ? [["Anchor bolts", String(q.anchors), "-", String(q.anchors)]] : []),
       ] },
       { title: "Open items", headers: ["Severity", "Item"], rows: read.findings.length ? read.findings.slice(0, 30).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },
     ],

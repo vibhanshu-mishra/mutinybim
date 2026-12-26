@@ -2,6 +2,7 @@
 import type { CodeRecordRead } from "../code-record";
 import type { FramingOpeningInput } from "../wood-framing/wall-framing-members";
 import { checkMasonryDowels, checkMasonryLintel, checkMasonryShearWall, checkMasonryWall, checkPrecastLintel, masonryDevelopmentIn, type MasonryResult } from "./masonry-strength";
+import { masonryNotApplicable, movementJointsLaid, type MasonryCheckedPart } from "./masonry-applicability";
 import { rebarOf } from "./masonry-units";
 import { BAR_END_COVER_IN, type MasonryEnd, type MasonryWallResult } from "./masonry-wall-layout";
 import type { MasonrySeparateItem, MasonryWallSettings } from "./masonry-wall-settings";
@@ -105,14 +106,16 @@ export function designMasonryWall({ settings: s, laid: r, openings, heightMm, co
   const { layout: l, design: d } = s;
   if (!l || !r.units.length) return { rows: [], items: [], engineering: "none" };
   const items = (Object.keys(ITEMS) as MasonrySeparateItem[]).filter((item) => (item === "anchors" ? r.bars.some((b) => b.role === "anchor") : item === "lateral" ? !d?.segments.length : true)).map((item): MasonryOpenItem => {
-    const where = d?.separately[item];
+    const where = d?.separately[item] ?? (item === "movement_joints" ? movementJointsLaid(r, l) : undefined);
     const [label, open] = ITEMS[item];
     return { item, label, status: where ? "stated" : "open", why: where ?? open };
   });
   if (!d) return { rows: [], items, engineering: "none" };
-  const row = (target: string, make: (() => MasonryResult | { readonly refused: string }) | string): MasonryDesignRow => {
+  const row = (target: string, make: (() => MasonryResult | { readonly refused: string }) | string, part: MasonryCheckedPart = { kind: "wall" }): MasonryDesignRow => {
     const none = (why: string): MasonryDesignRow => ({ target, result: null, status: "not_checked", why });
     if (!code.ok) return none(code.reason);
+    const unfit = masonryNotApplicable(r, l, part);
+    if (unfit) return none(unfit);
     if (typeof make === "string") return none(make);
     const out = make();
     if ("refused" in out) return none(out.refused);
@@ -145,7 +148,7 @@ export function designMasonryWall({ settings: s, laid: r, openings, heightMm, co
         unit: l.unit, material: d.material, grout: l.grout, bar: v.size, spacingIn: Math.min(120, wide / inside.length), ...lap, heightFt, ends: w.ends, eccentricityIn: w.eccentricityIn,
         axialPlf: w.axialPlf * k, wallPsf: w.wallPsf * k, transversePsf: w.transversePsf * k, ...(w.ductilityAxialPlf === undefined ? {} : { ductilityAxialPlf: w.ductilityAxialPlf * k }),
         ...(w.service ? { service: { axialPlf: w.service.axialPlf * k, wallPsf: w.service.wallPsf * k, transversePsf: w.service.transversePsf * k } } : {}), ...words,
-      })));
+      }), { kind: "strip", over: [p.fromIn, p.toIn] }));
     }
   }
   const develop = (size: number) => {
@@ -162,7 +165,7 @@ export function designMasonryWall({ settings: s, laid: r, openings, heightMm, co
       unit: l.unit, material: d.material, grout: l.grout, lengthIn: g.toIn - g.fromIn, heightFt, bars: inside.map((b) => ({ atIn: mid(b) - from, size: b.size ?? 0 })),
       ...(horizontal ? { horizontal } : {}),
       axialLb: g.axialLb, shearLb: g.shearLb, momentLbFt: g.momentLbFt, type: g.type, ...(g.ductilityAxialLb === undefined ? {} : { ductilityAxialLb: g.ductilityAxialLb }), ...(g.frictionMu === undefined ? {} : { frictionMu: g.frictionMu }), ...words,
-    })));
+    }), { kind: "segment", over: [from, to] }));
   }
   if (v) {
     const dw = l.dowels;
@@ -179,7 +182,7 @@ export function designMasonryWall({ settings: s, laid: r, openings, heightMm, co
         : !bars ? "Its bars are not stated." : () => checkMasonryLintel({
           unit: l.unit, material: d.material, ...bearing, depthIn: p.depthIn, barDepthIn: p.barDepthIn, bar: bars.size, count: bars.count, endCoverIn: BAR_END_COVER_IN, ...(made.hooked ? { hooked: true } : {}), ...(lapped ? lap : {}),
           uniformPlf: load.uniformPlf, lateralSupportIn: load.lateralSupportIn ?? p.clearIn, ...(load.service ? { service: load.service } : {}), ...words,
-        })));
+        }), { kind: "lintel", over: [p.u0 / IN, p.u1 / IN] }));
   }
   const engineering = rows.some((x) => x.status === "over") ? "over" : rows.some((x) => x.status !== "ok") || items.some((i) => i.status === "open") ? "open" : "complete";
   return { rows, items, engineering };
