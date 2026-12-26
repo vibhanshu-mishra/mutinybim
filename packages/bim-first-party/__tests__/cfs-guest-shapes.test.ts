@@ -178,7 +178,8 @@ describe("bracing panels", () => {
     expect(straps(guestOf(m))).toEqual(straps(m));
     expect(JSON.stringify(guestOf(m))).not.toMatch(/SECRET|shearLb|holdDown|cfs_systems/);
     expect(JSON.stringify(sent(m))).not.toMatch(/4321|987|654|8765/);
-    expect(straps(guestOf(showcase))).toEqual([]);
+    // S-615's own bay is on one face. A wall with no bay has none.
+    expect([straps(guestOf(showcase)).length, straps(guestOf(set(showcase, { systems: undefined }))).length]).toEqual([2, 0]);
   });
   it("runs each strap from one end of the bay to the other, whole between the tracks", () => {
     const read = withModelStatePacks(m, () => cfsWallOf(m.elements, m.elements[south]!, "imperial")!);

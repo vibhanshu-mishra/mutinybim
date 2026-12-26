@@ -42,7 +42,7 @@ describe("Showcase S-615", () => {
     expect([r.engineering, r.unresolved]).toEqual(["complete", []]);
     expect([steel(model, east).engineering, steel(model, east).unresolved.length]).toEqual(["open", 2]);
     expect(r.items.filter((i) => i.status === "worked_out")).toHaveLength(6);
-    for (const t of ["Common studs", "End studs", "Bridging as bracing", "Header at S615-D1", "Jacks at S615-D1", "Kings at S615-D1", "Header at S615-N1", "Jacks at S615-N1", "Kings at S615-N1"]) expect(r.design.map((d) => d.target)).toContain(t);
+    for (const t of ["Common studs", "End studs", "Bridging as bracing", "Header at S615-D1, as assembled", "Jacks at S615-D1", "Kings at S615-D1", "Header at S615-N1, as assembled", "Jacks at S615-N1", "Kings at S615-N1"]) expect(r.design.map((d) => d.target)).toContain(t);
     expect(lint(model).filter((f) => f.severity === "error").map((f) => f.message)).toEqual([]);
   });
 
