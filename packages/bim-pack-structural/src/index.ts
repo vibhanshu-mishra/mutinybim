@@ -152,6 +152,7 @@ export * from "./connectors";
 export * from "./fire-blocking";
 export * from "./cfs";
 export * from "./masonry";
+export * from "./foundation-layout";
 export { ANCHOR_GEOMETRY_RULE, ANCHOR_REVIEW_RULE } from "./pack";
 
 export * from "./plan-symbols";
