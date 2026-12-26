@@ -34,8 +34,10 @@ export const MASONRY_WALL_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
   planGraphics(el, ctx) {
     const read = ctx.detail === "coarse" ? null : masonryWallOf(ctx.elements, el);
     if (!read?.units.length) return [];
-    const course = Math.min(read.courses, 6);
-    const z = (course - 0.5) * 203.2;
+    const lines = read.courseLinesIn;
+    const cut = lines.findIndex((z) => z > 44);
+    const course = cut < 0 ? read.courses : cut;
+    const z = (((lines[course - 1] ?? 0) + (lines[course] ?? 0)) / 2) * 25.4;
     const out: PlanGraphic[] = [];
     const box = (b: { u0: number; u1: number; v0: number; v1: number }) => [read.toPlan(b.u0, b.v0), read.toPlan(b.u1, b.v0), read.toPlan(b.u1, b.v1), read.toPlan(b.u0, b.v1)];
     for (const u of read.units) if (u.course === course) out.push({ form: "polyline", points: box(u), closed: true, pen: "thin" });
@@ -71,6 +73,8 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
   const accepted = read.choice === "current" ? (read.unresolved.length ? `ACCEPTED WITH ${read.unresolved.length} OPEN: ${read.despite ?? "no reason given"}` : "accepted for these loads") : read.choice === "stale" ? "ACCEPTED FOR OTHER LOADS OR GEOMETRY" : "not accepted";
   const bars = (b: { size: number; count: number }) => `${b.count}-No. ${b.size}`;
   const waste = l?.wastePct;
+  /** Courses under a height, a joint over its bed line or on it. */
+  const nth = (mm: number) => read.courseLinesIn.filter((z) => z > 0 && z < mm / 25.4 + 0.05).length;
   const groupRows = (detailing: boolean) => read.design.flatMap((r) => (r.result?.checks ?? []).filter((c) => (c.group === "detailing") === detailing).map((c) => [print(r.target), print(c.label), c.clause.replace("TMS 402-16 ", ""), c.ratio === null || !Number.isFinite(c.ratio) ? "-" : c.ratio.toFixed(2), c.status === "ok" ? "OK" : c.status === "over" ? "NOT MET" : "NOT CHECKED"]));
   return {
     template: MASONRY_SHEET_ID,
@@ -86,6 +90,7 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
     sections: [
       { title: "Construction", headers: ["Item", "Stated"], rows: l ? [
         ["Units", `${l.unit.nominalThicknessIn} x 8 x 16 in nominal, ${l.jointIn} in joints, running bond (${l.unit.status})`], ["Shells and webs", `${l.unit.faceShellIn} in and ${l.unit.webIn} in: ${print(l.unit.source)}`],
+        ...(l.halfHigh ? [["Half-high courses", `4 in high, tops at ${l.halfHigh.at.map((a) => (a === "top" ? "the top" : say(a * 25.4))).join(", ")}`]] : []),
         ["Grout", l.grout === "solid" ? "every cell" : "cells with bars, bond beams and lintels"], ["Classification", l.bearing.replace("_", "-")],
         ["Vertical bars", l.vertical ? `${l.preliminary ? "PRELIMINARY, chosen by nobody: " : ""}No. ${l.vertical.size} at ${say(l.vertical.spacingIn * 25.4)}, corners, ends and ${l.jambCells} each side of openings` : "NOT STATED"],
         ["Strengths", d ? `f'm ${d.material.fmPsi} psi, fy ${d.material.fyPsi} psi` : "NOT STATED"], ["Lap", l.lapIn ? say(l.lapIn * 25.4) : "NOT STATED"],
@@ -94,7 +99,7 @@ export function masonryWallSheet(model: ModelState, request: CalcSheetBuildReque
         ...(read.support.id && read.quantities.weightLb !== null ? [["Service weight", `${Math.round(read.quantities.weightLb).toLocaleString("en-US")} lb, ${tenth(read.quantities.facePsf ?? 0)} psf`]] : []),
       ] : [["-", "NOT STATED"]] },
       { title: "Lintels and bond beams", headers: ["Mark", "Course", "Length", "Bars", "Bearing"], rows: [
-        ...read.lintels.map((p) => [print(p.mark), `${Math.round(p.z0 / 203.2) + 1}${p.depthIn > 8 ? ` to ${Math.round(p.z1 / 203.2)}` : ""}`, say(p.u1 - p.u0), p.bars ? bars(p.bars) : `precast: ${print(p.made.type === "precast" ? p.made.product : "")}`, `${p.bearingIn.map((b) => say(b * 25.4)).join(", ")}`]),
+        ...read.lintels.map((p) => [print(p.mark), `${nth(p.z0) + 1}${p.depthIn > 8 ? ` to ${nth(p.z1)}` : ""}`, say(p.u1 - p.u0), p.bars ? bars(p.bars) : `precast: ${print(p.made.type === "precast" ? p.made.product : "")}`, `${p.bearingIn.map((b) => say(b * 25.4)).join(", ")}`]),
         ...read.bondBeams.map((b) => [`Bond beam ${b.key.slice(2)}`, String(b.course), b.runs.map(([s, e]) => say(e - s)).join(", "), bars(b.bars), b.broken ? "BROKEN" : b.continuous ? "continuous" : "to movement joints"]),
         ...(read.lintels.length + read.bondBeams.length ? [] : [["-", "-", "-", "-", "none"]]),
       ] },

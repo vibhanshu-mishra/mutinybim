@@ -72,6 +72,8 @@ const layout = z.strictObject({
   /** Added to quantities to order, percent. */
   wastePct: z.strictObject({ units: non.max(50), mortar: non.max(100), grout: non.max(100), bars: non.max(50) }).optional(),
   movementJoints: movementJoints.optional(),
+  /** Half-high courses by the height of their tops over the base. The units are taken with the shells and webs stated for the others. */
+  halfHigh: z.strictObject({ at: z.array(z.union([z.literal("top"), inches.min(4)])).min(1).max(6) }).optional(),
 });
 type StoredLayout = z.output<typeof layout>;
 /** As read: the bars of a "preliminary" wall are filled in, and marked. */
@@ -116,7 +118,7 @@ export type MasonryWallDesign = z.output<typeof design>;
 
 const LAYOUT: JsonField<StoredLayout> = {
   key: "struct.masonry_layout", max: 6400, label: "Masonry layout", property: "Layout", schema: layout,
-  description: "JSON: { unit: { nominalThicknessIn, faceShellIn, webIn, densityPcf?, maker?, source, status }, bearing (bearing | non_bearing), grout (solid | partial), vertical?, jambCells?, bondBeams?, beamHooks?, cornerBars?, junctions?, lintel?, openings?, supportId?, dowels?, aboveId?, anchors?, lapIn?, longestBarFt?, groutPcf?, wastePct?, movementJoints? }. The engineer states every size.",
+  description: "JSON: { unit: { nominalThicknessIn, faceShellIn, webIn, densityPcf?, maker?, source, status }, bearing (bearing | non_bearing), grout (solid | partial), vertical?, jambCells?, bondBeams?, beamHooks?, cornerBars?, junctions?, lintel?, openings?, supportId?, dowels?, aboveId?, anchors?, lapIn?, longestBarFt?, groutPcf?, wastePct?, movementJoints?, halfHigh? }. The engineer states every size.",
 };
 const DESIGN: JsonField<MasonryWallDesign> = {
   key: "struct.masonry_design", max: 4800, label: "Masonry loads", property: "DesignLoads", schema: design,

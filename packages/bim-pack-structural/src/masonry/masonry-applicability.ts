@@ -17,6 +17,7 @@ export type MasonryCheckedPart =
 /** Why a check of this part doesn't hold for the wall as laid, or null when it does. */
 export function masonryNotApplicable(laid: MasonryWallResult, _layout: MasonryLayout, part: MasonryCheckedPart): string | null {
   if (part.kind === "wall") return null;
+  if (part.kind === "segment" && laid.units.some((u) => u.nominalHighIn !== undefined)) return "The wall has a half-high course, and the heights between horizontal bars are read in 8 in courses. Not checked in plane.";
   const joint = laid.joints.find((j) => meets([j.u0 / 25.4, j.u1 / 25.4], part.over));
   if (joint) return `A movement joint crosses it, ${Math.round((joint.u0 + joint.u1) / 2 / 25.4)} in along the wall. ${part.kind === "lintel" ? "Move the joint clear of the lintel." : "State the lengths each side of the joint."}`;
   return null;

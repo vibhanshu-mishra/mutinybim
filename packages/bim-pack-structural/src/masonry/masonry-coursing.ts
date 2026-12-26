@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { CELL_IN } from "./masonry-units";
+import { CELL_IN, COURSE_IN, HALF_COURSE_IN } from "./masonry-units";
 
 /** Lengths along a wall, and how one course's run is split into units. Inches. */
 
@@ -59,3 +59,28 @@ export function splitRun([s, e]: Span, o: RunSplit): number[] {
   }
   return pts;
 }
+
+export interface HalfHighCourses {
+  /** Tops of the half-high courses over the wall's base, or "top" for the last one under the wall's top. */
+  readonly at: readonly ("top" | number)[];
+}
+const NEAR = 0.05;
+
+/** The bed lines of a wall from its base up: 8 in courses, and a 4 in one wherever its top is stated. */
+export function courseLines(heightIn: number, halfHigh?: HalfHighCourses): { readonly lines: readonly number[]; readonly unplaced: readonly ("top" | number)[] } {
+  if (!halfHigh) return { lines: Array.from({ length: Math.max(0, Math.floor(heightIn / COURSE_IN + 1e-3)) + 1 }, (_, k) => k * COURSE_IN), unplaced: [] };
+  const left = [...halfHigh.at];
+  const lines = [0];
+  const take = (z: number) => { const i = left.findIndex((a) => a !== "top" && Math.abs(a - z) < NEAR); if (i >= 0) left.splice(i, 1); return i >= 0; };
+  for (;;) {
+    const z = lines[lines.length - 1] ?? 0;
+    if (z + HALF_COURSE_IN <= heightIn + 0.008 && take(z + HALF_COURSE_IN)) lines.push(z + HALF_COURSE_IN);
+    else if (z + COURSE_IN <= heightIn + 0.008) lines.push(z + COURSE_IN);
+    else { const t = left.indexOf("top"); if (t >= 0 && z + HALF_COURSE_IN <= heightIn + 0.008) { left.splice(t, 1); lines.push(z + HALF_COURSE_IN); } break; }
+  }
+  return { lines, unplaced: left };
+}
+/** The course whose top is at a height, counted from 0, or -1. */
+export const courseWithTop = (lines: readonly number[], topIn: number): number => lines.findIndex((z, i) => i > 0 && Math.abs(z - topIn) < 0.08) - 1;
+/** Whether two walls' courses line up as far as both go. */
+export const sameCourses = (a: readonly number[], b: readonly number[]): boolean => a.every((z, i) => b[i] === undefined || Math.abs(z - (b[i] ?? 0)) < NEAR);

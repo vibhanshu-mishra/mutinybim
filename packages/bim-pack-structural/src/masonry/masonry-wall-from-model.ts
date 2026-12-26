@@ -9,6 +9,7 @@ import { openingsOf } from "../wood-framing/wall-framing-from-model";
 import { isComplete, type FramingFinding, type FramingOpeningInput } from "../wood-framing/wall-framing-members";
 import { rebarOf } from "./masonry-units";
 import { designMasonryWall, type MasonryDesignRead, type MasonryDesignRow, type MasonryOpenItem } from "./masonry-wall-design";
+import { courseLines, courseWithTop, sameCourses } from "./masonry-coursing";
 import { barLaps, layMasonryWall, type MasonryEnd, type MasonryWallResult } from "./masonry-wall-layout";
 import { isMasonryWall, masonryWallIndex, readMasonryWallSettings, type MasonryWallSettings } from "./masonry-wall-settings";
 
@@ -117,15 +118,17 @@ function endsOf(elements: Elements, wall: Wall, findings: FramingFinding[], say:
         const stated = ours?.junctions[other.id] ?? theirs?.junctions[wall.id];
         if (stated) findings.push({ code: "junction", severity: "info", subject: which, message: `The corner with ${other.id}, as stated: ${stated.detail}. The parts are not laid out or counted.` });
         else if (theirs && ours && theirs.unit.nominalThicknessIn !== ours.unit.nominalThicknessIn) findings.push({ code: "corner-units", severity: "warning", subject: which, message: `The corner with ${other.id} joins ${ours.unit.nominalThicknessIn} in and ${theirs.unit.nominalThicknessIn} in units: the pieces there are cut. State how that corner is made, in junctions.` });
-        const high = (w: Wall) => { const h = heightsOf(w); return Math.floor((h.topMm - h.baseMm) / 203.2 + 1e-3); };
-        const [mineHigh, theirsHigh] = [high(wall), high(other)];
+        const linesOf = (w: Wall, layout: MasonryWallSettings["layout"]) => { const h = heightsOf(w); return courseLines((h.topMm - h.baseMm) / 25.4, layout?.halfHigh).lines; };
+        const [mineLines, theirLines] = [linesOf(wall, ours), linesOf(other, theirs)];
+        if (!sameCourses(mineLines, theirLines)) { out[which] = { kind: "unsupported", reason: `the half-high courses of ${other.id} are at other heights, so their courses can't be interlocked` }; continue; }
+        const [mineHigh, theirsHigh] = [mineLines.length - 1, theirLines.length - 1];
         // Which face of this wall the other one runs away from.
         const away = m.otherEnd === "start" ? { x: other.end.x - other.start.x, y: other.end.y - other.start.y } : { x: other.start.x - other.end.x, y: other.start.y - other.end.y };
         const side = -me.y * away.x + me.x * away.y > 0 ? 1 as const : -1 as const;
-        const otherBeams = (theirs?.bondBeams ?? []).map((b) => (b.at === "top" ? theirsHigh : Math.round(b.at / 8)) - 1);
+        const otherBeams = (theirs?.bondBeams ?? []).map((b) => (b.at === "top" ? theirsHigh - 1 : courseWithTop(theirLines, b.at))).filter((k) => k >= 0);
         const leads = mineHigh === theirsHigh ? wall.id < other.id : mineHigh > theirsHigh;
         const bent = ((leads ? ours : theirs)?.cornerBars) !== undefined;
-        const myBeams = (ours?.bondBeams ?? []).map((b) => (b.at === "top" ? mineHigh : Math.round(b.at / 8)) - 1);
+        const myBeams = (ours?.bondBeams ?? []).map((b) => (b.at === "top" ? mineHigh - 1 : courseWithTop(mineLines, b.at))).filter((k) => k >= 0);
         const shared = Math.min(mineHigh, theirsHigh);
         // Over the lower wall's top a beam has nothing to meet.
         const alone = [...myBeams.filter((k) => !otherBeams.includes(k)), ...otherBeams.filter((k) => !myBeams.includes(k))].filter((k) => k < shared).sort((a, b) => a - b);
@@ -224,8 +227,8 @@ function quantitiesOf(r: MasonryWallResult, s: MasonryWallSettings): MasonryQuan
     const half = u.lengthIn < 8;
     if (u.kind === "precast_lintel") { add("precast lintel", `${t} x ${Math.round((u.z1 - u.z0) / 203.2) * 8} x ${Math.round(u.lengthIn * 1000) / 1000} long`); continue; }
     // A cut piece takes a whole unit: what is left of it is not counted as another piece.
-    if (u.kind === "cut") add(`cut from a ${u.trough ? "trough" : u.cutFrom === "half" ? "half" : "standard"} unit`, `${t} x 8 x ${u.cutFrom === "half" ? 8 : 16}`);
-    else add(u.kind.replace(/_/g, " "), `${t} x 8 x ${half ? 8 : 16}`);
+    if (u.kind === "cut") add(`cut from a ${u.trough ? "trough" : u.cutFrom === "half" ? "half" : "standard"}${u.nominalHighIn ? ", half-high" : ""} unit`, `${t} x ${u.nominalHighIn ?? 8} x ${u.cutFrom === "half" ? 8 : 16}`);
+    else add(u.kind.replace(/_/g, " "), `${t} x ${u.nominalHighIn ?? 8} x ${half ? 8 : 16}`);
   }
   const bySize = new Map<number, { size: number; pieces: number; lengthFt: number; laps: number; lapFt: number; weightLb: number }>();
   for (const b of r.bars) {
@@ -243,12 +246,12 @@ function quantitiesOf(r: MasonryWallResult, s: MasonryWallSettings): MasonryQuan
   const precastLb = precast.reduce<number | null>((n, p) => (n === null || p.made.type !== "precast" || p.made.weightPlf === undefined ? null : n + (p.made.weightPlf * (p.u1 - p.u0)) / 304.8), 0);
   const unitFt3 = r.units.reduce((n, u) => {
     if (u.kind === "precast_lintel") return n;
-    const high = 8 - l.jointIn;
+    const high = (u.nominalHighIn ?? 8) - l.jointIn;
     const webs = Math.min(3, Math.max(2, Math.round((u.lengthIn / 16) * 3))) * l.unit.webIn * core * (u.trough ? high / 2 : high);
     return n + (2 * l.unit.faceShellIn * high * u.lengthIn + webs) / 1728;
   }, 0);
   const weightLb = l.unit.densityPcf && l.groutPcf && precastLb !== null ? unitFt3 * l.unit.densityPcf + (r.mortarFt3 + groutFt3) * l.groutPcf + precastLb : null;
-  const faceFt2 = r.units.reduce((n, u) => n + ((u.lengthIn + l.jointIn) * Math.round((u.z1 - u.z0) / 203.2) * 8) / 144, 0);
+  const faceFt2 = r.units.reduce((n, u) => n + ((u.lengthIn + l.jointIn) * (u.nominalHighIn ?? Math.round((u.z1 - u.z0) / 203.2) * 8)) / 144, 0);
   return {
     units: [...groups.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.sizeIn.localeCompare(b.sizeIn)).map((g) => ({ ...g, toOrder: Math.ceil(more(g.pieces, waste.units) - 1e-9) })),
     bars: [...bySize.values()].sort((a, b) => a.size - b.size).map((b) => ({ ...b, toOrderFt: more(b.lengthFt + b.lapFt, waste.bars) })),
@@ -277,7 +280,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   const findings: FramingFinding[] = problems.map((p, i) => ({ code: "bad-setting", severity: "error", subject: String(i), message: `A stored masonry setting can't be read: ${p}.` }));
   const base = {
     id: el.id, wallId: settings.wallId, settings, code, design: [], support: { id: null, state: "unknown" as const, why: "" }, quantities: NO_QUANTITIES, items: [], engineering: "none" as const, unresolved: ["the wall is not laid"], despite: null, choice: "none" as const, digest: "", openings: [], baseMm: 0, lengthMm: 0,
-    units: [], bars: [], grout: [], lintels: [], bondBeams: [], joints: [], parts: [], mortarFt3: 0, courses: 0, startMm: 0, endMm: 0,
+    units: [], bars: [], grout: [], lintels: [], bondBeams: [], joints: [], parts: [], mortarFt3: 0, courses: 0, courseLinesIn: [], startMm: 0, endMm: 0,
     toPlan: (u: number, v: number): Vec2 => ({ x: u, y: v }), dependsOn: [...(settings.wallId ? [settings.wallId] : []), ...codeRecordIds(elements, "tms402")],
   };
   const fail = (why: string, message: string, more: readonly string[] = []): MasonryWallRead => {
