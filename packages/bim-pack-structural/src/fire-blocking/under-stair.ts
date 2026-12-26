@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { pointInPolygon, type Vec2 } from "@permitzip/bim-kernel";
+import { fineLengthText, pointInPolygon, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
 import { z } from "zod";
 import { headroomUnder, undersideArea, type StairShape } from "./stair-shape";
 
@@ -104,7 +104,11 @@ export interface UnderStairRead {
   readonly footprints: readonly (readonly Vec2[])[];
   readonly z: number;
 }
-const inches = (v: number): string => ({ 0.375: "3/8", 0.5: "1/2", 0.625: "5/8" })[v] ?? String(v);
+/** A board's thickness as it is sold: in a sheet's units, or both when the reading doesn't know them. */
+function thick(v: number, units?: UnitSystem): string {
+  const metric = fineLengthText(v * 25.4, "metric"), sold = ({ 0.375: "3/8\"", 0.5: "1/2\"", 0.625: "5/8\"" })[v] ?? fineLengthText(v * 25.4);
+  return units === "metric" ? metric : units ? sold : `${sold} (${metric})`;
+}
 
 /** What R302.7 asks of an enclosed, accessed space, surface by surface, against what is stated to line it. */
 export function underStairCovers(said: StatedUnderStair, shape: StairShape, faces: readonly UnderStairFace[], size: string | null, within?: readonly Vec2[]): { readonly requiredIn: number; readonly covers: UnderStairCover[] } {
@@ -116,11 +120,11 @@ export function underStairCovers(said: StatedUnderStair, shape: StairShape, face
       const areaMm2 = surface === "walls" ? faces.reduce((t, f) => t + f.areaMm2, 0) : surface === "underside" ? undersideArea(shape, size, within) : null;
       const on = (said.linings ?? []).filter((l) => l.covers.includes(surface));
       const good = on.find((l) => l.side === "enclosed" && l.material === "gypsum_board" && l.thicknessIn >= requiredIn - 1e-6);
-      if (good) return { surface, areaMm2, by: `${inches(good.thicknessIn)} in gypsum board on the enclosed side (${good.source})`, problem: null };
+      if (good) return { surface, areaMm2, by: `${thick(good.thicknessIn)} gypsum board on the enclosed side (${good.source})`, problem: null };
       const l = on[0];
-      const problem = !l ? "nothing is stated to cover it" : l.side !== "enclosed" ? "its lining is on the outer side, not the enclosed one" : l.material !== "gypsum_board" ? `it is lined with ${l.text ?? "another material"}, not gypsum board` : `its gypsum board is ${inches(l.thicknessIn)} in thick, under the ${inches(requiredIn)} in asked for`;
+      const problem = !l ? "nothing is stated to cover it" : l.side !== "enclosed" ? "its lining is on the outer side, not the enclosed one" : l.material !== "gypsum_board" ? `it is lined with ${l.text ?? "another material"}, not gypsum board` : `its gypsum board is ${thick(l.thicknessIn)} thick, under the ${thick(requiredIn)} asked for`;
       return { surface, areaMm2, by: null, problem };
     }),
   };
 }
-export const boardText = (requiredIn: number): string => `${inches(requiredIn)} in gypsum board`;
+export const boardText = (requiredIn: number, units?: UnitSystem): string => `${thick(requiredIn, units)} gypsum board`;

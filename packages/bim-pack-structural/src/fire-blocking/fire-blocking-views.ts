@@ -77,7 +77,7 @@ export const FIRE_BLOCKING_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
       for (const f of u.faces) out.push({ form: "line", a: f.a, b: f.b, pen: "wide", ...(open ? { dash: "3 3" } : {}) });
       // In short lines, clear of the stair's centerline and its arrow.
       const mid = { x: all.reduce((t, p) => t + p.x, 0) / n, y: all.reduce((t, p) => t + p.y, 0) / n };
-      for (const [text, up] of [["UNDER STAIR (R302.7)", 190], [open ? "LINING TO DECIDE" : `${boardText(u.requiredIn).toUpperCase()} INSIDE`, -190]] as const) out.push({ form: "text", at: { x: mid.x, y: mid.y + up }, text, heightMm: 1.6, rotationDeg: 0, anchor: "middle" });
+      for (const [text, up] of [["UNDER STAIR (R302.7)", 190], [open ? "LINING TO DECIDE" : `${boardText(u.requiredIn, ctx.unitSystem ?? "imperial").toUpperCase()} INSIDE`, -190]] as const) out.push({ form: "text", at: { x: mid.x, y: mid.y + up }, text, heightMm: 1.6, rotationDeg: 0, anchor: "middle" });
     }
     return out;
   },

@@ -144,7 +144,7 @@ describe("services through the lining under a stair, a rated wall and a chimney'
     expect(await plate({ decisions: [{ at: `service:${id}`, do: "noted", note: "fire caulk", source: "test" }] })).toEqual([expect.stringMatching(/listed penetration firestop, not fireblocking$/)]);
     const listed = { id: "F1", kind: "penetration" as const, covers: [id], design: "TEST 001", document: "test listing", standard: "UL 1479" as const, hours: 1, permits: { host: "wall" as const, penetrant: { what: "copper pipe", maxIn: 2 }, annularIn: { min: 0, max: 0.5 } }, builtAnnularIn: 0.25, limits: "test limits", matched: { text: "compared", source: "test" }, source: "test" };
     expect(await plate({ assemblies: [listed] })).toEqual([]);
-    expect(await plate({ assemblies: [{ ...listed, permits: { ...listed.permits, penetrant: { what: "copper pipe", maxIn: 0.5 } } }] })).toEqual([expect.stringMatching(/assembly F1 doesn't settle it: it allows 0.5 in/)]);
+    expect(await plate({ assemblies: [{ ...listed, permits: { ...listed.permits, penetrant: { what: "copper pipe", maxIn: 0.5 } } }] })).toEqual([expect.stringMatching(/assembly F1 doesn't settle it: it allows 0.5"/)]);
   });
   it("asks about a duct or pipe inside a chimney's clearance", async () => {
     let id = "";

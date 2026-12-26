@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { fineLengthText } from "@permitzip/bim-kernel";
 import { z } from "zod";
 
 /**
@@ -48,6 +49,7 @@ export function ratingHours(text: string): number | null {
 export interface AssemblyNeed { readonly kind: ListedAssembly["kind"]; readonly host: "wall" | "floor"; readonly rating: string; /** What the model draws through it, inches across; null when its body doesn't say. */ readonly sizeIn: number | null }
 /** What still stands between a stated assembly and the place it is for. Empty: it is documented for it, fits what the model shows and was compared. */
 export function assemblyProblems(a: ListedAssembly, need: AssemblyNeed): string[] {
+  const across = (v: number): string => `${fineLengthText(v * 25.4)} (${fineLengthText(v * 25.4, "metric")})`;
   const out: string[] = [];
   if (a.kind !== need.kind) out.push(`it is a ${a.kind}, not a ${need.kind}`);
   const firestop = a.standard === "ASTM E814" || a.standard === "UL 1479";
@@ -58,10 +60,10 @@ export function assemblyProblems(a: ListedAssembly, need: AssemblyNeed): string[
   if (a.permits.host !== "wall_or_floor" && a.permits.host !== need.host) out.push(`it is listed for a ${a.permits.host}, not a ${need.host}`);
   if (need.kind === "penetration") {
     if (!a.permits.penetrant) out.push("the listing's largest penetrant is not stated");
-    else if (need.sizeIn !== null && need.sizeIn > a.permits.penetrant.maxIn + 0.02) out.push(`it allows ${a.permits.penetrant.maxIn} in across and ${Math.round(need.sizeIn * 100) / 100} in is drawn`);
+    else if (need.sizeIn !== null && need.sizeIn > a.permits.penetrant.maxIn + 0.02) out.push(`it allows ${across(a.permits.penetrant.maxIn)} across and ${across(need.sizeIn)} is drawn`);
     if (!a.permits.annularIn) out.push("the listing's gap round the penetrant is not stated");
     else if (a.builtAnnularIn === undefined) out.push("the gap built round it is not stated");
-    else if (a.builtAnnularIn < a.permits.annularIn.min - 1e-6 || a.builtAnnularIn > a.permits.annularIn.max + 1e-6) out.push(`it allows a gap of ${a.permits.annularIn.min} to ${a.permits.annularIn.max} in and ${a.builtAnnularIn} in is built`);
+    else if (a.builtAnnularIn < a.permits.annularIn.min - 1e-6 || a.builtAnnularIn > a.permits.annularIn.max + 1e-6) out.push(`it allows a gap of ${across(a.permits.annularIn.min)} to ${across(a.permits.annularIn.max)} and ${across(a.builtAnnularIn)} is built`);
   }
   if (!a.matched) out.push("nobody is stated to have compared the listing with this condition");
   return out;

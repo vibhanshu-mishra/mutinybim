@@ -63,8 +63,8 @@ describe("the geometry", () => {
     const stop: ListedAssembly = { ...listed, kind: "penetration", standard: "ASTM E814", permits: { host: "wall", penetrant: { what: "copper pipe", maxIn: 2 }, annularIn: { min: 0, max: 0.5 } }, builtAnnularIn: 0.25 };
     const pipe = { kind: "penetration", host: "wall", rating: "1 HR", sizeIn: 1.125 } as const;
     expect(assemblyProblems(stop, pipe)).toEqual([]);
-    expect(assemblyProblems(stop, { ...pipe, sizeIn: 4.5 })).toEqual([expect.stringMatching(/allows 2 in across and 4.5 in is drawn/)]);
-    expect(assemblyProblems({ ...stop, builtAnnularIn: 0.75 }, pipe)).toEqual([expect.stringMatching(/gap of 0 to 0.5 in and 0.75 in/)]);
+    expect(assemblyProblems(stop, { ...pipe, sizeIn: 4.5 })).toEqual([expect.stringMatching(/allows 2" \(50.8 mm\) across and 4.5" \(114.3 mm\) is drawn/)]);
+    expect(assemblyProblems({ ...stop, builtAnnularIn: 0.75 }, pipe)).toEqual([expect.stringMatching(/gap of 0" .* to 0.5" .* and 0.75"/)]);
     expect(assemblyProblems(stop, { ...pipe, host: "floor" })).toEqual([expect.stringMatching(/listed for a wall, not a floor/)]);
   });
   it("takes a chimney's clearance from R1003.18, or from its listing, and has none for a factory-built one without a listing", () => {
@@ -229,11 +229,11 @@ describe("the space under a stair (R302.7)", () => {
     expect(await said({})).toMatchObject({ status: "input", text: expect.stringMatching(/walls, nothing is stated.*underside, nothing is stated/) });
     expect(await said({ linings: [board(["walls"])] })).toMatchObject({ status: "input", text: expect.stringMatching(/: underside, nothing/) });
     expect(await said({ linings: [board(["walls", "underside"], { side: "outer" })] })).toMatchObject({ status: "input", text: expect.stringMatching(/on the outer side/) });
-    expect(await said({ linings: [board(["walls", "underside"], { thicknessIn: 0.375 })] })).toMatchObject({ status: "input", text: expect.stringMatching(/3\/8 in thick, under the 1\/2 in/) });
+    expect(await said({ linings: [board(["walls", "underside"], { thicknessIn: 0.375 })] })).toMatchObject({ status: "input", text: expect.stringMatching(/3\/8" \(9.5 mm\) thick, under the 1\/2"/) });
     expect(await said({ linings: [board(["walls", "underside"], { material: "other", text: "plywood" })] })).toMatchObject({ status: "input", text: expect.stringMatching(/lined with plywood/) });
     expect(await said({ linings: [board(["walls", "underside"])] })).toMatchObject({ status: "met" });
     expect(await said({ soffits: true, linings: [board(["walls", "underside"])] })).toMatchObject({ status: "input", text: expect.stringMatching(/soffits, nothing/) });
-    expect(await said({ amended: { text: "5/8 in Type X", thicknessIn: 0.625, source }, linings: [board(["walls", "underside"])] })).toMatchObject({ status: "input", text: expect.stringMatching(/under the 5\/8 in/) });
+    expect(await said({ amended: { text: "5/8 in Type X", thicknessIn: 0.625, source }, linings: [board(["walls", "underside"])] })).toMatchObject({ status: "input", text: expect.stringMatching(/under the 5\/8"/) });
     // It is never called a rating.
     expect((await said({ linings: [board(["walls", "underside"])] })).text).not.toMatch(/hour|rated|rating/i);
   });
@@ -265,7 +265,7 @@ describe("the space under a stair (R302.7)", () => {
     const m = await restate({ spaces: [under({ linings: [board(["walls", "underside"])] })] }, closet);
     const plan = (levelId: string) => FIRE_BLOCKING_PLAN_GRAPHICS.planGraphics(m.elements[ids.fb!]!, { elements: m.elements, levelId, detail: "medium" } as never)!;
     expect(plan(ids.l1!).filter((g) => g.form === "line" && g.pen === "wide")).toHaveLength(2);
-    expect(plan(ids.l1!).flatMap((g) => (g.form === "text" ? [g.text] : []))).toEqual(["UNDER STAIR (R302.7)", "1/2 IN GYPSUM BOARD INSIDE"]);
+    expect(plan(ids.l1!).flatMap((g) => (g.form === "text" ? [g.text] : []))).toEqual(["UNDER STAIR (R302.7)", "1/2\" GYPSUM BOARD INSIDE"]);
     expect(plan(ids.l2!).filter((g) => g.form === "text")).toEqual([]);
     const spec = fireBlockingSheetSpec(m, { subjectId: ids.fb! } as never);
     if ("refused" in spec) throw new Error(spec.refused);
