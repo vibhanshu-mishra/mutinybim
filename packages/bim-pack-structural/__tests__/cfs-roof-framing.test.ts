@@ -6,7 +6,7 @@
  */
 import { playCopy, type Vec2 } from "@permitzip/bim-kernel";
 import { building, checks, structural } from "@permitzip/bim-script";
-import { cfsDeckMemberId, savedCfsDeckPartIds } from "../src";
+import { cfsDeckMemberId, savedCfsDeckPartIds, roofFramingOf } from "../src";
 import { cfsDeckStrips } from "../src/cfs/cfs-deck-design";
 import { CFS_DECK_CLASH_RULE_ID } from "../src/cfs/cfs-deck-lint";
 import { pieceZ } from "../src/cfs/cfs-deck-members";
@@ -88,6 +88,12 @@ describe("what can't be framed", () => {
     expect(await failure(await roof(), (ctx) => void structural.frameRoof(ctx, wood))).toMatch(/steel/);
     const framed = await edit(await roof({ skipFrame: true }), (ctx) => void structural.frameRoof(ctx, wood));
     expect(await failure(framed, (ctx) => void structural.steelRoof(ctx, { roof: "RF", layout: { rafter: "800S162-54", spacingMm: 609.6, supports: ["wS-1", "wN-1"] } }))).toMatch(/wood/);
+    const steel = await roof();
+    const woodSet = Object.values(framed.elements).find((e) => "classId" in e && e.classId === "struct.roof_framing")!;
+    const both = { ...steel, elements: { ...steel.elements, [woodSet.id]: woodSet } };
+    expect([read(both, "SR").members, read(both, "SR").findings.map((f) => f.code)]).toEqual([[], ["framed-in-wood"]]);
+    const theirs = roofFramingOf(both.elements, woodSet)!;
+    expect([theirs.members, theirs.findings.map((f) => f.code)]).toEqual([[], ["framed-in-steel"]]);
   });
 });
 

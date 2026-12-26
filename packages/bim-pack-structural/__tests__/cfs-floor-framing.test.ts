@@ -7,7 +7,7 @@
 import { fieldProviderRegistry, playCopy } from "@permitzip/bim-kernel";
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
 import { building, checks, routes, structural, type SteelFloorSpec } from "@permitzip/bim-script";
-import { cfsDeckMemberId, cfsGross, planCfsDeckSave, savedCfsDeckPartIds, parseCfsDesignation } from "../src";
+import { cfsDeckMemberId, cfsGross, floorFramingOf, planCfsDeckSave, savedCfsDeckPartIds, parseCfsDesignation } from "../src";
 import { cfsDeckStrips } from "../src/cfs/cfs-deck-design";
 import { CFS_DECK_CLASH_RULE_ID } from "../src/cfs/cfs-deck-lint";
 import { CFS_DECK_BODIES, CFS_DECK_PLAN_GRAPHICS, cfsDeckSheet, cfsDeckTakeoff } from "../src/cfs/cfs-deck-views";
@@ -190,6 +190,12 @@ describe("what can't be framed", () => {
     const bare = await floor({ holes: [], skipFrame: true, walls: (ctx) => { wall(ctx, "wW", [2.75, 0], [2.75, 144]); wall(ctx, "wE", [189.25, 0], [189.25, 144]); } });
     const framed = await edit(bare, (ctx) => void structural.frameFloor(ctx, wood));
     expect(await failure(framed, (ctx) => void structural.steelFloor(ctx, { floor: "FL2", layout: { joist: "1000S162-54", rim: "1000T200-54", spacingMm: 406.4, directionDeg: 0, supports: ["wW-1", "wE-1"] } }))).toMatch(/wood/);
+    // Both in one model, as an import or a merge can leave it: neither frames the floor, and each says why.
+    const woodSet = Object.values(framed.elements).find((e) => "classId" in e && e.classId === "struct.floor_framing")!;
+    const both = { ...steel, elements: { ...steel.elements, [woodSet.id]: woodSet } };
+    expect([read(both, "SF").members, codes(read(both, "SF"))]).toEqual([[], ["framed-in-wood"]]);
+    const theirs = floorFramingOf(both.elements, woodSet)!;
+    expect([theirs.members, theirs.findings.map((f) => f.code)]).toEqual([[], ["framed-in-steel"]]);
   });
 
   it("says a second set on the same floor frames nothing", async () => {
