@@ -227,6 +227,7 @@ import { showcaseFloorFraming, showcaseFloorFramingSheet } from "./showcase-floo
 import { showcaseRoofFraming, showcaseRoofFramingSheet } from "./showcase-roof-framing";
 import { showcaseGravityTransfer, showcaseGravityTransferSheet } from "./showcase-gravity-transfer";
 import { showcaseLateral, showcaseLateralSheet } from "./showcase-lateral";
+import { showcaseRoofUplift, showcaseRoofUpliftConnectors, showcaseRoofUpliftSheet } from "./showcase-roof-uplift";
 import { showcaseConnectorCatalog, showcaseConnectorCatalogChoices, showcaseConnectorCatalogSheet } from "./showcase-connector-catalog";
 import { showcaseFoundationDepth, showcaseFoundationDepthSheet } from "./showcase-foundation-depth";
 import { showcaseFoundationLayout, showcaseFoundationLayoutSheet } from "./showcase-foundation-layout";
@@ -8614,6 +8615,10 @@ function buildShowcase(modelId: string): ModelState {
   m = runCmds(m, showcaseConnectorCatalog());
   m = runCmds(m, showcaseConnectorCatalogChoices(m));
   m = runCmds(m, showcaseConnectorCatalogSheet());
+  // S-620: stated wind uplift carried down S-611's house from the rafters to the footings, and the connectors checked for it.
+  m = runCmds(m, showcaseRoofUplift());
+  m = runCmds(m, showcaseRoofUpliftConnectors(m));
+  m = runCmds(m, showcaseRoofUpliftSheet());
   // A-202: partitions whose tops stop short of the slab or flat roof over them (wall-top-structure-gap).
   m = runCmds(m, showcaseWallHeadGap());
   // A-203: a ceiling out through a roof, a truss through brick and one through a roof, each beside a clear one.

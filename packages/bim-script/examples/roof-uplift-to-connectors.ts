@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Wind uplift on a small house, from the rafters to the footings, and the
+ * connectors that hold it down.
+ *
+ * A 24 ft x 24 ft one-story house: 2x6 walls on continuous footings, a window
+ * in the south wall, 2x8 rafters at 16 in. on the two long walls and a ridge
+ * beam on three posts.
+ *
+ * 1. The gravity load transfer gives the path (structural.gravityTransfer).
+ * 2. The engineer states the uplift: two wind cases, one with more on the
+ *    first rafters (an edge zone), and the dead load they allow against it
+ *    (structural.roofUplift). The kit works out no wind pressure.
+ * 3. Read the net force at each rafter end, stud line, jamb and post
+ *    (structural.roofUpliftOf).
+ * 4. A connector set that names the uplift is checked for it: rafter ties,
+ *    straps at the window's jambs, and ties from the studs to the footing
+ *    (structural.connectors). The tie is short in the edge zone, and
+ *    the joints with nothing on them are counted.
+ *
+ * Every load, source, product and capacity is a made-up SAMPLE. Not for
+ * construction.
+ *
+ * Run it: `npm run example -- roof-uplift-to-connectors`.
+ */
+import { building, defineScript, structural, units } from "@permitzip/bim-script";
+
+const { ft, in: inch } = units;
+// Away from anything else, so it also runs on a model that already has a building (the Showcase).
+const at = (xIn: number, yIn: number) => ({ x: inch(1300 * 12 + xIn), y: inch(-520 * 12 + yIn) });
+const W = 288;
+const WALL = 96;
+// 2x8 at 6/12: the roof's underside at the eave edge puts the rafter's bottom 2 in. below the wall's top at its outer face, 12 in. in.
+const ROOF_BASE = WALL + 7.25 * Math.sqrt(1.25) - 2 - 6;
+
+export default defineScript({
+  kind: "layout",
+  reads: { all: true },
+  parameters: {},
+  notes: { publicNote: "Carry SAMPLE wind uplift from the rafters of a small wood house to its footings, and check SAMPLE connectors for it." },
+  run(ctx) {
+    if (!ctx.model.ofKind("determination").some((d) => "determination" in d && (d.determination as { readonly key?: unknown }).key === "code_of_record.structural.asce7")) ctx.edit({
+      type: "record_determination", determinationId: "det-code-structural-asce7-sample", subject: { kind: "model" }, key: "code_of_record.structural.asce7", title: "Structural Code of Record: ASCE 7-22 (SAMPLE)", value: "ASCE 7-22",
+      inputs: [{ key: "instrument", value: "ASCE 7" }, { key: "edition", value: "2022" }, { key: "source_reference", value: "SAMPLE record for this example; replace with the project's adoption record" }],
+      reasoning: "SAMPLE record so the example runs on a model with none. Not an adoption finding.", decidedBy: "Example script", decidedAt: "2026-12-26T00:00:00Z", edition: "2022", confidence: "low",
+    });
+    const level = building.level(ctx, { name: "RU Level 1", elevation: ft(0) });
+    const wall = (from: [number, number], to: [number, number]) => building.wall(ctx, { level, from: at(...from), to: at(...to), thickness: inch(5.5), height: inch(WALL) });
+    const south = wall([0, 2.75], [W, 2.75]);
+    const north = wall([0, W - 2.75], [W, W - 2.75]);
+    wall([2.75, 5.5], [2.75, W - 5.5]);
+    wall([W - 2.75, 5.5], [W - 2.75, W - 5.5]);
+    building.window(ctx, { wall: south, along: ft(12), width: inch(72), height: inch(48), sill: inch(36) });
+    const strip = (x: number, y: number, w: number, d: number, mark: string) => building.footing(ctx, { level, at: at(x, y), width: inch(w), depth: inch(d), thickness: inch(10), mark });
+    strip(W / 2, 2.75, W + 24, 24, "F1");
+    strip(W / 2, W - 2.75, W + 24, 24, "F2");
+    strip(2.75, W / 2, 24, W - 24, "F3");
+    strip(W - 2.75, W / 2, 24, W - 24, "F4");
+    building.footing(ctx, { level, at: at(W / 2, W / 2), width: inch(30), thickness: inch(12), mark: "P1" });
+    const roof = building.roof(ctx, { level, points: [at(0, -12), at(W, -12), at(W, W + 12), at(0, W + 12)], form: "gable", slopeDirectionDeg: 90, slopeRise: 0.5, thickness: inch(1), baseOffset: inch(ROOF_BASE) });
+    const framing = structural.frameRoof(ctx, {
+      roof, rafterSize: "2x8", spacing: inch(16), supports: [south, north],
+      ridge: { kind: "beam", size: "3-2x12", posts: [inch(2.75), ft(12), inch(W - 2.75)], postSize: "6x6", postBase: ft(0) },
+    });
+
+    // 1. The path. Its dead load is the gravity design's, not what holds the roof down.
+    const transfer = structural.gravityTransfer(ctx, { framing: [framing], roofLoads: { dead: { psf: 15, source: "SAMPLE dead load takeoff" }, roofLive: { psf: 20, source: "SAMPLE: ASCE 7-22 Table 4.3-1" } } });
+
+    // 2. The uplift, as an engineer states it.
+    const wind = "SAMPLE wind calculation W-1, not a real pressure";
+    const uplift = structural.roofUplift(ctx, {
+      gravityTransfer: transfer, basis: "asd",
+      cases: [
+        { name: "W1", roofs: [{ framing, psf: 24, source: wind }] },
+        { name: "W2 edge", roofs: [{ framing, psf: 18, source: wind }, { framing, psf: 60, source: `${wind}, edge zone`, members: ["R1-f0", "R2-f0", "R3-f0"] }] },
+      ],
+      resistingDead: [{ framing, psf: 8, source: "SAMPLE: least dead load, sheathing and one layer of shingles" }],
+      wallWeight: [south, north].map((w) => ({ wall: w, plf: 64, source: "SAMPLE: 8 psf by 8 ft" })),
+    });
+
+    // 3. What each joint has to hold.
+    const read = structural.roofUpliftOf(ctx, uplift);
+    const most = (kind: string, jamb: boolean) => read.joints.filter((j) => j.kind === kind && j.jamb === jamb).sort((a, b) => b.worst.netLb - a.worst.netLb)[0];
+    ctx.report("1. Uplift", {
+      complete: read.complete, combination: `${read.combination}, ${read.standard}`,
+      worst: ([["member_end", false], ["wall_top", false], ["wall_top", true], ["wall_base", false], ["wall_base", true], ["post_base", false]] as const).flatMap(([kind, jamb]) => { const j = most(kind, jamb); return j ? [`${kind}${jamb ? " at a jamb" : ""}: ${j.worst.netLb} lb (${j.worst.case}: wind ${j.worst.windLb}, dead ${j.worst.deadLb})`] : []; }),
+      foundations: read.foundations.map((f) => `${f.id}: ${f.worst.netLb} lb`),
+      balance: read.balance.map((b) => `${b.case}: ${b.rows.map((r) => `${r.what} ${r.windLb}`).join(", ")}`),
+      findings: read.findings.map((f) => `${f.severity}: ${f.message}`),
+    });
+
+    // 4. Connectors for it. The rafters bear on the walls, so a tie there is for uplift alone.
+    const product = (model: string, use: "roof_to_wall" | "strap" | "tie", lb: number, count: number) => ({
+      origin: "engineer" as const, model, source: "SAMPLE connector note CN-2", use: [use], basis: "asd" as const, capacities: [{ direction: "up" as const, lb, duration: 1.6 }],
+      fasteners: [{ into: "each member", type: "8d x 1-1/2 in", count }], limits: { slopeDeg: 45 },
+    });
+    const seats = read.joints.filter((j) => j.kind === "member_end" && (j.to === `wall ${south}` || j.to === `wall ${north}`));
+    const members = [...new Set(seats.map((j) => j.id.split("/")[1] ?? ""))];
+    const set = structural.connectors(ctx, {
+      scope: { gravityTransfer: transfer, roofUplift: uplift, duration: { floor_live: 1, roof_live: 1.25, snow: 1.15, lateral: 1.6, source: "NDS Table 2.3.2" } },
+      library: { TIE: product("SAMPLE-T200", "roof_to_wall", 200, 5), TIE2: product("SAMPLE-T500", "roof_to_wall", 500, 10), STRAP: product("SAMPLE-S900", "strap", 900, 12), SOLE: product("SAMPLE-P600", "tie", 600, 8) },
+      connections: [
+        { id: "UP1", at: { framing, members, end: seats[0]?.id.endsWith("/a") ? "a" : "b" }, product: "TIE" },
+        { id: "UP2", at: { uplift, walls: [south, north], end: "top", where: "field" }, product: "STRAP" },
+        { id: "UP3", at: { uplift, walls: [south], end: "top", where: "jambs" }, product: "STRAP" },
+        { id: "UP4", at: { uplift, walls: [south, north], end: "base" }, product: "SOLE", anchorage: { basis: "asd", up: 700, source: "SAMPLE anchor calculation A-1" } },
+      ],
+    });
+    const status = () => { const c = structural.connectorsOf(ctx, set); return { connections: c.connections.map((x) => `${x.id}: ${x.model} at ${x.places.length} places, ${x.status} at ${x.worst}`), findings: c.findings.map((f) => `${f.severity}: ${f.message}`) }; };
+    ctx.report("2. Connectors: the rafter tie is short in the edge zone", { ...status(), options: structural.connectorOptions(ctx, set, "UP1").map((o) => `${o.productId}: ${o.fits ? "passes" : "no"} at ${o.worst?.toFixed(2) ?? "-"}`) });
+    // The engineer's own pick.
+    structural.chooseConnector(ctx, set, { connection: "UP1", product: "TIE2" });
+    for (const [connection, chosen] of [["UP2", "STRAP"], ["UP3", "STRAP"], ["UP4", "SOLE"]] as const) structural.chooseConnector(ctx, set, { connection, product: chosen });
+    ctx.report("3. Chosen", status());
+    ctx.label(`Roof uplift: ${read.joints.filter((j) => j.worst.netLb > 0).length} joints pulled up, ${read.combination}. SAMPLE loads, not for construction.`);
+  },
+});

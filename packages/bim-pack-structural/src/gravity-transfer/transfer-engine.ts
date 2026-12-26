@@ -108,6 +108,16 @@ export type TransferNode = SpanNode | WallNode | PostNode;
 /** What carries a load leaving a wall or post at a point: one target, or a few sharing it (shares add to 1). */
 export type BelowResolver = (node: WallNode | PostNode, at: Vec2) => readonly { readonly target: Target; readonly share: number; readonly via: TransferVia }[];
 
+/** A load put straight onto a wall, post or member where it stands, not worked out from a member's area: a truss supplier's reaction, or a wall's own weight. */
+export interface AppliedLoad {
+  /** What it is from, for the schedule: a truss, or a wall's weight. */
+  readonly from: string;
+  readonly to: Target;
+  readonly at: Vec2;
+  readonly z: number;
+  readonly load: CaseForces;
+}
+
 export interface TransferGraph {
   readonly nodes: readonly TransferNode[];
   readonly foundations: ReadonlyMap<string, string>;
@@ -115,6 +125,7 @@ export interface TransferGraph {
   readonly below: BelowResolver;
   /** A wall a load reaches that is not in `nodes`: made when first reached. */
   readonly wall?: (id: string) => WallNode | null;
+  readonly applied?: readonly AppliedLoad[];
 }
 
 export interface TransferFormat {
@@ -343,6 +354,11 @@ export function solveTransfer(graph: TransferGraph, fmt: TransferFormat): Transf
     r.b = addForces(r.b, toB);
     send(n, 0, toA, 0, []);
     send(n, 1, toB, 0, []);
+  }
+
+  for (const l of graph.applied ?? []) {
+    applied = addForces(applied, l.load);
+    push({ to: l.to, from: l.from, at: l.at, z: l.z, load: l.load, via: "bearing", concentrated: false, hops: 1, through: [] });
   }
 
   function send(n: SpanNode, end: 0 | 1, load: CaseForces, hops: number, through: readonly WallPass[]) {

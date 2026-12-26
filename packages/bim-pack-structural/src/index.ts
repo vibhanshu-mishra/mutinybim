@@ -153,6 +153,7 @@ export * from "./fire-blocking";
 export * from "./cfs";
 export * from "./masonry";
 export * from "./foundation-depth";
+export * from "./roof-uplift";
 export * from "./foundation-layout";
 export { ANCHOR_GEOMETRY_RULE, ANCHOR_REVIEW_RULE } from "./pack";
 

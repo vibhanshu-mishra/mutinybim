@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+import { elementsOfKind, quantityText, unitSystemOf, type ClassPlanGraphicsRow, type ModelState, type PlanGraphic } from "@permitzip/bim-kernel";
+import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
+import type { BlockDependencyDef } from "@permitzip/bim-pack/runtime";
+import { printableCalcText as print } from "../calc-words";
+import { ROOF_UPLIFT_NOT_CHECKED, roofUpliftOf, type RoofUpliftRead, type UpliftForce, type UpliftJoint } from "./roof-uplift-from-model";
+import { isRoofUplift, ROOF_UPLIFT_CLASS } from "./roof-uplift-settings";
+
+/** A force under this prints as none, N. */
+const LEAST_N = 2.2;
+const most = (l: readonly UpliftJoint[]): UpliftJoint | null => l.reduce<UpliftJoint | null>((a, b) => (!a || b.worst.net > a.worst.net ? b : a), null);
+
+/**
+ * On its own level's plan: a cross at each stud line and post on that storey
+ * that is pulled up, larger at an opening's jambs, and the greatest net uplift
+ * into the top and out of the bottom of each wall. Nothing at coarse detail.
+ */
+export const ROOF_UPLIFT_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
+  classId: ROOF_UPLIFT_CLASS, label: "Roof uplift path",
+  planGraphics(el, ctx) {
+    const units = ctx.unitSystem ?? "imperial";
+    const read = ctx.detail === "coarse" ? null : roofUpliftOf(ctx.elements, el, units);
+    if (!read) return [];
+    const here = ctx.elements[ctx.levelId];
+    const base = here?.kind === "level" ? here.elevationMm : 0;
+    const next = elementsOfKind(ctx.elements, "level").flatMap((l) => (l.kind === "level" && l.elevationMm > base + 1 ? [l.elevationMm] : [])).sort((a, b) => a - b)[0] ?? Infinity;
+    const out: PlanGraphic[] = [];
+    const lb = (j: UpliftJoint | null) => (j && j.worst.net > LEAST_N ? quantityText(units, "force", j.worst.net) : "none");
+    const shown = read.joints.filter((j) => (j.kind === "wall_base" || j.kind === "post_base") && j.z >= base - 300 && j.z < next - 300);
+    for (const j of shown) {
+      if (j.worst.net <= LEAST_N) continue;
+      const k = j.jamb || j.kind === "post_base" ? 90 : 45;
+      out.push({ form: "line", a: { x: j.at.x - k, y: j.at.y - k }, b: { x: j.at.x + k, y: j.at.y + k }, pen: "medium" }, { form: "line", a: { x: j.at.x - k, y: j.at.y + k }, b: { x: j.at.x + k, y: j.at.y - k }, pen: "medium" });
+    }
+    for (const wall of new Set(shown.filter((j) => j.kind === "wall_base").map((j) => j.in))) {
+      const w = ctx.elements[wall];
+      if (w?.kind !== "wall") continue;
+      const of = (kind: UpliftJoint["kind"]) => most(read.joints.filter((j) => j.in === wall && j.kind === kind));
+      const rot = (Math.atan2(w.end.y - w.start.y, w.end.x - w.start.x) * 180) / Math.PI;
+      out.push({ form: "text", at: { x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 }, text: `UPLIFT, MOST AT ONE STUD LINE: TOP ${lb(of("wall_top"))}, BASE ${lb(of("wall_base"))}`, heightMm: 1.6, rotationDeg: rot > 90 || rot <= -90 ? rot + 180 : rot, anchor: "middle", paperOffsetMm: { x: 0, y: -5 } });
+    }
+    for (const j of shown) if (j.kind === "post_base") out.push({ form: "text", at: j.at, text: `UPLIFT ${lb(j)}`, heightMm: 1.6, rotationDeg: 0, anchor: "middle", paperOffsetMm: { x: 0, y: 4 } });
+    return out;
+  },
+};
+
+export const ROOF_UPLIFT_SHEET_ID = "struct.roof_uplift_schedule";
+const KIND: Readonly<Record<UpliftJoint["kind"], string>> = { member_end: "member ends", truss: "truss bearings", wall_top: "wall, into the studs", wall_base: "wall, out of the studs", post_top: "post tops", post_base: "post bases" };
+const ORDER: readonly UpliftJoint["kind"][] = ["member_end", "truss", "wall_top", "wall_base", "post_top", "post_base"];
+
+/** Joints of one kind in one place, told by the worst. */
+function groups(read: RoofUpliftRead): readonly { readonly kind: UpliftJoint["kind"]; readonly in: string; readonly jamb: boolean; readonly up: number; readonly count: number; readonly worst: UpliftJoint }[] {
+  const by = new Map<string, UpliftJoint[]>();
+  for (const j of read.joints) { const k = `${j.kind}|${j.kind === "truss" ? "" : j.in}|${j.jamb}`; (by.get(k) ?? by.set(k, []).get(k) as UpliftJoint[]).push(j); }
+  return [...by.values()].flatMap((l) => { const worst = most(l); return worst ? [{ kind: worst.kind, in: worst.kind === "truss" ? "trusses" : worst.in, jamb: worst.jamb, up: l.filter((j) => j.worst.net > LEAST_N).length, count: l.length, worst }] : []; })
+    .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.in.localeCompare(b.in) || Number(a.jamb) - Number(b.jamb));
+}
+
+export function roofUpliftSheet(model: ModelState, request: CalcSheetBuildRequest): CalcSheetSpec | { readonly refused: string } {
+  const el = request.subjectId ? model.elements[request.subjectId] : undefined;
+  const units = unitSystemOf(model);
+  const read = el ? roofUpliftOf(model.elements, el, units) : null;
+  if (!read) return { refused: "Pick a roof uplift set for this block." };
+  const s = read.settings;
+  const lb = (n: number) => quantityText(units, "force", n);
+  const load = (n: number) => quantityText(units, "area_load", n, "psf");
+  const parts = (f: UpliftForce) => [f.case, lb(f.wind), lb(f.stated), lb(f.dead), f.net > LEAST_N ? lb(f.net) : "stays down"].map(print);
+  const trusses = read.trusses.length > 0;
+  return {
+    template: ROOF_UPLIFT_SHEET_ID,
+    title: `Roof uplift load path: ${read.complete ? "carried to the foundations" : "INCOMPLETE"}`,
+    inputs: [{ key: "joints", label: "Joints with uplift", unit: "1", bind: { from: "typed", value: read.joints.filter((j) => j.worst.net > LEAST_N).length }, basis: "on the gravity transfer's path" }],
+    lookups: [], steps: [], checks: [],
+    citations: [
+      { section: "Combination", note: read.combination ? `${read.combination}${trusses ? ", plus the trusses' net uplift as their supplier states it" : ""} (${read.standard}, ${s?.basis === "asd" ? "2.4.1" : "2.3.1"})` : `${read.standard}: nothing is combined` },
+      { section: "Path", note: "The gravity transfer's own members, walls and supports. A load goes straight down where it lands and is not spread along a wall; over an opening the header takes it to the jambs." },
+      { section: "Not covered", note: ROOF_UPLIFT_NOT_CHECKED },
+    ],
+    sections: [
+      { title: "Stated uplift (strength level, on the roof's horizontal projection)", headers: ["Case", "On", "Uplift", "Source"], rows: [
+        ...(s?.cases ?? []).flatMap((c) => c.roofs.map((r) => [print(c.name), print(r.members ? `${r.framing}: ${r.members.join(", ")}` : r.framing), load(r.psf), print(r.source)])),
+        ...(s?.trusses ? [["every case", print(s.trusses.framing.join(", ")), `each truss's own (${s.trusses.basis})`, print(s.trusses.source)]] : []),
+      ] },
+      { title: "Dead load taken against it", headers: ["On", "Load", "Source"], rows: [
+        ...(s?.resistingDead ?? []).map((d) => [print(d.framing), load(d.psf), print(d.source)]),
+        ...(s?.wallWeight ?? []).map((w) => [print(w.wall), quantityText(units, "line_load", w.plf, "plf"), print(w.source)]),
+        ...(s && !s.resistingDead.length && !s.wallWeight.length ? [["-", "none", "none stated"]] : []),
+      ] },
+      { title: "Net uplift, the worst of each kind of joint", headers: ["Joint", "On", "Pulled up", "Case", "Wind", "Truss net", "Dead", "Net uplift"], rows: groups(read).map((g) => [`${KIND[g.kind]}${g.jamb ? ", at jambs" : ""}`, print(g.in), `${g.up} of ${g.count}`, ...parts(g.worst.worst)]) },
+      { title: "Into the foundations", headers: ["Foundation", "Case", "Wind", "Truss net", "Dead", "Net uplift"], rows: read.foundations.length ? read.foundations.map((f) => [print(f.id), ...parts(f.worst)]) : [["none", "-", "-", "-", "-", "-"]] },
+      { title: "Balance before factors", headers: ["Case", "", "Wind", "Truss net", "Dead"], rows: read.balance.flatMap((b) => b.rows.map((r) => [print(b.case), { applied: "put on", foundations: "at foundations", other: "steel and concrete", nothing: "NOWHERE", residual: "left over" }[r.what], lb(r.wind), lb(r.stated), lb(r.dead)])) },
+      { title: "Open items", headers: ["Severity", "Item"], rows: read.findings.length ? read.findings.slice(0, 20).map((f) => [f.severity, print(f.message)]) : [["-", "none"]] },
+    ],
+    result: { key: "joints", label: "Joints with uplift (forces, not a check of any connection)" },
+  };
+}
+export const ROOF_UPLIFT_SHEET: CalcSheetTemplateRow = { id: ROOF_UPLIFT_SHEET_ID, label: "Roof uplift load path", discipline: "structure", subjectKinds: ["component"], build: (model, request) => roofUpliftSheet(model, request) };
+export const ROOF_UPLIFT_BLOCK_DEPENDENCY: BlockDependencyDef = {
+  id: ROOF_UPLIFT_SHEET_ID,
+  collect(elements, id, out) {
+    const el = elements[id];
+    if (!el || !isRoofUplift(el)) return false;
+    for (const dep of roofUpliftOf(elements, el)?.dependsOn ?? []) { const other = elements[dep]; if (other) out.add(other.id); }
+    return true;
+  },
+  couldRead: (elements, id, candidate) => isRoofUplift(elements[id]) && ["wall", "beam", "column", "component", "part", "opening", "determination"].includes(candidate.kind),
+};

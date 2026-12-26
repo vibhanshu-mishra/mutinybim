@@ -255,14 +255,14 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
 
   {
     name: "structural.connectors",
-    summary: "State a set of wood connectors and hardware: hangers, post bases and caps, hold-downs, straps, ties, roof-to-wall ties. scope names the gravityTransfer and lateralSystem its demands are read from, and duration (the NDS Table 2.3.2 factor of each load). library holds the products by name as the engineer enters them from a source: origin (manufacturer needs maker and revision; engineer for a generic one), model, source, use, basis, capacities by direction (down, up, along, across) with the load each is published for (duration, the load duration factor, for ASD; timeEffect, the time effect factor of NDS Table N3, for LRFD), fasteners, the member sizes it fits, limits on skew, slope and service, and an interaction rule only where the source gives one. No rating is built in, and none is filled in when missing. connections name the member ends (framing, members, end) or shear wall chords (lateral, chords) as structural.connectorPoints lists them, optionally with a product, service condition, specified fasteners, stated demands (such as rafter uplift; each with its duration or timeEffect, or it is not checked) and the anchorage's own stated capacity: a foundation anchor is compared with that, never designed. Give id to rewrite a set. Read component, wall, slab, opening, architecture.roof and determination.",
+    summary: "State a set of wood connectors and hardware: hangers, post bases and caps, hold-downs, straps, ties, roof-to-wall ties. scope names the gravityTransfer, lateralSystem and roofUplift its demands are read from, and duration (the NDS Table 2.3.2 factor of each load). library holds the products by name as the engineer enters them from a source: origin (manufacturer needs maker and revision; engineer for a generic one), model, source, use, basis, capacities by direction (down, up, along, across) with the load each is published for (duration, the load duration factor, for ASD; timeEffect, the time effect factor of NDS Table N3, for LRFD), fasteners, the member sizes it fits, limits on skew, slope and service, and an interaction rule only where the source gives one. No rating is built in, and none is filled in when missing. connections name the member ends (framing, members, end) or shear wall chords (lateral, chords) as structural.connectorPoints lists them, optionally with a product, service condition, specified fasteners, stated demands (such as rafter uplift; each with its duration or timeEffect, or it is not checked) and the anchorage's own stated capacity: a foundation anchor is compared with that, never designed. Give id to rewrite a set. Read component, wall, slab, opening, architecture.roof and determination.",
     topics: ["structural", "wood", "connector", "hardware", "joist hanger", "hanger", "hold-down", "strap", "tie", "hurricane tie", "post base", "post cap", "roof to wall", "anchor", "fastener", "nail", "manufacturer", "evaluation report", "capacity", "demand", "uplift", "load duration", "residential"],
     signature: "connectors(ctx: ScriptContext, spec: ConnectorSetSpec): string",
     example: kitExampleSource("residential-wood-design"),
   },
   {
     name: "structural.connectorPoints",
-    summary: "List where connectors can go in a set: every member end, post top and base and shear wall chord of its gravity transfer and lateral system, with what it lands on, whether it is hung, its actual size, skew and slope, and the loads there with direction, basis and duration (timeEffect for LRFD). only filters by kind or hung.",
+    summary: "List where connectors can go in a set: every member end, post top and base and shear wall chord of its gravity transfer and lateral system, and each truss and stud line its roof uplift lifts (kind wall_tie), with what it lands on, whether it is hung, its actual size, skew and slope, and the loads there with direction, basis and duration (timeEffect for LRFD). only filters by kind or hung.",
     topics: ["structural", "wood", "connector", "hardware", "joist hanger", "hanger", "hold-down", "strap", "tie", "hurricane tie", "post base", "post cap", "roof to wall", "anchor", "fastener", "nail", "manufacturer", "evaluation report", "capacity", "demand", "uplift", "load duration", "residential"],
     signature: "connectorPoints(ctx: ScriptContext, id: string, only?: { readonly kind?: ConnectorPointKind; readonly hung?: boolean }): ConnectorPointInfo[]",
     example: kitExampleSource("residential-wood-design"),
@@ -301,6 +301,27 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
     topics: ["structural", "wood", "connector", "catalog", "manufacturer", "evaluation report", "hanger", "hold-down", "post base", "hardware", "capacity", "revision", "import", "CSV", "compare"],
     signature: "connectorRecords(ctx: ScriptContext, csv: string): { readonly records: ConnectorRecords; readonly refused: readonly { readonly model: string; readonly row: number; readonly why: string }[] }",
     example: kitExampleSource("connector-catalog"),
+  },
+  {
+    name: "structural.roofUplift",
+    summary: "Carry roof uplift down a gravity transfer's path to the foundations. The engineer states each wind case as net uplift on the roof's horizontal projection (strength level, with a source; a zone by member keys), the dead load allowed against it, and the walls' weight. A truss roof brings the uplift on its supplier's drawings. Net force is 0.6W - 0.6D (asd) or 1.0W - 0.9D (strength), under a confirmed ASCE 7-16 or 7-22. It works out no wind pressure and picks no connector. Give the set to structural.connectors as scope.roofUplift to check ties, straps and hold-downs.",
+    topics: ["structural", "wood", "roof", "uplift", "wind uplift", "load path", "hurricane tie", "rafter tie", "roof-to-wall", "strap", "hold-down", "truss reaction", "anchorage", "residential"],
+    signature: "roofUplift(ctx: ScriptContext, spec: RoofUpliftSpec): string",
+    example: kitExampleSource("roof-uplift-to-connectors"),
+  },
+  {
+    name: "structural.roofUpliftOf",
+    summary: "Read a roof uplift set: the net uplift, wind and dead load at each rafter end, truss bearing, stud line (top and base of each wall, openings' jambs marked) and post, by case in pounds; what reaches each foundation; the balance; and findings: a roof with no uplift stated, uplift with nothing under it, a ridge board that needs a strap, a footing that lifts.",
+    topics: ["structural", "wood", "roof", "uplift", "wind uplift", "load path", "hurricane tie", "rafter tie", "roof-to-wall", "strap", "hold-down", "truss reaction", "anchorage", "residential"],
+    signature: "roofUpliftOf(ctx: ScriptContext, id: string): RoofUpliftInfo",
+    example: kitExampleSource("roof-uplift-to-connectors"),
+  },
+  {
+    name: "structural.roofUplifts",
+    summary: "Every roof uplift set in the model, read as structural.roofUpliftOf reads one.",
+    topics: ["structural", "wood", "roof", "uplift", "wind uplift", "load path", "hurricane tie", "rafter tie", "roof-to-wall", "strap", "hold-down", "truss reaction", "anchorage", "residential"],
+    signature: "roofUplifts(ctx: ScriptContext): RoofUpliftInfo[]",
+    example: kitExampleSource("roof-uplift-to-connectors"),
   },
   {
     name: "structural.connectorCatalog",
@@ -2720,7 +2741,9 @@ export interface ConnectorProduct {
 }
 export interface ConnectorConnection {
   readonly id: string; readonly product?: string;
-  readonly at: { readonly framing: string; readonly members: readonly string[]; readonly end: "a" | "b" | "both" | "top" | "base" } | { readonly lateral: string; readonly chords: readonly string[] };
+  readonly at: { readonly framing: string; readonly members: readonly string[]; readonly end: "a" | "b" | "both" | "top" | "base" } | { readonly lateral: string; readonly chords: readonly string[] }
+    /** Stud lines and trusses a roof uplift set lifts. */
+    | { readonly uplift: string; readonly walls: readonly string[]; readonly end: "top" | "base"; readonly where?: "jambs" | "field" } | { readonly uplift: string; readonly trusses: "all" | readonly string[] };
   readonly service?: string; readonly fasteners?: readonly ConnectorFastener[];
   readonly demands?: readonly { readonly direction: "down" | "up" | "along" | "across"; readonly lb: number; readonly basis: "asd" | "lrfd"; readonly duration?: number; readonly timeEffect?: number; readonly source: string; readonly combination?: string }[];
   readonly anchorage?: { readonly basis: "asd" | "lrfd"; readonly up?: number; readonly along?: number; readonly source: string };
@@ -2730,12 +2753,12 @@ export interface ConnectorConnection {
   readonly chosenFor?: string;
 }
 export interface ConnectorSetSpec {
-  readonly scope: { readonly gravityTransfer?: string; readonly lateralSystem?: string; readonly duration?: { readonly floor_live: number; readonly roof_live: number; readonly snow: number; readonly lateral: number; readonly source: string } };
+  readonly scope: { readonly gravityTransfer?: string; readonly lateralSystem?: string; readonly roofUplift?: string; readonly duration?: { readonly floor_live: number; readonly roof_live: number; readonly snow: number; readonly lateral: number; readonly source: string } };
   readonly library: Readonly<Record<string, ConnectorProduct>>;
   readonly connections: readonly ConnectorConnection[];
   readonly id?: string;
 }
-export type ConnectorPointKind = "member_end" | "post_top" | "post_base" | "chord";
+export type ConnectorPointKind = "member_end" | "post_top" | "post_base" | "chord" | "wall_tie";
 export interface ConnectorPointInfo {
   readonly in: string; readonly key: string; readonly end: string; readonly kind: ConnectorPointKind; readonly hung: boolean; readonly to: string;
   readonly widthIn: number | null; readonly depthIn: number | null; readonly skewDeg: number | null; readonly slopeDeg: number | null;
@@ -2753,6 +2776,29 @@ export interface ConnectorSetInfo {
   readonly unconnected: readonly string[];
   readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly ids: readonly string[] }[];
 }
+export interface RoofUpliftSpec {
+  /** The path: structural.gravityTransfer's set. */
+  readonly gravityTransfer: string;
+  readonly basis: "asd" | "strength";
+  /** Up to 6. psf is net uplift, strength level, on the horizontal projection. members: only these (R1-f0); a later entry goes over an earlier one. */
+  readonly cases?: readonly { readonly name: string; readonly roofs: readonly { readonly framing: string; readonly psf: number; readonly source: string; readonly members?: readonly string[] }[] }[];
+  /** Dead load surely there, by framing set. Left out, none is counted. */
+  readonly resistingDead?: readonly { readonly framing: string; readonly psf: number; readonly source: string }[];
+  /** Weight of a wall's solid length. */
+  readonly wallWeight?: readonly { readonly wall: string; readonly plf: number; readonly source: string }[];
+  /** Truss roofs: the net uplift stated at each truss's bearings, on this basis. */
+  readonly trusses?: { readonly framing: readonly string[]; readonly basis: "asd" | "strength"; readonly source: string };
+  readonly level?: string;
+  readonly id?: string;
+}
+export interface RoofUpliftInfo {
+  readonly id: string; readonly complete: boolean; readonly basis: "asd" | "strength" | null; readonly combination: string | null; readonly standard: string;
+  readonly joints: readonly { readonly id: string; readonly kind: "member_end" | "truss" | "wall_top" | "wall_base" | "post_top" | "post_base"; readonly in: string; readonly label: string; readonly jamb: boolean; readonly to: string; readonly worst: UpliftForceInfo; readonly forces: readonly UpliftForceInfo[] }[];
+  readonly foundations: readonly { readonly id: string; readonly worst: UpliftForceInfo }[];
+  readonly balance: readonly { readonly case: string; readonly rows: readonly { readonly what: string; readonly windLb: number; readonly trussNetLb: number; readonly deadLb: number }[] }[];
+  readonly findings: readonly { readonly severity: "error" | "warning" | "info"; readonly code: string; readonly message: string; readonly ids: readonly string[] }[];
+}
+export interface UpliftForceInfo { readonly case: string; readonly windLb: number; readonly trussNetLb: number; readonly deadLb: number; readonly netLb: number }
 export interface ConnectorCatalogSource {
   readonly maker: string; readonly document: string; readonly revision: string; readonly validUntil?: string;
   readonly obtained: { readonly how: "typed_from_document" | "file_from_maker" | "licensed_dataset"; readonly statement: string };

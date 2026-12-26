@@ -9,7 +9,7 @@ import { roofFramingOf, type PlacedRoofMember } from "../wood-roof/roof-framing-
 import { isRoofFraming, readRoofSettings } from "../wood-roof/roof-framing-settings";
 import {
   NO_FORCE, solveTransfer, TRANSFER_CASES,
-  type BelowResolver, type CaseForces, type PostNode, type SpanNode, type Target, type TransferCase, type TransferEdge, type TransferNode, type TransferResult, type TransferVia, type WallNode,
+  type AppliedLoad, type BelowResolver, type CaseForces, type PostNode, type SpanNode, type Target, type TransferCase, type TransferEdge, type TransferNode, type TransferResult, type TransferVia, type WallNode,
 } from "./transfer-engine";
 import { GRAVITY_TRANSFER_CLASS, isGravityTransfer, readTransferSettings, type GravityTransferSettings, type StatedAreaLoad } from "./transfer-settings";
 
@@ -81,7 +81,18 @@ export interface VerifiedEdge extends TransferEdge {
   readonly basis: "geometric" | "verified";
 }
 
+/** The path itself, for a load the gravity cases don't hold (roof uplift): the same members, walls and supports, with other loads on them. */
+export interface TransferPath {
+  /** Net tributary area by member, mm². */
+  readonly areas: ReadonlyMap<string, number>;
+  readonly wall: (id: string) => WallNode | null;
+  readonly solve: (own: (n: SpanNode) => CaseForces, applied?: readonly AppliedLoad[]) => TransferResult;
+  /** Everything read so far to answer; it grows as `solve` reaches more. */
+  readonly dependsOn: ReadonlySet<string>;
+}
+
 export interface GravityTransferRead {
+  readonly path: TransferPath;
   readonly id: string;
   readonly settings: GravityTransferSettings;
   readonly loads: readonly TransferLoad[];
@@ -792,7 +803,12 @@ function readTransfer(elements: Elements, el: BimElement, units: UnitSystem): Gr
   const handoffLabels = new Map<string, string>();
   for (const id of dependsOn) if (elements[id]?.kind === "beam" || elements[id]?.kind === "column") handoffLabels.set(id, id);
   const nodes: TransferNode[] = [...spans, ...posts];
-  const result = solveTransfer({ nodes, foundations: foundationLabels, handoffs: handoffLabels, below, wall: (id) => wallNode(id) }, { force, length: len });
+  const solve = (own: readonly TransferNode[], applied?: readonly AppliedLoad[]) => solveTransfer({ nodes: own, foundations: foundationLabels, handoffs: handoffLabels, below, wall: (id) => wallNode(id), ...(applied ? { applied } : {}) }, { force, length: len });
+  const result = solve(nodes);
+  const path: TransferPath = {
+    areas, dependsOn, wall: (id) => wallNode(id),
+    solve: (own, applied) => solve(nodes.map((n) => (n.kind === "span" ? { ...n, ownLoad: own(n) } : n)), applied),
+  };
 
   // Signatures: what was reviewed. Geometry, loads and the supports each loaded member was found to bear on.
   const terminals = terminalGeometry(elements, supports, result);
@@ -818,7 +834,7 @@ function readTransfer(elements: Elements, el: BimElement, units: UnitSystem): Gr
   const rank = (s: TransferReaderFinding["severity"]) => (s === "error" ? 0 : s === "warning" ? 1 : 2);
   findings.sort((a, b) => rank(a.severity) - rank(b.severity));
   return {
-    id: el.id, settings, loads, framing, result, nodes: [...spans, ...posts], edges, findings,
+    id: el.id, settings, loads, framing, result, nodes: [...spans, ...posts], path, edges, findings,
     signatures: { geometry, loads: loadSig, supports: supportSig },
     review: { state, changed, by: rv?.by ?? null, date: rv?.date ?? null, source: rv?.source ?? null },
     complete: !findings.some((f) => f.severity === "error"),
