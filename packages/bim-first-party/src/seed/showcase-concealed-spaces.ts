@@ -126,7 +126,8 @@ export function showcaseConcealedSpaces(): readonly Command[] {
     closet(ids.closet.end, at(STAIR.to + CLOSET_WALL / 2, STAIR.y0), at(STAIR.to + CLOSET_WALL / 2, D - 5.5 / 12)),
     // Up to the stair, which is 6 ft 1 1/2 in. clear at this wall's low face: 6 ft left a gap over it.
     closet("s623-closet-foot", at(STAIR.closet, STAIR.y0), at(STAIR.closet, D - 5.5 / 12), 6 + 1.5 / 12),
-    { type: "create_hosted", elementId: ids.closet.door, hostId: ids.closet.side, kind: "opening", openingType: "door", s: 5.75 * FT, side: -1, size: { widthMm: 2.5 * FT, heightMm: 6 * FT }, mark: "S623-1" } as Command,
+    // In the tall end: from the side, a person would step into only 3 ft before the wall, less than the 44 in. of 2021 IBC 1010.1.5.
+    { type: "create_hosted", elementId: ids.closet.door, hostId: ids.closet.end, kind: "opening", openingType: "door", s: 1.5 * FT, side: -1, size: { widthMm: 2.5 * FT, heightMm: 6 * FT }, mark: "S623-1" } as Command,
     // The stair is one more way out for the Showcase's emergency lighting check, so it has battery lights at its foot and head.
     ...([["L1", 7, 9], ["L2", 17, 8]] as const).map(([levelId, x, h], i): Command => ({
       type: "place_part", partId: ids.lights[i] ?? "", typeId: SHOWCASE_DOWNLIGHT_6.id, levelId, position: at(x, (STAIR.y0 + STAIR.y1) / 2), offsetMm: h * FT, mark: `S623-E${i + 1}`,

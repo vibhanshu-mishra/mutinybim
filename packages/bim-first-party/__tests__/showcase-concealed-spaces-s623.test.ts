@@ -32,7 +32,7 @@ describe("Showcase S-623: concealed spaces", () => {
   it("lines the closet under its stair on the inside faces, and asks again when nothing is stated or its door goes", () => {
     const u = read(model).underStairs[0]!;
     expect(u).toMatchObject({ stair: ids.stair, applies: true, requiredIn: 0.5 });
-    expect(u.faces.map((f) => [f.wall, f.faces, f.access]).sort()).toEqual([[ids.closet.end, "west", []], [ids.closet.side, "north", [ids.closet.door]], ["s623-closet-foot", "east", []], [ids.walls.north, "south", []]].sort());
+    expect(u.faces.map((f) => [f.wall, f.faces, f.access]).sort()).toEqual([[ids.closet.end, "west", [ids.closet.door]], [ids.closet.side, "north", []], ["s623-closet-foot", "east", []], [ids.walls.north, "south", []]].sort());
     expect(u.covers.map((c) => [c.surface, c.problem])).toEqual([["walls", null], ["underside", null]]);
     const bare = run(model, { type: "set_element_values", elementIds: [ids.fireBlocking], values: concealedSpacesValues(24, false) } as Command);
     expect(read(bare).findings.filter((f) => f.severity !== "info").map((f) => f.code)).toEqual(["input-under_stair"]);
