@@ -7,7 +7,11 @@ Checks a script runs on its own output before a person sees it.
 Every example below is a complete script that passes the kit's checks; the kit's tests run each one.
 
 - [`checks.sprinklered`](#checkssprinklered): Read the model sprinklered decision and inherit its evidence state on dependent code notes.
+- [`checks.heldTrack`](#checksheldtrack): Check the pin, slot, stroke and spring torque of a declared centred Scotch yoke over a quarter turn.
+- [`checks.loadedHandover`](#checksloadedhandover): Check declared holder intervals and capacities in newtons.
+- [`checks.drivenMotion`](#checksdrivenmotion): Check a declared tree of rotating, sliding or plumb frames over ranges in metres and degrees.
 - [`checks.move`](#checksmove): Check the whole straight translation of one placed part, built of boxes or upright convex solids, in its local axes.
+- [`checks.routedTension`](#checksroutedtension): Check a cord through eyes or rollers, or an open belt, over declared motion.
 - [`checks.uses`](#checksuses): Whether things people use on placed parts can be opened all the way where they stand: a panel on hinges, a drawer or a rack that slides out.
 - [`checks.exitWidth`](#checksexitwidth): Compare assigned occupants per exit with supplied width factors, physical minima and a per-exit credit cap.
 - [`checks.gutterCoverage`](#checksguttercoverage): Check gutter gaps on one saved roof eave before staging edits.
@@ -35,7 +39,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`checks.openEnds`](#checksopenends): Unified inventory of open duct/pipe run ends and unconnected placed-part connectors (duct, pipe, electrical), omitting ports marked `open_as_designed` / `capped` / `future` or hooded intakes unless `includeIntentional: true`.
 - [`checks.routingZones`](#checksroutingzones): Evaluates active layered (`addon -> firm -> project`) and ad-hoc spatial containment & routing-zone rules (`wall_cavity`, `ceiling_plenum`, `under_slab`, `shaft`, `service_space`, `disallowedWallTags`, `exemptSpacePatterns`) via an O(N) 2D spatial grid.
 - [`checks.setRoutingZoneRules`](#checkssetroutingzonerules): Persists project-level spatial containment & routing-zone policy rules via `set_routing_zone_rules` (pass `[]` to clear) so rules round-trip across undo/redo/sync and feed `FINDING_SOURCE_POINT`.
-- [`checks.mergeBranches`](#checksmergebranches): Field-level 3-way merge of two branch snapshots against a common base: auto-merges disjoint field edits on the same element (and optional `baseSettings` / `oursSettings` / `theirsSettings` via `threeWayMergeSettings`, returned on `settings`), reports structured per-field conflicts (base / ours / theirs), and accepts explicit `resolutions` (`ours` | `theirs` | `custom`) so agents can inspect and resolve merge conflicts deterministically.
+- [`checks.mergeBranches`](#checksmergebranches): Use `compareClashes: true` with reads.all and reads.linked and omit ours to compare hard clashes on the working target before and after conflict-free element writes.
 - [`checks.rebaseCommands`](#checksrebasecommands): Replay a command batch authored against an earlier `base` snapshot onto the live model head (or an explicit `head` snapshot): auto-refreshes targeted text-note fingerprints, preserves `originalDiff` even on conflict, and returns structured `conflicts` + `blockingDeterminationIds` (resolvable via `overrideDeterminationIds`).
 - [`checks.historyGraph`](#checkshistorygraph): Build a deterministic Git-style branch, commit and saved-version DAG (`lanes`, `nodes`, `edges` including fork and full/partial merge curves, ahead/behind counts) from Main and branch commits.
 - [`checks.collapseHistoryRows`](#checkscollapsehistoryrows): Collapse consecutive repetitive micro-commits on the same lane and actor into expandable groups while preserving branch tips, tags, fork points, and merge endpoints.
@@ -104,12 +108,158 @@ export default defineScript({
 
 </details>
 
-## checks.move
+## checks.heldTrack
 
-Check the whole straight translation of one placed part, built of boxes or upright convex solids, in its local axes. A part made of several moving bodies, such as a forklift, is checked as one piece with its joints held where they are saved; its round wheels can rule contact out but never prove it. Wheels stay at their saved turn and don't roll as the part moves, so a part of a wheel that sticks out past its round could hit something this check reads as clear. Nothing travels with the part: a load on a forklift's forks counts as contact from the start. Every solid in such a part must be a straight extrusion of a convex four-sided or round outline: with a cut, pattern, mirror, revolve or loft it reads not-proven. Parked, it keeps every other part's move from being proven unless every solid in it is a straight extrusion of a rectangle. Name the floor it stands on in restsOn, or that floor stops the move at 0: as contact under a flat base, as not-proven under round wheels. A named element is excused only from a level slide, and only if all of it lies at or below the part's lowest point; coverage says which were. It doesn't check that the floor reaches or holds the part. A plain opening in a wall is a way through; a door or window fills its hole. Contact includes touching, with no clearance margin: any gap wider than coordinate rounding (under a nanometre within 100 km of the origin) reads clear (basis.toleranceMm is 0). Reports witnessed intervals, a proven prefix with its limiting obstacles, and the revision. Uses authored parametric bodies, not 3D-only visual assets. An outer bound never witnesses contact. Clear needs every obstacle read, a host whose list of linked models is empty when the script starts, and no record that still names one; otherwise `$linked-inventory` keeps the answer not-proven. A model file opened with `mutiny mcp` has no such list, so a free move there stays not-proven. Views, decisions, control points and other records are never obstacles. Site context (nearby buildings, scattered trees and furnishings) is not checked, even for clear; `coverage` lists it. kind 'turn' swings the part about localAxis through localPivot instead (both in its own frame, the insertion point if left out), such as a door leaf that meets a duct or a column: it gives the angle of first contact to 0.001 degrees. When the whole turn is clear, minimumClearance.lowerMm is a gap proven for all of it and upperMm the smallest gap measured (null if none could be measured). The two normally agree to 0.01 mm. The proven one can be far lower when the axis is tilted to the part's faces, or when a body is known only by its outline. A turn that only just touches in passing reads not-proven, never clear. Distances and angles count from where the part is parked. A slide or turn that starts anywhere else reads clear only if the way there is clear too; what may be met on it is in unresolvedEvidence as `way-to-the-start-not-clear`. To ask about a part that got there some other way, place it at the start and ask from 0. kind 'vehicle' drives a rigid vehicle along straight runs and arcs instead, such as a van into a bay or a forklift between racks. Give upright boxes measured from the middle of the axle that doesn't steer (x ahead, y left, z above the level's floor), the wheelbase and the steering lock. Rear steer needs no setting: a forklift's origin is its front axle. Start the boxes just above the floor: touching a modelled slab counts as contact. contacts name the piece and the obstacle, a distance proven clear and one by which they surely touch, normally within 0.01 mm of each other. closest gives the gap a clear drive surely keeps, beside it, over it or under it, leaving out the floor. A near graze or a solid that isn't an upright box can read not-proven, never clear. A turn tighter than the lock ends the check there (halt). Leaves out trailers, turning on the spot, steering while rolling and tyre slip. To turn an arm's joints together, give frames of two or three independent angular instance parameters, from a placed schema 3 part with rectangular extrusions and direct revolute joints. Each leg takes equal time. Angles interpolate together without wrapping. Checks the current model, fixed pieces and self-contact. Only the end strips at a shared pin between end-centred moving links may overlap. Each strip extends one larger link width, capped at a quarter of either length. A blocked answer gives one strict overlap at normalized atS. Touch alone stays not-proven. Unknown objects or links prevent clear. maxPoses limits the total number of interval leaves.
+Check the pin, slot, stroke and spring torque of a declared centred Scotch yoke over a quarter turn. The range is tan(angle / 2) between 0 and 1. Use millimetres, newtons and newton-metres. Pass { witness } to independently replay a stored receipt against the same declaration. No model search, friction, impact or external loads.
 
 ```ts
-move(ctx: ScriptContext, spec: { partId: string; kind: 'slide'; localAxis: readonly [number,number,number]; from: Measure; to: Measure; restsOn?: readonly string[] }): Promise<MoveAnswer>; move(ctx: ScriptContext, spec: { partId: string; kind: 'turn'; localAxis: readonly [number,number,number]; localPivot?: readonly [Measure,Measure,Measure]; from: Measure; to: Measure }): Promise<TurnMoveAnswer>; move(ctx: ScriptContext, spec: VehicleCheckSpec): Promise<VehicleMoveAnswer>; move(ctx: ScriptContext, spec: JointPathCheckSpec): Promise<JointPathAnswer>
+heldTrack(input: HeldTrackInput, replay?: { witness: unknown }): Promise<{ witness: unknown; check: HeldTrackCheck }>
+```
+
+Topics: Scotch yoke, held track, crank pin, slot fit, spring torque, checks.heldTrack, G-454
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/** On G-454, compare two proposed spring-return mechanisms for a lever. Reports the difference between a closed slot and one too short to hold its pin. Changes nothing. These are declared inputs only. */
+import { checks, defineScript } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  notes: { publicNote: "Check a spring return and its crank pin." },
+  reads: {},
+  parameters: {},
+  async run(ctx) {
+    const input = {
+      range: [0, 1] as const, radiusMm: 40, pinRadiusMm: 5, slotHalfLengthMm: 50, slotHalfWidthMm: 6,
+      strokeMm: [-1, 41] as const, preloadN: 12, rateNPerMm: 0.2, maxReturnTorqueNm: 0.7, maxDepth: 8,
+    };
+    for (const slotHalfLengthMm of [50, 42]) {
+      const slot = { ...input, slotHalfLengthMm };
+      const { witness } = await checks.heldTrack(slot);
+      const { check } = await checks.heldTrack(slot, { witness });
+      ctx.report("Slot half-length " + slotHalfLengthMm + " mm", check.ok ? check.verdict : check.reason);
+    }
+  },
+});
+```
+
+</details>
+
+## checks.loadedHandover
+
+Check declared holder intervals and capacities in newtons. The whole load needs a capable holder throughout the time domain. Adjacent holders need positive overlap. The check never sums weak supports and cannot certify actual transfer or equipment ratings. Pass { witness } to replay a receipt against the current declaration.
+
+```ts
+loadedHandover(input: LoadHandoverInput, replay?: { witness: unknown }): Promise<{ witness: unknown; check: LoadedHandoverCheck }>
+```
+
+Topics: loaded handover, support overlap, crate, capacity, checks.loadedHandover, G-456
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/** On G-456, compare declared handover times for the 400 kg CRATE-2. Reports positive overlap and then an instant change with no overlap. Changes nothing. These are declared inputs only. */
+import { checks, defineScript } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  notes: { publicNote: "Check a crate handover between two supports." },
+  reads: {},
+  parameters: {},
+  async run(ctx) {
+    const loadN = 400 * 9.81;
+    for (const start of [4, 5]) {
+      const input = {
+        domain: [0, 10], loadN: [loadN, loadN],
+        holders: [
+          { id: "stand", engages: [0, 0], releases: [5, 5], capacityN: [4500, 4500] },
+          { id: "forks", engages: [start, start], releases: [10, 10], capacityN: [4500, 4500] },
+        ],
+      } as const;
+      const { witness } = await checks.loadedHandover(input);
+      const { check } = await checks.loadedHandover(input, { witness });
+      ctx.report("Forks engage at " + start + " s", check.accepted ? check.verdict : check.reason);
+    }
+  },
+});
+```
+
+</details>
+
+## checks.drivenMotion
+
+Check a declared tree of rotating, sliding or plumb frames over ranges in metres and degrees. Each joint has a parent index (-1 for ground), local origin, axis (0 x, 1 y, 2 z) and driver terms. Tests only listed boxes against world obstacles and stated limits. No model search, self-contact or lifting capacity check. Returns a receipt and independent check. Pass { witness } to replay against the current declaration. A rejected receipt has no verdict. A valid one can still report blocked or not_proven.
+
+```ts
+drivenMotion(fixture: TierFixture, replay?: { witness: unknown }): Promise<{ witness: unknown; check: TierCheck }>
+```
+
+Topics: driven motion, linked rotations, tier fixture, rigid mechanism, gear, arm, replay, G-451
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/** The declared G-451 arm and peg. Only the named boxes are checked.
+ * The two rotations cancel, so the stick points east throughout the turn. */
+import { checks, defineScript, type TierFixture } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  notes: { publicNote: "Checked the declared G-451 arm against its peg." },
+  reads: { all: true },
+  parameters: {},
+  async run(ctx) {
+    const parts = ctx.model.ofKind("part");
+    const arm = parts.find(p => p.mark === "ARM-A");
+    const peg = parts.find(p => p.mark === "PEG-A");
+    if (!arm || !peg) {
+      ctx.report("Open Showcase", "Use ARM-A and PEG-A beside the door on G-451.");
+      return;
+    }
+    const x = (peg.position.x - arm.position.x) / 1000;
+    const y = (peg.position.y - arm.position.y) / 1000;
+    // Dimensions and axes are the G-451 example's. Only the two plan positions are read from the model.
+    const fixture: TierFixture = {
+      drivers: [{ id: "boom", unit: "deg", range: [0, 90] }],
+      joints: [
+        { id: "base", parent: -1, kind: "R", axis: 2, at: [0, 0, 0], offset: 0, terms: [{ kind: "direct", driver: 0, factor: 1 }] },
+        { id: "elbow", parent: 0, kind: "R", axis: 2, at: [0.48, 0, 0], offset: 0, terms: [{ kind: "direct", driver: 0, factor: -1 }] },
+      ],
+      // The peg crosses only the end. Split the 240 mm stick so the end box's
+      // centre can witness an overlap while the two boxes still cover the link.
+      bodies: [
+        { id: "stick", frame: 1, center: [0.11, 0, 0.77], half: [0.11, 0.02, 0.05] },
+        { id: "stick-tip", frame: 1, center: [0.23, 0, 0.77], half: [0.01, 0.02, 0.05] },
+      ],
+      obstacles: [{ id: "PEG-A", min: [x - 0.02, y - 0.02, 0], max: [x + 0.02, y + 0.02, 0.96] }],
+      requirements: [], maxDepth: 8, maxLeaves: 128,
+    };
+    const { witness } = await checks.drivenMotion(fixture);
+    const { check } = await checks.drivenMotion(fixture, { witness });
+    if (check.status === "rejected") {
+      ctx.report("Receipt rejected", check.reason);
+      return;
+    }
+    const { verdict, contact } = check.summary;
+    ctx.report("Declared stick and peg", {
+      verdict, body: contact?.body ?? null, obstacle: contact?.obstacle ?? null, boomRangeDegrees: contact?.at[0] ?? null,
+    });
+  },
+});
+```
+
+</details>
+
+## checks.move
+
+Check the whole straight translation of one placed part, built of boxes or upright convex solids, in its local axes. A part made of several moving bodies, such as a forklift, is checked as one piece with its joints held where they are saved; its round wheels can rule contact out but never prove it. Wheels stay at their saved turn and don't roll as the part moves, so a part of a wheel that sticks out past its round could hit something this check reads as clear. Nothing travels with the part: a load on a forklift's forks counts as contact from the start. Every solid in such a part must be a straight extrusion of a convex four-sided or round outline: with a cut, pattern, mirror, revolve or loft it reads not-proven. Parked, it keeps every other part's move from being proven unless every solid in it is a straight extrusion of a rectangle. Name the floor it stands on in restsOn, or that floor stops the move at 0: as contact under a flat base, as not-proven under round wheels. A named element is excused only from a level slide, and only if all of it lies at or below the part's lowest point; coverage says which were. It doesn't check that the floor reaches or holds the part. A plain opening in a wall is a way through; a door or window fills its hole. Contact includes touching, with no clearance margin: any gap wider than coordinate rounding (under a nanometre within 100 km of the origin) reads clear (basis.toleranceMm is 0). Reports witnessed intervals, a proven prefix with its limiting obstacles, and the revision. Uses authored parametric bodies, not 3D-only visual assets. An outer bound never witnesses contact. Clear needs every obstacle read, a host whose list of linked models is empty when the script starts, and no record that still names one; otherwise `$linked-inventory` keeps the answer not-proven. A model file opened with `mutiny mcp` has no such list, so a free move there stays not-proven. Views, decisions, control points and other records are never obstacles. Site context (nearby buildings, scattered trees and furnishings) is not checked, even for clear; `coverage` lists it. kind 'turn' swings the part about localAxis through localPivot instead (both in its own frame, the insertion point if left out), such as a door leaf that meets a duct or a column: it gives the angle of first contact to 0.001 degrees. When the whole turn is clear, minimumClearance.lowerMm is a gap proven for all of it and upperMm the smallest gap measured (null if none could be measured). The two normally agree to 0.01 mm. The proven one can be far lower when the axis is tilted to the part's faces, or when a body is known only by its outline. A turn that only just touches in passing reads not-proven, never clear. Distances and angles count from where the part is parked. A slide or turn that starts anywhere else reads clear only if the way there is clear too; what may be met on it is in unresolvedEvidence as `way-to-the-start-not-clear`. To ask about a part that got there some other way, place it at the start and ask from 0. kind 'vehicle' drives a rigid vehicle along straight runs and arcs instead, such as a van into a bay or a forklift between racks. Give upright boxes measured from the middle of the axle that doesn't steer (x ahead, y left, z above the level's floor), the wheelbase and the steering lock. Rear steer needs no setting: a forklift's origin is its front axle. Start the boxes just above the floor: touching a modelled slab counts as contact. contacts name the piece and the obstacle, a distance proven clear and one by which they surely touch, normally within 0.01 mm of each other. closest gives the gap a clear drive surely keeps, beside it, over it or under it, leaving out the floor. A near graze or a solid that isn't an upright box can read not-proven, never clear. A turn tighter than the lock ends the check there (halt). Leaves out trailers, turning on the spot, steering while rolling and tyre slip. To turn an arm's joints together, give frames of two or three independent angular instance parameters, from a placed schema 3 part with rectangular extrusions and direct revolute joints. Each leg takes equal time. Angles interpolate together without wrapping. Checks the current model, fixed pieces and self-contact. Only the end strips at a shared pin between end-centred moving links may overlap. Each strip extends one larger link width, capped at a quarter of either length. A blocked answer gives one strict overlap at normalized atS. Touch alone stays not-proven. Unknown objects or links prevent clear. maxPoses limits the total number of interval leaves. To compare two vehicle drives on the same complete model, pass them together as a pair of plain data records. Each answer has its own contacts and receipt.
+
+```ts
+move(ctx: ScriptContext, spec: { partId: string; kind: 'slide'; localAxis: readonly [number,number,number]; from: Measure; to: Measure; restsOn?: readonly string[] }): Promise<MoveAnswer>; move(ctx: ScriptContext, spec: { partId: string; kind: 'turn'; localAxis: readonly [number,number,number]; localPivot?: readonly [Measure,Measure,Measure]; from: Measure; to: Measure }): Promise<TurnMoveAnswer>; move(ctx: ScriptContext, spec: VehicleCheckSpec): Promise<VehicleMoveAnswer>; move(ctx: ScriptContext, spec: JointPathCheckSpec): Promise<JointPathAnswer>; move(ctx: ScriptContext, spec: readonly [VehicleCheckSpec, VehicleCheckSpec]): Promise<[VehicleMoveAnswer, VehicleMoveAnswer]>
 ```
 
 Topics: jointed arm, excavator, boom, stick, bucket, synchronized joints, self collision, move, translation, stroke, service pull-out, forklift, drive, aisle, stands on a floor, door swing, hinge, door opens and hits a duct, vehicle, truck, swept path, turning radius, tail swing, rear steer, steering lock
@@ -134,6 +284,63 @@ export default defineScript({
     ctx.report("door-leaf", { state: swing.state, meets: swing.contacts[0]?.obstacleId ?? null, meetsAtDeg: swing.firstContactDeg?.hiDeg ?? null,
       freeDeg: swing.prefix.travelDeg, provenGapMm: swing.minimumClearance?.lowerMm ?? null,
       measuredGapMm: swing.minimumClearance?.upperMm ?? null, unresolvedCount: swing.unresolved.length });
+  },
+});
+```
+
+</details>
+
+## checks.routedTension
+
+Check a cord through eyes or rollers, or an open belt, over declared motion. Use metres, degrees, newtons and N/m. Pass a previous receipt to check the same inputs again. Only clear meets the declared limits. Check anchors and hardware separately.
+
+```ts
+routedTension(fixture: RoutedTensionFixture, replay?: { receipt: unknown }): Promise<{ receipt: unknown; verdict: "clear" | "blocked" | "not_proven" | "rejected"; reason: string | null }>
+```
+
+Topics: cord, belt, tension, rollers, take-up, G-451
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/** Proposed cord between two G-451 plan locations at the same height.
+ * Recheck after moving either mark. Hardware ratings are separate inputs. */
+import { checks, defineScript, type RoutedTensionFixture } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  notes: { publicNote: "Compared a proposed cord with the span on G-451." },
+  reads: { all: true },
+  parameters: {},
+  async run(ctx) {
+    const parts = ctx.model.ofKind("part");
+    function anchor(mark: string) {
+      const matches = parts.filter(p => p.mark === mark);
+      const p = matches.length === 1 ? matches[0]?.position : undefined;
+      if (!p || typeof p !== "object" || !("x" in p && "y" in p) || typeof p.x !== "number" || typeof p.y !== "number") return null;
+      return { frame: -1, point: [p.x / 1000, p.y / 1000, 0] as const };
+    }
+    const a = anchor("ARM-A"), b = anchor("PEG-A");
+    if (!a || !b) {
+      ctx.report("Check the anchors", "Use one ARM-A and one PEG-A in Showcase.");
+      return;
+    }
+    const fixture = (capN: number): RoutedTensionFixture => ({
+      graph: {
+        drivers: [{ id: "Take up m", range: [0, 0.04] }], joints: [], seed: [], constraints: [],
+        rows: [], bodies: [], pairs: [], excludeAdjacent: false, maxDepth: 6, maxLeaves: 64,
+      },
+      members: [{
+        id: "Cord", route: { kind: "eyes", anchors: [a, b] }, mode: "taut",
+        freeM: [0.6, 0.61], stiffnessNPerM: [100, 120], capN,
+        takeUp: { baseM: 0, driver: 0, mPerUnit: 1 }, takeUpLimitsM: [-0.01, 0.05],
+      }],
+    });
+    const { receipt, verdict } = await checks.routedTension(fixture(15));
+    const replay = await checks.routedTension(fixture(15), { receipt });
+    const changed = await checks.routedTension(fixture(8), { receipt });
+    ctx.report("Proposed cord", { verdict, replay: replay.verdict, changedLimit: changed.verdict });
   },
 });
 ```
@@ -1721,10 +1928,10 @@ export default defineScript({
 
 ## checks.mergeBranches
 
-Field-level 3-way merge of two branch snapshots against a common base: auto-merges disjoint field edits on the same element (and optional `baseSettings` / `oursSettings` / `theirsSettings` via `threeWayMergeSettings`, returned on `settings`), reports structured per-field conflicts (base / ours / theirs), and accepts explicit `resolutions` (`ours` | `theirs` | `custom`) so agents can inspect and resolve merge conflicts deterministically. When calling this helper with a partial read, supply the complete `ours` snapshot explicitly.
+Use `compareClashes: true` with reads.all and reads.linked and omit ours to compare hard clashes on the working target before and after conflict-free element writes. Use `compareClashes: "writes"` to compare the written elements and instances of changed types. Returns native and linked findings by stable identity. Read clashComparisonWarning when rule coverage differs or linked geometry is incomplete. Without a complete linked read, linked is null. linkedUnread lists names supplied by the host separately from unloaded model IDs. This does not change hosted proposal gates. Field-level 3-way merge of two branch snapshots against a common base: auto-merges disjoint field edits on the same element (and optional `baseSettings` / `oursSettings` / `theirsSettings` via `threeWayMergeSettings`, returned on `settings`), reports structured per-field conflicts (base / ours / theirs), and accepts explicit `resolutions` (`ours` | `theirs` | `custom`) so agents can inspect and resolve merge conflicts deterministically. When calling this helper with a partial read, supply the complete `ours` snapshot explicitly.
 
 ```ts
-mergeBranches(ctx: ScriptContext, spec: { base: Record<string, unknown>; ours?: Record<string, unknown>; theirs: Record<string, unknown>; changedOnTheirs?: readonly string[]; changedOnOurs?: readonly string[]; resolutions?: readonly { elementId: string; field?: string; choose: "ours" | "theirs" | "custom"; value?: unknown }[]; baseSettings?: ModelSettings; oursSettings?: ModelSettings; theirsSettings?: ModelSettings }): { clean: boolean; autoMerged?: readonly string[]; writes: readonly { elementId: string; record: unknown }[]; alreadyOnMain: readonly string[]; conflicts: readonly { elementId: string; words: string; kind?: string; fields?: readonly { path: string; base: unknown; ours: unknown; theirs: unknown }[] }[]; settings?: SettingsMergeResult }
+mergeBranches(ctx: ScriptContext, spec: { compareClashes?: boolean | "writes"; base: Record<string, unknown>; ours?: Record<string, unknown>; theirs: Record<string, unknown>; changedOnTheirs?: readonly string[]; changedOnOurs?: readonly string[]; resolutions?: readonly { elementId: string; field?: string; choose: "ours" | "theirs" | "custom"; value?: unknown }[]; baseSettings?: ModelSettings; oursSettings?: ModelSettings; theirsSettings?: ModelSettings }): { clean: boolean; autoMerged?: readonly string[]; writes: readonly { elementId: string; record: unknown }[]; alreadyOnMain: readonly string[]; conflicts: readonly { elementId: string; words: string; kind?: string; fields?: readonly { path: string; base: unknown; ours: unknown; theirs: unknown }[] }[]; settings?: SettingsMergeResult; clashComparisonWarning?: string; clashComparison?: { native: MergeClashDelta; linked: MergeClashDelta | null; linkedModelIds: readonly string[]; unloadedModelIds: readonly string[]; linkedUnread: readonly string[] } }
 ```
 
 Topics: merge, branch merge, merge conflicts, three-way merge, resolve conflict, rebase, model settings, settings merge, unitSystem, threeWayMergeSettings
@@ -1897,7 +2104,7 @@ export default defineScript({
 
 ## checks.groupedClashReport
 
-Read-only lint findings on the script's native working model, grouped by rule and level. Exact counts cover all matching instances, even when detail is omitted. Each shown group carries up to one sample. Coverage counts rules actually called, skipped (disabled, outside the ruleset, or no targets), and unavailable with a reason. This does not certify every shape was checked. Read the kinds you want linted. A partial script slice is labeled as such, and linked models are not checked. `page: { group: { rule, level }, limit }` lists the findings themselves, a page at a time (limit 1 to 50, default 20), in the same order on every call (worst first, then by finding id); leave out `group` to page through every finding. While more remain the page has `next`: pass it back as `page.after`. A cursor from another revision, or from a list that changed (the script edited the model, or other rules or group), comes back `stale_cursor` instead of a shifted page; a finding too large to list comes back `oversized_finding` with its id and a `next` past it. `budgetMs` caps the lint pass: a cut-off says `evaluation: "time_budget_exceeded"` with no total and no page, never a short page that looks complete. An unknown rule or level is refused. The grouped-clash-pages example reads two pages of one rule.
+Read-only lint findings on the script's native working model, grouped by rule and level. Exact counts cover all matching instances, even when detail is omitted. Each shown group carries up to one sample. Coverage counts rules actually called, skipped (disabled, outside the ruleset, or no targets), and unavailable with a reason. This does not certify every shape was checked. Read the kinds you want linted. A partial script slice is labeled as such, and linked models are not checked. `page: { group: { rule, level }, limit }` lists the findings themselves, a page at a time (limit 1 to 50, default 20), in the same order on every call (worst first, then by finding id); leave out `group` to page through every finding. While more remain the page has `next`: pass it back as `page.after`. Set `page.includeNext` to get `nextPage` from the same check when the two pages together fit 4,000 bytes and 50 findings. If it is absent, use the cursor as usual. A cursor from another revision, or from a list that changed (the script edited the model, or other rules or group), comes back `stale_cursor` instead of a shifted page; a finding too large to list comes back `oversized_finding` with its id and a `next` past it. `budgetMs` caps the lint pass: a cut-off says `evaluation: "time_budget_exceeded"` with no total and no page, never a short page that looks complete. An unknown rule or level is refused. The grouped-clash-pages example reads two pages of one rule.
 
 ```ts
 groupedClashReport(ctx: ScriptContext, spec?: GroupedLintOptions): GroupedLintReport

@@ -48,6 +48,8 @@ export const PROTOCOL_FEATURES = {
   modelWriteAccess: "model:write_access",
   /** The authority checks an edit batch's expectedRevision against the commit head. */
   exactBatchRevision: "commands:exact-batch-revision",
+  /** The authority binds an exact batch to its actual copy generation as well as revision. */
+  exactBatchCopyGeneration: "commands:exact-batch-copy-generation",
   /** Served only by an authority that lets a reader check an earlier save without executing a command. */
   saveReceipts: "model:save_receipts",
   savedSnapshotReceipts: "model:saved_snapshot_receipts",
@@ -597,6 +599,7 @@ export const CLIENT_FEATURES: readonly string[] = [
   PROTOCOL_FEATURES.viewLinkLoadLines,
   PROTOCOL_FEATURES.partsLongTextValues,
   PROTOCOL_FEATURES.partsExtendedConnectors,
+  PROTOCOL_FEATURES.partsExtendedGeometry,
   PROTOCOL_FEATURES.partsIfcMeasuredGeometry,
   PROTOCOL_FEATURES.viewAnalysisOverlay,
   PROTOCOL_FEATURES.viewportNorthArrowOffset,
@@ -768,6 +771,7 @@ export const SERVER_FEATURES: readonly string[] = [
   PROTOCOL_FEATURES.viewLinkLoadLines,
   PROTOCOL_FEATURES.partsLongTextValues,
   PROTOCOL_FEATURES.partsExtendedConnectors,
+  PROTOCOL_FEATURES.partsExtendedGeometry,
   PROTOCOL_FEATURES.partsIfcMeasuredGeometry,
   PROTOCOL_FEATURES.viewAnalysisOverlay,
   PROTOCOL_FEATURES.viewportNorthArrowOffset,
@@ -859,10 +863,10 @@ export const RETIRED_SERVER_FEATURES: readonly RetiredFeature[] = [];
 
 /** This client's protocol: the release's features plus every gated record shape its kernel registered (it reads them). */
 export function clientProtocol(extra: readonly string[] = []): Protocol {
-  return { version: PROTOCOL_VERSION, features: [...new Set([...CLIENT_FEATURES, PROTOCOL_FEATURES.spacesReferenceMeasurements, PROTOCOL_FEATURES.exactBatchRevision, PROTOCOL_FEATURES.partsSections, PROTOCOL_FEATURES.partsSchematic, PROTOCOL_FEATURES.diagramsSchematicHints, PROTOCOL_FEATURES.diagramsPipingHints, PROTOCOL_FEATURES.modelPerformanceData, ...gatedRecordFeatures(), ...extra])] };
+  return { version: PROTOCOL_VERSION, features: [...new Set([...CLIENT_FEATURES, PROTOCOL_FEATURES.spacesReferenceMeasurements, PROTOCOL_FEATURES.exactBatchRevision, PROTOCOL_FEATURES.exactBatchCopyGeneration, PROTOCOL_FEATURES.partsSections, PROTOCOL_FEATURES.partsSchematic, PROTOCOL_FEATURES.diagramsSchematicHints, PROTOCOL_FEATURES.diagramsPipingHints, PROTOCOL_FEATURES.modelPerformanceData, ...gatedRecordFeatures(), ...extra])] };
 }
 
 /** This server's protocol: the release's features plus every gated record shape its kernel registered (it stores and forwards them). */
 export function serverProtocol(extra: readonly string[] = []): Protocol {
-  return { version: PROTOCOL_VERSION, features: [...new Set([...SERVER_FEATURES, PROTOCOL_FEATURES.spacesReferenceMeasurements, PROTOCOL_FEATURES.exactBatchRevision, PROTOCOL_FEATURES.partsSections, PROTOCOL_FEATURES.partsSchematic, PROTOCOL_FEATURES.diagramsSchematicHints, PROTOCOL_FEATURES.diagramsPipingHints, PROTOCOL_FEATURES.modelPerformanceData, ...gatedRecordFeatures(), ...extra])] };
+  return { version: PROTOCOL_VERSION, features: [...new Set([...SERVER_FEATURES, PROTOCOL_FEATURES.spacesReferenceMeasurements, PROTOCOL_FEATURES.exactBatchRevision, PROTOCOL_FEATURES.exactBatchCopyGeneration, PROTOCOL_FEATURES.partsSections, PROTOCOL_FEATURES.partsSchematic, PROTOCOL_FEATURES.diagramsSchematicHints, PROTOCOL_FEATURES.diagramsPipingHints, PROTOCOL_FEATURES.modelPerformanceData, ...gatedRecordFeatures(), ...extra])] };
 }
