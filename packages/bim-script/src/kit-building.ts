@@ -1,5 +1,5 @@
 import { moistAirInputKJPerKg } from "./moist-air-input";
-import { SWEEP_WALL_BINDING_KEY, encodeSweepWallBinding, sweepWallFrame, type SweepWallBinding, sectionalDoorCommands, sprinkleredDecision, type SprinkleredSpec } from "@permitzip/bim-pack-architecture";
+import { SECTIONAL_TRACK, SWEEP_WALL_BINDING_KEY, encodeSweepWallBinding, sweepWallFrame, type SweepWallBinding, sectionalDoorCommands, sprinkleredDecision, type SprinkleredSpec } from "@permitzip/bim-pack-architecture";
 import { readSprinklered } from "./sprinklered";
 /** A roof of several pitches for building.roof. Rises are per unit run (12 in 12 is 1); lengths are in plan. */
 export type RoofShapeSpec =
@@ -216,6 +216,7 @@ import { passageBottleneckEvidence } from "./passage-evidence";
 import { foundationAnchors } from "./kit-foundation-anchors";
 import { materialFlow } from "./kit-material-flow";
 import { pathOfTravel } from "./kit-path-of-travel";
+import { daylight } from "./kit-daylight";
 import { roomConstraints } from "./kit-room-constraints";
 import { turningSpace } from "./kit-turning-space";
 import { compareMaterialFlowAlternatives } from "./kit-material-flow-alternatives";
@@ -2080,6 +2081,8 @@ export const building = {
   /** What a layout in one room works round: outline, doors with their swings and clear paths, windows, what stands on the floor, and keep-clear zones with what stands in each. Read-only. */
   roomConstraints,
   turningSpace,
+  /** Daylight factor and illuminance per room on a workplane grid, overcast or sunny from the site and a date and time; rooms it can't study listed with why. Read-only. */
+  daylight,
   compareMaterialFlowAlternatives,
   /** Checked dimensions, axis slopes, rectangular 3D members and section intersections. No model edit. */
   previewAssetBasis(basis: AssetDesignBasis) {
@@ -4354,7 +4357,9 @@ export const building = {
     // + 18 in, or + 48 in with a trolley operator at the end of its rail; sideroom = 5 1/2 in per jamb;
     // a jackshaft operator also needs service room beside the jamb on its side, a trolley operator does not.
     const headroomMm = Math.round(highLiftMm + radiusMm + 2 * 25.4);
-    const backroomMm = Math.round(Math.max(600, heightMm - highLiftMm + (operator === "trolley" ? 48 : 18) * 25.4));
+    const operatorDepthMm = Math.round(Math.max(600, heightMm - highLiftMm + (operator === "trolley" ? 48 : 18) * 25.4));
+    // New high-lift tracks must also fit the turn and the entire open door.
+    const backroomMm = spec.liftType === "high_lift" ? Math.max(operatorDepthMm, Math.ceil(SECTIONAL_TRACK.minimumReturnMm(heightMm, radiusMm))) : operatorDepthMm;
     const sideMm = Math.round(5.5 * 25.4);
     const operatorServiceMm = operator === "jackshaft" ? 450 : null;
     const typeValues = {
@@ -4375,7 +4380,10 @@ export const building = {
         throw new Error(`${spec.typeId} must be an existing sectional overhead door type for openings.`);
       }
       const compatibleSize = existing.size?.widthMm === widthMm && existing.size?.heightMm === heightMm;
-      const compatibleValues = Object.entries(typeValues).every(([key, value]) => existing.values?.[key] === value);
+      // Earlier types used the operator allowance alone. Reuse them unchanged.
+      // The motion read separately verifies that the actual return is long enough.
+      const compatibleValues = Object.entries(typeValues).every(([key, value]) => existing.values?.[key] === value
+        || (key === "architecture.keep_out_backroom_mm" && existing.values?.[key] === operatorDepthMm));
       if (!compatibleSize || !compatibleValues) {
         throw new Error(`${spec.typeId} does not match the requested sectional door dimensions, sections, track, lift, operator, and fixed clearances; use newTypeId to create a separate type.`);
       }

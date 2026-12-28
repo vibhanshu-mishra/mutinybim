@@ -55,7 +55,8 @@ import { openSupabaseStore } from "./db-supabase";
 import { createThermalWorkerFetch } from "./thermal-fetch";
 import { messagesNamed, startRequest } from "./loop-delay";
 import { esc, formatWhen, setWaitingApprovals, type Flash } from "./ui";
-import { DEFAULT_STARTER, type ModelStore, isStarterKind, previewOfStarter, summarize, TEMPLATE_START } from "./models";
+import { DEFAULT_STARTER, type ModelStore, isStarterKind, previewOfStarter, TEMPLATE_START } from "./models";
+import { summarize } from "./model-summary";
 import { ModelsBusy } from "./open-models";
 import { createLocalWebStorage, type WebModelHub, type WebModels, type WebStorage, type WebStorageFactory } from "./web-storage";
 import { watchReview } from "./review-watch";
@@ -3404,6 +3405,7 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
     modelHead: modelId => models.headFor(baseModelOf(modelId), modelId),
     canPublishFilesFrom: (modelId) => models.filesCanPublishFrom(modelId),
     bearerExportDownloads: !options.withVerifiedSession,
+    describeFiles: fileStore.describe,
     setFiles: (personId) => fileStore.setFilesFor(personId), saveExport: (input) => fileStore.saveExport(input),
     ...(renderer ? { renderer } : {}),
     ...(ifc ? { ifcPlans: ifc.plans, ifcSurfaces: ifc.surfaces, ifcRegistrationEmpty: ifc.registrationEmpty, ifcRevisions: ifc.revisions } : {}),
