@@ -105,13 +105,13 @@ describe("Showcase G-935: quantity change between issues", () => {
 
   it("prints new lines after a storm pipe is deleted, and the same page again after the undo", () => {
     const before = page(model);
-    expect(before.replace(/<[^>]+>/g, " ").replace(/&quot;/g, '"').replace(/\s+/g, " ")).toContain('+18 FT OF 18" REINFORCED CONCRETE PIPE');
+    expect(before.replace(/<[^>]+>/g, " ").replace(/&quot;/g, '"').replace(/\s+/g, " ")).toContain('+18 ft OF 18" REINFORCED CONCRETE PIPE');
     const { model: edited, changeset } = commit(model, { type: "delete_elements", ids: ["st-103-s1"], policy: "disconnect" } as Command);
     expect(edited.elements["st-103-s1"]).toBeUndefined();
     expect(showcaseVersionDelta(edited).map((l) => l.label)).toEqual(["+1 manhole", "+1 outfall", "+2 storm inlet", '+106 ft of 15" reinforced concrete pipe']);
     const after = page(edited);
     expect(after).not.toBe(before);
-    expect(after).not.toContain('+18 FT OF 18" REINFORCED CONCRETE PIPE');
+    expect(after).not.toContain('+18 ft OF 18" REINFORCED CONCRETE PIPE');
     expect(block(edited)).toContain("no longer in the model: st-103-s1");
 
     const { model: undone } = commit(edited, { type: "undo", revision: changeset.revision }, [changeset]);

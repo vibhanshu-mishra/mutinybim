@@ -27,7 +27,7 @@ describe("Showcase M-317 cooling capacity tables", () => {
       "3 cells of 81 are estimates", "not a manufacturer's data",
     ]) expect(text).toContain(drawingCaps(words));
     // Stage 1 runs at 1,080 cfm, and its tables start at 1,100.
-    for (const table of ["Cooling stage 1", "Cooling stage 1, subcooling reheat", "Cooling stage 1, hot gas reheat"]) expect(text).toContain(`${drawingCaps(table)}: IT RUNS AT 1,080 CFM, 1.8% UNDER THE LOWEST AIRFLOW IN ITS TABLE.`);
+    for (const table of ["Cooling stage 1", "Cooling stage 1, subcooling reheat", "Cooling stage 1, hot gas reheat"]) expect(text).toContain(`${drawingCaps(table)}: IT RUNS AT 1,080 cfm, 1.8% UNDER THE LOWEST AIRFLOW IN ITS TABLE.`);
     expect(text.match(/ E /g)?.length).toBeGreaterThanOrEqual(3);
     expect(sheetProof(model, CAPACITY_TABLE_SHEET, { projectName: "Showcase" }).findings).toEqual([]);
   });

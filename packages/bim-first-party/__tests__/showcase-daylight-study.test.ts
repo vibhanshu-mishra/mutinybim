@@ -31,7 +31,7 @@ describe("A-1125 daylight study", () => {
     const placed = Object.values(model.elements).filter((e) => e.kind === "viewport" && Reflect.get(e, "sheetId") === DAYLIGHT_STUDY_SHOWCASE_SHEET).map((e) => Reflect.get(e, "viewId"));
     expect(placed.sort()).toEqual([DAYLIGHT_STUDY_SHOWCASE_PLAN, DAYLIGHT_STUDY_SHOWCASE_VIEW].sort());
     const svg = print(model);
-    for (const words of ["MEAN DF", "not checked: no glazing", "A study, not a certification", "building.daylight"]) expect(svg).toContain(drawingCaps(words));
+    for (const words of ["MEAN DF", "not checked: no glazing", "A study, not a certification", "building.daylight"]) expect(svg.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain(drawingCaps(words));
   });
 
   it("prints one row per Level 1 room the study reads, the rows the script gets", () => {

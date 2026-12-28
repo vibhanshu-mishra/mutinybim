@@ -42,7 +42,7 @@ describe("G-977 design value report", () => {
     expect(Object.values(model.elements).filter((e) => e.kind === "sheet" && Reflect.get(e, "number") === "G-977")).toHaveLength(1);
     for (const id of DESIGN_VALUE_RECORDS) expect(model.elements[id]).toMatchObject({ kind: "determination" });
     const svg = print(model);
-    for (const words of ["Triple glazing on every window", "RTU-1 run as a heat pump", "MADE-UP PRICES", "not compared", "no blended value score"]) expect(svg).toContain(drawingCaps(words));
+    for (const words of ["Triple glazing on every window", "RTU-1 run as a heat pump", "MADE-UP PRICES", "not compared", "no blended value score"]) expect(svg.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain(drawingCaps(words));
   });
 
   it("prints each decision's energy change and energy cost as the ledger reads them, and says why first cost and payback aren't compared", () => {

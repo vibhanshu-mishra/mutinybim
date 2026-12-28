@@ -1,3 +1,4 @@
+import { drawingCaps } from "../../annotation/drawing-caps";
 import { fieldText, type FieldOptions } from "../../fields/resolver";
 import { fillTemplate, parseFieldTemplate } from "../../fields/template";
 import type { BimElement, ModelState, PartInstance, PartTypeElement } from "../../types";
@@ -78,7 +79,7 @@ export function headerOf(model: Pick<ModelState, "elements">, def: FormScheduleD
 
 export function titleOf(model: Pick<ModelState, "elements">, def: FormScheduleDefinition, subjectId: string | null, opts: FieldOptions): string {
   const t = subjectId ? cell(def.template.title, (p) => fieldText(model.elements, subjectId, p, opts)) : cell(def.template.title, () => "");
-  return (t || def.template.name).toUpperCase();
+  return drawingCaps(t || def.template.name);
 }
 
 const EMPTY_GRID: FormGrid = { headings: [], aligns: [], widths: [], rows: [], rowIds: [], splitAt: null };

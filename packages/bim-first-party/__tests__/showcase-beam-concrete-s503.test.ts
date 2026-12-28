@@ -70,7 +70,7 @@ it("schedules every precast beam's volume with a grand total, and no steel", () 
   for (const text of ["BEAM CONCRETE TAKEOFF", "TB-1", "TB-2", "RB24/16", "12DT30", "CONCRETE"]) expect(page).toContain(text);
   expect(bay / M3_PER_YD3).toBeCloseTo(89.67, 2);
   expect(page).toContain("GRAND TOTAL");
-  expect(page).toContain(`${(hand / FT3).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} FT³`);
+  expect(page).toContain(`${(hand / FT3).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ft³`);
   expect(page).not.toContain("W16×26");
 });
 

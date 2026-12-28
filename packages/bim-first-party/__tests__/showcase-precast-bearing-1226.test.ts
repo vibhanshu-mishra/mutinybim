@@ -11,7 +11,7 @@
  * a project minimum of 5 in. reports each at 4 in.
  */
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
-import { drawingCaps, buildSheetSceneFor, sceneToSvg, sheetProof } from "@permitzip/bim-kernel";
+import { buildSheetSceneFor, sceneToSvg, sheetProof } from "@permitzip/bim-kernel";
 import { DEFAULT_LINT_CONFIG, LintEngine, type Finding, type LintConfig } from "@permitzip/bim-lint";
 import { createShowcaseDemoModel, showcaseInUnits } from "../src/seed/showcase";
 import { BEAM_END_STRETCH_IDS } from "../src/seed/showcase-beam-end-stretch";
@@ -128,8 +128,8 @@ describe("Showcase S-601: precast bearing and member coordination (#1226)", () =
     expect(svg).toContain("STRUCTURE AGAINST STRUCTURE");
     expect(svg).toContain("EW-1 (DASHED IN THE SECTION) IS DEMOLISHED");
     expect(svg).toContain("TEMPORARY WORK");
-    expect(svg).toContain(drawingCaps("struct.bearing_length"));
-    expect(svg).toContain("struct.beam_end_unsupported");
+    expect(svg).toContain("STRUCT.BEARING_LENGTH");
+    expect(svg).toContain("STRUCT.BEAM_END_UNSUPPORTED");
     expect(model.elements[SHOWCASE_PRECAST_BAY_IDS.tees[0]]?.kind).toBe("beam");
   });
 });

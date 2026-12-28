@@ -25,7 +25,7 @@ describe("G-982 questions from BCF files", () => {
     const svg = print(model);
     expect(svg).toContain("BCF TOPIC");
     expect(svg).toContain(drawingCaps(BCF_IMPORT_SHOWCASE_TOPIC.slice(0, 18)));
-    expect(svg).toContain("Closer bracket clashes");
+    expect(svg.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain(drawingCaps("Closer bracket clashes"));
   });
 
   it("the first file made one question on D104 that keeps its topic GUID, names the duct Showcase lacks and carries the comment as a reply", () => {

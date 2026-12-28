@@ -9,7 +9,7 @@
  */
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
 import { createShowcaseDemoModel } from "@permitzip/bim-first-party/seed";
-import { drawingCaps, buildSheetSceneFor, commandSchema, executeCommand, planCommit, renderCalcBlock, sceneToSvg, sheetProof, withUpgradePolicy, type Changeset, type Command, type ModelState } from "@permitzip/bim-kernel";
+import { buildSheetSceneFor, commandSchema, executeCommand, planCommit, renderCalcBlock, sceneToSvg, sheetProof, withUpgradePolicy, type Changeset, type Command, type ModelState } from "@permitzip/bim-kernel";
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
 import { WHOLE_MODEL_READ_SCOPE } from "@permitzip/bim-pack";
 import { evaluateFeatureLineExchange, type FeatureLineExchangeResult } from "@permitzip/bim-pack-civil";
@@ -57,7 +57,7 @@ describe("Showcase C-112: feature lines in an IFC file", () => {
     expect(text).not.toContain("No curve");
     const svg = page(model);
     expect(svg).toContain("C-101 GRADING LINES AS 3D CURVES (LIVE FROM THE MODEL)");
-    expect(svg).toContain(drawingCaps(">South Drainage Swale<"));
+    expect(svg.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain("SOUTH DRAINAGE SWALE");
   });
 
   it("names a deleted line with no curve, and an undo restores the identical print", () => {

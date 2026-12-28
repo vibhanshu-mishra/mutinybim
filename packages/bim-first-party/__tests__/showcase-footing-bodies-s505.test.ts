@@ -123,8 +123,8 @@ describe("S-505 foundation pedestals", () => {
     const bars = Object.values(model.elements).filter((e) => e.id.startsWith("s505-rebar-"));
     expect(bars).toHaveLength(10);
     const printed = page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    expect(printed).toContain("GRAND TOTAL 496.2 FT³");
-    expect(printed).toContain("GRAND TOTAL 14.3 FT³");
+    expect(printed).toContain("GRAND TOTAL 496.2 ft³");
+    expect(printed).toContain("GRAND TOTAL 14.3 ft³");
   });
 
   it("keeps pedestals and their pads out of the footing takeoff", () => {

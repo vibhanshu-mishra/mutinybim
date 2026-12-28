@@ -48,7 +48,7 @@ describe("Showcase A-501: project materials and envelope assemblies", () => {
     const sheet = "sheet-g461-inside";
     const print = (m: typeof model) => sceneToSvg(buildSheetSceneFor(m, sheet, { projectName: "Showcase" }));
     const imperial = print(model);
-    expect(imperial).toContain("4 FT");
+    expect(imperial).toContain("4 ft");
     expect(imperial).toContain("5/8&quot;");
     expect(imperial).toContain("5 1/2&quot;");
     const switched = executeCommand(model, commandSchema.parse({ type: "set_model_unit_system", unitSystem: "metric", expected: "imperial" }));

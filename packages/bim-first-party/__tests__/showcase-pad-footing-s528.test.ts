@@ -89,7 +89,7 @@ describe("check wording follows the model's unit system", () => {
     const leaks = sheetProof(metric, PAD_DESIGN_SHEET, { projectName: "Showcase" }).findings.filter((f) => f.kind === "unit_leak" && f.source === "generated");
     expect(leaks.map((f) => f.message)).toEqual([]);
     const imperialPage = sceneToSvg(buildSheetSceneFor(model, PAD_DESIGN_SHEET, { projectName: "Showcase" }));
-    expect(imperialPage).toContain("VS 0.875 IN.");
+    expect(imperialPage).toContain("VS 0.875 in.");
   });
 });
 

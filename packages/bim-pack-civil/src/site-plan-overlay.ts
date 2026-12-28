@@ -2,7 +2,7 @@ import { z } from "zod";
 import { convert } from "@permitzip/bim-units";
 import { readSurfacePonding } from "./ponding-model";
 import { civilStationText } from "./stationing";
-import {
+import { drawingCaps,
   categoryLook,
   clipSegmentToPolygon,
   displayContextOf,
@@ -875,7 +875,7 @@ function drawCivilSiteOverlay(ctx: ViewGraphicsContext, rawHints: unknown): void
         prims.push({
           kind: "text",
           at: { x: c.x, y: c.y + 0.5 },
-          text: z.name.toUpperCase(),
+          text: drawingCaps(z.name),
           size: 1.45,
           anchor: "middle",
           bold: true,
@@ -1190,7 +1190,7 @@ function drawCivilSiteOverlay(ctx: ViewGraphicsContext, rawHints: unknown): void
       const org = organizationOf(ctx.model);
       const pid = viewPhaseId(org, displayContextOf(ctx.view));
       const pName = org.phases.find((ph) => ph.id === pid)?.entry.name ?? "E&SC";
-      drawBuildingFootprintMask(prims, ctx, `BUILDING PAD — ${pName.toUpperCase()}`);
+      drawBuildingFootprintMask(prims, ctx, `BUILDING PAD — ${drawingCaps(pName)}`);
     }
 
     // 6. E&SC Symbol & Line Legend
@@ -1230,7 +1230,7 @@ function drawCivilSiteOverlay(ctx: ViewGraphicsContext, rawHints: unknown): void
           const paper = outline.map((p) => ctx.toPaper(p));
           const bounds = polyBounds(paper);
           const tag: SiteTag = {
-            kind: "text", at: c, text: z.name.toUpperCase(), size: 1.35, anchor: "middle",
+            kind: "text", at: c, text: drawingCaps(z.name), size: 1.35, anchor: "middle",
             bold: true, color: zoneInk(ctx.view, z, hints).colour ?? "#14532d", mask: true,
           };
           beds.push({ tag, outline: paper, top: bounds.minY, bottom: bounds.maxY });

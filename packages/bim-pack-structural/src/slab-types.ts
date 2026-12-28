@@ -1,4 +1,4 @@
-import { assignedMaterialId, elevationText, paperLengthText, slabTop, type BimElement, type ElementId, type FieldProvider, type ScheduleDefinitionV2, type Slab, type UnitSystem } from "@permitzip/bim-kernel";
+import { assignedMaterialId, drawingCaps, elevationText, paperLengthText, slabTop, type BimElement, type ElementId, type FieldProvider, type ScheduleDefinitionV2, type Slab, type UnitSystem } from "@permitzip/bim-kernel";
 import { elementTypeValue, type FieldResolverDef } from "@permitzip/bim-pack/runtime";
 
 /**
@@ -47,6 +47,8 @@ export const DEFAULT_SLAB_ANNOTATION: SlabAnnotationStyle = "note";
 type Elements = Readonly<Record<string, BimElement>>;
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+/** As a drawing prints it. */
+const printed = (s: string | null): string | null => (s === null ? null : drawingCaps(s));
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
 const value = (els: Elements, el: BimElement, key: string): unknown => elementTypeValue(els, el, key);
 
@@ -90,13 +92,13 @@ export function slabReinforcementText(els: Elements, slab: BimElement, units: Un
 
 /** The type's construction notes, upper case, or null. */
 export function slabTypeNotes(els: Elements, slab: BimElement): string | null {
-  return text(value(els, slab, SLAB_TYPE_KEYS.notes))?.toUpperCase() ?? null;
+  return printed(text(value(els, slab, SLAB_TYPE_KEYS.notes)));
 }
 
 /** The slab's own added instruction, upper case, or null. */
 export function slabCustomNote(_els: Elements, slab: BimElement): string | null {
   const own = slab.kind === "slab" ? slab.values?.[SLAB_TYPE_KEYS.customNote] : null;
-  return text(own)?.toUpperCase() ?? null;
+  return printed(text(own));
 }
 
 /**
