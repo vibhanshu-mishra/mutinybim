@@ -26,7 +26,7 @@ import { OWN_SECTION_IDS } from "../src/seed/showcase-own-sections";
 import { SHELL_CROSSINGS_IDS } from "../src/seed/showcase-shell-crossings";
 import { STUD_SPACE_IDS } from "../src/seed/showcase-stud-space";
 import { HUNG_PANELS_IDS } from "../src/seed/showcase-hung-panels";
-import { activeClassRegistry, classSolidsOf, asElementId, buildSheetSceneFor, builtinFormTemplate, evaluateFormSchedule, hostedPipeLayout, hostedSlidePlan, straightPiece, openEndsOf, projectIssueVariant, sheetProof, buildViewScene, planReferenceViews, calloutHead, ceilingGridCellCenter, checkDetailView, clipSegment, columnVerticalSpan, documentIndex, executeCommand, withUpgradePolicy, viewPlacement, elementValues, frameForViewport, openingCutOf, openingKeepOutZones, hostVoidsOf, evaluateDiagram, orphanedFittingReason, paperTextWidth, planAutoPartMarks, pointInPolygon, resolveElementMaterial, resolveSymbol, resolveViewProps, sceneToSvg, scheduleV2Paper, sheetPaper, sheetViewports, sliceModel, tagLines, TILE_2FT_MM, TILE_4FT_MM, unitSystemOf, validateModel, visiblePlanParts, visibleViewLevelElements } from "@permitzip/bim-kernel";
+import { drawingCaps, activeClassRegistry, classSolidsOf, asElementId, buildSheetSceneFor, builtinFormTemplate, evaluateFormSchedule, hostedPipeLayout, hostedSlidePlan, straightPiece, openEndsOf, projectIssueVariant, sheetProof, buildViewScene, planReferenceViews, calloutHead, ceilingGridCellCenter, checkDetailView, clipSegment, columnVerticalSpan, documentIndex, executeCommand, withUpgradePolicy, viewPlacement, elementValues, frameForViewport, openingCutOf, openingKeepOutZones, hostVoidsOf, evaluateDiagram, orphanedFittingReason, paperTextWidth, planAutoPartMarks, pointInPolygon, resolveElementMaterial, resolveSymbol, resolveViewProps, sceneToSvg, scheduleV2Paper, sheetPaper, sheetViewports, sliceModel, tagLines, TILE_2FT_MM, TILE_4FT_MM, unitSystemOf, validateModel, visiblePlanParts, visibleViewLevelElements } from "@permitzip/bim-kernel";
 import { asRailing, asStair, railingCompliance, railingSpec, stairGeometry, stairLayout } from "@permitzip/bim-pack-architecture";
 import { activeLintRules, DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
 import { decodeFeatureLineRecord, discoverBuildingGeometry, readSurfacePonding } from "@permitzip/bim-pack-civil";
@@ -210,7 +210,7 @@ describe("createShowcaseDemoModel", () => {
       }
     }
     const svg = sceneToSvg(buildSheetSceneFor(model, "sheet-design-option-brief", { projectName: "Showcase" })).replace(/\u00a0/g, " ");
-    expect(svg).toContain("studio 300 mm left");
+    expect(svg).toContain(drawingCaps("studio 300 mm left"));
     expect(svg).toContain("retained room 300 mm right");
     expect(svg).toContain("lock changed");
   });
@@ -224,7 +224,7 @@ describe("createShowcaseDemoModel", () => {
     expect(svg).toContain("CHOSEN IDS");
     const { findings } = sheetProof(model, IFC_CHOSEN_SHOWCASE_SHEET, { projectName: "Showcase" });
     expect(findings.filter((f) => f.kind === "collision" || f.kind === "tight")).toEqual([]);
-    expect(svg).toContain("campus-ifc");
+    expect(svg).toContain(drawingCaps("campus-ifc"));
     // Every id the table names is a slab or run segment of this Showcase.
     for (const row of showcaseIfcChosenRows()) {
       for (const id of (row.chosen ?? "").split(", ")) expect(["slab", "run_segment"]).toContain(model.elements[id]?.kind);
@@ -313,7 +313,7 @@ describe("createShowcaseDemoModel", () => {
   it("checks ground contact and the specified finish grade on the south face of the north lawn wall on C-101", () => {
     const sheet = buildSheetSceneFor(model, "sheet-c101", { projectName: "Showcase" });
     const svg = sceneToSvg(sheet).replace(/\u00a0/g, " ");
-    expect(svg).toContain("along the middle 8 ft of its south face");
+    expect(svg).toContain(drawingCaps("along the middle 8 ft of its south face"));
 
     const wall = model.elements["w-north-lawn"];
     // Its label is its mark, which the plan's tag prints.
@@ -382,7 +382,7 @@ describe("createShowcaseDemoModel", () => {
 
     const sheet = buildSheetSceneFor(model, "sheet-g439-inverse-trig", { projectName: "MutinyBIM Showcase" });
     const svg = sceneToSvg(sheet);
-    expect(svg).toContain("atan2(1, 1) = 45°");
+    expect(svg).toContain(drawingCaps("atan2(1, 1) = 45°"));
     expect(svg).toContain("atan2(1, -1) = 135°");
     const existingSheetSvg = sceneToSvg(buildSheetSceneFor(model, "sheet-a101", { projectName: "MutinyBIM Showcase" }));
     expect(existingSheetSvg).not.toContain("atan2(1, 1)");
@@ -436,7 +436,7 @@ describe("createShowcaseDemoModel", () => {
 
   it("prints the active-phase fixture check with its synthetic table on P-001", () => {
     const svg = sceneToSvg(buildSheetSceneFor(model, "sheet-p001", { projectName: "MutinyBIM Showcase" })).replace(/\u00a0/g, " ");
-    expect(svg).toContain("Synthetic fixture table A");
+    expect(svg).toContain(drawingCaps("Synthetic fixture table A"));
     expect(svg).toMatch(/2 required, [0-9]+ modelled/);
     expect(svg).toMatch(/1 required, [0-9]+ modelled/);
   });
@@ -478,7 +478,7 @@ describe("createShowcaseDemoModel", () => {
     expect(svg).toContain("SHOWCASE: SANITARY FITTING RULES");
     expect(svg).toContain("OPEN ON PURPOSE");
     expect(proof.findings.filter(f => f.kind === "note_overhang")).toEqual([]);
-    expect(svg).toContain("Drop 62.5 mm over 3000 mm horizontal");
+    expect(svg).toContain(drawingCaps("Drop 62.5 mm over 3000 mm horizontal"));
     expect(svg).toContain("Model against design");
     expect(svg).toContain("Exercise criterion B");
     // The sanitary riser and isometric on P-102 select systems by service: this one is hidden from both.
@@ -799,13 +799,13 @@ describe("createShowcaseDemoModel", () => {
     const svg = sceneToSvg(buildSheetSceneFor(model, "sheet-a103", { projectName: "Showcase" })).replace(/\u00a0/g, " ");
     expect(svg).toContain(">219A</text>");
     expect(svg).toContain(">219B</text>");
-    expect(svg).toContain("room-rejoin-review");
+    expect(svg).toContain(drawingCaps("room-rejoin-review"));
     expect(svg).toContain("showcase=true");
   });
 
   it("preserves the specified southwest corner of Print / Plotter 105 on sheet A-101", () => {
     const sheet = buildSheetSceneFor(model, "sheet-a101", { projectName: "Showcase" });
-    expect(sceneToSvg(sheet).replace(/\u00a0/g, " ")).toContain("at the southwest corner");
+    expect(sceneToSvg(sheet).replace(/\u00a0/g, " ")).toContain(drawingCaps("at the southwest corner"));
     expect(model.elements["w-l1-print-w"]).toMatchObject({
       kind: "wall", endAttachments: { start: { wallId: "w-l1-print-s", part: "start" } },
     });
@@ -830,7 +830,7 @@ describe("createShowcaseDemoModel", () => {
 
   it("binds the U-stair at the south edge of the Level 2 opening on A-102", () => {
     const sheet = buildSheetSceneFor(model, "sheet-a102", { projectName: "Showcase" });
-    expect(sceneToSvg(sheet).replace(/\u00a0/g, " ")).toContain("south edge of the opening");
+    expect(sceneToSvg(sheet).replace(/\u00a0/g, " ")).toContain(drawingCaps("south edge of the opening"));
     expect(asStair(model.elements["stair-main"]!)?.arrivalSlabId).toBe("slab-l2-main");
     const rules = activeLintRules().filter(rule => rule.id === "architecture.stair_arrival");
     expect(rules).toHaveLength(1);
@@ -841,7 +841,7 @@ describe("createShowcaseDemoModel", () => {
 
   it("brings the Level 2 wall heads to the west shed roof shown on sheet A-201", () => {
     const sheet = buildSheetSceneFor(model, "sheet-a201", { projectName: "Showcase" });
-    expect(sceneToSvg(sheet).replace(/\u00a0/g, " ")).toContain("underside of the shed roof");
+    expect(sceneToSvg(sheet).replace(/\u00a0/g, " ")).toContain(drawingCaps("underside of the shed roof"));
 
     const attached = active.filter(el => el.kind === "wall" && el.placement?.kind === "line" && el.placement.topSurface?.elementId === "roof-west-shed");
     expect(attached.map(wall => wall.id)).toContain("w-l2-core");
@@ -854,7 +854,7 @@ describe("createShowcaseDemoModel", () => {
 
   it("checks the Level 1 core wall's base against the ground-floor slab shown on sheet A-201", () => {
     const sheet = buildSheetSceneFor(model, "sheet-a201", { projectName: "Showcase" });
-    expect(sceneToSvg(sheet).replace(/\u00a0/g, " ")).toContain("on the main ground-floor slab");
+    expect(sceneToSvg(sheet).replace(/\u00a0/g, " ")).toContain(drawingCaps("on the main ground-floor slab"));
 
     const wall = model.elements["w-l1-core"];
     if (wall?.kind !== "wall" || wall.placement?.kind !== "line" || !wall.placement.baseSurface) {
@@ -896,7 +896,7 @@ describe("createShowcaseDemoModel", () => {
 
   it("shows the core wall meeting the Level 2 slab on A-201 and flags a shortened wall", () => {
     const sheet = buildSheetSceneFor(model, "sheet-a201", { projectName: "Showcase" });
-    expect(sceneToSvg(sheet).replace(/\u00a0/g, " ")).toContain("At grid 2, its head meets the underside of the Level 2 slab.");
+    expect(sceneToSvg(sheet).replace(/\u00a0/g, " ")).toContain(drawingCaps("At grid 2, its head meets the underside of the Level 2 slab."));
 
     const wall = model.elements["w-l1-core"];
     const slab = model.elements["slab-l2-main"];
@@ -3234,7 +3234,7 @@ describe("createShowcaseDemoModel", () => {
       if (sh.number === "S-101") {
         expect(svg).toContain("FOOTING AND PILE CAP SCHEDULE");
         expect(svg).toContain("FD-D3DC");
-        expect(svg).toContain("Pile cap");
+        expect(svg).toContain(drawingCaps("Pile cap"));
         expect(svg).toContain("F1A");
         expect(svg).toContain("C25B");
       }
@@ -3355,7 +3355,7 @@ describe("createShowcaseDemoModel", () => {
     const metric = showcaseInUnits(model, "metric");
     const scene = buildSheetSceneFor(metric, "sheet-s151", { projectName: "Showcase" });
     const text = sceneToSvg(scene).replace(/\u00a0/g, " ");
-    expect(text).toContain("pile cap FD-D3DC");
+    expect(text).toContain(drawingCaps("pile cap FD-D3DC"));
     expect(text).toContain("406 mm diameter piles");
     expect(text).toContain("12.192 m long");
     expect(sheetProof(metric, "sheet-s151", { projectName: "Showcase" }).counts.unit_leak).toBe(0);
@@ -3577,7 +3577,7 @@ describe("createShowcaseDemoModel", () => {
     expect(e001Svg).toContain("ELECTRICAL");
     expect(e001Svg).toContain("UNDO AN EQUIPMENT TYPE CHANGE");
     expect(e001Svg).toContain("DELETE AND UNDO");
-    expect(e001Svg).toContain("prepare-authored");
+    expect(e001Svg).toContain(drawingCaps("prepare-authored"));
     expect(e001Svg).toContain("prepare-defaults");
     expect(model.elements["vp-undo-phase-review"]).toMatchObject({ kind: "viewport", sheetId: "sheet-e001", viewId: "view-undo-phase-review" });
     expect(model.elements["group-review-already"]).toMatchObject({ kind: "wall", groupId: "bulk-review-target", phaseCreated: "phase-esc-1" });
@@ -3917,7 +3917,7 @@ describe("createShowcaseDemoModel", () => {
     }
     const m101Svg = sceneToSvg(buildSheetSceneFor(model, "sheet-m101", { projectName: "Showcase" })).replace(/\u00a0/g, " ");
     expect(m101Svg).toContain("PLAN REFERENCE NOTES (KEYNOTES)");
-    expect(m101Svg).toContain("Provide manual balancing damper at branch takeoff");
+    expect(m101Svg).toContain(drawingCaps("Provide manual balancing damper at branch takeoff"));
     expect(m101Svg).toContain("Center return grille in 2");
     expect(m101Svg).toContain("Route restroom exhaust duct up through plenum to EF-1");
     expect(m101Svg).not.toContain(">?<");

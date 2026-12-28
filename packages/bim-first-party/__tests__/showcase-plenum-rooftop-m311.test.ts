@@ -5,7 +5,7 @@
  * The room is drawn in a copy of the Showcase; the sheet prints the unit's
  * air path and coil load.
  */
-import { buildSheetSceneFor, sceneToSvg, sheetProof } from "@permitzip/bim-kernel";
+import { drawingCaps, buildSheetSceneFor, sceneToSvg, sheetProof } from "@permitzip/bim-kernel";
 import { createShowcaseDemoModel } from "../src/seed";
 import { PLENUM_ROOFTOP as P } from "../src/seed/showcase-plenum-rooftop";
 
@@ -19,7 +19,7 @@ describe("Showcase M-311 rooftop unit with a plenum return", () => {
   it("prints how the air mixes and a return of the supply less the outdoor air", () => {
     expect(sheet).toContain("THE OPEN RETURN ASSUMES ROOM CONDITIONS. THIS STUDY ASSUMES ZERO RELIEF AT THE UNIT.");
     expect(sheet).toContain("OUTDOOR AIR AND RETURN MIX, THEN PASS THE COOLING COIL TO THE SUPPLY.");
-    expect(sheet).toContain("SUPPLY 2,000 CFM (944 L/s). OUTDOOR AIR 400 CFM (189 L/s). RETURN 1,600 CFM (755 L/s): THE SUPPLY LESS THE OUTDOOR AIR.");
+    expect(sheet).toContain(drawingCaps("SUPPLY 2,000 CFM (944 L/s). OUTDOOR AIR 400 CFM (189 L/s). RETURN 1,600 CFM (755 L/s): THE SUPPLY LESS THE OUTDOOR AIR."));
   });
 
   it("prints what was missing as placed, then a coil load that is the sum of its lines", () => {

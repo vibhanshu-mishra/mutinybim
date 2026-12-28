@@ -23,7 +23,7 @@ describe("Showcase M-407 duct cut list", () => {
 
   it("keeps the supplied stock thickness in the model units", () => {
     expect(textOf(model)).toContain('0.0276" THICK');
-    expect(textOf({ ...model, settings: { ...model.settings, unitSystem: "metric" } })).toContain("0.70104 mm THICK");
+    expect(textOf({ ...model, settings: { ...model.settings, unitSystem: "metric" } })).toContain(drawingCaps("0.70104 mm THICK"));
   });
 
   it("follows the duct when its size changes", () => {

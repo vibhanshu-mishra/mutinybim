@@ -65,7 +65,7 @@ it("prints live schedule values in both unit systems", () => {
     expect(sheetProof(m, DECK_LOOP_SHEET, { projectName: "Showcase" }).counts.unit_leak).toBe(0);
     const page = sceneToSvg(buildSheetSceneFor(m, DECK_LOOP_SHEET, { projectName: "Showcase" })).replace(/\u00a0/g, " ");
     expect(page).toContain(drawingCaps(m === model ? "444 ft²" : "41.2 m²"));
-    for (const length of m === model ? ["92'-0", "32'-0"] : ["28 042 mm", "9 754 mm"]) expect(page).toContain(length);
+    for (const length of m === model ? ["92'-0", "32'-0"] : ["28 042 mm", "9 754 mm"]) expect(page).toContain(drawingCaps(length));
     expect(page).toContain(">16<");
     expect(page).toContain(">6<");
     if (m !== model) expect(page).not.toMatch(/\b(?:SF|LF)\b/);
