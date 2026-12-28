@@ -2,7 +2,7 @@
  * Disciplines as a registry (contract 1.5.0, round 8 lane D).
  *
  * A discipline is a registered row, not a closed list: the kernel ships the
- * shared rows (architecture, structure, civil, general contracting,
+ * shared rows (architecture, structure, civil, landscape, general contracting,
  * documentation, general), each first-party add-on registers its own
  * trade rows (fire protection with fire alarm under it, and so on), a
  * pack registers `<ns>.<name>` (`vt.elevators`) and a firm `firm:<slug>`
@@ -77,6 +77,7 @@ const SHARED_DISCIPLINES: readonly DisciplineDef[] = Object.freeze([
   { id: "architecture", underlay: true, label: "Architecture", display: { colour: "#6b7280" }, defaultResponsibleRole: "Architect of record", sheetPrefixes: ["A", "AD"] },
   { id: "structure", underlay: true, label: "Structure", display: { colour: "#b45309" }, defaultResponsibleRole: "Structural engineer of record", sheetPrefixes: ["S"] },
   { id: "civil", underlay: true, label: "Civil", display: { colour: "#4d7c0f" }, defaultResponsibleRole: "Civil engineer of record", sheetPrefixes: ["C"] },
+  { id: "landscape", label: "Landscape", display: { colour: "#15803d" }, defaultResponsibleRole: "Landscape architect of record", sheetPrefixes: ["L"] },
   { id: "general_contracting", underlay: true, label: "General contracting", display: { colour: "#334155" }, defaultResponsibleRole: "General contractor" },
   { id: "documentation", underlay: true, label: "Documentation", display: { colour: "#475569" } },
   { id: "general", underlay: true, label: "General", display: { colour: "#64748b" }, sheetPrefixes: ["G"] },

@@ -20,6 +20,7 @@ import {
   disciplineWords,
   disciplineWriteFeature,
   disciplineWriteProblem,
+  suggestSheetDiscipline,
   inInterest,
   isStoredDiscipline,
   listDisciplines,
@@ -42,6 +43,9 @@ describe("d8 disciplines as a registry", () => {
     expect(disciplineDef("structure")?.sheetPrefixes).toEqual(["S"]);
     expect(disciplineDef("civil")?.sheetPrefixes).toEqual(["C"]);
     expect(disciplineDef("general")?.sheetPrefixes).toEqual(["G"]);
+    expect(disciplineDef("landscape")).toMatchObject({ label: "Landscape", sheetPrefixes: ["L"] });
+    expect(suggestSheetDiscipline("L-101")).toBe("landscape");
+    expect(disciplineWriteProblem("landscape")).toBeNull();
     expect(disciplineDef("general_contracting")?.sheetPrefixes).toBeUndefined();
     const prefixed = definePack({ id: "vt2", name: "Vertical transportation prefixes", version: "1.0.0", kernel: "^1.5.0" }, [contribute(DISCIPLINE_POINT, [{ ...ELEVATORS, id: "vt2.elevators", sheetPrefixes: ["VT"] }])]);
     withPackSet(PackSet.create([prefixed]), () => {

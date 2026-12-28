@@ -141,6 +141,8 @@ describe('Sheet category and browser group', () => {
   test('sidebar group falls back to the number-suggested discipline when none is stored', () => {
     expect(sheetGroupLabel(undefined, undefined, 'E-101')).toBe('Electrical')
     expect(sheetGroupLabel(undefined, undefined, 'M-101')).toBe('Mechanical')
+    expect(sheetGroupLabel(undefined, undefined, 'L-101')).toBe('Landscape')
+    expect(sheetGroupLabel(undefined, 'landscape', 'X-1')).toBe('Landscape')
     expect(sheetGroupLabel(undefined, undefined, 'Q-1')).toBe('Other')
     expect(sheetGroupLabel(undefined, 'structure', 'E-101')).toBe('Structural')
     expect(sheetGroupLabel('Power plans', undefined, 'E-101')).toBe('Power plans')

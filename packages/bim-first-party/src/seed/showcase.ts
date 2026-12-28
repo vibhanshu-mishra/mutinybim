@@ -8043,6 +8043,11 @@ function buildShowcase(modelId: string): ModelState {
     { type: "place_viewport", viewportId: "vp-sched-civil-plants", sheetId: "sheet-c104", viewId: "view-sched-civil-plants", center: { x: 648, y: 165 } },
     { type: "place_viewport", viewportId: "vp-sched-civil-landscape", sheetId: "sheet-c104", viewId: "view-sched-civil-landscape", center: { x: 648, y: 385 } },
 
+    // Sheet L-101: Landscape is its own trade, so an L-sheet lists under Landscape in the sheet browser, not under Other.
+    { type: "create_view", viewId: "view-sched-landscape-plants", name: "Landscape Plant Schedule", viewType: "schedule", props: { discipline: "landscape", scheduleV2: SITE_PLANT_SCHEDULE } },
+    { type: "create_sheet", sheetId: "sheet-l101", number: "L-101", name: "LANDSCAPE PLANT SCHEDULE", discipline: "landscape", group: "Landscape", sortOrder: 54 },
+    { type: "place_viewport", viewportId: "vp-sched-landscape-plants", sheetId: "sheet-l101", viewId: "view-sched-landscape-plants", center: { x: 400, y: 280 } },
+
     // Sheet C-105: Dedicated Exterior Site Photometric Plan (halftoned civil background + live luminaire & photometric compliance tables)
     {
       type: "create_view",
