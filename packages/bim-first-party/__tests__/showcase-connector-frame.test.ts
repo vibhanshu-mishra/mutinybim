@@ -65,9 +65,9 @@ describe("Showcase M-210: pipe square to a turned unit", () => {
     const svg = sceneToSvg(scene);
     expect(m.elements["m210-fs-a"]).toMatchObject({ kind: "part", mark: "FS-A" });
     // (250 mm clear opening − 27 mm supplied OD) / 2
-    expect(svg.replace(/\s+/g, " ")).toContain("150 mm gap and 111.5 mm edge margin");
+    expect(svg.replace(/\s+/g, " ")).toContain("150 mm GAP AND 111.5 mm EDGE MARGIN");
     expect(svg).toContain("PIPE SQUARE TO A TURNED UNIT");
-    expect(svg).toMatch(/nominal\s+pipe\s+diameter/);
+    expect(svg).toMatch(/nominal\s+pipe\s+diameter/i);
     expect(svg.length).toBeGreaterThan(2000);
   });
 });

@@ -52,9 +52,9 @@ describe("Showcase A-1090: line-of-sight study", () => {
     if (!changed.ok) throw new Error(changed.error.message);
     expect(sheetProof(changed.model, sheetId).findings).toEqual([]);
     const svg = sceneToSvg(buildSheetSceneFor(changed.model, sheetId, { projectName: "Showcase" })).replace(/\u00a0/g, " ");
-    expect(svg).toContain("Wall, 4 572 mm");
-    expect(svg).toContain("screened 247 mm");
-    expect(svg).toContain("exposed 552 mm");
+    expect(svg).toContain("WALL, 4 572 mm");
+    expect(svg).toContain("SCREENED 247 mm");
+    expect(svg).toContain("EXPOSED 552 mm");
     expect(svg).toContain("EYE 1 676 mm ABOVE GRADE");
     expect(svg).toContain("TOP OF WALL 4 572 mm ABOVE GRADE");
     expect(svg).toContain("TOP 552 mm ABOVE THE SIGHTLINE");

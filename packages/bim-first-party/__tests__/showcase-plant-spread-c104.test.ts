@@ -36,9 +36,9 @@ describe("Showcase C-104 mature spread", () => {
     const page = sceneToSvg(buildSheetSceneFor(metric, "sheet-c104", options)).replace(/\u00a0/g, " ");
     expect(page).toContain("MATURE SPREAD");
     expect(page).toContain("1 219 mm O.C.");
-    expect(page).toContain("64 mm caliper");
-    expect(page).toContain("2.4 m Ht.");
-    expect(page).toContain("76 mm Bark");
+    expect(page).toContain("64 mm CALIPER");
+    expect(page).toContain("2.4 m HT.");
+    expect(page).toContain("76 mm BARK");
     for (const m of [model, metric]) {
       const findings = sheetProof(m, "sheet-c104", options).findings;
       expect(findings).toEqual([]);

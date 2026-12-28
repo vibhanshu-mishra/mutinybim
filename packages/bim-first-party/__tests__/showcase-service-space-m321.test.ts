@@ -33,7 +33,7 @@ describe("Showcase M-321: room to service equipment", () => {
     expect(svg).toContain("BAY 4");
     const metric = showcaseInUnits(model, "metric");
     const page = sceneToSvg(buildSheetSceneFor(metric, SERVICE_SPACE_SHEET, { projectName: "Showcase" })).replace(/\u00a0/g, " ");
-    expect(page).toContain("762 mm x 762 mm");
+    expect(page).toContain("762 mm X 762 mm");
     expect(page).toContain("IMC 306.1");
     expect(sheetProof(metric, SERVICE_SPACE_SHEET, { projectName: "Showcase" }).counts).toMatchObject({ unit_leak: 0, collision: 0, note_overhang: 0 });
     expect(sheetProof(model, SERVICE_SPACE_SHEET, { projectName: "Showcase" }).counts).toMatchObject({ unit_leak: 0, collision: 0, viewport_overlap: 0, viewport_overhang: 0 });

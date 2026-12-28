@@ -56,7 +56,7 @@ it("prints G-928 with both tables in the Showcase", () => {
   expect(sheet).toMatchObject({ kind: "sheet", number: "G-928" });
   expect(JSON.stringify(sheet)).toContain("SCAN TO WALLS");
   const svg = sceneToSvg(buildSheetSceneFor(model, SCAN_SHOWCASE_SHEET, { projectName: "Showcase" }));
-  expect(svg).toContain("Beyond 10 mm");
-  expect(svg).toContain("Within 10 mm");
+  expect(svg).toContain("BEYOND 10 mm");
+  expect(svg).toContain("WITHIN 10 mm");
   expect(svg.replace(/\s+/gu, " ")).toMatch(/MADE.UP, NOT A REAL SCAN/u);
 }, 300_000);

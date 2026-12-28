@@ -57,7 +57,7 @@ it("leaves the roof out of the floor plan cut under it, and draws it in the roof
     // Its south eave, clear of the walls and the basin.
     const eave = { x: 440_000 + 4 * FT, y: -440_000 - 1.5 * FT };
     expect(pickAt(buildViewPickIndex(model, view), eave, 30).includes(roofId)).toBe(printed);
-    expect(Buffer.from(exportDxf(model, { kind: "view", viewId }).bytes).toString("utf8").includes("4 in 12")).toBe(printed);
+    expect(Buffer.from(exportDxf(model, { kind: "view", viewId }).bytes).toString("utf8").includes("4 IN 12")).toBe(printed);
     expect(exportDwg(model, { kind: "view", viewId }).counts?.lines).toBe(exportDxf(model, { kind: "view", viewId }).counts?.lines);
     return printed;
   };

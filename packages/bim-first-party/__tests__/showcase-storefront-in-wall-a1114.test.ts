@@ -31,11 +31,11 @@ it("saves the walls and not the room, and leaves the sheet clean", () => {
 
 it("retains the measured areas without imperial length or area labels after a metric switch", () => {
   const print = (m: typeof model) => sceneToSvg(buildSheetSceneFor(m, STOREFRONT_IN_WALL.sheetId, { projectName: "MutinyBIM Showcase" })).replace(/\u00a0/g, " ");
-  expect(print(model)).toContain("93.6 ft²");
+  expect(print(model)).toContain("93.6 FT²");
   const switched = executeCommand(model, commandSchema.parse({ type: "set_model_unit_system", unitSystem: "metric", expected: "imperial" }));
   if (!switched.ok) throw new Error(switched.error.message);
   const metric = print(switched.model);
   expect(metric).toContain("8.70 m²");
-  expect(metric).not.toContain("ft²");
+  expect(metric).not.toContain("FT²");
   expect(sheetProof(switched.model, STOREFRONT_IN_WALL.sheetId, { projectName: "MutinyBIM Showcase" }).findings).toEqual([]);
 });
