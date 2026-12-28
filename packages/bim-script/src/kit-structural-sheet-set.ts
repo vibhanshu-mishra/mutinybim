@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Lay out a structural drawing set in its reading order. */
-import { compareSheetNumbers, displayContextOf, elementsAabb, elementsOfKind, fitScale, gridArcOf, partitionOf, sheetDrawingArea, viewElementDisplay } from "@permitzip/bim-kernel";
-import { planStructuralSheetSet, structuralElementIds, structureOnlyCategoryOverrides, structurePlanCategoryOverrides, STRUCTURAL_SHEET_MATERIALS, type StructurePlanBackground, type StructuralSheetMaterial, type StructuralSheetPlanEntry } from "@permitzip/bim-pack-structural";
+import { availableViewName, compareSheetNumbers, displayContextOf, documentIndex, elementsAabb, elementsOfKind, fitScale, gridArcOf, isLiveElement, isReadonlyArray, partitionOf, resolveLevelRef, sheetDrawingArea, sheetLayoutCommand, sheetReferenceKey, viewElementDisplay } from "@permitzip/bim-kernel";
+import { planStructuralSheetSet, structuralElementIds, structureOnlyCategoryOverrides, structurePlanCategoryOverrides, type StructurePlanBackground, type StructuralSheetMaterial, type StructuralSheetPlanEntry } from "@permitzip/bim-pack-structural";
 import { measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
 import { documents } from "./kit-documents";
@@ -13,6 +13,8 @@ export type { StructuralSheetMaterial };
 export interface StructuralSheetSetSpec {
   /** Detail series to include: "concrete", "cmu", "cfs", "steel", "wood". Steel, CMU and CFS when left out. */
   readonly materials?: readonly StructuralSheetMaterial[];
+  /** Plan segments, such as ["Area A", "Area B"]: each plan sheet is repeated per segment. */
+  readonly areas?: readonly string[];
   readonly generalNotesSheets?: number;
   /** How new plans draw architecture and MEP (every other trade): "halftone" (when left out) or "hidden". */
   readonly background?: StructurePlanBackground;
@@ -21,7 +23,7 @@ export interface StructuralSheetSetSpec {
 }
 
 export interface StructuralSheetSetResult {
-  /** The whole set in reading order. `created` is false where a sheet already had that number: it is left as it is. */
+  /** The whole set in reading order. `created` is false where a sheet already had that number: its saved number and title are returned. The kind and level describe the planned position. */
   readonly sheets: readonly (StructuralSheetPlanEntry & { readonly sheetId: string; readonly created: boolean; readonly viewId?: string })[];
   /** The structure-only 3D view placed on the new overall 3D sheet; null when that sheet already existed. */
   readonly view3dId: string | null;
@@ -35,7 +37,7 @@ const VIEW_NAME = "3D Structural View";
 const FOOT = 304.8;
 /** The finest plan scale tried (1/4" = 1'-0") and the coarsest. */
 const PLAN_SCALES = { finest: 48, coarsest: 384 } as const;
-const OPTIONS = knownOptionKeys<StructuralSheetSetSpec>({ materials: true, generalNotesSheets: true, background: true, levels: true });
+const OPTIONS = knownOptionKeys<StructuralSheetSetSpec>({ materials: true, areas: true, generalNotesSheets: true, background: true, levels: true });
 
 type PlanLevel = { readonly id: string; readonly name: string; readonly elevationMm: number };
 type Span = { readonly min: { readonly x: number; readonly y: number }; readonly max: { readonly x: number; readonly y: number } };
@@ -64,7 +66,7 @@ function region(box: Box) {
 }
 
 /** The structural plan on a sheet, at one crop for every level so the plans line up and share a scale. */
-function placePlan(ctx: ScriptContext, sheetId: string, name: string, levels: readonly PlanLevel[], level: PlanLevel, crop: Span, background: StructurePlanBackground, hiddenSlabs: readonly string[], notes: string[]): string {
+function placePlan(ctx: ScriptContext, sheetId: string, name: string, levels: readonly PlanLevel[], level: PlanLevel, crop: Span, background: StructurePlanBackground, notes: string[]): string {
   const at = (p: { readonly x: number; readonly y: number }) => ({ x: measure("length", p.x, "mm"), y: measure("length", p.y, "mm") });
   const viewId = documents.planView(ctx, {
     level: level.id,
@@ -74,8 +76,6 @@ function placePlan(ctx: ScriptContext, sheetId: string, name: string, levels: re
     crop: { from: at(crop.min), to: at(crop.max) },
     ...viewRange(levels, level),
     categoryOverrides: structurePlanCategoryOverrides(background),
-    // Architectural floors share their class with structural decks, so hiding architecture drops them by id.
-    ...(background.architecture === "hidden" && hiddenSlabs.length ? { hideElements: hiddenSlabs } : {}),
     showLineCodes: false,
     // Only structural sections and elevations mark a structural plan.
     showReferenceDisciplines: ["structure"],
@@ -98,7 +98,6 @@ function placePlan(ctx: ScriptContext, sheetId: string, name: string, levels: re
   return viewId;
 }
 
-/** Grid dimension strings. Members and footings keep the plan's own labels. */
 /** Grids that end together along the dimensioned side, so one building's string isn't stretched to another's. */
 function gridChains(grids: readonly { readonly id: string; readonly end: number; readonly at: number }[]): readonly string[][] {
   const chains: { end: number; at: Set<number>; ids: string[] }[] = [];
@@ -112,6 +111,7 @@ function gridChains(grids: readonly { readonly id: string; readonly end: number;
   return chains.map((c) => c.ids).filter((ids) => ids.length > 1);
 }
 
+/** Grid dimension strings. Members and footings keep the plan's own labels. */
 function annotatePlan(ctx: ScriptContext, viewId: string, levelName: string, shown: ReadonlySet<string>, notes: string[]): void {
   const { across, up, leftAt } = onWorking(ctx, "structural.sheetSet", (model) => {
     const grids = elementsOfKind(model.elements, "grid").filter((g) => shown.has(g.id) && !gridArcOf(g));
@@ -121,8 +121,7 @@ function annotatePlan(ctx: ScriptContext, viewId: string, levelName: string, sho
     return {
       across: gridChains(grids.filter((g) => off(g, "x") <= off(g, "y") * 0.01).map((g) => ({ id: g.id, end: Math.max(g.start.y, g.end.y), at: g.start.x }))),
       up: gridChains(level.map((g) => ({ id: g.id, end: Math.min(g.start.x, g.end.x), at: g.start.y }))),
-      // Just inside the left grid bubbles (20 mm of paper), so the overall string's text clears them.
-      // A point left of the middle of the grids: the side the string sits on follows from where it is.
+      // Inside the left grid bubbles (20 mm of paper) so the overall string clears them; its side follows from the point.
       leftAt: level.length && viewport
         ? { x: Math.min(...level.map((g) => Math.min(g.start.x, g.end.x))) + 20 * viewport.scale, y: level.reduce((sum, g) => sum + g.start.y, 0) / level.length }
         : null,
@@ -182,25 +181,26 @@ function mainGroup(model: Parameters<typeof elementsAabb>[0], ids: readonly stri
   return groups.map((g) => ({ ...g, score: onGrid(g) })).sort((a, b) => b.score - a.score || b.ids.length - a.ids.length)[0] ?? null;
 }
 
-/** Each requested id or name as exactly one level. A typo must not quietly shift which level is the foundation. */
-function pickLevels<T extends { readonly id: string; readonly name: string }>(levels: readonly T[], wanted: readonly string[]): readonly T[] {
-  const picked = new Set<T>();
-  for (const ref of wanted) {
-    const byId = levels.find((l) => l.id === ref);
-    const matches = byId ? [byId] : levels.filter((l) => l.name === ref);
-    const [level] = matches;
-    if (!level) throw new ScriptRunError(`structural.sheetSet: no level has the id or name "${ref}". Use one of ${levels.map((l) => `"${l.name}"`).join(", ")}.`);
-    if (matches.length > 1) throw new ScriptRunError(`structural.sheetSet: ${matches.length} levels are named "${ref}". Give the id of the one you mean: ${matches.map((l) => l.id).join(", ")}.`);
-    picked.add(level);
-  }
-  return [...picked];
-}
-
 function sheetSet(ctx: ScriptContext, spec: StructuralSheetSetSpec = {}): StructuralSheetSetResult {
-  assertKnownOptions(spec, OPTIONS, "structural.sheetSet");
-  const materials = spec.materials ?? ["cmu", "cfs", "steel"];
-  for (const m of materials) if (!STRUCTURAL_SHEET_MATERIALS.includes(m)) throw new ScriptRunError(`structural.sheetSet: ${m} isn't a material series. Use ${STRUCTURAL_SHEET_MATERIALS.join(", ")}.`);
-  const found = onCompleteWorking(ctx, "structural.sheetSet", (model) => {
+  const helper = "structural.sheetSet";
+  if (!spec || typeof spec !== "object" || isReadonlyArray(spec)) throw new ScriptRunError(`${helper}: give the options as an object.`);
+  assertKnownOptions(spec, OPTIONS, helper);
+  const materials = spec.materials === undefined ? ["cmu", "cfs", "steel"] as const : spec.materials;
+  const found = onCompleteWorking(ctx, helper, (model) => {
+    const live = elementsOfKind(model.elements, "level").filter(isLiveElement);
+    const asked = spec.levels === undefined ? live : [];
+    if (spec.levels !== undefined) {
+      if (!isReadonlyArray(spec.levels)) throw new ScriptRunError(`${helper}: give levels as a list of ids or names.`);
+      const seen = new Set<string>();
+      for (const ref of spec.levels) {
+        if (typeof ref !== "string" || !ref.trim()) throw new ScriptRunError(`${helper}: give every level an id or a name.`);
+        const resolved = resolveLevelRef(live, ref);
+        if (!resolved.ok) throw new ScriptRunError(`${helper}: ${resolved.message}`);
+        if (seen.has(resolved.level.id)) throw new ScriptRunError(`${helper}: level "${resolved.level.name}" is listed twice.`);
+        seen.add(resolved.level.id);
+        asked.push(resolved.level);
+      }
+    }
     // Only what a new plan would draw: not demolished work, or a later phase's.
     const plain = { viewType: "floor_plan", props: { discipline: "structure" } } as const;
     const shows = viewElementDisplay(model, displayContextOf(plain), plain);
@@ -210,11 +210,10 @@ function sheetSet(ctx: ScriptContext, spec: StructuralSheetSetSpec = {}): Struct
     });
     const main = mainGroup(model, structure, elementsOfKind(model.elements, "grid").flatMap((g) => elementsAabb(model, [g.id]) ?? []));
     const ids = main?.ids ?? [];
-    const on = new Set(ids.flatMap((id) => {
+    const carries = new Set(ids.flatMap((id) => {
       const el = model.elements[id];
       return el ? [partitionOf(el).level] : [];
     }));
-    const all = elementsOfKind(model.elements, "level").map((l) => ({ id: l.id, name: l.name, elevationMm: l.elevationMm }));
     const margin = 6 * FOOT;
     const box = main?.box;
     // Grid lines that reach this building, so their bubbles are inside the crop.
@@ -224,60 +223,77 @@ function sheetSet(ctx: ScriptContext, spec: StructuralSheetSetSpec = {}): Struct
     });
     const framed = box ? [box, ...grids.map((g) => g.box)] : [];
     const edge = (end: "min" | "max", axis: "x" | "y") => Math[end](...framed.map((b) => b[end][axis]));
+    const docs = documentIndex(model);
+    const viewports = elementsOfKind(model.elements, "viewport").filter(isLiveElement);
     return {
-      levels: all,
-      carries: on,
+      levels: asked.filter((l) => carries.has(l.name)).map((l) => ({ id: l.id, name: l.name, elevationMm: l.elevationMm })).sort((a, b) => a.elevationMm - b.elevationMm || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+      skippedLevels: asked.filter((l) => !carries.has(l.name)).map((l) => l.name),
       main: box ?? null,
       apart: structure.length - ids.length,
       grids: new Set(grids.map((g) => g.id)),
       crop: box ? { min: { x: edge("min", "x") - margin, y: edge("min", "y") - margin }, max: { x: edge("max", "x") + margin, y: edge("max", "y") + margin } } : null,
-      // Site paving and architectural floors are slabs too: only the structure's own stay in the 3D view.
-      hidden: elementsOfKind(model.elements, "slab").filter((sl) => sl.partition?.discipline !== "structure").map((sl) => sl.id),
-      views: elementsOfKind(model.elements, "view").filter((v) => !v.deleted).map((v) => v.name),
-      existing: elementsOfKind(model.elements, "sheet").filter((sh) => !sh.deleted).map((sh) => ({ id: sh.id, number: sh.number, title: sh.title })),
-      used: new Set(elementsOfKind(model.elements, "viewport").map((v) => v.sheetId)),
+      views: new Set(docs.views.map((v) => sheetReferenceKey(v.name))),
+      existing: new Map(docs.sheets.map((s) => [sheetReferenceKey(s.number), s])),
+      used: new Set(viewports.map((v) => v.sheetId)),
+      /** The plan view already on each sheet, for a repeated run. */
+      plans: new Map(viewports.flatMap((v) => {
+        const view = model.elements[v.viewId];
+        return view?.kind === "view" && view.viewType === "floor_plan" ? [[v.sheetId, v.viewId] as const] : [];
+      })),
     };
   });
-  const asked = spec.levels ? pickLevels(found.levels, spec.levels) : found.levels;
-  const levels = asked.filter((l) => found.carries.has(l.name)).sort((a, b) => a.elevationMm - b.elevationMm || a.name.localeCompare(b.name));
-  const skippedLevels = asked.filter((l) => !found.carries.has(l.name)).map((l) => l.name);
+  const { levels, skippedLevels } = found;
   let plan: readonly StructuralSheetPlanEntry[];
   try {
-    plan = planStructuralSheetSet({ levels, materials, generalNotesSheets: spec.generalNotesSheets });
+    plan = planStructuralSheetSet({ levels, materials, areas: spec.areas, generalNotesSheets: spec.generalNotesSheets });
   } catch (error) {
-    throw new ScriptRunError(`structural.sheetSet: ${error instanceof Error ? error.message : String(error)}`);
+    throw new ScriptRunError(`${helper}: ${error instanceof Error ? error.message : String(error)}`);
   }
+  // A segment's plan needs its own crop, which only the person can choose.
+  const segmented = (spec.areas?.length ?? 0) > 0;
 
-  // View names are unique whatever their capitals.
-  const names = new Set(found.views.map((n) => n.toLowerCase()));
-  const viewName = (wanted: string, number: string) => {
-    let name = wanted;
-    for (let copy = 1; names.has(name.toLowerCase()); copy++) name = `${wanted} (${number}${copy > 1 ? ` ${copy}` : ""})`;
-    names.add(name.toLowerCase());
-    return name;
-  };
-  let view3dId: string | null = null;
-  const notes: string[] = [];
-  if (found.apart > 0) notes.push(`${found.apart} structural elements stand more than 50 ft from the main group, so the plans don't frame them.`);
   // All or nothing: a title refused halfway leaves no sheets behind for a script that catches the error.
-  const sheets = withWorkingEdits(ctx, "structural.sheetSet", () => [...plan].sort(compareSheetNumbers).map((entry) => {
-    const taken = found.existing.find((sh) => sh.number.trim().toUpperCase() === entry.number);
-    // An empty plan sheet with this title, from an earlier run, still gets its plan.
-    const blankPlan = taken && entry.kind === "plan" && taken.title === entry.name && !found.used.has(taken.id);
-    if (taken && !blankPlan) return { ...entry, sheetId: taken.id, created: false };
-    const sheetId = taken?.id ?? documents.sheet(ctx, { number: entry.number, name: entry.name, discipline: "structure" });
-    if (entry.kind === "overall_3d") {
-      view3dId = documents.view3d(ctx, { name: viewName(VIEW_NAME, entry.number), projection: "orthographic", lookFrom: "south_west", ...(found.main ? { fitRegion: region(found.main) } : {}) });
-      documents.setView(ctx, view3dId, { discipline: "structure", categoryOverrides: structureOnlyCategoryOverrides(), ...(found.hidden.length ? { hideElements: found.hidden } : {}) });
-      documents.place(ctx, sheetId, view3dId, { x: measure("length", 400, "mm"), y: measure("length", 280, "mm") });
-    }
-    const level = levels.find((l) => l.id === entry.levelId);
-    if (!level || !found.crop) return { ...entry, sheetId, created: !taken };
-    const viewId = placePlan(ctx, sheetId, viewName(entry.name, entry.number), levels, level, found.crop, spec.background ?? {}, found.hidden, notes);
-    annotatePlan(ctx, viewId, level.name, found.grids, notes);
-    return { ...entry, sheetId, created: !taken, viewId };
-  }));
-  return { sheets, view3dId, skippedLevels, notes };
+  return withWorkingEdits(ctx, helper, () => {
+    let view3dId: string | null = null;
+    const notes: string[] = [];
+    if (found.apart > 0) notes.push(`${found.apart} structural elements stand more than 50 ft from the main group, so the plans don't frame them.`);
+    if (segmented) notes.push("Plan sheets for areas start empty: crop a plan to each area and place it.");
+    const views = new Set(found.views);
+    const viewName = (wanted: string, number: string): string => {
+      const base = views.has(sheetReferenceKey(wanted)) ? `${wanted} (${number})` : wanted;
+      const name = availableViewName(base, views);
+      if (!name) throw new ScriptRunError(`${helper}: no view can be named "${base}". Shorten the level's name, or rename a view, and try again.`);
+      views.add(sheetReferenceKey(name));
+      return name;
+    };
+    const sheets = [...plan].sort(compareSheetNumbers).map((entry) => {
+      const taken = found.existing.get(sheetReferenceKey(entry.number));
+      // An empty plan sheet with this title, from an earlier run, still gets its plan.
+      const blankPlan = taken && entry.kind === "plan" && !segmented && taken.title === entry.name && !found.used.has(taken.id);
+      if (taken && !blankPlan) {
+        const viewId = entry.kind === "plan" ? found.plans.get(taken.id) : undefined;
+        return { ...entry, number: taken.number, name: taken.title, sheetId: taken.id, created: false, ...(viewId ? { viewId } : {}) };
+      }
+      const sheetId = taken?.id ?? documents.sheet(ctx, { number: entry.number, name: entry.name, discipline: "structure" });
+      const row = { ...entry, sheetId, created: !taken };
+      if (entry.kind === "overall_3d") {
+        const name = viewName(VIEW_NAME, entry.number);
+        view3dId = documents.view3d(ctx, { name, projection: "orthographic", lookFrom: "south_west", ...(found.main ? { fitRegion: region(found.main) } : {}) });
+        documents.setView(ctx, view3dId, { discipline: "structure", categoryOverrides: structureOnlyCategoryOverrides() });
+        documents.place(ctx, sheetId, view3dId, { x: measure("length", 407, "mm"), y: measure("length", 297, "mm") });
+        const { layout, command } = onWorking(ctx, helper, (model) => sheetLayoutCommand(model, sheetId, { mode: "pack", fitScales: true }));
+        const [unplaced] = layout.unplaced;
+        if (unplaced) throw new ScriptRunError(`${helper}: cannot place "${name}" on ${entry.number}. ${unplaced.reason}`);
+        if (command) ctx.editSteps(command);
+      }
+      const level = levels.find((l) => l.id === entry.levelId);
+      if (entry.kind !== "plan" || segmented || !level || !found.crop) return row;
+      const viewId = placePlan(ctx, sheetId, viewName(entry.name, entry.number), levels, level, found.crop, spec.background ?? {}, notes);
+      annotatePlan(ctx, viewId, level.name, found.grids, notes);
+      return { ...row, viewId };
+    });
+    return { sheets, view3dId, skippedLevels, notes };
+  });
 }
 
 export const structuralSheetSet = Object.freeze({ sheetSet });

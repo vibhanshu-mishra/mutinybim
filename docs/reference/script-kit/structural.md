@@ -201,7 +201,7 @@ export default defineScript({
 
 ## structural.sheetSet
 
-Lay out the structural drawing set in its reading order: general notes (S-001), a structure-only 3D view, plans (foundation S-100, next level S-110, up past the roof), frame elevations (S-201), foundation and concrete details (S-3xx), CMU then cold-formed steel (S-4xx), steel columns and base plates, connections, then framing sections from the lowest level up (S-5xx) and wood (S-601). Each level with structure on it gets a plan view on its sheet: architecture and MEP each in halftone or hidden (`background`; halftone when left out) with their labels off, view range for that level, one fitted scale for all plans, grid dimensions, and the plan's own beam, column and footing labels. Plans frame the largest group of structure; `notes` says what was left out. `materials` picks the detail series (steel, CMU and CFS when left out), `levels` limits the levels. A sheet whose number is taken is left as it is, except an empty plan sheet with the same title, which gets its plan. Elevation and detail sheets start empty. In the 3D view a wall shows only when classed as a structural wall. Declare `reads: { all: true }`.
+Lay out the structural drawing set in its reading order: general notes (S-001), a structure-only 3D view, plans (foundation S-100, next level S-110, up past the roof), frame elevations (S-201), foundation and concrete details (S-3xx), CMU then cold-formed steel (S-4xx), steel columns and base plates, connections, then framing sections from the lowest level up (S-5xx) and wood (S-601). Each level with structure on it gets a plan view on its sheet: architecture and MEP each in halftone or hidden (`background`; halftone when left out) with their labels off, view range for that level, one fitted scale for all plans, grid dimensions, and the plan's own beam, column and footing labels. Plans frame the largest group of structure; `notes` says what was left out. `materials` picks the detail series (steel, CMU and CFS when left out), `areas` repeats each plan sheet for named segments (those start empty). `levels` limits the levels, by live id or unambiguous name. A sheet whose number is taken keeps its saved number and title; an empty plan sheet with the planned title gets its plan. An unknown level or invalid sheet leaves the set unchanged. Elevation and detail sheets start empty. In the 3D view walls and decks show when their class is structural; ordinary slabs and site paving stay hidden. Declare `reads: { all: true }`.
 
 ```ts
 sheetSet(ctx: ScriptContext, spec?: StructuralSheetSetSpec): StructuralSheetSetResult
@@ -217,9 +217,9 @@ Topics: structural, sheet set, drawing set, sheet order, sheet index, general no
  * Lay out the structural drawing set in its reading order: general notes, a
  * structure-only 3D view, a plan of each level with structure, elevations,
  * foundation details, masonry and cold-formed steel, then steel from the base
- * plates up. A sheet whose number is taken is left as it is.
+ * plates up. A sheet whose number is taken keeps its saved number and title.
  *
- * The building here is synthetic.  Elevation and detail sheets start empty.
+ * The building here is synthetic. Elevation and detail sheets start empty.
  *
  * Run it: `npm run example -- structural-sheet-set`.
  */
@@ -236,7 +236,7 @@ export default defineScript({
     building.column(ctx, { level: ground, at: { x: units.ft(0), y: units.ft(0) }, section: "W10X33", height: units.ft(14) });
     building.beam(ctx, { level: roof, from: { x: units.ft(0), y: units.ft(0) }, to: { x: units.ft(20), y: units.ft(0) }, section: "W12X26", mark: "B1" });
 
-    const set = structural.sheetSet(ctx, { materials: ["cmu", "cfs", "steel"] });
+    const set = structural.sheetSet(ctx, { levels: [ground, roof], materials: ["cmu", "cfs", "steel"] });
     ctx.report("Structural sheet set", set.sheets.map((s) => `${s.number} ${s.name}${s.created ? "" : " (already there)"}`));
     ctx.label("Lay out the structural sheet set");
   },
