@@ -943,6 +943,7 @@ function ManageViewTemplatesDialog({
   const supportsCeilingPlan = Boolean(
     !selected?.viewTypes?.length || selected.viewTypes.includes('ceiling_plan'),
   )
+  const supportsDetail = Boolean(!selected?.viewTypes?.length || selected.viewTypes.includes('detail'))
   const supportsSection = Boolean(
     !selected?.viewTypes?.length || selected.viewTypes.includes('section'),
   )
@@ -1046,6 +1047,7 @@ function ManageViewTemplatesDialog({
               showDetail
               showPlanDetailOptions={supportsPlan}
               showCutPattern={supportsSection}
+              showGraphicsProfile={supportsDetail}
               showVisibilityGraphicsLink={false}
               set={patchDraft}
               setQuick={patchDraftQuick}

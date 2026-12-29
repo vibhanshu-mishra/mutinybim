@@ -21,7 +21,7 @@
 import { detailComponent } from "../annotation/detailing";
 import type { DrawingItem, ViewProps } from "../documents";
 import { resolveViewProps } from "../documents";
-import { organizationOf } from "../organization/model";
+import { organizationOf, setPackGraphicStyleDefaults, type GraphicStyleEntry, type PackGraphicStyleDefaults } from "../organization/model";
 import { elementsOfKind } from "../store";
 import { defineExtensionPoint } from "../packs/contract";
 import { activePackSet } from "../packs/scope";
@@ -66,6 +66,46 @@ export function graphicsProfileRowProblems(rows: readonly GraphicsProfile[]): st
   }
   return out;
 }
+
+/** A ready-made graphic style an add-on builds in, so nobody has to create one to say what an item is. */
+export interface GraphicStylePresetRow {
+  /** `<add-on>.<name>`, the style id drawing items name. */
+  readonly id: string;
+  readonly name: string;
+  /** The line role it names. A preset says nothing else, so it changes nothing on a view without a profile. */
+  readonly lineRole: string;
+}
+
+export const GRAPHIC_STYLE_PRESET_POINT = defineExtensionPoint<GraphicStylePresetRow>({
+  id: "kernel.graphic_style_preset",
+  version: 1,
+  label: "Built-in graphic styles",
+  idOf: (row) => row.id,
+});
+
+export function graphicStylePresetRowProblems(rows: readonly GraphicStylePresetRow[]): string[] {
+  return rows.flatMap((row) => [
+    ...(row.name.trim().length === 0 ? [`built-in graphic style ${row.id} has no name`] : []),
+    ...(row.lineRole.trim().length === 0 ? [`built-in graphic style ${row.id} names no line role`] : []),
+  ]);
+}
+
+export function graphicStylePresets(): readonly GraphicStylePresetRow[] {
+  return activePackSet().items(GRAPHIC_STYLE_PRESET_POINT);
+}
+
+export const isBuiltInGraphicStyle = (styleId: string): boolean => graphicStylePresets().some((p) => p.id === styleId);
+
+setPackGraphicStyleDefaults((): PackGraphicStyleDefaults => {
+  const set = activePackSet();
+  return set.memo("kernel.graphic_style_preset#defaults", () => ({
+    key: set,
+    styles: set.items(GRAPHIC_STYLE_PRESET_POINT).map((row, i): { id: string; entry: GraphicStyleEntry } => ({
+      id: row.id,
+      entry: { type: "graphic_style", name: row.name, lineRole: row.lineRole, order: i },
+    })),
+  }));
+});
 
 export function graphicsProfiles(): readonly GraphicsProfile[] {
   return activePackSet().items(GRAPHICS_PROFILE_POINT);

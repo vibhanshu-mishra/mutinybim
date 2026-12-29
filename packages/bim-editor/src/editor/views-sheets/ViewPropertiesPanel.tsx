@@ -48,6 +48,7 @@ import {
   DraftingCategoriesFields,
   FT,
   HeightRangeFields,
+  GraphicsProfileField,
   LinesFields,
   NumberField,
   viewDisciplineChoices,
@@ -444,6 +445,8 @@ export function ViewPropertiesPanel({ view: saved, units = DEFAULT_UNIT_SYSTEM, 
             {lockHint('detail_level') && <FieldDescription className="col-span-full text-xs">{lockHint('detail_level')}</FieldDescription>}
           </Field>
         )}
+
+        {view.viewType === 'detail' && <GraphicsProfileField profile={props.graphicsProfile} canEdit={canEdit && !locked.has('detail_level')} set={set} />}
 
         {view.viewType !== 'detail' && (
           <Field className={PROPERTY_ROW}>

@@ -144,9 +144,21 @@ A new detail view with discipline **structure** takes `struct.usgs-1` when it is
 
 - `drafting.view(ctx, { ..., discipline: "structure", graphicsProfile: null })` creates one without it.
 - `drafting.graphicsProfile(ctx, { view, profile })` sets or clears it on an existing view.
-- A `drafting.graphicStyle` with a `lineRole` says what its items are, so they take that role's width.
+- Say what an item is with a built-in style, so it takes that role's width. No style has to be created and no width given.
 
-The editor has no control to set or clear it yet. Plans, sections cut from the model, and elevations take no profile.
+| Style id | For |
+| --- | --- |
+| `struct.cut-outline` | Outlines of what the detail cuts |
+| `struct.reinforcement` | Bars |
+| `struct.primary-member` | The member the drawing is about |
+| `struct.secondary` | Internal, hidden, existing and earth outlines |
+| `struct.finished-grade` | Grade lines |
+| `struct.annotation` | Datum, break and other annotation linework drawn as lines |
+| `struct.material` | Material strokes drawn as lines |
+
+A region with one of these and no fill of its own draws its outline only. A `drafting.graphicStyle` with a `lineRole` does the same for a look of your own.
+
+In the editor, a detail view's **Graphics profile** field (under Scale) sets or clears it, and a selected drawn item's **Graphic style** field names a style. Plans, sections cut from the model, and elevations take no profile.
 
 The decisions behind the implementation are in [Decisions: structural graphics profile](structural-decisions/graphics-profile.md).
 
