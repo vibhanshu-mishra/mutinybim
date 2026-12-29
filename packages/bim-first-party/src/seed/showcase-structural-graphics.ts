@@ -35,6 +35,8 @@ export function showcaseStructuralGraphics(): readonly Command[] {
       item("it-s543-dowel-e", "polyline", [pt(9, 27), pt(9, -13), pt(24, -13)], "struct.reinforcement"),
       { type: "add_drawing_item", itemId: "it-s543-dim" + suffix, ownerId: v, shape: "dimension", points: [pt(-36, -30), pt(36, -30)], dim: { kind: "linear", direction: "horizontal", offsetMm: 8 } } as Command,
       { type: "add_drawing_item", itemId: "it-s543-dim-depth" + suffix, ownerId: v, shape: "dimension", points: [pt(-36, -18), pt(-36, 0)], dim: { kind: "linear", direction: "vertical", offsetMm: -16 } } as Command,
+      // A native spot elevation with its value stated: a drawn detail has no model height to read.
+      { type: "add_drawing_item", itemId: "it-s543-spot" + suffix, ownerId: v, shape: "dimension", points: [pt(-12, 30), pt(-30, 36)], dim: { kind: "spot_elevation", offsetMm: 0, textOverride: "T.O. PEDESTAL EL. 102'-6\"" } } as Command,
       note("it-s543-note-pedestal", pt(78, 30), "CAST-IN-PLACE CONCRETE PEDESTAL", pt(12, 21)),
       note("it-s543-note-bars", pt(78, -6), "BOTTOM BARS, SEE SCHEDULE", pt(27, -15)),
       note("it-s543-note-grade", pt(78, 12), "FINISHED GRADE", pt(48, 0)),

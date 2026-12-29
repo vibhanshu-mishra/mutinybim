@@ -31,6 +31,30 @@ import type { Pen, Primitive } from "./sheet";
 /** Peers that store `ViewProps.graphicsProfile` and a graphic style's `lineRole`. */
 export const DRAFTING_GRAPHICS_PROFILE_FEATURE = "drafting:graphics_profile";
 
+/** The shapes of dimension and leader ends on paper, mm. */
+export interface GraphicsSymbols {
+  /** A 45 degree dimension tick, end to end. */
+  readonly tickLengthMm: number;
+  /** A filled arrowhead: how long, and how wide at its back. */
+  readonly arrowLengthMm: number;
+  readonly arrowWidthMm: number;
+  /** How far an extension line starts clear of its point, and runs past the dimension line. */
+  readonly extensionGapMm: number;
+  readonly extensionOverrunMm: number;
+  /** A length under one foot prints in inches, unless the dimension names its units. */
+  readonly inchesUnderOneFoot: boolean;
+}
+
+/** How the title of a placed view prints, paper mm. A project text style for view titles wins over it. */
+export interface GraphicsViewTitle {
+  readonly capMm: number;
+  readonly scaleCapMm: number;
+  readonly bold: boolean;
+  readonly ruleMm: number;
+  /** The circle that carries the view's number. */
+  readonly circleDiameterMm: number;
+}
+
 export interface GraphicsProfile {
   /** `<add-on>.<name>`, carrying its major version: a change that moves existing drawings is a new id. */
   readonly id: string;
@@ -45,6 +69,10 @@ export interface GraphicsProfile {
   /** Dimension ticks: the annotation strokes a painter draws heavier than thin. */
   readonly tickMm: number;
   readonly patternMm: number;
+  /** Absent: dimension and leader ends draw as they do without a profile. */
+  readonly symbols?: GraphicsSymbols;
+  /** Absent: view titles draw as they do without a profile, and the scale keeps its "SCALE:" wording. */
+  readonly viewTitle?: GraphicsViewTitle;
 }
 
 export const GRAPHICS_PROFILE_POINT = defineExtensionPoint<GraphicsProfile>({
@@ -63,6 +91,10 @@ export function graphicsProfileRowProblems(rows: readonly GraphicsProfile[]): st
     for (const pen of ["thin", "medium", "wide", "heavy"] as const) if (!width(row.penMm[pen])) out.push(`graphics profile ${row.id}: penMm.${pen} must be a width in mm`);
     for (const [role, mm] of Object.entries(row.roleMm)) if (!width(mm)) out.push(`graphics profile ${row.id}: roleMm.${role} must be a width in mm`);
     for (const key of ["annotationMm", "tickMm", "patternMm"] as const) if (!width(row[key])) out.push(`graphics profile ${row.id}: ${key} must be a width in mm`);
+    const size = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 30;
+    for (const [group, values] of [["symbols", row.symbols], ["viewTitle", row.viewTitle]] as const) {
+      for (const [key, value] of Object.entries(values ?? {})) if (typeof value !== "boolean" && !size(value)) out.push(`graphics profile ${row.id}: ${group}.${key} must be a size in mm`);
+    }
   }
   return out;
 }

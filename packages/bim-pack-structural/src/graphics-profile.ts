@@ -36,6 +36,9 @@ export const STRUCTURAL_GRAPHICS_PROFILE: GraphicsProfile = {
   annotationMm: ANNOTATION_MM,
   tickMm: OUTLINE_MM,
   patternMm: PATTERN_MM,
+  // Sizes follow the note cap height h (2.38 mm): tick h, arrowhead 1.33h by a third, extension gap and overrun 0.5h.
+  symbols: { tickLengthMm: 2.4, arrowLengthMm: 3.2, arrowWidthMm: 1.05, extensionGapMm: 1.2, extensionOverrunMm: 1.2, inchesUnderOneFoot: true },
+  viewTitle: { capMm: 3.2, scaleCapMm: 2, bold: false, ruleMm: 0.35, circleDiameterMm: 9.5 },
 };
 
 /**

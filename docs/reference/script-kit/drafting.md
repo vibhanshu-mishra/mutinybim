@@ -23,7 +23,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`drafting.elevationMarker`](#draftingelevationmarker): An elevation marker: a `glyph` (`triangle` or `target`) at a point, an optional reference line (`lineLength`) and a note: `label` then `EL.` and the elevation in the project's units.
 - [`drafting.groups`](#draftinggroups): Lists the detail groups in a view: each group's item count, shapes and extent.
 - [`drafting.graphicStyle`](#draftinggraphicstyle): Stores a reusable graphic style (an organization entry) and returns its id.
-- [`drafting.graphicsProfile`](#draftinggraphicsprofile): Sets or clears the graphics profile of a detail view, which fixes the paper line widths it prints: authored linework by its pen, notes, dimensions, leaders and callouts at annotation width, hatch at pattern width. `struct.usgs-1` (structural, provisional): thin 0.25, medium 0.35, wide and heavy 0.50, annotation 0.13, hatch 0.09 mm.
+- [`drafting.graphicsProfile`](#draftinggraphicsprofile): Sets or clears the graphics profile of a detail view, which fixes the paper line widths it prints: authored linework by its pen, notes, dimensions, leaders and callouts at annotation width, hatch at pattern width.
 - [`drafting.region`](#draftingregion): Draws a CAD hatched/filled or opaque white masking region (`points` or `rect` shorthand), supporting all CAD hatch patterns and `tone: "ink" | "halftone" | "screened"`.
 - [`drafting.structuralSymbol`](#draftingstructuralsymbol): Place a bare_deck, composite_deck or negative_moment annotation.
 - [`drafting.structuralSymbolLinks`](#draftingstructuralsymbollinks): Check each linked composite deck note against its slab's current top elevation.
@@ -36,7 +36,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`drafting.editNote`](#draftingeditnote): Changes or patches a text note (`edit_text_note`) on a view or sheet: either full `text`/`paragraphs`, OR targeted `replace: [{ old, new, all? }]`, `append`, `insertAt`, `removeParagraphs` (preserving bold/italic/size/list formatting without resending the whole note).
 - [`drafting.calloutStack`](#draftingcalloutstack): Places a vertically aligned left or right margin column of callout notes auto-spaced by wrapped line height with horizontal-shoulder leaders to each target.
 - [`drafting.detailTitle`](#draftingdetailtitle): Draws an NCS-standard detail subtitle heading (bold title + heavy underline rule + optional scale/subtitle) inside a drafting view.
-- [`drafting.dimension`](#draftingdimension): Draws a CAD dimension in a view (two-point `from`/`to`, or `points`) with typed paper offset, prefix, suffix, text override, and style.
+- [`drafting.dimension`](#draftingdimension): Draws a CAD dimension in a view (two-point `from`/`to`, or `points`) with typed paper offset, prefix, suffix, text override, and style. `kind: "spot_elevation"` draws a native spot elevation: `from` is the point, `to` where the text sits, and the value is `textOverride` (or read through `refs`).
 - [`drafting.modify`](#draftingmodify): Runs any CAD Modify operation (move, copy, rotate, scale, mirror, arrays, align, offset, trim/extend, split, fillet, chamfer, pin, match_type, delete) on drafted items.
 - [`drafting.group`](#draftinggroup): Assigns drafted items to a named detail group so they select, move, and copy together.
 - [`drafting.catalog`](#draftingcatalog): Lists all available 2D detail components (kernel + active discipline packs, with each parametric component's options), hatch patterns, region tones, line styles, line patterns, line weights, and leader arrows.
@@ -436,7 +436,7 @@ export default defineScript({
 
 ## drafting.elevationMarker
 
-An elevation marker: a `glyph` (`triangle` or `target`) at a point, an optional reference line (`lineLength`) and a note: `label` then `EL.` and the elevation in the project's units. The elevation is the stated `elevation` or a model `level` (id or name): one, never both, never neither; it is never read from where the marker sits. The wording (`label`) and sizes on the sheet (`size`, `textHeight`) are yours. The marker, its line and its note share one detail group.
+An elevation marker: a `glyph` (`triangle` or `target`) at a point, an optional reference line (`lineLength`) and a note: `label` then `EL.` and the elevation in the project's units. The elevation is the stated `elevation` or a model `level` (id or name): one, never both, never neither; it is never read from where the marker sits. The wording (`label`) and sizes on the sheet (`size`, `textHeight`) are yours. The marker, its line and its note share one detail group. On a view with a graphics profile the `label` sits over the level line and the value under it, and the marker draws at annotation width.
 
 ```ts
 elevationMarker(ctx: ScriptContext, spec: DraftElevationMarkerSpec): DraftPlaced
@@ -566,7 +566,7 @@ export default defineScript({
 
 ## drafting.graphicsProfile
 
-Sets or clears the graphics profile of a detail view, which fixes the paper line widths it prints: authored linework by its pen, notes, dimensions, leaders and callouts at annotation width, hatch at pattern width. `struct.usgs-1` (structural, provisional): thin 0.25, medium 0.35, wide and heavy 0.50, annotation 0.13, hatch 0.09 mm. Say what an item is with a built-in style, not a weight: `style: "struct.reinforcement"`, `struct.cut-outline`, `struct.primary-member`, `struct.secondary`, `struct.finished-grade`, `struct.annotation`, `struct.material`. A `drafting.graphicStyle` with a `lineRole` of your own does the same. The item then takes that role's width; an item's own `weight` wins. Widths only: geometry, wording, symbol sizes and text stay as they are. A new detail view with `discipline: "structure"` takes `struct.usgs-1` by default; pass `graphicsProfile: null` to `drafting.view` to decline it. Existing views keep what they have, and a view without a profile draws as before. Detail views only for now.
+Sets or clears the graphics profile of a detail view, which fixes the paper line widths it prints: authored linework by its pen, notes, dimensions, leaders and callouts at annotation width, hatch at pattern width. The profile also sizes dimension ticks, extension lines and filled leader arrowheads, prints lengths under a foot in inches, and gives the placed view a numbered title. `struct.usgs-1` (structural, provisional): thin 0.25, medium 0.35, wide and heavy 0.50, annotation 0.13, hatch 0.09 mm. Say what an item is with a built-in style, not a weight: `style: "struct.reinforcement"`, `struct.cut-outline`, `struct.primary-member`, `struct.secondary`, `struct.finished-grade`, `struct.annotation`, `struct.material`. A `drafting.graphicStyle` with a `lineRole` of your own does the same. The item then takes that role's width; an item's own `weight` wins. Widths only: geometry, wording, symbol sizes and text stay as they are. A new detail view with `discipline: "structure"` takes `struct.usgs-1` by default; pass `graphicsProfile: null` to `drafting.view` to decline it. Existing views keep what they have, and a view without a profile draws as before. Detail views only for now.
 
 ```ts
 graphicsProfile(ctx: ScriptContext, spec: { view: string; profile: string | null }): void
@@ -975,7 +975,7 @@ export default defineScript({
 
 ## drafting.detailTitle
 
-Draws an NCS-standard detail subtitle heading (bold title + heavy underline rule + optional scale/subtitle) inside a drafting view.
+Draws an NCS-standard detail subtitle heading (bold title + heavy underline rule + optional scale/subtitle) inside a drafting view. On a view with a graphics profile the title is regular weight and its rule is fitted to the words.
 
 ```ts
 detailTitle(ctx: ScriptContext, spec: { view: string; at: PlanPoint; title: string; subtitle?: string; width?: Measure; ruleLength?: Measure; textHeight?: Measure; underline?: boolean; id?: string }): { readonly titleId: string; readonly ruleId?: string; readonly subtitleId?: string }
@@ -1002,10 +1002,10 @@ export default defineScript({
 
 ## drafting.dimension
 
-Draws a CAD dimension in a view (two-point `from`/`to`, or `points`) with typed paper offset, prefix, suffix, text override, and style. Three or more `points` (at most 50) draw one continuous chain, a dimension between each neighbouring pair; `chain: "baseline"` measures each from the first instead. `refs` (one per point) make the points follow elements, e.g. each grid line's end. It prints in the model's own units; `style: { units: "mm", roundTo: 0.1, fixedUnits: true }` keeps it in millimeters on a model in feet and inches, still measured. `kind: "angular"` with `points: [vertex, onFirstArm, onSecondArm]` prints the angle between the two arms (at most 180°), its arc `offset` from the vertex on paper; it takes no chain or direction (example run-end-measure).
+Draws a CAD dimension in a view (two-point `from`/`to`, or `points`) with typed paper offset, prefix, suffix, text override, and style. `kind: "spot_elevation"` draws a native spot elevation: `from` is the point, `to` where the text sits, and the value is `textOverride` (or read through `refs`). Three or more `points` (at most 50) draw one continuous chain, a dimension between each neighbouring pair; `chain: "baseline"` measures each from the first instead. `refs` (one per point) make the points follow elements, e.g. each grid line's end. It prints in the model's own units; `style: { units: "mm", roundTo: 0.1, fixedUnits: true }` keeps it in millimeters on a model in feet and inches, still measured. `kind: "angular"` with `points: [vertex, onFirstArm, onSecondArm]` prints the angle between the two arms (at most 180°), its arc `offset` from the vertex on paper; it takes no chain or direction (example run-end-measure).
 
 ```ts
-dimension(ctx: ScriptContext, spec: { view: string; from?: PlanPoint; to?: PlanPoint; points?: readonly PlanPoint[]; chain?: "continuous" | "baseline"; offset?: Measure; kind?: "linear" | "aligned" | "angular"; direction?: "horizontal" | "vertical"; prefix?: string; suffix?: string; textOverride?: string; refs?: unknown; style?: unknown; textMove?: DimensionTextMove | readonly (DimensionTextMove | null)[]; mask?: boolean; id?: string }): string
+dimension(ctx: ScriptContext, spec: { view: string; from?: PlanPoint; to?: PlanPoint; points?: readonly PlanPoint[]; chain?: "continuous" | "baseline"; offset?: Measure; kind?: "linear" | "aligned" | "angular" | "spot_elevation"; direction?: "horizontal" | "vertical"; prefix?: string; suffix?: string; textOverride?: string; refs?: unknown; style?: unknown; textMove?: DimensionTextMove | readonly (DimensionTextMove | null)[]; mask?: boolean; id?: string }): string
 ```
 
 Topics: dimension, detail dimension, chain dimension, clearance dimension, linear dimension, continuous dimension, baseline dimension, dimension string, multi-point dimension, angular dimension, angle dimension, plan angle

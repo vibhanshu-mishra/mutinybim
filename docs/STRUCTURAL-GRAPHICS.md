@@ -54,7 +54,7 @@ How structural drawings should look in MutinyBIM: line widths, lettering, titles
 | Notes and dimensions: cap height h, capitals, one sans family | Mandatory | Published, measured | As authored |
 | Liberation Sans | Default | Specimen | Yes (the note face) |
 | Roboto Condensed where width is short | Alternative | Specimen | Not yet |
-| Line pitch 1.5h, at least h between notes | Default | Published, measured | Not yet |
+| Line pitch 1.5h, at least h between notes | Default | Published, measured | Notes set at 1.67h |
 | Plan tags and marks at h where they fit | Preference | Open: larger tags collide today | Not yet |
 | All lettering embedded in the PDF | Mandatory | Published | Not checked here |
 
@@ -64,12 +64,14 @@ How structural drawings should look in MutinyBIM: line widths, lettering, titles
 
 | Rule | Kind | In the product |
 | --- | --- | --- |
-| Every detail states a scale or "NTS" | Mandatory | Views on sheets state their scale |
-| Regular weight, cap 3.2 (up to 3.6) | Default | Not yet |
-| Rule 0.35 (0.25 allowed), fitted to the title | Default | Not yet |
-| Number in a circle of diameter 4h | Default | Not yet |
-| Scale at cap 2.0, without the word SCALE | Default | Not yet |
-| Bold title | Alternative | Today's default |
+| Every detail states a scale or "NTS" | Mandatory | Yes, on views placed on sheets |
+| Regular weight, cap 3.2 (up to 3.6) | Default | Yes, on profiled views |
+| Rule 0.35 (0.25 allowed), fitted to the title | Default | Yes, on profiled views |
+| Number in a circle of diameter 4h | Default | Yes, on profiled views |
+| Scale at cap 2.0, without the word SCALE | Default | Yes, on profiled views |
+| Bold title | Alternative | The default without a profile |
+
+A project's own text style for view titles wins over these.
 
 A rule and a numbered bubble give the hierarchy, so the lettering does not need to be bold. Judgment, informed by the published and measured title forms.
 
@@ -77,10 +79,10 @@ A rule and a numbered bubble give the hierarchy, so the lettering does not need 
 
 | Rule | Kind | In the product |
 | --- | --- | --- |
-| Level, target and value are never altered to fit | Mandatory | Yes: styling changes widths only |
-| Quartered circle, diameter 2h, on the level line | Default (open triangle allowed) | Not yet as a default |
-| Description over the line, value under it, cap h | Default | Not yet |
-| Line 0.13; gap from the object 0.5h; extends until the words clear geometry | Default | Width only, with the annotation role |
+| Level, target and value are never altered to fit | Mandatory | Yes: styling changes widths and end shapes, never a value |
+| Quartered circle, diameter 2h, on the level line | Default (open triangle allowed) | Shape and size are the author's |
+| Description over the line, value under it, cap h | Default | Yes, by `drafting.elevationMarker` on a profiled view |
+| Line 0.13; gap from the object 0.5h; extends until the words clear geometry | Default | Width, and the line runs under the words. The gap is authored |
 | Symbol on the side away from the object, mirrored as needed | Preference | Authored |
 
 The quartered datum rests on the weakest sample (three sheets).
@@ -106,10 +108,10 @@ A localised earth band reads as ground without filling the sheet with pattern; a
 
 | Rule | Kind | Basis | In the product |
 | --- | --- | --- | --- |
-| Filled arrowhead 1.33h long, width one third of length | Default | Published, measured | Not yet |
-| 45-degree tick of length h | Default | Published | Not yet |
-| Extension line gap and overrun 0.5h | Default | Published | Not yet |
-| Inches only under one foot (keeping 0' allowed) | Default | Judgment | Not yet |
+| Filled arrowhead 1.33h long, width one third of length | Default | Published, measured | Yes, on note leaders and dimension arrows |
+| 45-degree tick of length h | Default | Published | Yes |
+| Extension line gap and overrun 0.5h | Default | Published | Yes |
+| Inches only under one foot (keeping 0' allowed) | Default | Judgment | Yes, unless the dimension names its units |
 | One zig-zag break running 1.25h past the object; object lines stop at it | Default | Published, measured | Not yet |
 
 ## 7. Note layout
