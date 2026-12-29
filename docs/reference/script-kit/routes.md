@@ -50,6 +50,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`routes.removeBranch`](#routesremovebranch): Cleanly removes a routed branch — its segments, elbows/transitions/caps, and its hosted trunk takeoff (`tap`, `tee`, or `wye`) — while leaving the trunk intact and freeing connected part connectors.
 - [`routes.deleteRun`](#routesdeleterun): Cleanly removes an entire routed run by id `prefix`, `handle`, connected `segment`, or explicit `ids`, deleting every segment, elbow, transition, cap, and hosted takeoff together without leaving orphaned fittings. `prefix` is a run's id, the part before -s1 and -f1: for cd-1a-dis-s1 and cd-1a-dis-f1 pass `{ prefix: "cd-1a-dis" }` (a trailing hyphen is fine); when nothing matches, the refusal names the runs whose pieces start that way.
 - [`routes.drop`](#routesdrop): The route, then straight down (or up) at its last point to a height above another level; the kernel cuts the riser at each floor.
+- [`routes.changeSystem`](#routeschangesystem): Puts existing duct, pipe or conduit runs on another system that carries the same thing (`set_run_system`), in one undo step, so a branch drawn on its own system can join a trunk with `routes.connectInto`.
 - [`routes.connectInto`](#routesconnectinto): Join open ends to a run with its fittings and slope.
 - [`routes.legalAngles`](#routeslegalangles): Returns the legal plan headings and discrete elbow turn angles (`allowsAnyAngle`, `turnAnglesDeg`, `planStepsDeg`, `headingsDeg`, `maxTurnDeg`) for any pipe, duct, or conduit run.
 - [`routes.planLRoute`](#routesplanlroute): Computes a clean in-plane orthogonal route (1 straight leg, 2-leg L-bend, or 3-leg Z-jog) between two plan points, optionally honoring connector exit/entry directions.
@@ -2714,6 +2715,69 @@ export default defineScript({
   parameters: {},
   run(ctx) {
     routes.drop(ctx, { level: "L2", toLevel: "L1", heightAbove: units.ft(1), domain: "pipe", size: routes.pipe(units.in(2), "copper"), system: { id: "dcw-1", kind: "domestic_cold_water" }, height: units.ft(9), points: [{ x: units.ft(0), y: units.ft(0) }, { x: units.ft(5), y: units.ft(0) }] });
+  },
+});
+```
+
+</details>
+
+## routes.changeSystem
+
+Puts existing duct, pipe or conduit runs on another system that carries the same thing (`set_run_system`), in one undo step, so a branch drawn on its own system can join a trunk with `routes.connectInto`. Ids, position, sizes, slope, fittings and joints stay. Joined pieces share one system: `connected: true` takes the whole joined run (through inline valves, not through equipment); without it, naming part of a joined run is refused and says what else is joined. Also refused, with nothing changed: a system that carries something else (cold water to hot, sanitary to vent) and a drain flatter than the new system's least slope. Sizes aren't recalculated: size the trunk again after joining. The old system stays in the model, even when nothing is left on it.
+
+```ts
+changeSystem(ctx: ScriptContext, spec: { ids?: readonly string[]; prefixes?: readonly string[]; system: string; connected?: boolean }): { systemId: string; elementIds: readonly string[] }
+```
+
+Topics: change system, reassign system, transfer run, move run to another system, merge systems, join branch to trunk, different system, set_run_system, pipe system, duct system, connectInto
+
+Search phrases: put a pipe on another system, join pipes on different systems, reassign a branch to the trunk's system
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Join a branch to a trunk when each was drawn on its own system.
+ *
+ * Runs that meet have to share a system. `routes.changeSystem` puts a whole
+ * joined branch on the trunk's system, in place, and `routes.connectInto`
+ * then joins it. Shown for a cold water branch and for a sanitary drain. A
+ * system that carries something else is refused, and nothing changes.
+ *
+ * Run it: `npm run example -- join-another-system`.
+ */
+import { building, defineScript, routes, units } from "@permitzip/bim-script";
+
+const { ft, in: inch } = units;
+// Outside the building in the Showcase demo, on their own synthetic systems.
+const at = (x: number, y: number) => ({ x: ft(1900 + x), y: ft(1400 + y) });
+
+export default defineScript({
+  kind: "route",
+  reads: { levels: true, kinds: ["run_segment", "run_fitting", "mep_system"] },
+  parameters: {},
+  notes: { publicNote: "Put two synthetic branches on their trunks' systems and join them." },
+  run(ctx) {
+    const level = building.level(ctx, { name: "Level 1", elevation: ft(0) });
+    const cases = [
+      { id: "join-water", kind: "domestic_cold_water" as const, label: "Cold water", main: routes.pipe(inch(2), "copper"), branch: routes.pipe(inch(1), "copper"), y: 0, high: ft(9), slope: undefined },
+      { id: "join-drain", kind: "sanitary" as const, label: "Sanitary", main: routes.pipe(inch(4), "pvc"), branch: routes.pipe(inch(3), "pvc"), y: 30, high: ft(-2), slope: { rise: inch(0.25), per: ft(1) } },
+    ];
+    for (const c of cases) {
+      const trunkSystem = { id: `${c.id}-trunk-system`, kind: c.kind, name: `${c.label} trunk (join demo)` };
+      const ownSystem = { id: `${c.id}-own-system`, kind: c.kind, name: `${c.label} branch (join demo)` };
+      const slope = c.slope ? { slope: c.slope } : {};
+      const trunk = routes.along(ctx, { id: `${c.id}-main`, level, domain: "pipe", size: c.main, system: trunkSystem, height: c.high, ...slope, points: [at(0, c.y), at(24, c.y)] });
+      const height = c.slope ? ft(-0.25) : c.high;
+      const branch = routes.along(ctx, { id: `${c.id}-branch`, level, domain: "pipe", size: c.branch, system: ownSystem, height, ...slope, points: [at(20, c.y + 14), at(12, c.y + 14), at(12, c.y + 6)] });
+
+      const moved = routes.changeSystem(ctx, { ids: [branch.segment(1)], system: trunkSystem.id, connected: true });
+      routes.connectInto(ctx, { id: `${c.id}-tie`, from: [{ elementId: branch.segment(2), port: "end" }], into: trunk.segment(1) });
+      const taps = routes.hostedOn(ctx, trunk.segment(1)).map((f) => f.label);
+      ctx.report(c.label, { movedPieces: moved.elementIds.length, trunkFittings: taps });
+    }
+    ctx.label("Join a water branch and a drain to their trunks");
   },
 });
 ```

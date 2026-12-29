@@ -28,6 +28,7 @@ import {
   routeFittingSlotsFor,
   segmentWidthAxis,
   collectHeightChange,
+  collectJoinedRun,
   anchorPointsFieldPath,
   ANCHOR_POINTS_HINTS_KEY,
   type AnchorPointSet,
@@ -599,6 +600,19 @@ const CHANGE_HEIGHT_OPTIONS = knownOptionKeys<ChangeHeightSpec>({ ids: true, pre
 const HEIGHT_KINDS: ReadonlySet<string> = new Set(["run_segment", "run_fitting", "part"]);
 /** `move_elements` takes at most this many ids in one edit. */
 const MAX_HEIGHT_CHANGE_IDS = 500;
+
+export interface ChangeRunSystemSpec {
+  /** The runs: segment and fitting ids. */
+  readonly ids?: readonly string[];
+  /** Also every run segment and run fitting the script reads or made whose id starts with one of these (`"br-a-"`). */
+  readonly prefixes?: readonly string[];
+  /** The id of the system they go to. It must already be in the model and carry the same thing. */
+  readonly system: string;
+  /** Also take everything joined to them on the system they are on now. Absent: refused when something joined isn't named. */
+  readonly connected?: boolean;
+}
+
+const CHANGE_RUN_SYSTEM_OPTIONS = knownOptionKeys<ChangeRunSystemSpec>({ ids: true, prefixes: true, system: true, connected: true });
 
 function riserSeed(ctx: ScriptContext, ref: RiserRef, helper: string): RiserCollection {
   const collected = onWorking(ctx, helper, (m) => {
@@ -1282,6 +1296,29 @@ export const routes = {
     }
     ctx.edit({ type: "delete_elements", ids: [...collected.elementIds], policy: spec.policy ?? "disconnect", ...(spec.openEnds ? { openEnds: spec.openEnds } : {}) });
     return { ...collected, removedIds: collected.elementIds };
+  },
+
+  /**
+   * Puts existing runs on another system that carries the same thing (`set_run_system`), so a branch drawn on its
+   * own system can then join a trunk with `routes.connectInto`. Ids, place, sizes, slope, fittings and joints stay.
+   * Joined pieces share one system: `connected: true` takes the whole joined run, and without it naming part of one
+   * is refused. Refused too, with nothing changed: a system that carries something else, and a drain flatter than
+   * the new system's least slope. Returns every piece on the new system. One edit, one undo step.
+   * Reads: `run_segment`, `run_fitting`, `mep_system`.
+   */
+  changeSystem(ctx: ScriptContext, spec: ChangeRunSystemSpec): { readonly systemId: string; readonly elementIds: readonly string[] } {
+    assertKnownOptions(spec, CHANGE_RUN_SYSTEM_OPTIONS, "routes.changeSystem");
+    const prefixes = (spec.prefixes ?? []).filter((p) => p.length > 0);
+    const picked = prefixes.length === 0 ? [] : onWorking(ctx, "routes.changeSystem", (m) =>
+      Object.values(m.elements).filter((el) => (el.kind === "run_segment" || el.kind === "run_fitting") && prefixes.some((p) => el.id.startsWith(p))).map((el) => el.id as string),
+    );
+    const ids = [...new Set([...(spec.ids ?? []), ...picked])];
+    if (ids.length === 0) throw new ScriptRunError(prefixes.length > 0
+      ? `routes.changeSystem found no runs starting with ${prefixes.map((p) => `"${p}"`).join(", ")}. Read them (reads.kinds: ["run_segment", "run_fitting"]) or give ids.`
+      : "routes.changeSystem needs ids or prefixes: the runs to put on another system.");
+    const elementIds = onWorking(ctx, "routes.changeSystem", (m) => collectJoinedRun(m.elements, ids));
+    ctx.edit({ type: "set_run_system", ids, systemId: spec.system, ...(spec.connected !== undefined ? { connected: spec.connected } : {}) });
+    return { systemId: spec.system, elementIds };
   },
 
   /**

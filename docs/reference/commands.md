@@ -234,6 +234,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 | [`set_routing_zone_rules`](#set_routing_zone_rules) | kernel |
 | [`set_run_insulation`](#set_run_insulation) | add-on |
 | [`set_run_support`](#set_run_support) | kernel |
+| [`set_run_system`](#set_run_system) | kernel |
 | [`set_sheet_properties`](#set_sheet_properties) | kernel |
 | [`set_site_crs`](#set_site_crs) | kernel |
 | [`set_site_location`](#set_site_location) | kernel |
@@ -2076,6 +2077,12 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 
 - partId: string
 - segmentId: string | null
+
+## set_run_system
+
+- ids: string[]
+- systemId: string
+- connected?: boolean
 
 ## set_sheet_properties
 

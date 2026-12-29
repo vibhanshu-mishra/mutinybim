@@ -20,6 +20,7 @@ import { connectorDomainOf } from "./rules";
 import { planDistanceToRun, runsNear } from "./run-index";
 import { gripRoutesDomain } from "./commands";
 import { RUN_DOMAINS, type MepSystem, type RunFitting, type RunPoint, type RunSegment, type RunSize } from "./types";
+import { systemRules } from "./rules";
 import { serviceBranchesFrom } from "./service-branch";
 import { partLabelOf, runLabel } from "./validate";
 import { ELEMENT_ID_MAX_LENGTH } from "../ids";
@@ -234,7 +235,10 @@ function runRefusal(elements: Elements, end: SourceEnd, seg: RunSegment, named =
   if (connectorDomainOf(seg.domain) !== end.carries) return `${name} carries ${seg.domain}; ${end.label} takes ${end.carries}`;
   const system = elements[seg.systemId];
   if (system?.kind !== "mep_system") return `${name} has no system`;
-  if ((end.systemId ? system.id !== end.systemId : system.systemKind !== end.systemKind) && !(named && joinsAcross(elements, end, system))) return `${name} is on ${system.name}, a different system from ${end.label}`;
+  if ((end.systemId ? system.id !== end.systemId : system.systemKind !== end.systemKind) && !(named && joinsAcross(elements, end, system))) {
+    const same = end.systemId !== null && end.systemKind === system.systemKind ? `. Both carry ${systemRules(system.systemKind).label.toLowerCase()}: put the run on ${system.name} first (set_run_system), then join it` : "";
+    return `${name} is on ${system.name}, a different system from ${end.label}${same}`;
+  }
   // A named riser can pass the end on a different floor. route_run checks the actual
   // takeoff station and clearances on that piece, including any fall along the branch.
   if (seg.levelId !== end.levelId && !(named && isPlumbRiserSegment(seg))) return `${name} is on another level. Pick a run on ${end.label}'s level or a vertical riser that reaches it`;
