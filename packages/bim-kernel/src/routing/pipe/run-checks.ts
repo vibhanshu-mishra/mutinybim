@@ -31,6 +31,11 @@ export interface PipeRunCheckDef {
   fitting?(elements: Elements, fitting: RunFitting): readonly RunIssue[];
   /** The least fall (in/ft) the adopted rule asks of this size in this gravity system; null: no rule. It can only steepen the built-in minimum, and a system with its own `slopes` keeps those. */
   minSlope?(read: PipeSlopeRead, system: SlopedSystem, nominalIn: number): number | null;
+  /**
+   * The least fall (in/ft) a rule written for this one service sets, in place of the built-in minimum; null: no such
+   * rule, and the built-in one stands. It can be flatter. A `minSlope` answer and a system's own `slopes` still apply.
+   */
+  serviceMinSlope?(system: SlopedSystem): number | null;
 }
 
 /** Resolve individual records so an edit can track the versions used by a slope rule. */
@@ -46,13 +51,16 @@ export const PIPE_RUN_CHECK_POINT = defineExtensionPoint<PipeRunCheckDef>({ id: 
 
 /**
  * The least fall (in/ft) of level gravity pipe: the system's own slope bands when it has them, else the
- * steeper of the built-in band and what the packs' adopted rules ask. Drawing, checks, sizing and the
+ * steeper of the built-in band (or the service's own rule in its place) and what the packs' adopted rules ask. Drawing, checks, sizing and the
  * editor all read this one answer.
  */
 export function pipeSlopeRule(read: PipeSlopeRead, system: SlopedSystem, nominalIn: number): { least: number; usual: number } {
-  const base = minSlopeFor(nominalIn, system.design?.pipe);
-  if (system.design?.pipe?.slopes) return { least: base, usual: base };
-  const least = activePackSet().items(PIPE_RUN_CHECK_POINT).reduce((slope, c) => Math.max(slope, c.minSlope?.(read, system, nominalIn) ?? 0), base);
+  const builtIn = minSlopeFor(nominalIn, system.design?.pipe);
+  if (system.design?.pipe?.slopes) return { least: builtIn, usual: builtIn };
+  const checks = activePackSet().items(PIPE_RUN_CHECK_POINT);
+  const own = checks.flatMap((c) => c.serviceMinSlope?.(system) ?? []);
+  const base = own.length > 0 ? Math.max(...own) : builtIn;
+  const least = checks.reduce((slope, c) => Math.max(slope, c.minSlope?.(read, system, nominalIn) ?? 0), base);
   return { least, usual: Math.max(least, nominalIn <= 3 + 1e-6 ? 0.25 : 0.125) };
 }
 

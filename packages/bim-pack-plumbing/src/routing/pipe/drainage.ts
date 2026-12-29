@@ -150,6 +150,13 @@ export function drainageFittingIssue(elements: Elements, f: RunFitting): string 
 /** IPC 704.1 (2018, 2021 and 2024 editions): drainage pipe upstream of a grease interceptor falls at least 1/4 in. per ft, whatever its size. */
 const GREASE_MIN_SLOPE_IN_PER_FT = 0.25;
 
+/**
+ * IPC 314.2.1 and IMC 307.2.1 (2021 editions): condensate piping from cooling coils and evaporators falls at least
+ * 1/8 unit in 12 (1 percent) towards its discharge, whatever its size. Table 704.1's 1/4 in. per ft for small
+ * drains is for sanitary drainage.
+ */
+export const CONDENSATE_MIN_SLOPE_IN_PER_FT = 0.125;
+
 /** A settings record's slope bands, smallest size first; worked out once per record, as every drain asks. */
 const BANDS = new WeakMap<object, readonly DrainMinSlopeBand[]>();
 function minSlopeBands(entry: ReturnType<typeof projectPlumbingSettings>): readonly DrainMinSlopeBand[] {
@@ -165,7 +172,10 @@ function minSlopeBands(entry: ReturnType<typeof projectPlumbingSettings>): reado
  */
 export function drainMinSlope(read: PipeSlopeRead, system: SlopedSystem, nominalIn: number): number | null {
   if (serviceOf(system.systemKind) !== "drainage") return null;
-  const byCode = minSlopeBands(projectPlumbingSettings(read)).find((b) => nominalIn <= b.maxNominalIn + 1e-6)?.inPerFt ?? null;
+  const settings = projectPlumbingSettings(read);
+  // Condensate has a rule of its own (`CONDENSATE_MIN_SLOPE_IN_PER_FT`), so the sanitary defaults aren't asked of it. Slopes the project typed are.
+  if (system.systemKind === "condensate" && !settings?.codeRules?.drainage?.minSlopes) return null;
+  const byCode = minSlopeBands(settings).find((b) => nominalIn <= b.maxNominalIn + 1e-6)?.inPerFt ?? null;
   return system.systemKind === "grease_waste" ? Math.max(byCode ?? 0, GREASE_MIN_SLOPE_IN_PER_FT) : byCode;
 }
 
@@ -191,6 +201,7 @@ export function slopeIssue(elements: Elements, seg: RunSegment): string | null {
 export const DRAINAGE_RUN_CHECK: PipeRunCheckDef = {
   id: "drainage",
   minSlope: drainMinSlope,
+  serviceMinSlope: (system) => (system.systemKind === "condensate" ? CONDENSATE_MIN_SLOPE_IN_PER_FT : null),
   segment(elements, seg) {
     const slope = slopeIssue(elements, seg);
     return slope ? [{ code: "invalid_value", message: slope, elementIds: [seg.id] }] : [];

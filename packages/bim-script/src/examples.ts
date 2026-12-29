@@ -1663,6 +1663,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["plumbing", "drain slope", "minimum slope", "704.1", "3 inch drain", "sanitary"],
   },
   {
+    name: "condensate-least-slope",
+    title: "Condensate drain at its least slope",
+    builds: "A 1 in. condensate drain at 1/8 in. per ft, the least IPC 314.2.1 and IMC 307.2.1 allow, beside one drawn at the usual 1/4, with the fall of each.",
+    topics: ["condensate", "condensate slope", "drain slope", "minimum slope", "1/8 in. per ft", "1 percent", "307.2.1", "314.2.1", "M-412"],
+  },
+  {
     name: "signed-drain-fall",
     title: "Signed drain fall",
     builds: "One drain with explicit upstream and downstream ends. Compare its fall with a design target and the target with a separate synthetic minimum.",
