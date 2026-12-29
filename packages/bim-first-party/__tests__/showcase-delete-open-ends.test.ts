@@ -7,8 +7,10 @@
  * its extension stays. The note on P-116 says the same.
  */
 import { createShowcaseDemoModel } from "@permitzip/bim-first-party/seed";
-import { asElementId, executeCommand, openEndsOf, validateModel, type RunFitting, type RunSegment } from "@permitzip/bim-kernel";
+import { asElementId, executeCommand, openEndsOf, sheetProof, validateModel, type RunFitting, type RunSegment } from "@permitzip/bim-kernel";
 import {
+  JOINED_PLAN,
+  JOINED_RUNS,
   OPEN_ENDS_CAPPED,
   OPEN_ENDS_LEFT,
   OPEN_ENDS_PLAN,
@@ -41,6 +43,18 @@ describe("Showcase P-116: the end a removal opens (idea 191)", () => {
     const r = executeCommand(m, { type: "delete_elements", ids: ext, policy: "disconnect", openEnds: "refuse" });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error.message).toMatch(new RegExp(`^Nothing deleted: this would leave 1 open end: .*\\(${OPEN_ENDS_REFUSED}-s1\\) at its end\\.`));
+  });
+
+  it("a water branch and a drain drawn on their own systems are joined to their trunks (#276)", () => {
+    for (const r of JOINED_RUNS) {
+      const trunk = m.elements[`${r.id}-main-s1`] as RunSegment;
+      const branch = m.elements[`${r.id}-branch-s1`] as RunSegment;
+      expect(branch.systemId).toBe(trunk.systemId);
+      expect(branch.links.end).toBeDefined();
+      expect(trunk.branches).toHaveLength(1);
+    }
+    expect(m.elements["vp-p116-joined-systems"]).toMatchObject({ kind: "viewport", sheetId: OPEN_ENDS_SHEET, viewId: JOINED_PLAN });
+    expect(sheetProof(m, OPEN_ENDS_SHEET, { projectName: "Showcase" }).findings).toEqual([]);
   });
 
   it("the model holds the three mains and P-116 shows their plan and note", () => {

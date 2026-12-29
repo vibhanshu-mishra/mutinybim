@@ -1593,6 +1593,14 @@ export default defineScript({
     topics: ["riser", "drop", "vertical", "stack", "pumped", "force main"],
   },
   {
+    name: "routes.changeSystem",
+    summary: "Puts existing duct, pipe or conduit runs on another system that carries the same thing (`set_run_system`), in one undo step, so a branch drawn on its own system can join a trunk with `routes.connectInto`. Ids, position, sizes, slope, fittings and joints stay. Joined pieces share one system: `connected: true` takes the whole joined run (through inline valves, not through equipment); without it, naming part of a joined run is refused and says what else is joined. Also refused, with nothing changed: a system that carries something else (cold water to hot, sanitary to vent) and a drain flatter than the new system's least slope. Sizes aren't recalculated: size the trunk again after joining. The old system stays in the model, even when nothing is left on it.",
+    signature: "changeSystem(ctx: ScriptContext, spec: { ids?: readonly string[]; prefixes?: readonly string[]; system: string; connected?: boolean }): { systemId: string; elementIds: readonly string[] }",
+    example: kitExampleSource("join-another-system"),
+    topics: ["change system", "reassign system", "transfer run", "move run to another system", "merge systems", "join branch to trunk", "different system", "set_run_system", "pipe system", "duct system", "connectInto"],
+    searchPhrases: ["put a pipe on another system", "join pipes on different systems", "reassign a branch to the trunk's system"],
+  },
+  {
     name: "routes.connectInto",
     summary: "Join open ends to a run with its fittings and slope. For a drawn path, give one end, a named run and up to 100 points. Heights are above the run's level. The last leg meets it squarely (duct-dogleg). Name a riser to cross levels (riser-datum-taps). Nearest stays on the source level. Automatic routing can tap a level trunk above or below. Pump discharges and pumped runs skip gravity slope automatically, or set pumped: true.",
     signature: "connectInto(ctx: ScriptContext, spec: { from: readonly { elementId: string; port: string }[]; into: string; id?: string; pumped?: boolean; points?: readonly { x: Measure; y: Measure; height?: Measure }[] }): string",

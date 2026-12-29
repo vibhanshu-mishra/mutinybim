@@ -63,6 +63,7 @@ import { attachRunFace, attachRunFaceCommandSchema } from "./run-face";
 import { joinParts, joinPartsCommandSchema } from "./join-parts";
 import { OPPOSITE_BRANCH_PORT, oppositeBranchAt, partAtBranchEnd } from "./hosted-double";
 import { withOppositeBranch } from "./hosted-double-commands";
+import { setRunSystem, setRunSystemSchema } from "./run-system";
 import { chooseFitting } from "./follow-core";
 import { activePackSet } from "../packs/scope";
 import { branchLabelOnFace, FITTING_FAMILY_POINT, packFittingFamilyRow, type FittingFamilyRow } from "../registry/fitting-family-point";
@@ -142,6 +143,7 @@ export const routingCommandSchemas = [
   }),
   z.object({ type: z.literal("connect_runs"), a: portRefSchema, b: portRefSchema }),
   z.object({ type: z.literal("disconnect_run"), elementId: idSchema, port: z.string().min(1).max(40) }),
+  setRunSystemSchema,
   joinPartsCommandSchema,
   attachRunFaceCommandSchema,
 ] as const;
@@ -1704,6 +1706,8 @@ export function executeRoutingCommand(model: ModelState, command: RoutingCommand
       return connectRuns(model, command);
     case "disconnect_run":
       return disconnectRun(model, command);
+    case "set_run_system":
+      return setRunSystem(model, command);
     case "attach_run_face":
       return attachRunFace(model, command);
     case "join_parts":
@@ -1712,7 +1716,7 @@ export function executeRoutingCommand(model: ModelState, command: RoutingCommand
 }
 
 export function isRoutingCommand(command: { type: string }): command is RoutingCommand {
-  return command.type === "route_run" || command.type === "connect_runs" || command.type === "disconnect_run" || command.type === "join_parts" || command.type === "attach_run_face";
+  return command.type === "route_run" || command.type === "set_run_system" || command.type === "connect_runs" || command.type === "disconnect_run" || command.type === "join_parts" || command.type === "attach_run_face";
 }
 
 /** The insulation a route gets: what it asks for (null: none), else its system's default. */
