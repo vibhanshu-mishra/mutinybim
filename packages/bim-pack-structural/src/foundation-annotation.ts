@@ -1,4 +1,4 @@
-import { memberSectionOutline, paperLengthText, sectionOutlineBox, type BimElement, type Column, type ModelState, type UnitSystem } from "@permitzip/bim-kernel";
+import { gridLocationOf, memberSectionOutline, paperLengthText, sectionOutlineBox, type BimElement, type Column, type ModelState, type UnitSystem } from "@permitzip/bim-kernel";
 import { frameSupportsOf, sectionNameOf, type FrameFooting } from "./frame";
 import { foundationCandidates, foundationPad } from "./load-path";
 
@@ -87,4 +87,31 @@ export function columnSizeText(elements: ModelState["elements"], el: BimElement,
 export function columnKeyLines(elements: ModelState["elements"], column: BimElement, units: UnitSystem = "imperial"): { readonly section: string; readonly plate: string } {
   const plate = column.kind === "column" && isSteelColumn(elements, column) ? textOf(own(column, "struct.base_plate")) : "";
   return { section: columnSizeText(elements, column, units), plate: [plate, textOf(own(column, "struct.grade_note")), textOf(own(column, "struct.base_note"))].filter(Boolean).join(" - ") };
+}
+
+/**
+ * A column's mark, for a tag that asks for one: the grid intersection it stands on, `C1A` at lines 1 and A. It is read
+ * from the grid each time, so it follows a moved column or a renamed line, and a mark typed on the column plays no
+ * part. Off an intersection (no crossing within the column's own body) it has none: the nearest one would name another
+ * column's place. Two labels that would run together keep a dash, `C1-12`.
+ */
+export function columnGridMark(elements: ModelState["elements"], el: BimElement): string {
+  if (el.kind !== "column") return "";
+  const crossing = gridLocationOf(elements, el);
+  if (!crossing || Math.hypot(crossing.point.x - el.position.x, crossing.point.y - el.position.y) > Math.hypot(el.size.x, el.size.y) / 2) return "";
+  const [a, b] = crossing.labels;
+  const runTogether = (/\d$/.test(a) && /^\d/.test(b)) || (/\p{L}$/u.test(a) && /^\p{L}/u.test(b));
+  return `C${a}${runTogether ? "-" : ""}${b}`;
+}
+
+const SIZE_FIELDS = ["size", "section", "struct.section"] as const;
+
+/**
+ * What a column tag's fields read when somebody set it to show the mark and the size: the grid mark, the size, and
+ * `base_plate` for the line under it. Null for a tag that doesn't name both: a column is labelled by its size alone.
+ */
+export function askedColumnTagFields(elements: ModelState["elements"], el: BimElement, units: UnitSystem, named: ReadonlySet<string>): Readonly<Record<string, string>> | null {
+  if (!named.has("mark") || !SIZE_FIELDS.some((f) => named.has(f))) return null;
+  const { section, plate } = columnKeyLines(elements, el, units);
+  return { mark: columnGridMark(elements, el), ...Object.fromEntries(SIZE_FIELDS.map((f) => [f, section])), base_plate: plate };
 }

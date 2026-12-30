@@ -1,5 +1,5 @@
 import { beamPlanKey, columnPlanKey, columnStartLevel, foundationPlanKey, slabPlanKey } from "./plan-keys";
-import { columnKeyLines } from "./foundation-annotation";
+import { askedColumnTagFields, columnKeyLines } from "./foundation-annotation";
 import { METAL_DECK_CLASS } from "./catalog";
 import { rectangularTube } from "./hss-designation";
 import { componentPlanOutline, columnSectionHolePlan, columnSectionPlan, memberSectionOutline, sectionOutlineBox, type BimElement, type ClassPlanGraphicsRow, type PlanGraphic, type PlanGraphicsContext, type Vec2 } from "@permitzip/bim-kernel";
@@ -55,11 +55,12 @@ function uprightDeg(rad: number): number {
   return deg;
 }
 
-/** How every column is labelled, whatever it is made of: by its size, on its plan key and in any tag, never by a mark. */
+/** How every column is labelled, whatever it is made of: by its size, on its plan key and in any tag. Only a tag set to show both adds the grid mark. */
 const COLUMN_LABEL = {
   planKey: columnPlanKey,
   // On a plan the base plate and comment go under the size; a tag elsewhere says the same.
   tagWords: (el, elements, units) => { const { section, plate } = columnKeyLines(elements, el, units); return [section, plate].filter(Boolean); },
+  askedTagFields: (el, elements, units, named) => askedColumnTagFields(elements, el, units, named),
   // A piece above a splice is named on the floor it starts at, however far above that floor and its plan's cut the splice is.
   onLevels: (el, elements) => { const start = columnStartLevel(elements, el); return start === null ? [] : [start]; },
 } satisfies Partial<ClassPlanGraphicsRow>;

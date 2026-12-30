@@ -1201,11 +1201,12 @@ const keyForTag = new WeakMap<object, WeakMap<object, Map<string, boolean>>>();
 /**
  * Whether a floor plan prints this tagged record's own key instead of the tag: its class is labelled one way only
  * (`tagWords`) and the plan states that label itself. So a mark tag placed on a column earlier, by hand or by a script,
- * gives way to the column's size key. The tag stays in the model, and prints where the plan states no key.
+ * gives way to the column's size key. The tag stays in the model, and prints where the plan states no key. A tag asked
+ * for more than that label (a column's mark and size) prints, and the key gives way to it.
  */
 export function keyReplacesTag(model: ModelState, rawView: Pick<ViewElement, "viewType" | "props"> & { readonly id?: string }, item: Pick<DrawingItem, "tag">): boolean {
   const el = item.tag ? model.elements[item.tag.elementId] : undefined;
-  if (!el || rawView.viewType !== "floor_plan" || fixedTagWords(model, el) === null) return false;
+  if (!el || rawView.viewType !== "floor_plan" || !item.tag || fixedTagWords(model, el, item.tag) === null) return false;
   const byView = keyForTag.get(model.elements) ?? new WeakMap<object, Map<string, boolean>>();
   keyForTag.set(model.elements, byView);
   const known = byView.get(rawView) ?? new Map<string, boolean>();

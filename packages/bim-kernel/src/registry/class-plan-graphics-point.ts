@@ -37,6 +37,11 @@ export interface ClassPlanGraphicsRow {
    * empty list: nothing to print yet. Absent: the tag's own template or style decides.
    */
   readonly tagWords?: (el: BimElement, elements: Readonly<Record<string, BimElement>>, unitSystem: UnitSystem) => readonly string[];
+  /**
+   * What the fields of one tag read when somebody asked that tag for more than `tagWords` (a column's mark as well as its
+   * size). `named` holds the fields its own style or field list names. Null: it didn't ask, so `tagWords` stands.
+   */
+  readonly askedTagFields?: (el: BimElement, elements: Readonly<Record<string, BimElement>>, unitSystem: UnitSystem, named: ReadonlySet<string>) => Readonly<Record<string, string>> | null;
   /** Linework added over the record's body in a section (a ground line, a measured depth), whether or not its body reaches the cut. Null adds none. */
   readonly sectionGraphics?: KindSectionGraphicsFace;
   /** Details within a cut body. Painted over the cut fill only where the solid meets the section plane. */
@@ -63,6 +68,7 @@ export function classPlanGraphicsRowProblems(rows: readonly ClassPlanGraphicsRow
     if (row.cutGraphics !== undefined && typeof row.cutGraphics !== "function") out.push(`class plan graphics ${row.classId}: cutGraphics must be a function`);
     if (row.planKey !== undefined && typeof row.planKey !== "function") out.push(`class plan graphics ${row.classId}: planKey must be a function`);
     if (row.tagWords !== undefined && typeof row.tagWords !== "function") out.push(`class plan graphics ${row.classId}: tagWords must be a function`);
+    if (row.askedTagFields !== undefined && typeof row.askedTagFields !== "function") out.push(`class plan graphics ${row.classId}: askedTagFields must be a function`);
     if (typeof row.planGraphics !== "function") out.push(`class plan graphics ${row.classId}: planGraphics must be a function`);
   }
   return out;
@@ -144,6 +150,11 @@ export function classPlanKeyOf(el: BimElement, ctx: PlanGraphicsContext, registr
 /** The words every tag on `el` prints (its class's `tagWords`), or null when its class leaves them to the tag. */
 export function classTagWordsOf(el: BimElement, elements: Readonly<Record<string, BimElement>>, unitSystem: UnitSystem, registry: Registry): readonly string[] | null {
   return classGraphicsRowOf(el, elements, registry)?.tagWords?.(el, elements, unitSystem) ?? null;
+}
+
+/** What the fields a tag names read on `el` when they ask for more than its class's `tagWords`, or null. */
+export function classAskedTagFieldsOf(el: BimElement, elements: Readonly<Record<string, BimElement>>, unitSystem: UnitSystem, registry: Registry, named: ReadonlySet<string>): Readonly<Record<string, string>> | null {
+  return classGraphicsRowOf(el, elements, registry)?.askedTagFields?.(el, elements, unitSystem, named) ?? null;
 }
 
 /** The discipline whose plans print `el`'s key whoever drew it, or null. */

@@ -41,6 +41,20 @@ export const STRUCTURAL_TAG_PRESETS: readonly TagStylePresetRow[] = [
     },
   },
   {
+    id: "structural.column_mark_size",
+    rank: 21,
+    preset: {
+      id: "structural.column_mark_size",
+      name: "Column mark and size",
+      trade: "structural",
+      description: "The column's grid mark (C1A where lines 1 and A cross), its size, then a special base plate. Only the tags you set to it show the mark.",
+      lines: ["{mark}", "{size}", "{base_plate}"],
+      appliesTo: ["column"],
+      box: "none",
+      leader: true,
+    },
+  },
+  {
     id: "structural.footing_mark",
     rank: 30,
     preset: {

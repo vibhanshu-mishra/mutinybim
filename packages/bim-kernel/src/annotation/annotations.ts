@@ -29,7 +29,7 @@ import { querySurfaceElevation } from "../placement/terrain-query";
 import { organizationOf, resolveTextStyle, type TagLeaderEnd, type TagStyleBox, type TagStyleCategory, type TagStyleUnits } from "../organization/model";
 import { fieldProviderRegistry } from "../fields/providers";
 import { activeClassRegistry } from "../registry";
-import { classTagWordsOf } from "../registry/class-plan-graphics-point";
+import { classAskedTagFieldsOf, classTagWordsOf } from "../registry/class-plan-graphics-point";
 import { directClassesOf } from "../registry/recognition";
 import { fieldPaths, fieldText, isListedFieldPath, isRelationshipField, isResolvableFieldPath } from "../fields/resolver";
 import { fillTemplate, parseFieldTemplate, type TemplateFieldSpan, type TemplatePart } from "../fields/template";
@@ -1466,10 +1466,14 @@ function tagElevationText(mm: number, units: TagStyleUnits | undefined, system: 
 /** How a tag's fields print: lengths and heights in these units (absent: the model's `settings.unitSystem`). */
 export interface TagFieldOptions {
   readonly units?: TagStyleUnits;
+  /** What these fields read in this one tag, ahead of the element's own values (`askedTagFields`). */
+  readonly answers?: Readonly<Record<string, string>> | undefined;
 }
 
 /** One named field of an element as a tag prints it; "" when it has none. Part parameters are read by their own names. */
 export function tagFieldValue(model: Pick<ModelState, "elements"> & { readonly settings?: Partial<ModelSettings> }, el: BimElement, name: string, opts: TagFieldOptions = {}): string {
+  const answer = opts.answers && Object.hasOwn(opts.answers, name) ? opts.answers[name] : undefined;
+  if (answer !== undefined) return answer;
   const system = unitSystemOf(model);
   const feetInches = (mm: number) => tagLengthText(mm, opts.units, system);
   // Field paths shared with schedules and diagrams ("circuit", "panel.name", "pipe.size", "pipe.length_lf") read through the one resolver.
@@ -1684,19 +1688,20 @@ export function tagStyleResolution(model: Pick<ModelState, "elements"> & { reado
   const omitted = new Set<string>();
   const flagged = new Set<string>();
   const unknown = new Set<string>();
+  const answers = classAskedTagFieldsOf(el, model.elements, unitSystemOf(model), activeClassRegistry(), new Set(lines.flatMap((line) => tagTemplateFields(line)))) ?? undefined;
   let known: ReadonlySet<string> | null = null;
   const values = "values" in el ? (el.values as Readonly<Record<string, unknown>> | undefined) : undefined;
   const isKnown = (path: string): boolean => {
     if (path.includes(".")) return isResolvableFieldPath(path);
     known ??= new Set(tagFieldNames(model));
-    return known.has(path) || (values !== undefined && path in values);
+    return known.has(path) || (values !== undefined && path in values) || (answers !== undefined && path in answers);
   };
   const visit = (parts: readonly TemplatePart[]): void => {
     for (const p of parts) {
       if (p.kind === "group") visit(p.parts);
       if (p.kind !== "field") continue;
       if (!isKnown(p.path)) unknown.add(p.path);
-      if (tagFieldValue(model, el, p.path, opts)) continue;
+      if (tagFieldValue(model, el, p.path, { ...opts, answers })) continue;
       (p.fallback !== undefined ? flagged : omitted).add(p.path);
     }
   };
@@ -1800,8 +1805,18 @@ function appendDetailRefLine(model: Pick<ModelState, "elements">, spec: TagSpec,
   return ref ? [...lines, formatSeeDetailRef(ref)] : lines;
 }
 
-/** The only words any tag on this record prints, where its class settles them (a column's size); null leaves them to the tag. */
-export function fixedTagWords(model: Pick<ModelState, "elements"> & { readonly settings?: Partial<ModelSettings> }, el: BimElement): readonly string[] | null {
+type TagModel = Pick<ModelState, "elements"> & { readonly settings?: Partial<ModelSettings> };
+
+/** What a tag's fields read when its own style or field list asks for more than its class's label (`askedTagFields`), or null. */
+function askedFieldsOf(model: TagModel, el: BimElement, spec: TagSpec): Readonly<Record<string, string>> | null {
+  const style = styleOfTag(model, spec);
+  const named = style ? [...style.lines, ...(style.columns ?? [])].flatMap((line) => tagTemplateFields(line)) : spec.template === "fields" ? (spec.fields ?? []) : [];
+  return named.length === 0 ? null : classAskedTagFieldsOf(el, model.elements, unitSystemOf(model), activeClassRegistry(), new Set(named));
+}
+
+/** The only words this tag prints, where its record's class settles them (a column's size) and the tag asks for no more; null leaves them to the tag. */
+export function fixedTagWords(model: TagModel, el: BimElement, spec: TagSpec): readonly string[] | null {
+  if (askedFieldsOf(model, el, spec)) return null;
   return classTagWordsOf(el, model.elements, unitSystemOf(model), activeClassRegistry());
 }
 
@@ -1813,15 +1828,17 @@ export function tagColumns(model: Pick<ModelState, "elements"> & { readonly sett
 function renderTagColumns(model: Pick<ModelState, "elements"> & { readonly settings?: Partial<ModelSettings> }, spec: TagSpec, printed?: string[]): string[] | null {
   const el = model.elements[spec.elementId];
   if (!el || ("deleted" in el && el.deleted)) return null;
-  if (fixedTagWords(model, el) !== null) return null;
+  if (fixedTagWords(model, el, spec) !== null) return null;
   const style = styleOfTag(model, spec);
   if (!style?.columns || style.columns.length === 0) return null;
   const rendered: string[] = [];
+  const answers = { answers: askedFieldsOf(model, el, spec) ?? undefined };
   for (let i = 0; i < style.columns.length; i++) {
     const col = style.columns[i];
     if (col === undefined) throw new Error(`Column ${i + 1} of this tag style is missing. Edit the style and set it again.`);
     const lines = styleLines(model, el, [col], {
       units: style.units,
+      ...answers,
       ...(i === 0 && style.prefix ? { prefix: style.prefix } : {}),
       ...(i === style.columns.length - 1 && style.suffix ? { suffix: style.suffix } : {}),
     }, printed, true);
@@ -1842,12 +1859,15 @@ export function tagLines(model: Pick<ModelState, "elements"> & { readonly settin
 function renderTagLines(model: Pick<ModelState, "elements"> & { readonly settings?: Partial<ModelSettings> }, spec: TagSpec, printed?: string[]): string[] | null {
   const el = model.elements[spec.elementId];
   if (!el || ("deleted" in el && el.deleted)) return null;
-  const fixed = fixedTagWords(model, el);
+  const fixed = fixedTagWords(model, el, spec);
   if (fixed) return appendDetailRefLine(model, spec, fixed.length > 0 ? [...fixed] : ["?"]);
+  const answers = askedFieldsOf(model, el, spec) ?? undefined;
   const style = styleOfTag(model, spec);
   if (style) {
-    const lines = styleLines(model, el, style.lines, { units: style.units, prefix: style.prefix, suffix: style.suffix }, printed);
+    const lines = styleLines(model, el, style.lines, { units: style.units, answers, prefix: style.prefix, suffix: style.suffix }, printed);
     if (lines.length > 0) return appendDetailRefLine(model, spec, lines);
+    // Nothing it asked for is known: never the element's own mark instead, which its class doesn't print.
+    if (answers) return appendDetailRefLine(model, spec, ["?"]);
     // If a mark-only style (e.g. `tst-mark-clean`) was attached to a space, room, ceiling, or run with no `mark`, fall back to the element's template text instead of printing "?".
   }
   const template = spec.template === "auto" ? autoTemplate(model, el) : spec.template;
@@ -1863,7 +1883,7 @@ function renderTagLines(model: Pick<ModelState, "elements"> & { readonly setting
     return text;
   };
   const param = (name: string) => {
-    const value = tagFieldValue(model, el, name);
+    const value = tagFieldValue(model, el, name, { answers });
     if (value) printed?.push(name);
     return value;
   };

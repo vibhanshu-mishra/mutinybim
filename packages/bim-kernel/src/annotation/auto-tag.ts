@@ -148,6 +148,10 @@ const TEMPLATE_FOR: Record<AutoTagCategory, TagTemplate> = {
 /** Why a column with no size of its own gets no tag: it is named by its size alone. */
 const NO_SIZE = "has no size to print; set its section (struct.section)";
 
+/** A tag that asks for nothing in particular, to read what its record's class prints by itself. */
+const UNASKED: TagSpec = { elementId: "", template: "auto", leader: false };
+const saysNothing = (lines: readonly string[]): boolean => lines.length === 1 && lines[0] === "?";
+
 /** Paper boxes and segments a candidate must stay clear of. Bucketed on a grid so each check reads a few cells. */
 class Obstacles {
   private readonly cells = new Map<string, Array<AnnotationBox | Seg>>();
@@ -642,8 +646,10 @@ export function planAutoTags(model: ModelState, viewId: string, opts: AutoTagOpt
       continue;
     }
     // A record whose class prints its own key on plans is labeled once, by the plan. A style asked for by name still tags it,
-    // unless its class is labelled one way only (a column by its size).
-    const fixed = fixedTagWords(model, c.el);
+    // unless its class is labelled one way only (a column by its size) and the style asks for no more.
+    const given = opts.specFor?.(c.el.id) ?? null;
+    const label = fixedTagWords(model, c.el, UNASKED);
+    const fixed = label && fixedTagWords(model, c.el, given ?? { ...UNASKED, ...(opts.styleId ? { styleId: opts.styleId } : {}) });
     if (planContext && (fixed !== null || (!opts.styleId && !opts.specFor)) && planKeyOf(c.el, planContext) !== null) {
       skipped.push({ order, elementId: c.el.id, reason: "the plan prints its key already; a tag would label it twice", code: "plan_key" });
       continue;
@@ -655,12 +661,11 @@ export function planAutoTags(model: ModelState, viewId: string, opts: AutoTagOpt
     // Gas pipe: every piece gets its size and length (the fuel gas tables size by length), so none is skipped as "same as beside it".
     const insulatedPipe = c.category === "pipe" && opts.pipeInsulationInTags && (c.el.kind === "run_segment" || c.el.kind === "run_fitting") && c.el.insulation !== undefined;
     const template = c.category === "duct" && opts.ductInsulationInTags ? "duct_size_insulation" : c.category === "pipe" && isGasRun(model, c.el) ? "gas_pipe" : insulatedPipe ? "pipe_size_insulation" : TEMPLATE_FOR[c.category];
-    const given = opts.specFor?.(c.el.id) ?? null;
     const styleId = given ? given.styleId : (opts.styleId ?? defaultTagStyleFor(model, c.el));
     const spec: TagSpec = given ?? { elementId: c.el.id, template, leader: false, ...(opts.textSizeMm ? { textSizeMm: opts.textSizeMm } : {}), ...(styleId ? { styleId } : {}) };
     const lines = tagLines(model, spec) ?? ["?"];
     // A member tags its mark: one with none is left for a person, never tagged "?".
-    if (fixed?.length === 0) {
+    if (label?.length === 0 && saysNothing(lines)) {
       skipped.push({ order, elementId: c.el.id, reason: NO_SIZE, code: "no_size" });
       continue;
     }
@@ -915,7 +920,7 @@ function planAutoTags3d(model: ModelState, view: ViewElement, opts: AutoTagOptio
     const styleId = given ? given.styleId : (opts.styleId ?? defaultTagStyleFor(model, c.el));
     const spec: TagSpec = given ?? { elementId: c.el.id, template: TEMPLATE_FOR[c.category], leader: opts.leader !== "never", ...(opts.textSizeMm ? { textSizeMm: opts.textSizeMm } : {}), ...(styleId ? { styleId } : {}) };
     const lines = tagLines(model, spec) ?? ["?"];
-    if (fixedTagWords(model, c.el)?.length === 0) {
+    if (saysNothing(lines) && fixedTagWords(model, c.el, UNASKED)?.length === 0) {
       skipped.push({ elementId: c.el.id, reason: NO_SIZE, code: "no_size" });
       continue;
     }
