@@ -1,4 +1,4 @@
-import { type BimElement, type ModelState } from "@permitzip/bim-kernel";
+import { memberSectionOutline, paperLengthText, sectionOutlineBox, type BimElement, type Column, type ModelState, type UnitSystem } from "@permitzip/bim-kernel";
 import { frameSupportsOf, sectionNameOf, type FrameFooting } from "./frame";
 import { foundationCandidates, foundationPad } from "./load-path";
 
@@ -43,12 +43,48 @@ export function footingFor(model: Pick<ModelState, "elements">, column: BimEleme
   return { kind: "none" };
 }
 
+/** A rolled steel shape by name: `W10X33`, `HP12X53`, `HSS6X6X1/4`, `PIPE4STD`. */
+const STEEL_NAME = /^(?:W|HP|HSS|PIPE)\s*\d/i;
+
+/** Steel by its material or class, or by the section it names: a column drawn without either still says `W10X33`. */
+const isSteelColumn = (elements: ModelState["elements"], el: Column): boolean =>
+  el.material === "steel" || el.classId === "struct.column_steel" || STEEL_NAME.test(sectionNameOf(elements, el) ?? "");
+
+/** A column drawn round: every corner of its own outline is the same distance from the middle. */
+function roundDiameterMm(el: Column): number | null {
+  const ring = memberSectionOutline(el);
+  if (!ring || ring.length < 12) return null;
+  const { minX, maxX, minY, maxY } = sectionOutlineBox(ring);
+  const r = (maxX - minX) / 2;
+  const centre = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+  return ring.every((p) => Math.abs(Math.hypot(p.x - centre.x, p.y - centre.y) - r) <= r * 0.02) ? 2 * r : null;
+}
+
+/** One side of a column with no unit on it, as a section name gives it: `24`, `17 1/2`, or `600` in a metric model. */
+const sideText = (mm: number, units: UnitSystem): string => paperLengthText(mm, units).replace(/\s*(?:"|mm)$/, "");
+
 /**
- * A column key's two lines: its section, then its base plate mark with any comment typed for it (`BP9 - 65 KSI`). The
- * comment is the column's grade note, then its foundation note; without a base plate the comment stands alone. A size
- * prints only when no mark was given: a marked plate has its size in the base plate schedule.
+ * A column's size, the only name a drawing gives it: a steel or wood column's section (`W10X33`, `HSS6X6X1/4`), and a
+ * concrete column's width by depth (`24x24`, or `24 DIA` for a round one). A steel column with no section has no size to
+ * print: its width and depth are only the box round a shape nobody named.
  */
-export function columnKeyLines(elements: ModelState["elements"], column: BimElement): { readonly section: string; readonly plate: string } {
-  const plate = textOf(own(column, "struct.base_plate")) || textOf(own(column, "struct.base_plate_size"));
-  return { section: sectionNameOf(elements, column) ?? "", plate: [plate, textOf(own(column, "struct.grade_note")), textOf(own(column, "struct.base_note"))].filter(Boolean).join(" - ") };
+export function columnSizeText(elements: ModelState["elements"], el: BimElement, units: UnitSystem = "imperial"): string {
+  if (el.kind !== "column") return "";
+  const section = sectionNameOf(elements, el);
+  if (isSteelColumn(elements, el)) return section ?? "";
+  if (section && el.material !== "concrete") return section;
+  const round = roundDiameterMm(el);
+  if (round !== null) return `${sideText(round, units)} DIA`;
+  const { x, y } = el.size;
+  return x > 0 && y > 0 && Number.isFinite(x + y) ? `${sideText(x, units)}x${sideText(y, units)}` : "";
+}
+
+/**
+ * A column key's two lines: its size, then a steel column's base plate mark with any comment typed for it
+ * (`BP9 - 65 KSI`). The comment is the column's grade note, then its foundation note; without a base plate mark the
+ * comment stands alone, and with neither nothing prints. A plate's dimensions stay in the base plate schedule.
+ */
+export function columnKeyLines(elements: ModelState["elements"], column: BimElement, units: UnitSystem = "imperial"): { readonly section: string; readonly plate: string } {
+  const plate = column.kind === "column" && isSteelColumn(elements, column) ? textOf(own(column, "struct.base_plate")) : "";
+  return { section: columnSizeText(elements, column, units), plate: [plate, textOf(own(column, "struct.grade_note")), textOf(own(column, "struct.base_note"))].filter(Boolean).join(" - ") };
 }

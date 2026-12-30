@@ -30,6 +30,8 @@
  * solids of every model hash as before.
  * And once for the `fullbim-xs` auto-tags only: tags are spaced for the capitals they print in (`drawing-capitals.test.ts`),
  * so some sit elsewhere. No other output of any model changed.
+ * And once for the `fullbim-xs` sheet and view scenes only: its 24 in. concrete columns print their size (`24x24`) on a
+ * leader, as steel ones already did (`column-size-label.test.ts`). Each plan gained those words and lines; none moved or went.
  *
  * Fails on round 11's code: nothing (it is the equivalence the move keeps);
  * it fails on any step of the move that changes a drawing, a tag or a pick.

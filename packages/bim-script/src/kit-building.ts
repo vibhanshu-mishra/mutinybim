@@ -3958,7 +3958,7 @@ export const building = {
   /**
    * Set what steel columns print on a framing plan, each value typed by you: `footing` (the id of the footing the
    * annotation reads, for a column over two footings; null goes back to the one directly under it), `basePlate` (a mark
-   * such as "BP1"), `basePlateSize`, `gradeNote` (such as "65 KSI", printed after the base plate: `BP9 - 65 KSI`) and
+   * such as "BP1"), `basePlateSize` (kept for schedules, not printed on the key), `gradeNote` (such as "65 KSI", printed after the base plate: `BP9 - 65 KSI`) and
    * `note` (a further comment there). The footing prints its own key. A null or empty value clears it.
    */
   annotateColumn(ctx: ScriptContext, columnIds: string | readonly string[], spec: ColumnAnnotationSpec): void {

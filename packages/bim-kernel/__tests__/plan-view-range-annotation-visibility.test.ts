@@ -75,7 +75,9 @@ describe("structural foundation plan: view range and placed tags", () => {
     const t = texts(m, "v-fnd");
     expect(t).not.toContain("BR1");
     expect(t).not.toContain("BR2");
-    expect(t).toEqual(expect.arrayContaining(["F1", "C1", "W1"]));
+    expect(t).toEqual(expect.arrayContaining(["F1", "W1"]));
+    // A column is named by its size, never its mark; this steel one names no section, so it has no size to print.
+    expect(t).not.toContain("C1");
   });
 
   it("keeps the equipment the range clips (the rooftop unit) and its labels off the foundation plan", () => {

@@ -100,15 +100,14 @@ it.each(["tags", "drafting:tags"])("suppresses the full column key with %s turne
   for (const render of [print, live]) expect(render("no-tags")).not.toContain("W10X33");
 });
 
-it("replaces the column key with an explicit tag only in the owning plan", () => {
+it("keeps the column's size key where a mark tag was placed on it, and prints no mark", () => {
   const { m, live, print } = columnPlans();
   m.ok({
     type: "add_drawing_item", itemId: "column-tag", ownerId: "framing", shape: "tag", points: [{ x: 5200, y: 4300 }],
     tag: { elementId: "col", template: "mark", leader: true },
   });
-  expect(print("framing")).toContain("C-1");
-  for (const render of [print, live]) {
-    expect(render("framing")).not.toContain("W10X33");
-    expect(render("other")).toContain("W10X33");
+  for (const render of [print, live]) for (const plan of ["framing", "other"]) {
+    expect(render(plan)).toContain("W10X33");
+    expect(render(plan)).not.toContain("C-1");
   }
 });

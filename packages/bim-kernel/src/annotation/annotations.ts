@@ -28,6 +28,8 @@ import { isPlaced } from "../placement/types";
 import { querySurfaceElevation } from "../placement/terrain-query";
 import { organizationOf, resolveTextStyle, type TagLeaderEnd, type TagStyleBox, type TagStyleCategory, type TagStyleUnits } from "../organization/model";
 import { fieldProviderRegistry } from "../fields/providers";
+import { activeClassRegistry } from "../registry";
+import { classTagWordsOf } from "../registry/class-plan-graphics-point";
 import { directClassesOf } from "../registry/recognition";
 import { fieldPaths, fieldText, isListedFieldPath, isRelationshipField, isResolvableFieldPath } from "../fields/resolver";
 import { fillTemplate, parseFieldTemplate, type TemplateFieldSpan, type TemplatePart } from "../fields/template";
@@ -1798,6 +1800,11 @@ function appendDetailRefLine(model: Pick<ModelState, "elements">, spec: TagSpec,
   return ref ? [...lines, formatSeeDetailRef(ref)] : lines;
 }
 
+/** The only words any tag on this record prints, where its class settles them (a column's size); null leaves them to the tag. */
+export function fixedTagWords(model: Pick<ModelState, "elements"> & { readonly settings?: Partial<ModelSettings> }, el: BimElement): readonly string[] | null {
+  return classTagWordsOf(el, model.elements, unitSystemOf(model), activeClassRegistry());
+}
+
 /** Side-by-side compartment texts when the tag's style defines `columns`; null otherwise. */
 export function tagColumns(model: Pick<ModelState, "elements"> & { readonly settings?: Partial<ModelSettings> }, spec: TagSpec): string[] | null {
   return renderTagColumns(model, spec);
@@ -1806,6 +1813,7 @@ export function tagColumns(model: Pick<ModelState, "elements"> & { readonly sett
 function renderTagColumns(model: Pick<ModelState, "elements"> & { readonly settings?: Partial<ModelSettings> }, spec: TagSpec, printed?: string[]): string[] | null {
   const el = model.elements[spec.elementId];
   if (!el || ("deleted" in el && el.deleted)) return null;
+  if (fixedTagWords(model, el) !== null) return null;
   const style = styleOfTag(model, spec);
   if (!style?.columns || style.columns.length === 0) return null;
   const rendered: string[] = [];
@@ -1834,6 +1842,8 @@ export function tagLines(model: Pick<ModelState, "elements"> & { readonly settin
 function renderTagLines(model: Pick<ModelState, "elements"> & { readonly settings?: Partial<ModelSettings> }, spec: TagSpec, printed?: string[]): string[] | null {
   const el = model.elements[spec.elementId];
   if (!el || ("deleted" in el && el.deleted)) return null;
+  const fixed = fixedTagWords(model, el);
+  if (fixed) return appendDetailRefLine(model, spec, fixed.length > 0 ? [...fixed] : ["?"]);
   const style = styleOfTag(model, spec);
   if (style) {
     const lines = styleLines(model, el, style.lines, { units: style.units, prefix: style.prefix, suffix: style.suffix }, printed);

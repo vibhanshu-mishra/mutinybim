@@ -85,16 +85,16 @@ describe("auto-tag members by mark (#1238)", () => {
     expect(planAutoTags(m, "plan", { categories: AUTO_TAG_CATEGORIES, idPrefix: "all" }).items).toEqual([]);
   });
 
-  it("tags every beam, column and slab with its mark, a beam at midspan, every tag clear of the members, grid lines and the others", () => {
+  it("tags every beam and slab with its mark and leaves each column to its size key, a beam at midspan, every tag clear of the members, grid lines and the others", () => {
     const m = deck();
     const plan = planAutoTags(m, "plan", { categories: ["beam", "column", "slab"], idPrefix: "t", leader: "never" });
-    expect(plan.skipped).toEqual([]);
+    // The plan names a column by its size on a leader, so no tag goes on one.
+    expect(plan.skipped.map((s) => [s.elementId, s.code]).sort()).toEqual([0, 1, 2, 3].map((i) => [`col-${i}`, "plan_key"]));
     const byElement = new Map(plan.items.map((i) => [i.elementId, i]));
-    // 4 columns, 2 inverted tees, 2 flanges and 4 stems: every element, each with its own mark.
-    expect([...byElement.keys()].sort()).toEqual(["col-0", "col-1", "col-2", "col-3", "dt0-flange", "dt0-stem-a", "dt0-stem-b", "dt1-flange", "dt1-stem-a", "dt1-stem-b", "it-1", "it-2"]);
+    // 2 inverted tees, 2 flanges and 4 stems: every element, each with its own mark.
+    expect([...byElement.keys()].sort()).toEqual(["dt0-flange", "dt0-stem-a", "dt0-stem-b", "dt1-flange", "dt1-stem-a", "dt1-stem-b", "it-1", "it-2"]);
     expect(byElement.get("it-1")?.text).toBe("IT-1");
     expect(byElement.get("dt1-stem-b")?.text).toBe("DT-102");
-    expect(byElement.get("col-3")?.text).toBe("C4");
     for (const item of plan.items) {
       expect(item.tag.template).toBe("mark");
       expect(item.crosses).toBeUndefined();
@@ -196,10 +196,10 @@ describe("auto-tag members by mark (#1238)", () => {
   it("dedupeBy mark: one tag per double tee, the rest of the piece skipped with the tag's holder named", () => {
     const m = deck();
     const plan = planAutoTags(m, "plan", { categories: ["beam", "column", "slab"], idPrefix: "t", leader: "never", dedupeBy: "mark" });
-    expect(plan.items.map((i) => i.text).sort()).toEqual(["C1", "C2", "C3", "C4", "DT-101", "DT-102", "IT-1", "IT-2"]);
+    expect(plan.items.map((i) => i.text).sort()).toEqual(["DT-101", "DT-102", "IT-1", "IT-2"]);
     const same = plan.skipped.filter((s) => s.code === "same_piece");
     expect(same).toHaveLength(4);
-    expect(plan.skipped).toHaveLength(4);
+    expect(plan.skipped.filter((s) => s.code !== "plan_key")).toHaveLength(4);
     const dt101 = plan.items.find((i) => i.text === "DT-101")!;
     for (const s of same.filter((x) => x.elementId.startsWith("dt0-"))) {
       expect(s.elementId).not.toBe(dt101.elementId);
@@ -268,14 +268,14 @@ describe("auto-tag members by mark (#1238)", () => {
 });
 
 describe("tag text reads a typed element's mark from values (#1238)", () => {
-  it("a mark tag and a fields tag on a beam and a slab print values.mark, as schedules do", () => {
+  it("a mark tag and a fields tag on a beam and a slab print values.mark, as schedules do, and a column its size", () => {
     let m = deck();
     m = run(m, [{ type: "set_element_values", elementIds: ["dt1-flange"], values: { mark: "DT-9" } }]);
     expect(tagLines(m, { elementId: "it-1", template: "mark", leader: false })).toEqual(["IT-1"]);
     expect(tagLines(m, { elementId: "it-1", template: "fields", fields: ["mark"], leader: false })).toEqual(["IT-1"]);
     expect(tagLines(m, { elementId: "dt1-flange", template: "mark", leader: false })).toEqual(["DT-9"]);
     expect(tagLines(m, { elementId: "dt1-flange", template: "fields", fields: ["mark"], leader: false })).toEqual(["DT-9"]);
-    expect(tagLines(m, { elementId: "col-0", template: "auto", leader: false })).toEqual(["C1"]);
+    expect(tagLines(m, { elementId: "col-0", template: "auto", leader: false })).toEqual(["24x24"]);
   });
 });
 

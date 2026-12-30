@@ -34498,9 +34498,69 @@ export default defineScript({
 });
 ```
 
+## Columns named by their size
+
+A foundation plan with concrete, HSS and wide-flange columns. Every column is named by its size on a leader (24x24, HSS6X6X1/4, W10X33) with no mark to give or tag to place. One steel column adds a special base plate and grade under its size (BP1 - 65 KSI), and building.turnKey turns one leader by hand.
+
+Run it: `npm run example -- column-size-keys`, or paste it to an assistant connected to the tool server. Source: [`packages/bim-script/examples/column-size-keys.ts`](../../packages/bim-script/examples/column-size-keys.ts).
+
+```ts
+/**
+ * Column size keys: name every column on a plan by its size.
+ *
+ * Columns get no mark such as C1 or C2A and no tag. The plan prints a leader
+ * off each one with its size: `24x24` for a concrete column 24 inches wide
+ * and deep, `HSS6X6X1/4` or `W10X33` for a steel one. A steel column with a
+ * special base plate adds the plate's mark under the size, and a grade the
+ * general notes don't cover is typed after it: `BP1 - 65 KSI`.
+ *
+ * A leader that would run into another key turns by itself, and its words
+ * still read left to right. building.turnKey picks a side by hand.
+ *
+ * Run it: paste it to an assistant connected to the MutinyBIM tool server
+ * ("run this script"), or `npm run example -- column-size-keys`.
+ */
+import { defineScript, units, building, documents } from "@permitzip/bim-script";
+
+const ft = units.ft;
+const inch = units.in;
+const at = (x: number, y: number) => ({ x: ft(x), y: ft(y) });
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true },
+  parameters: {},
+  run(ctx) {
+    ctx.note({ publicNote: "Columns named by their size on the foundation plan." });
+    const level = building.level(ctx, { name: "Level 1", elevation: ft(0) });
+    const footing = (x: number, y: number) => building.footing(ctx, { level, at: at(x, y), width: ft(5), depth: ft(5), thickness: inch(18), mark: "F5" });
+    for (const x of [0, 24, 48]) for (const y of [0, 24]) footing(x, y);
+
+    // Concrete: width by depth is the whole name.
+    building.column(ctx, { level, at: at(0, 0), width: inch(24), depth: inch(24), height: ft(12), columnMaterial: "concrete" });
+    building.column(ctx, { level, at: at(0, 24), width: inch(18), depth: inch(30), height: ft(12), columnMaterial: "concrete" });
+    // Steel: the section is.
+    const tube = { width: inch(6), depth: inch(6), values: { "struct.section": "HSS6X6X1/4" }, columnMaterial: "steel", classId: "struct.column_steel" };
+    const special = building.column(ctx, { level, at: at(24, 0), height: ft(12), ...tube });
+    building.column(ctx, { level, at: at(24, 24), height: ft(12), ...tube });
+    building.column(ctx, { level, at: at(48, 0), height: ft(12), section: "W10X33" });
+    const turned = building.column(ctx, { level, at: at(48, 24), height: ft(12), section: "W10X33" });
+
+    // Only the column with a special base plate and grade says so.
+    building.annotateColumn(ctx, special, { basePlate: "BP1", gradeNote: "65 KSI" });
+    building.turnKey(ctx, turned, "down_left");
+
+    const plan = documents.planView(ctx, { level, name: "Column size plan", scale: 96, discipline: "structure" });
+    const sheet = documents.sheet(ctx, { number: "S-190", name: "Column size plan" });
+    documents.place(ctx, sheet, plan, { x: units.mm(300), y: units.mm(280) });
+    ctx.label("Six columns, each named by its size");
+  },
+});
+```
+
 ## Precast framing piece-mark tags
 
-A precast parking deck bay: columns on a grid, inverted-tee girders and double tees (each a flange slab and two stems sharing one piece mark). One documents.autoTag call tags every column, girder and double tee on the framing plan with its piece mark, the girders at midspan, and dedupeBy: "mark" prints one tag per piece.
+A precast parking deck bay: columns on a grid, inverted-tee girders and double tees (each a flange slab and two stems sharing one piece mark). One documents.autoTag call tags every girder and double tee on the framing plan with its piece mark; the plan names each column by its size, the girders at midspan, and dedupeBy: "mark" prints one tag per piece.
 
 Run it: `npm run example -- precast-framing-tags`, or paste it to an assistant connected to the tool server. Source: [`packages/bim-script/examples/precast-framing-tags.ts`](../../packages/bim-script/examples/precast-framing-tags.ts).
 
@@ -34512,9 +34572,11 @@ Run it: `npm run example -- precast-framing-tags`, or paste it to an assistant c
  * inverted tee (IT) girders sit on columns, and double tees (DT) span 60 ft
  * between them. Each DT is three model elements that share its piece mark:
  * a 12 ft flange (a slab) and two stems (beams) 5 ft apart. Then it tags
- * every DT, IT and column on a framing plan with documents.autoTag:
+ * every DT and IT on a framing plan with documents.autoTag:
  *
  * - members print their piece mark (`values.mark`);
+ * - columns get no tag and no mark: the plan names each one by its size
+ *   (`24x24`) on a leader of its own;
  * - `dedupeBy: "mark"` gives each piece one tag, so a DT is labelled once,
  *   not once per stem and once more for its flange;
  * - a beam's tag sits at midspan, clear of the stems beside it, the grid
@@ -34554,8 +34616,8 @@ export default defineScript({
 
     // Columns at the grid intersections, and IT girders between them on both lines.
     for (const [line, x] of [[1, 0], [2, SPAN]] as const) {
-      for (const [i, y] of [0, bay / 2, bay].entries()) {
-        building.column(ctx, { level, at: at(x, y), width: units.in(24), depth: units.in(24), height: ft(10), mark: `C${line}${"ABC"[i]}` });
+      for (const y of [0, bay / 2, bay]) {
+        building.column(ctx, { level, at: at(x, y), width: units.in(24), depth: units.in(24), height: ft(10) });
       }
       for (const [i, [y0, y1]] of ([[0, bay / 2], [bay / 2, bay]] as const).entries()) {
         building.beam(ctx, { level, from: at(x, y0), to: at(x, y1), width: units.in(24), depth: units.in(34), mark: `IT-${line}${i + 1}` });
@@ -34573,9 +34635,9 @@ export default defineScript({
       }
     }
 
-    // The framing plan, every DT, IT and column tagged once by its piece mark.
+    // The framing plan, every DT and IT tagged once by its piece mark. The plan sizes the columns itself.
     const plan = documents.planView(ctx, { level, name: "Level 2 - Precast Framing", scale: 96, discipline: "structure" });
-    const done = documents.autoTag(ctx, { view: plan, categories: ["beam", "column", "slab"], dedupeBy: "mark", leaders: "never" });
+    const done = documents.autoTag(ctx, { view: plan, categories: ["beam", "slab"], dedupeBy: "mark", leaders: "never" });
     const samePiece = done.skipped.filter((s) => s.code === "same_piece").length;
     const unplaced = done.skipped.filter((s) => s.code === undefined);
     ctx.report("Tags", { tagged: done.tagged, samePiece, unplaced: unplaced.map((s) => `${s.elementId}: ${s.reason}`) });

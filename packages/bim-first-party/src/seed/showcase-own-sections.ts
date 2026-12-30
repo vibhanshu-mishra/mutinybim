@@ -36,7 +36,6 @@ export const OWN_SECTION_ELEVATION_VIEW = "view-s533-section";
 export const OWN_SECTION_SCHEDULE_VIEW = "view-s533-schedule";
 export const OWN_SECTION_DELIVERY_VIEW = "view-s533-delivery";
 export const OWN_SECTION_BEAM_TAG_STYLE = "ts-s533-beam";
-export const OWN_SECTION_COLUMN_TAG_STYLE = "ts-s533-column";
 export const OWN_SECTION_IDS = { "OS-C1": "s533-col-1", "OS-C2": "s533-col-2", "OS-B1": "s533-beam-1" } as const;
 
 /** Made up for this sheet: no mill rolled either one. */
@@ -159,9 +158,7 @@ export function showcaseOwnSectionSheet(model: ModelState): readonly Command[] {
       },
     },
     { type: "create_tag_style", styleId: OWN_SECTION_BEAM_TAG_STYLE, name: "S-533 beam size", lines: ["{struct.section}"], appliesTo: ["beam"], box: "none" },
-    { type: "create_tag_style", styleId: OWN_SECTION_COLUMN_TAG_STYLE, name: "S-533 column mark and size", lines: ["{mark}", "{struct.section}"], appliesTo: ["column"], box: "none" },
     { type: "add_drawing_item", itemId: "tag-s533-b1", ownerId: OWN_SECTION_FRAMING_VIEW, shape: "tag", points: [at(10, 1.5)], tag: { elementId: OWN_SECTION_IDS["OS-B1"], template: "auto", leader: false, styleId: OWN_SECTION_BEAM_TAG_STYLE } },
-    { type: "add_drawing_item", itemId: "tag-s533-c2", ownerId: OWN_SECTION_PLAN_VIEW, shape: "tag", points: [at(20, 2.5)], tag: { elementId: OWN_SECTION_IDS["OS-C2"], template: "auto", leader: false, styleId: OWN_SECTION_COLUMN_TAG_STYLE } },
     { type: "create_view", viewId: OWN_SECTION_SCHEDULE_VIEW, name: "Members With Their Own Sections", viewType: "schedule", props: { discipline: "structure", scheduleV2: OWN_SECTION_SCHEDULE } },
     { type: "create_view", viewId: OWN_SECTION_DELIVERY_VIEW, name: "Delivery Of The Same Members", viewType: "schedule", props: { discipline: "structure", scheduleV2: OWN_SECTION_DELIVERY_SCHEDULE } },
     { type: "create_sheet", sheetId: OWN_SECTION_SHEET, number: "S-533", name: "STEEL WITH ITS OWN SECTIONS", discipline: "structure", group: "Structural", sortOrder: 377 },

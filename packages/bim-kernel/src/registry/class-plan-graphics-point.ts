@@ -1,6 +1,7 @@
 import { defineExtensionPoint } from "../packs/contract";
 import { activePackSet } from "../packs/scope";
 import type { PackSet } from "../packs/set";
+import type { UnitSystem } from "../display-units";
 import type { BimElement } from "../types";
 import type { KindPlanGraphicsFace, KindSectionGraphicsFace, PlanGraphic, PlanGraphicsContext } from "./kind-row-faces";
 import { recognizes } from "./recognition";
@@ -30,6 +31,12 @@ export interface ClassPlanGraphicsRow {
   readonly planKey?: KindPlanGraphicsFace;
   /** The discipline whose plans print the key whoever drew the record: a structural plan notes a slab the architect drew. Absent: another discipline's records print no key unless the view asks. */
   readonly planKeyDiscipline?: string;
+  /**
+   * The only words a tag prints for a record of this class, whatever its template or style, for a class labelled one way
+   * everywhere (a column by its size, never a mark). A plan that prints the record's key prints no tag on it as well. An
+   * empty list: nothing to print yet. Absent: the tag's own template or style decides.
+   */
+  readonly tagWords?: (el: BimElement, elements: Readonly<Record<string, BimElement>>, unitSystem: UnitSystem) => readonly string[];
   /** Linework added over the record's body in a section (a ground line, a measured depth), whether or not its body reaches the cut. Null adds none. */
   readonly sectionGraphics?: KindSectionGraphicsFace;
   /** Details within a cut body. Painted over the cut fill only where the solid meets the section plane. */
@@ -55,6 +62,7 @@ export function classPlanGraphicsRowProblems(rows: readonly ClassPlanGraphicsRow
     if (row.label.trim().length === 0) out.push(`class plan graphics ${row.classId} has no label`);
     if (row.cutGraphics !== undefined && typeof row.cutGraphics !== "function") out.push(`class plan graphics ${row.classId}: cutGraphics must be a function`);
     if (row.planKey !== undefined && typeof row.planKey !== "function") out.push(`class plan graphics ${row.classId}: planKey must be a function`);
+    if (row.tagWords !== undefined && typeof row.tagWords !== "function") out.push(`class plan graphics ${row.classId}: tagWords must be a function`);
     if (typeof row.planGraphics !== "function") out.push(`class plan graphics ${row.classId}: planGraphics must be a function`);
   }
   return out;
@@ -131,6 +139,11 @@ export const classOnLevels = (classId: string, el: BimElement, elements: Readonl
 /** The key a plan prints for `el` (its class's `planKey`), or null when its class has none here. */
 export function classPlanKeyOf(el: BimElement, ctx: PlanGraphicsContext, registry: Registry): readonly PlanGraphic[] | null {
   return classGraphicsRowOf(el, ctx.elements, registry)?.planKey?.(el, ctx) ?? null;
+}
+
+/** The words every tag on `el` prints (its class's `tagWords`), or null when its class leaves them to the tag. */
+export function classTagWordsOf(el: BimElement, elements: Readonly<Record<string, BimElement>>, unitSystem: UnitSystem, registry: Registry): readonly string[] | null {
+  return classGraphicsRowOf(el, elements, registry)?.tagWords?.(el, elements, unitSystem) ?? null;
 }
 
 /** The discipline whose plans print `el`'s key whoever drew it, or null. */

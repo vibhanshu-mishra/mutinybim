@@ -2,8 +2,8 @@
  * @jest-environment node
  *
  * #1238: `documents.autoTag` tags structural members from a script. The precast-framing-tags
- * example tags every column, inverted-tee girder and double tee on a framing plan with its
- * piece mark, one tag per piece (`dedupeBy: "mark"`). A second script on the saved model adds
+ * example tags every inverted-tee girder and double tee on a framing plan with its
+ * piece mark, one tag per piece (`dedupeBy: "mark"`); the plan names its columns by size. A second script on the saved model adds
  * nothing, and a member with no mark is reported (`no_mark`), never tagged "?".
  */
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
@@ -53,16 +53,19 @@ const markOf = (el: BimElement | undefined): string | undefined => {
 };
 
 describe("documents.autoTag: structural members (#1238)", () => {
-  it("tags every column, IT girder and double tee once by its piece mark", async () => {
+  it("tags every IT girder and double tee once by its piece mark, and gives no column a mark or a tag", async () => {
     const { output, model } = await exec(empty(), precastFramingTags);
     const tags = tagsOf(model);
     const printed = tags.map(({ tag }) => (tagLines(model, tag) ?? []).join(" "));
-    expect(printed.sort()).toEqual(["C1A", "C1B", "C1C", "C2A", "C2B", "C2C", "DT-101", "DT-102", "DT-103", "DT-104", "IT-11", "IT-12", "IT-21", "IT-22"]);
+    expect(printed.sort()).toEqual(["DT-101", "DT-102", "DT-103", "DT-104", "IT-11", "IT-12", "IT-21", "IT-22"]);
     expect(printed).not.toContain("?");
 
     const facts = report<{ tagged: number; samePiece: number; unplaced: string[] }>(output, "Tags");
     // 4 DTs: flange + 2 stems each, one tagged, 2 more of the same piece skipped.
-    expect(facts).toEqual({ tagged: 14, samePiece: 8, unplaced: [] });
+    expect(facts).toEqual({ tagged: 8, samePiece: 8, unplaced: [] });
+    const columns = Object.values(model.elements).filter((el) => el.kind === "column");
+    expect(columns).toHaveLength(6);
+    expect(columns.map(markOf).filter(Boolean)).toEqual([]);
 
     // Each piece mark has exactly one tag.
     const byMark = new Map<string, number>();
@@ -92,6 +95,6 @@ describe("documents.autoTag: structural members (#1238)", () => {
     expect(facts.tagged).toBe(0);
     expect(facts.skipped).toContainEqual({ id: "spandrel", code: "no_mark" });
     expect(facts.skipped.filter((s) => s.code === undefined)).toEqual([]);
-    expect(tagsOf(model)).toHaveLength(14);
+    expect(tagsOf(model)).toHaveLength(8);
   });
 });

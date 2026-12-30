@@ -43,6 +43,6 @@ function named(model: ModelState): [boolean, boolean] {
 describe("the live plan keys a column as the printed plan does", () => {
   it("on a level the view stores by its name", () => expect(named(building("none", false))).toEqual([true, true]));
   it("not with the view's tags off", () => expect(named(building("none", true))).toEqual([false, false]));
-  it("not where this view already tags it", () => expect(named(building("plan", false))).toEqual([false, false]));
+  it("still where a mark tag was placed on it: a column is named by its size alone", () => expect(named(building("plan", false))).toEqual([true, true]));
   it("still where only another view tags it", () => expect(named(building("elsewhere", false))).toEqual([true, true]));
 });

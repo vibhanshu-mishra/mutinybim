@@ -1939,10 +1939,16 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     builds: "Models an electrical room under two W16x26 beams with a panel on its north wall (its NEC 110.26 working space drawn in front). documents.autoTag tags the panel on a 1/8\" power plan with leaders always: the tag keeps off the working space's name and the plan's other words, moving off on its leader. A mechanical plan of the room draws the beams halftone without their sizes; the framing plan prints them. Puts the three plans on sheet E-901.",
     topics: ["auto tag", "autoTag", "working space", "110.26", "panel tag", "leader", "tag overlaps label", "discipline plan", "reference discipline", "showReferenceDisciplines", "beam sizes", "structural labels", "mechanical plan", "power plan", "halftone"] },
   {
+    name: "column-size-keys",
+    title: "Columns named by their size",
+    builds: "A foundation plan with concrete, HSS and wide-flange columns. Every column is named by its size on a leader (24x24, HSS6X6X1/4, W10X33) with no mark to give or tag to place. One steel column adds a special base plate and grade under its size (BP1 - 65 KSI), and building.turnKey turns one leader by hand.",
+    topics: ["column tag", "column size", "column key", "column mark", "concrete column", "HSS column", "base plate", "BP1", "65 KSI", "grade note", "leader", "mirror leader", "annotateColumn", "turnKey", "foundation plan", "structural"],
+  },
+  {
     name: "precast-framing-tags",
     title: "Precast framing piece-mark tags",
-    builds: "A precast parking deck bay: columns on a grid, inverted-tee girders and double tees (each a flange slab and two stems sharing one piece mark). One documents.autoTag call tags every column, girder and double tee on the framing plan with its piece mark, the girders at midspan, and dedupeBy: \"mark\" prints one tag per piece.",
-    topics: ["structural", "precast", "double tee", "inverted tee", "piece mark", "framing plan", "tag beams", "tag columns", "tag slabs", "autoTag", "dedupeBy", "one tag per mark", "midspan", "same_piece", "no_mark"],
+    builds: "A precast parking deck bay: columns on a grid, inverted-tee girders and double tees (each a flange slab and two stems sharing one piece mark). One documents.autoTag call tags every girder and double tee on the framing plan with its piece mark; the plan names each column by its size, the girders at midspan, and dedupeBy: \"mark\" prints one tag per piece.",
+    topics: ["structural", "precast", "double tee", "inverted tee", "piece mark", "framing plan", "tag beams", "tag slabs", "autoTag", "dedupeBy", "one tag per mark", "midspan", "same_piece", "no_mark"],
   },
   {
     name: "branch-wire-settings",

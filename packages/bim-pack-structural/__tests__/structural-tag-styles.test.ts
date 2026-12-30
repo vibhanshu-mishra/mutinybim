@@ -87,7 +87,7 @@ describe("structural tag styles: kinds", () => {
       expect(defaultTagStyleFor(m, el(m, "B1"))).toBe("tst-pack-structural-beam-size-camber");
       expect(defaultTagStyleFor(m, el(m, "C1A"))).toBe("tst-pack-structural-column-section");
       expect(tagLines(m, tag("B1"))).toEqual(["W16X26"]);
-      expect(tagLines(m, tag("C1A"))).toEqual(["C1A", "W8X31"]);
+      expect(tagLines(m, tag("C1A"))).toEqual(["W8X31"]);
     });
   });
 
@@ -203,11 +203,11 @@ describe("structural tag styles: presets and conditional lines", () => {
     });
   });
 
-  it("the column preset drops a line with no value instead of leaving a blank row", () => {
+  it("the column preset prints the section and never the column's mark", () => {
     const m = styleFromPreset(frame(), "structural.column_section", "ts-col");
     const noMark = withValues(m, "C1A", { mark: "" });
     inPack(() => {
-      expect(tagLines(m, tag("C1A", "ts-col"))).toEqual(["C1A", "W8X31"]);
+      expect(tagLines(m, tag("C1A", "ts-col"))).toEqual(["W8X31"]);
       expect(tagLines(noMark, tag("C1A", "ts-col"))).toEqual(["W8X31"]);
     });
   });
@@ -217,7 +217,7 @@ describe("structural tag styles: presets and conditional lines", () => {
     inPack(() => {
       expect(defaultTagStyleFor(m, el(m, "B1"))).toBe("ts-beam");
       expect(tagLines(m, tag("B1"))).toEqual(["W16X26"]);
-      expect(tagLines(m, tag("C1A"))).toEqual(["C1A", "W8X31"]);
+      expect(tagLines(m, tag("C1A"))).toEqual(["W8X31"]);
     });
   });
 

@@ -58,7 +58,7 @@ describe("Showcase S-533: steel sections given with their own dimensions", () =>
       if (item?.kind !== "drawing_item" || !item.tag) throw new Error(`${id} is not a tag`);
       return item.tag;
     };
-    expect(withModelStatePacks(model, () => [tagLines(model, tag("tag-s533-b1")), tagLines(model, tag("tag-s533-c2"))])).toEqual([["DW15X39"], ["OS-C2", "DW13X58"]]);
+    expect(withModelStatePacks(model, () => tagLines(model, tag("tag-s533-b1")))).toEqual(["DW15X39"]);
   });
 
   it("leaves out the beam's deflection once it has an E, and names the Ix nobody gave", () => {
