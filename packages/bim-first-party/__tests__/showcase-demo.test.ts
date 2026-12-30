@@ -2197,6 +2197,7 @@ describe("createShowcaseDemoModel", () => {
       "S-542",
       "S-543",
       "S-544",
+      "S-546",
       "S-548",
       "S-601",
       "S-602",
@@ -3114,6 +3115,12 @@ describe("createShowcaseDemoModel", () => {
       } else if (sh.number === "S-544") {
         // Five synthetic parts and one note: a sparse sheet on purpose.
         expect(scene.textBlocks?.some((block) => block.itemId === "note-s544")).toBe(true);
+        expect(sheetProof(model, sh.id).findings).toEqual([]);
+      } else if (sh.number === "S-546") {
+        // Two small plans and a note: the grid mark over the size where a tag asks for both, the size alone where none does.
+        const said = scene.primitives.flatMap((p) => (p.kind === "text" ? [p.text] : []));
+        expect(said).toEqual(expect.arrayContaining(["C1A", "C2C", "CX3XB", "16x16"]));
+        expect(said).not.toContain("C2B");
         expect(sheetProof(model, sh.id).findings).toEqual([]);
       } else if (sh.number === "S-548") {
         // Three small plans and a note: every column says its size, and none of their marks prints.

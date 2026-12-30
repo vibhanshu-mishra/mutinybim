@@ -1945,6 +1945,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["column tag", "column size", "column key", "column mark", "concrete column", "HSS column", "base plate", "BP1", "65 KSI", "grade note", "leader", "mirror leader", "annotateColumn", "turnKey", "foundation plan", "structural"],
   },
   {
+    name: "column-mark-and-size",
+    title: "Tag columns with their grid mark and size",
+    builds: "Four columns on a grid tagged with the preset structural.column_mark_size: C1A over W10X33, C2A over 16x24, C1B over W10X33 and BP1 - 65 KSI, and a column off every intersection with its size alone. The mark comes from the grid lines the column stands on, so none is typed. A plan with no such tag names columns by size alone.",
+    topics: ["column tag", "column mark", "mark and size", "grid mark", "C1A", "grid location", "column size", "section size", "tag style", "{mark}", "{size}", "structural.column_mark_size"],
+  },
+  {
     name: "precast-framing-tags",
     title: "Precast framing piece-mark tags",
     builds: "A precast parking deck bay: columns on a grid, inverted-tee girders and double tees (each a flange slab and two stems sharing one piece mark). One documents.autoTag call tags every girder and double tee on the framing plan with its piece mark; the plan names each column by its size, the girders at midspan, and dedupeBy: \"mark\" prints one tag per piece.",

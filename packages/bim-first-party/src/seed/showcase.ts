@@ -534,6 +534,7 @@ import { showcasePlanSymbolSlab, showcasePlanSymbols } from "./showcase-plan-sym
 import { showcaseColumnKeysSheet } from "./showcase-column-keys";
 import { showcaseOwnSectionMembers, showcaseOwnSectionSheet } from "./showcase-own-sections";
 import { showcaseColumnResection, showcaseColumnResectionMembers, showcaseColumnResectionSheet } from "./showcase-column-resection";
+import { showcaseColumnTagSizeSheet } from "./showcase-column-tag-size";
 import { POST_ON_BEAM_GROUP, showcasePostOnBeam } from "./showcase-post-on-beam";
 import { showcaseStructuralPartClashes } from "./showcase-structural-part-clashes";
 import { EXCLUDE_ANCHORAGE, showcaseAnchorage, showcaseAnchorageSheet } from "./showcase-anchorage";
@@ -10033,6 +10034,8 @@ function buildShowcase(modelId: string): ModelState {
   m = runCmds(m, showcasePadFootingMembers());
   m = runCmds(m, showcasePadFootingDesign(m));
   m = runCmds(m, showcasePadFootingSheet(m));
+  // S-546 (#445): column tags that ask for the mark and the size: the grid mark over the size, beside a column left to its size key.
+  m = runCmds(m, showcaseColumnTagSizeSheet(m));
   // S-548: concrete, wide-flange and HSS columns, each named by its size on a leader and never by its mark.
   m = runCmds(m, showcaseColumnKeysSheet());
   // S-531: concrete stem walls on continuous footings: perimeter, face alignment and a fixed wall; plan, section and 3D.
