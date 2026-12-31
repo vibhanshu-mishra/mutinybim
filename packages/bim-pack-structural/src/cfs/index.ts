@@ -32,6 +32,7 @@ export { CFS_WALL_CATEGORY, CFS_WALL_CLASS, cfsWallFramingIndex, cfsWallValues, 
 export { cfsSolids, cfsStrapPieces, cfsStrapSolids, cfsWallOf, cfsWallTrial, type CfsWallRead } from "./cfs-wall-from-model";
 export { CFS_SHEAR_WALL_SHEET_ID, CFS_STRAP_WALL_SHEET_ID } from "./cfs-strap-wall-sheet";
 export { CFS_SHEET_ID, cfsTakeoff, cfsWallCutList, type CfsTakeoffRow } from "./cfs-wall-views";
+export { cfsFloorShares, floorRegionProblem, overlapWith, type CfsFloorShare, type FloorRegion } from "./cfs-deck-region";
 export { CFS_FLOOR_CATEGORY, CFS_FLOOR_CLASS, CFS_ROOF_CATEGORY, CFS_ROOF_CLASS, cfsDeckDesignValues, cfsDeckIndex, cfsDeckKind, cfsDeckValues, isCfsDeck, readCfsDeckSettings, type CfsConnectionKind, type CfsDeckItemKind, type CfsDeckKind, type CfsFloorSettingsInput, type CfsRoofSettingsInput } from "./cfs-deck-settings";
 export { cfsDeckMemberId, cfsDeckOf, type CfsDeckRead } from "./cfs-deck-from-model";
 export { cfsDeckCutList, type CfsDeckCutRow, type CfsDeckMember, type CfsDeckRole, type CfsPiece } from "./cfs-deck-members";

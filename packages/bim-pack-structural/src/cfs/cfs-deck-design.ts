@@ -174,10 +174,10 @@ const plus = (a: Five, b: Five): Five => [a[0] + b[0], a[1] + b[1], a[2] + b[2],
 const by = (a: Five, f: number): Five => [a[0] * f, a[1] * f, a[2] * f, a[3] * f, a[4] * f];
 const round = (v: number): number => Math.round(v * 1e4) / 1e4;
 
-export function designCfsDeck(s: CfsDeckSettings, members: readonly CfsDeckMember[], area: DeckArea | null, codeReason: string | null, s240: CfsFramingEdition = "2015"): CfsDeckDesignRead {
+export function designCfsDeck(s: CfsDeckSettings, members: readonly CfsDeckMember[], area: DeckArea | null, codeReason: string | null, s240: CfsFramingEdition = "2015", openEdges: string | null = null): CfsDeckDesignRead {
   const d = s.design;
   const beams = beamsOf(members);
-  const items = itemsOf(s, d, members);
+  const items = itemsOf(s, d, members, openEdges);
   if (!d || !members.length || !area) {
     return { rows: [], items: members.length ? items : [], coverage: members.map((m) => ({ key: m.key, role: m.role, by: "item" as const, where: "no loads are stated" })), engineering: "none", orphans: [], supportLoads: [], braceForces: [] };
   }
@@ -690,7 +690,7 @@ function grouped(single: readonly CfsDeckRow[], beams: readonly Beam[]): CfsDeck
   });
 }
 
-function itemsOf(s: CfsDeckSettings, d: CfsDeckDesign | null, members: readonly CfsDeckMember[]): CfsDeckItem[] {
+function itemsOf(s: CfsDeckSettings, d: CfsDeckDesign | null, members: readonly CfsDeckMember[], openEdges: string | null): CfsDeckItem[] {
   const floor = s.kind === "floor";
   const keys = (...roles: CfsDeckRole[]) => members.filter((m) => roles.includes(m.role)).map((m) => m.key);
   const pairs = (s.floor ?? s.roof)?.pairs;
@@ -704,6 +704,7 @@ function itemsOf(s: CfsDeckSettings, d: CfsDeckDesign | null, members: readonly 
     ...(floor ? [["vibration", "Floor vibration", "state the limits a joist must meet (vibration), or where it is worked out", []] as [CfsDeckItemKind, string, string, string[]]] : [["uplift", "Net uplift", "state the net uplift (uplift), or where it is worked out", []] as [CfsDeckItemKind, string, string, string[]]]),
     ["other_loads", floor ? "Walls, equipment and other loads on the floor" : "Drift, unbalanced snow, ponding and equipment", `${d?.placed?.length || d?.cases?.length ? `${d.placed?.length ?? 0} placed loads and ${d.cases?.length ?? 0} load cases are taken. Say in separately.other_loads that nothing else acts, or where it is worked out` : "only the loads stated here are taken: place others on plan (placed, cases)"}`, []],
   ];
+  if (openEdges) list.push(["region_edges", "Edges of the region inside the slab", openEdges, []]);
   const tied = keys("rafter_tie");
   if (tied.length) list.push(["ties", "Sway of the tied rafters, and their ridge", "wind along the slopes, the ridge's sag as the ties stretch, and what holds the ties level are not worked out", keys("ridge_board")]);
   const plates = keys("valley_plate");

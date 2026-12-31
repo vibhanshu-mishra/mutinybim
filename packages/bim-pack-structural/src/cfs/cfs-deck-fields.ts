@@ -1,5 +1,6 @@
-import type { FieldProvider } from "@permitzip/bim-kernel";
+import type { FieldProvider, UnitSystem } from "@permitzip/bim-kernel";
 import { cfsDeckOf, NOT_SHARED, type CfsDeckRead } from "./cfs-deck-from-model";
+import { regionWords } from "./cfs-deck-region";
 import { CFS_FLOOR_CLASS, CFS_ROOF_CLASS } from "./cfs-deck-settings";
 
 /**
@@ -14,15 +15,16 @@ const ENGINEERING: Readonly<Record<CfsDeckRead["engineering"], string>> = {
 };
 const CHOICE: Readonly<Record<CfsDeckRead["choice"], string>> = { none: "Not accepted", current: "Accepted for these inputs", stale: "Accepted for other inputs: check it again" };
 
-const row = (path: string, label: string, read: (r: CfsDeckRead) => string | null): Field => ({
+const row = (path: string, label: string, read: (r: CfsDeckRead, units?: UnitSystem) => string | null): Field => ({
   path, label, classes: [CFS_FLOOR_CLASS, CFS_ROOF_CLASS], valueType: "text", writer: { kind: "none", reason: FROM }, group: "Steel framing",
-  read: (el, ctx) => { const r = cfsDeckOf(ctx.elements, el, ctx.unitSystem); return r ? read(r) : null; },
+  read: (el, ctx) => { const r = cfsDeckOf(ctx.elements, el, ctx.unitSystem); return r ? read(r, ctx.unitSystem) : null; },
 });
 
 export const CFS_DECK_FIELD_PROVIDER: FieldProvider = {
   id: "struct.cfs_deck",
   fields: [
-    row("steel_framed_host", "Frames", (r) => (r.hostId ? `${r.kind === "floor" ? "Floor" : "Roof"} ${r.hostId}` : "Nothing: no floor or roof is named")),
+    row("steel_framed_host", "Frames", (r) => (r.hostId ? `${r.settings.floor?.region ? "Part of floor" : r.kind === "floor" ? "Floor" : "Roof"} ${r.hostId}` : "Nothing: no floor or roof is named")),
+    row("steel_framed_region", "Region", (r, units) => (r.kind === "roof" ? null : r.region ? regionWords(r.region, units) : r.settings.floor?.region ? "Not framed: see the open items" : "The whole floor")),
     row("steel_framing_section", "Section", (r) => r.settings.floor?.joist ?? r.settings.roof?.rafter ?? (r.trusses.length ? `Trusses ${[...new Set(r.trusses.map((t) => t.mark))].join(", ")}` : null)),
     row("steel_framing_pieces", "Pieces", (r) => String(r.members.length + r.trusses.length)),
     row("steel_framing_layout", "Layout", (r) => (r.complete ? "Complete" : "Not complete")),

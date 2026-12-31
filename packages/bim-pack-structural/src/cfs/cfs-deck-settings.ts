@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { elementsOfKind, readingKinds, type BimElement } from "@permitzip/bim-kernel";
+import { areaRingsProblem, elementsOfKind, readingKinds, type BimElement } from "@permitzip/bim-kernel";
 import { cfsLoadCaseSchema, cfsPlacedLoadSchema } from "./cfs-deck-loads";
 import type { PackParameterSet } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
@@ -30,6 +30,8 @@ const code = z.string().trim().toUpperCase().min(6).max(20);
 const id = z.string().trim().min(1).max(80);
 const mm = z.number().finite().positive().max(100_000);
 const height = z.number().finite().min(-1_000_000).max(1_000_000);
+/** A place on plan. Models drawn to a site grid stand kilometres from the origin. */
+const plan = z.number().finite().min(-100_000_000).max(100_000_000);
 const inches = z.number().finite().positive().max(720);
 const words = z.string().trim().min(3).max(200);
 const plies = z.union([z.literal(1), z.literal(2)]);
@@ -46,7 +48,7 @@ const postStations = z.array(z.number().finite().nonnegative().max(100_000)).max
 const bridging = z.strictObject({ widthIn: z.number().finite().min(0.5).max(12), mils: z.number().int().min(27).max(118), rowsMm: z.array(mm).min(1).max(12).refine(distinctStations, "Bridging rows must be distinct.") });
 
 const girder = z.strictObject({
-  id: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,11}$/, "is a short name such as G1"), x: height, y: height, size: code, plies,
+  id: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,11}$/, "is a short name such as G1"), x: plan, y: plan, size: code, plies,
   /** Post centres from the girder's start. */
   postsMm: postStations, post: code.optional(), postPlies: plies.default(1),
   /** World height the posts stand at. */
@@ -54,6 +56,8 @@ const girder = z.strictObject({
 });
 const floorLayout = z.strictObject({
   joist: code, rim: code,
+  /** The part of the floor to frame, on plan. Left out: all of it. */
+  region: z.array(z.strictObject({ x: plan, y: plan })).min(3).max(40).refine((r) => areaRingsProblem(r) === null, "is not a simple outline: no side may cross or touch another").optional(),
   spacingMm: mm.min(150).max(1220), directionDeg: z.number().finite().min(-360).max(360), layoutFrom: z.enum(["min", "max"]).default("min"),
   supports: z.array(id).max(24),
   /** One joist over its interior supports, or one cut at each. */
@@ -117,7 +121,7 @@ const connection = z.strictObject({ availableLb: z.number().finite().positive().
 const connector = z.strictObject({ product: cfsConnectorProductSchema, installed: cfsInstalledSchema.omit({ memberMils: true, memberFuKsi: true }) });
 export const CFS_CONNECTIONS = ["seat", "joist_beam", "tail_header", "header_trimmer", "girder_seat", "rafter_wall", "rafter_ridge", "rafter_hip", "hip_wall", "hip_ridge", "rafter_valley", "valley_wall", "valley_ridge", "valley_plate", "ridge_ridge", "tie_rafter", "post_ends"] as const;
 export type CfsConnectionKind = (typeof CFS_CONNECTIONS)[number];
-export const CFS_DECK_ITEMS = ["edges", "supports", "diaphragm", "built_up", "uplift", "other_loads", "vibration", "valley_plates", "ties"] as const;
+export const CFS_DECK_ITEMS = ["edges", "region_edges", "supports", "diaphragm", "built_up", "uplift", "other_loads", "vibration", "valley_plates", "ties"] as const;
 export type CfsDeckItemKind = (typeof CFS_DECK_ITEMS)[number] | (typeof CFS_TRUSS_ITEMS)[number] | "truss_design";
 
 const design = z.strictObject({
@@ -194,7 +198,7 @@ interface Fields {
   readonly drawingOnly: string;
 }
 const LAYOUT_TEXT: Readonly<Record<CfsDeckKind, string>> = {
-  floor: "JSON: { joist, rim (a track), spacingMm, directionDeg (the way the joists run), supports: [wall and beam ids], layoutFrom?, continuous?, cantilevers?: { [support id]: mm back from it }, header?, trimmer?, headerPlies?, trimmerPlies?, pairs? (back_to_back | box), openings?: { hole1: { headerPlies?, trimmerPlies? } }, girders?: [{ id, x, y, size, plies, postsMm?, post?, postPlies?, postBaseMm? }], blockingAtSupports?, blockingRowsMm?, bridging?: { widthIn, mils, rowsMm }, joists?: { [n]: { double?, skip? } }, coating? }. The engineer states every size.",
+  floor: "JSON: { joist, rim (a track), spacingMm, directionDeg (the way the joists run), supports: [wall and beam ids], region?: [{ x, y } mm on plan] (the part of the floor to frame; left out, all of it), layoutFrom?, continuous?, cantilevers?: { [support id]: mm back from it }, header?, trimmer?, headerPlies?, trimmerPlies?, pairs? (back_to_back | box), openings?: { hole1: { headerPlies?, trimmerPlies? } }, girders?: [{ id, x, y, size, plies, postsMm?, post?, postPlies?, postBaseMm? }], blockingAtSupports?, blockingRowsMm?, bridging?: { widthIn, mils, rowsMm }, joists?: { [n]: { double?, skip? } }, coating? }. The engineer states every size.",
   roof: "JSON: { rafter, spacingMm, supports: [wall ids], layoutFrom?, header?, trimmer?, headerPlies?, trimmerPlies?, pairs? (back_to_back | box), openings?: { opening1: { headerPlies?, trimmerPlies? } }, hip?: { size, plies }, joined?: [other roof ids], valley?: { kind: rafters, size, plies } | { kind: overbuilt, size (a track) }, ties?: { size, netAreaIn2? } (across each pair of rafters at the walls: the ridge then carries nothing and has no posts), ridge?: { size, plies, postsMm?, postsBy?, post?, postPlies?, postBaseMm? }, blockingAtSupports?, bridging?: { widthIn, mils, rowsMm }, rafters?: { [n]: { double?, skip? } }, coating? }. The engineer states every size.",
 };
 function fieldsOf(kind: CfsDeckKind): Fields {
@@ -350,7 +354,7 @@ export function cfsDeckGuestRecord(s: CfsDeckSettings, layout: unknown, shapes: 
 }
 
 const index = new WeakMap<object, ReadonlyMap<string, readonly string[]>>();
-/** Every floor and roof with a steel framing set, joined roofs too: its sets in id order. The first frames it. */
+/** Every floor and roof with a steel framing set, joined roofs too: its sets in id order. The first frames a roof. A floor can take several side by side (cfsFloorShares). */
 export function cfsDeckIndex(view: Readonly<Record<string, BimElement>>): ReadonlyMap<string, readonly string[]> {
   const elements = readingKinds(view, ["component"]);
   const hit = index.get(elements);

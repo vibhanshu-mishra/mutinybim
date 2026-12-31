@@ -8,6 +8,7 @@ import { productEvidence } from "./cfs-product-check";
 import { sheetClauses } from "./cfs-edition";
 import { cfsDeckFasteners } from "./cfs-deck-fasteners";
 import { braceSpacing, cfsDeckDrawing, cfsDeckOf, type CfsDeckRead } from "./cfs-deck-from-model";
+import { regionWords } from "./cfs-deck-region";
 import { cfsDeckCutList, type CfsDeckCutRow } from "./cfs-deck-members";
 import {
   CFS_FLOOR_CLASS, CFS_ROOF_CLASS, CFS_TRUSS_LOADS, cfsDeckGuestKeys, cfsDeckGuestRecord, cfsDeckKind, drawnDeckDimensions, drawnDeckSection, isCfsDeck, readCfsDeckSettings, type CfsDeckKind,
@@ -152,6 +153,7 @@ export function cfsDeckSheet(model: ModelState, request: CalcSheetBuildRequest):
   const layoutRows: string[][] = s.trusses ? trussRows(read, say) : !l ? [["-", "NOT STATED"]] : [
     ...(s.floor ? [["Joists", `${made(s.floor.joist)} at ${say(s.floor.spacingMm)}${s.floor.continuous ? ", continuous over dropped supports" : ""}`], ["Rim track", made(s.floor.rim)], ...s.floor.girders.map((g) => [`Girder ${g.id}`, `${g.plies}-${made(g.size)}`])] : []),
     ...(s.roof ? [["Rafters", `${made(s.roof.rafter)} at ${say(s.roof.spacingMm)}`], ...(s.roof.ridge ? [["Ridge", `${s.roof.ridge.plies}-${made(s.roof.ridge.size)}`]] : []), ...(s.roof.hip ? [["Hips", `${s.roof.hip.plies}-${made(s.roof.hip.size)}`]] : []), ...(s.roof.ties ? [["Rafter ties", `${made(s.roof.ties.size)}, at every pair; the ridge carries nothing`]] : []), ...(s.roof.joined ? [["Framed with", s.roof.joined.join(", ")]] : []), ...(s.roof.valley ? [["Valleys", s.roof.valley.kind === "rafters" ? `${s.roof.valley.plies}-${made(s.roof.valley.size)}` : `built over, on ${made(s.roof.valley.size)} laid flat`]] : [])] : []),
+    ...(s.floor?.region ? [["Region", read.region ? `${regionWords(read.region, units)}${read.region.outside.length ? `. Openings outside it, not framed here: ${read.region.outside.map((i) => `hole${i + 1}`).join(", ")}` : ""}` : "NOT FRAMED: see the open items"]] : []),
     ["Bears on", l.supports.join(", ") || "NOTHING STATED"], ["Acceptance", print(accepted)], ["Coating", l.coating ? print(l.coating) : "NOT STATED"],
     ["Bridging", l.bridging ? `${l.bridging.widthIn} in x ${l.bridging.mils} mil strap, both flanges, ${l.bridging.rowsMm.length} rows` : "none stated"],
     ...(s.floor?.punchouts ? [["Joist punchouts", `${s.floor.punchouts.widthIn} x ${s.floor.punchouts.lengthIn} in at ${s.floor.punchouts.spacingIn} in, first at ${s.floor.punchouts.firstIn} in; none within ${s.floor.punchouts.endClearIn} in of an end or ${s.floor.punchouts.bearingClearIn} in of a bearing`]] : []),
@@ -165,7 +167,7 @@ export function cfsDeckSheet(model: ModelState, request: CalcSheetBuildRequest):
   ];
   return {
     template: CFS_DECK_SHEET_ID,
-    title: `Steel framing of ${read.kind} ${read.hostId ?? "?"}: ${state}`,
+    title: `Steel framing of ${s.floor?.region ? "part of " : ""}${read.kind} ${read.hostId ?? "?"}: ${state}`,
     inputs: [{ key: "pieces", label: t ? "Trusses" : "Pieces", unit: "1", bind: { from: "typed", value: read.members.length + read.trusses.length }, basis: t ? "the placed trusses this set lists" : `worked out from the ${read.kind}, its openings and its supports` }],
     lookups: [], steps: [], checks: [],
     citations: t ? [{ section: "Supplier's design", note: "Loads, reactions and geometry are the supplier's, as entered from the shop drawing. No truss member, joint or deflection is worked out." }, { section: "Not covered", note: "Bracing of the trusses, the deck, bearing walls and footings, and fabrication." }] : [
