@@ -3802,6 +3802,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["metal deck", "steel deck", "canopy", "roof deck", "load path", "deck check", "building.metalDeck", "structural.metalDeckChecks", "structure"],
   },
   {
+    name: "deck-over-slab",
+    title: "Find a metal deck modeled over a slab",
+    builds: "Three bays of steel deck, each with a concrete slab over it: one roof modeled twice, whose live load reaches the beams twice, a slab on metal deck stated as composite, and a slab a foot above that shares only its footprint. It reports what each pair is and what to change, and deletes nothing.",
+    topics: ["metal deck over slab", "duplicate deck", "double counting", "composite slab", "slab on metal deck", "structural.deckSlabPairs", "structural.deckWithSlab", "structure"],
+  },
+  {
     name: "structural-annotation",
     title: "Structural keys: reactions, studs, moment ends, reference TOS",
     builds: "Two steel beams and a column on a framing plan with a reference top of steel. G-1 prints W18X35 (24) C=3/4\" with reactions 15 and 12.5 at its two ends, a [65 KSI] grade note and a moment triangle at both ends; G-2 sits 6 in. below the reference, prints [-6\"], has stored camber 0 (nothing printed) and a moment triangle at its end only. The column prints its section over its base plate and grade. A roof deck is named 1.5B 22 GA and runs left to right. Everything printed was entered; nothing is calculated.",

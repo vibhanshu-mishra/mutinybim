@@ -303,6 +303,8 @@ From an add-on.
 | `struct.footing_butt_inactive` | warning | 1 | `default`, `issue` | none | Strip footing whose link to a pad no longer applies |
 | `struct.beam_section_unresolved` | warning | 1 | `default`, `coordination`, `issue` | none | Beam section isn't in the steel catalogue |
 | `struct.beam_serviceability` | error | 1 | `default`, `issue` | limits: Simple spans with modeled dead, live and equipment loads. Snow and wind are outside this check. Firm/project lookup_table in slot "struct.deflection_limits", applicable design_limit records, and member struct.serviceability.* criteria. | Structural beam serviceability deflection check against firm/project policy criteria |
+| `struct.deck_in_slab` | warning | 1 | `default`, `coordination`, `issue` | limits: Decks and slabs drawn as areas. Roofs of their own kind aren't read. It infers no composite action and checks no strength. | A metal deck and a slab in the same space, handing the same load to the same beams, or not placed as they are stated to be |
+| `struct.deck_slab_review` | info | 1 | `default`, `coordination`, `issue` | limits: State the pair with structural.deckWithSlab. A shared strip under 1 ft wide is read as the deck bearing on the slab's edge. | A metal deck and a slab that touch, with nothing said about whether they are one assembly, two layers or one roof modeled twice |
 
 ## systems
 
