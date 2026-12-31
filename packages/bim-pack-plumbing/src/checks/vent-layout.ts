@@ -1,8 +1,11 @@
-import { ipcTables, nominalLabel } from "@permitzip/bim-calc";
+import { ipcTables, isIpc2021Basis, nominalLabel } from "@permitzip/bim-calc";
 import {
+  declaredConnectionType,
   elementsOfKind,
   fittingFamily,
+  fittingBody,
   highestRoofAt,
+  isPumpedSegment,
   lengthText,
   levelsNameUnreadLink,
   nominalInOf,
@@ -20,6 +23,7 @@ import {
   type PortRef,
   type RoofTopAt,
   type RunFitting,
+  type RunSegment,
   type UnitSystem,
 } from "@permitzip/bim-kernel";
 import { firstOf, type FindingGroup, type LinkedGap } from "@permitzip/bim-lint";
@@ -34,6 +38,7 @@ import {
   isAirAdmittanceValvePart,
   isDeclaredVentThroughRoof,
   isPlumbingFixturePart,
+  isPumpedDischargePart,
   isVentTakeoffBelowCenterline,
   partDefOf,
   partVentMethod,
@@ -90,11 +95,13 @@ export type VentLayoutRule =
   | "wet-vent-order"
   | "wet-vent-connections"
   | "dry-vent-rise"
+  | "dry-vent-rise-review"
   | "vent-drain-back"
   | "air-admittance-valve-check"
   | "vent-roof-terminal"
   | "vent-roof-review"
   | "vent-header-sizing"
+  | "vent-header-review"
   | "common-vent";
 
 export const VENT_LAYOUT_RULES: readonly VentLayoutRule[] = [
@@ -104,11 +111,13 @@ export const VENT_LAYOUT_RULES: readonly VentLayoutRule[] = [
   "wet-vent-order",
   "wet-vent-connections",
   "dry-vent-rise",
+  "dry-vent-rise-review",
   "vent-drain-back",
   "air-admittance-valve-check",
   "vent-roof-terminal",
   "vent-roof-review",
   "vent-header-sizing",
+  "vent-header-review",
   "common-vent",
 ];
 
@@ -121,6 +130,7 @@ export type VentLayoutCode =
   | "wet_vent_shared_connection"
   | "wet_vent_other_fixture"
   | "dry_vent_level_below_rim"
+  | "dry_vent_rim_unknown"
   | "dry_vent_joins_below_rim"
   | "vent_no_drain"
   | "vent_cannot_drain"
@@ -137,7 +147,8 @@ export type VentLayoutCode =
   | "vent_pipe_linked_roof_by_hand"
   | "vent_header_limit_unknown"
   | "vent_header_undersized"
-  | "double_sanitary_tee_back_to_back_wc";
+  | "double_sanitary_tee_back_to_back_wc"
+  | "double_sanitary_tee_pumped_discharge";
 
 export interface VentLayoutFinding {
   readonly rule: VentLayoutRule;
@@ -170,6 +181,10 @@ export interface FixtureVenting {
   readonly trapArmMm: number;
   readonly fallMm: number;
   readonly verticalDropMm: number;
+  /** A water closet, or a fixture marked self-siphoning: Table 909.1 does not limit it. */
+  readonly selfSiphoning: boolean;
+  /** The pipes the length was measured along. */
+  readonly armIds: readonly string[];
   /** The project limit for this trap size, mm. Null for self-siphoning fixtures or missing rows (reported for vented traps). */
   readonly limitMm: number | null;
   /**
@@ -206,6 +221,7 @@ const CLASS_WORDS: ReadonlyArray<readonly [FixtureClass, RegExp]> = [
 
 const CLASS_STARTER: Readonly<Record<string, FixtureClass>> = {
   "WC-FT": "water_closet",
+  "WC-FT-PRIV": "water_closet",
   "WC-FV": "water_closet",
   WC: "water_closet",
   UR: "urinal",
@@ -263,8 +279,11 @@ interface Fixture {
   readonly island: boolean;
   readonly drainNode: string;
   readonly drainAt: P3;
-  readonly trapIn: number;
+  trapIn: number;
+  outletToWeirMm?: number;
   readonly rimZ: number;
+  /** Whether the fixture gives a rim or a height. Without either, `rimZ` is only its base. */
+  readonly rimKnown: boolean;
   readonly dfu: number;
   readonly systemId: string | null;
   ownVent: boolean;
@@ -309,7 +328,7 @@ function refNode(els: Elements, ref: PortRef | undefined): string | null {
 export function fixtureClassOf(els: Elements, part: PartInstance): FixtureClass {
   const def = partDefOf(els, part);
   if (!def) return "other";
-  const starter = readPartParam(def, part, "default_connection_type");
+  const starter = declaredConnectionType(part.values.connection_type, readPartParam(def, part, "default_connection_type"));
   if (typeof starter === "string") {
     const byStarter = CLASS_STARTER[starter.trim().toUpperCase()];
     if (byStarter) return byStarter;
@@ -531,6 +550,7 @@ class Dwv {
           drainNode: node,
           drainAt,
           trapIn: connectorIn || firstIn,
+          rimKnown: [rim, height].some((v) => typeof v === "number" && Number.isFinite(v)),
           rimZ: base + (typeof rim === "number" && Number.isFinite(rim) ? rim : typeof height === "number" && Number.isFinite(height) ? height : 0),
           dfu: fixtureDfu(this.els, part),
           systemId: first?.kind === "run_segment" || first?.kind === "run_fitting" ? first.systemId : null,
@@ -827,14 +847,17 @@ function walkFixture(net: Dwv, f: Fixture): void {
   const tailMax = net.rules.venting.fixtureOutletToTrapMaxIn * MM_PER_IN;
   let pos = f.drainAt;
   let trapZ = f.drainAt.z;
+  let beforeWeir = 0;
   let arm = 0;
   let vertical = 0;
   let inTail = true;
+  let straightDrop = true;
   let tail = 0;
   const move = (to: P3, isVerticalPipe: boolean) => {
     const d = dist(pos, to);
     if (d < 1e-6) return;
     const drop = pos.z - to.z;
+    if (!isVerticalPipe || drop <= 0) straightDrop = false;
     if (inTail && isVerticalPipe && drop > 0 && tail + drop <= tailMax + 1e-6) {
       // The tailpiece: from the fixture outlet straight down to the trap.
       tail += drop;
@@ -849,7 +872,7 @@ function walkFixture(net: Dwv, f: Fixture): void {
   };
   const done = (vent: VentPoint | null) => {
     f.vent = vent;
-    f.armMm = arm;
+    f.armMm = Math.max(0, arm - beforeWeir);
     f.fallMm = Math.max(0, trapZ - pos.z);
     f.verticalDropMm = vertical;
   };
@@ -922,6 +945,22 @@ function walkFixture(net: Dwv, f: Fixture): void {
         const start = net.ventTakeoffAt(node, new Set([prev]));
         if (!fit.host) {
           move(at, false);
+          // Only replace the inferred datum at the first turn below the outlet.
+          // Even an overlong tailpiece is upstream of this measured arm.
+          if (straightDrop && fit.fittingType === "elbow" && fit.family && fittingFamily(fit.family)?.pipe?.form === "trap") {
+            const inlet = fit.ports.find(p => p.direction.z > 0.999999 && p.link?.elementId === prev);
+            const crest = fittingBody(els, fit).outletCrest;
+            if (inlet && crest) {
+              f.trapIn = nominalInOf(inlet.size);
+              f.outletToWeirMm = f.drainAt.z - (at.z + crest.invertRiseMm);
+              trapZ = at.z + crest.riseMm;
+              arm = 0;
+              vertical = 0;
+              beforeWeir = crest.alongMm;
+              inTail = false;
+              straightDrop = false;
+            }
+          }
           if (start !== null) return done({ kind: "dry", at, elementId: node, ventStart: start, downstream: false, hostSegId: null, hostS: 0, entryId });
           // Another drain meeting this one at the same fitting.
           const others = (net.children.get(node) ?? []).filter((k) => k !== prev);
@@ -1355,6 +1394,22 @@ function checkDryVentRise(net: Dwv, of: ReadonlyMap<string, VentComponent>, out:
     const limitZ = f.rimZ + need;
     const comp = of.get(idOfNode(starts[0] as string));
     if (comp?.aavs.length) continue; // An air admittance valve's own height rule applies (918.4).
+    if (!f.rimKnown) {
+      // Measured from the fixture's base instead, a vent that joins too low could pass.
+      out.push({
+        rule: "dry-vent-rise-review",
+        code: "dry_vent_rim_unknown",
+        severity: "warning",
+        elementIds: [f.part.id],
+        anchorId: f.part.id,
+        systemId: comp?.systemId ?? f.systemId,
+        at: f.drainAt,
+        message: `${f.name} has no flood level rim or height, so its vent's rise above the rim wasn't checked (IPC 905.4)`,
+        cite: `${net.rules.codeBasis} / IPC 905.4`,
+        fixHint: "give the fixture type a rim_height, or a height, then check again",
+      });
+      continue;
+    }
     // Everything reached from the fixture without first climbing to the required height.
     const seen = new Set<string>([...starts, ...f.ownLead]);
     const queue = [...starts];
@@ -1614,10 +1669,77 @@ function checkVentRoofTerminals(net: Dwv, comps: readonly VentComponent[], out: 
   }
 }
 
+/** A stack a vent header may serve: where its vent starts, what drains into it, and its height below that. */
+interface VentStack {
+  readonly node: string;
+  readonly fixtures: readonly string[];
+  readonly dfu: number;
+  readonly stackIn: number;
+  readonly baseMm: number;
+}
+
+/** The stacks: a drainage stack whose top this piping joins (a stack vent), or a vent riser a storey high that starts on a drain (a vent stack). */
+function ventStacks(net: Dwv, comp: VentComponent): VentStack[] {
+  const stacks: VentStack[] = [];
+  const stackKeys = new Set<string>();
+  for (const a of comp.anchors) {
+    if (!a.drainSegId) continue;
+    const di = net.segs.get(a.drainSegId) as SegInfo;
+    const vi = net.segs.get(a.ventNode);
+    const ventRiser = vi?.vertical && Math.abs(vi.a.z - vi.b.z) >= STACK_MIN_RISE_MM;
+    if (!di.vertical && !ventRiser) continue;
+    // The foot of the drainage stack: down the vertical drains from the joint.
+    let foot = a.drainSegId;
+    let footInfo = di;
+    let height = 0;
+    if (di.vertical) {
+      for (let up = net.parent.get(foot) ?? null, guard = 0; up !== null && guard < 10_000; up = net.parent.get(up) ?? null, guard++) {
+        const ui = net.segs.get(up);
+        if (ui && !ui.vertical) break;
+        if (ui) {
+          foot = up;
+          footInfo = ui;
+        }
+      }
+      height = Math.max(0, a.at.z - Math.min(footInfo.a.z, footInfo.b.z));
+      if (height < STACK_MIN_RISE_MM) continue;
+    }
+    if (stackKeys.has(foot)) continue;
+    stackKeys.add(foot);
+    const b = net.branch(foot);
+    stacks.push({ node: a.ventNode, fixtures: b.fixtures, dfu: b.dfu, stackIn: footInfo.nominalIn, baseMm: height });
+  }
+  return stacks;
+}
+
 function checkVentHeaders(net: Dwv, comps: readonly VentComponent[], out: VentLayoutFinding[]): void {
   for (const comp of comps) {
-    if (comp.terminals.length !== 1 || comp.anchors.length < 2) continue;
-    const terminal = comp.terminals[0] as VentComponent["terminals"][number];
+    if (comp.anchors.length < 2) continue;
+    const stacks = ventStacks(net, comp);
+    if (stacks.length < 2) continue;
+    const terminal = comp.terminals.length === 1 ? comp.terminals[0] : undefined;
+    // A part at the end of a pipe can be a cap. As for the valve check,
+    // an unverified connection cannot establish a path to the open air.
+    if (!terminal || terminal.outlet === "unverified") {
+      const first = net.segs.get((stacks[0] as VentStack).node) ?? comp.segs[0];
+      if (!first) continue;
+      const outlets = terminal ? "one end that is not confirmed as an outlet" : comp.terminals.length === 0 ? "no modeled outlet to the open air" : `${comp.terminals.length} outlets`;
+      out.push({
+        rule: "vent-header-review",
+        code: "vent_header_limit_unknown",
+        severity: "warning",
+        ...firstOf([...stacks.map((s) => s.node), ...comp.terminals.map((t) => idOfNode(t.node))], LIST_CAP),
+        anchorId: first.seg.id,
+        systemId: comp.systemId,
+        at: first.a,
+        message: `Review header sizing: ${stacks.length} stacks share this vent piping, which has ${outlets}, so what each pipe carries isn't known (IPC 904.5)`,
+        cite: `${net.rules.codeBasis} / IPC 904.5`,
+        fixHint: terminal
+          ? "confirm where this vent reaches the open air, then model the outlet and check again"
+          : comp.terminals.length === 0 ? "carry the header up to an outlet in the open air, then check again" : "size each header and outlet by hand for the stacks it serves",
+      });
+      continue;
+    }
     const root = terminal.node.includes("#") ? net.neighbours(terminal.node).find((n) => comp.segs.some((s) => s.seg.id === n) || comp.fittings.includes(n)) : terminal.node;
     if (!root) continue;
     const member = new Set<string>([...comp.segs.map((s) => s.seg.id), ...comp.fittings]);
@@ -1630,44 +1752,6 @@ function checkVentHeaders(net: Dwv, comps: readonly VentComponent[], out: VentLa
         order.push(nb);
       }
     }
-    // The stacks: a drainage stack whose top this piping joins (a stack vent), or a vent riser a storey high that starts on a drain (a vent stack).
-    interface Stack {
-      readonly node: string;
-      readonly fixtures: readonly string[];
-      readonly dfu: number;
-      readonly stackIn: number;
-      readonly baseMm: number;
-    }
-    const stacks: Stack[] = [];
-    const stackKeys = new Set<string>();
-    for (const a of comp.anchors) {
-      if (!a.drainSegId) continue;
-      const di = net.segs.get(a.drainSegId) as SegInfo;
-      const vi = net.segs.get(a.ventNode);
-      const ventRiser = vi?.vertical && Math.abs(vi.a.z - vi.b.z) >= STACK_MIN_RISE_MM;
-      if (!di.vertical && !ventRiser) continue;
-      // The foot of the drainage stack: down the vertical drains from the joint.
-      let foot = a.drainSegId;
-      let footInfo = di;
-      let height = 0;
-      if (di.vertical) {
-        for (let up = net.parent.get(foot) ?? null, guard = 0; up !== null && guard < 10_000; up = net.parent.get(up) ?? null, guard++) {
-          const ui = net.segs.get(up);
-          if (ui && !ui.vertical) break;
-          if (ui) {
-            foot = up;
-            footInfo = ui;
-          }
-        }
-        height = Math.max(0, a.at.z - Math.min(footInfo.a.z, footInfo.b.z));
-        if (height < STACK_MIN_RISE_MM) continue;
-      }
-      if (stackKeys.has(foot)) continue;
-      stackKeys.add(foot);
-      const b = net.branch(foot);
-      stacks.push({ node: a.ventNode, fixtures: b.fixtures, dfu: b.dfu, stackIn: footInfo.nominalIn, baseMm: height });
-    }
-    if (stacks.length < 2) continue;
     // How many stacks each vent pipe carries, counted up from the stacks toward the terminal.
     const carried = new Map<string, Set<number>>();
     stacks.forEach((s, index) => {
@@ -1698,7 +1782,7 @@ function checkVentHeaders(net: Dwv, comps: readonly VentComponent[], out: VentLa
     if ("reason" in table) {
       const first = headers[0] as SegInfo;
       out.push({
-        rule: "vent-header-sizing",
+        rule: "vent-header-review",
         code: "vent_header_limit_unknown",
         severity: "warning",
         ...firstOf(headers.map((s) => s.seg.id), LIST_CAP),
@@ -1749,6 +1833,20 @@ function checkTrapArms(net: Dwv, limits: ReadonlyMap<number, number>, out: VentL
     const at = f.vent.at;
     const base = { anchorId: f.part.id, systemId: f.systemId, at };
     const what = `${f.name} (${CLASS_LABEL[f.cls]}, ${inchText(f.trapIn)} trap)`;
+    const maxDrop = vr.fixtureOutletToTrapMaxIn * MM_PER_IN;
+    if (!own && f.outletToWeirMm !== undefined && f.outletToWeirMm > maxDrop + 1e-6) {
+      const source = net.rules.codeBasis === "IPC 2021" && vr.fixtureOutletToTrapMaxIn === 24 ? "IPC 1002.1" : "project outlet-to-trap limit";
+      out.push({
+        ...base,
+        rule: "fixture-drain-vertical-before-vent",
+        code: "drain_vertical_before_vent",
+        severity: "error",
+        ...firstOf(f.armIds, LIST_CAP, [f.part.id]),
+        message: `${what} outlet to trap weir exceeds ${net.len(maxDrop)} by ${f.outletToWeirMm - maxDrop < 1 ? "<1 mm" : net.len(f.outletToWeirMm - maxDrop)} (${source})`,
+        cite: `${net.rules.codeBasis} / ${source}`,
+        fixHint: "raise the trap and its arm, then check the weir height and vent connection",
+      });
+    }
     if (!own && f.verticalDropMm > TOL_MM) {
       out.push({
         ...base,
@@ -1941,13 +2039,79 @@ function doubleEntryOf(net: Dwv, f: Fixture): { readonly fittingId: string; read
 }
 
 /**
+ * Pumped sources discharging into either branch of a hosted double fitting:
+ * walks upstream from each branch port (without crossing the host run) to find
+ * any pumped-discharge fixture/appliance/pump (`isPumpedDischargePart`) or
+ * lifted run segment (`flow.pumped: true`).
+ */
+function pumpedBranchSources(net: Dwv, fit: RunFitting): { readonly parts: readonly PartInstance[]; readonly segs: readonly RunSegment[] } {
+  const parts = new Map<string, PartInstance>();
+  const segs = new Map<string, RunSegment>();
+  const seen = new Set<string>([fit.id, ...(fit.host ? [fit.host.segmentId] : [])]);
+  const queue: string[] = [];
+  for (const port of fit.ports) {
+    const start = refNode(net.els, port.link);
+    if (start && !seen.has(start)) {
+      seen.add(start);
+      queue.push(start);
+    }
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const node = queue[i] as string;
+    const hash = node.indexOf("#");
+    if (hash >= 0) {
+      const partId = node.slice(0, hash);
+      const connId = node.slice(hash + 1);
+      const part = net.els[partId];
+      if (part?.kind === "part" && part.planned === undefined) {
+        if (isPumpedDischargePart(net.els, part, connId)) parts.set(part.id, part);
+        for (const beyond of throughInlineDrainPart(net.els, node)) {
+          if (!seen.has(beyond)) {
+            seen.add(beyond);
+            queue.push(beyond);
+          }
+        }
+      }
+      continue;
+    }
+    const el = net.els[node];
+    if (!el) continue;
+    if (el.kind === "run_segment") {
+      if (el.domain !== "pipe" || net.isVentPipe(node)) continue;
+      if (isPumpedSegment(el)) segs.set(el.id, el);
+    } else if (el.kind === "run_fitting") {
+      if (el.domain !== "pipe" || net.isVentPipe(node)) continue;
+    } else {
+      continue;
+    }
+    // Follow the existing drain tree upstream, not across the outlet to a
+    // different fixture. A connected force main can extend outside that tree.
+    for (const nb of net.neighbours(node)) {
+      if (seen.has(nb)) continue;
+      if (net.parent.has(node) && net.parent.has(nb) && net.parent.get(nb) !== node) continue;
+      seen.add(nb);
+      queue.push(nb);
+    }
+  }
+  return {
+    parts: [...parts.values()].sort((a, b) => (a.id < b.id ? -1 : 1)),
+    segs: [...segs.values()].sort((a, b) => (a.id < b.id ? -1 : 1)),
+  };
+}
+
+/**
  * Back-to-back fixtures on one double fitting (IPC 911.1 / 911.2): both fixture
  * drains join at the same level, so they may share a vent at that interconnection
  * or downstream of it, and each trap is measured to it (Table 909.1). A
  * short-pattern double sanitary tee may not take back-to-back water closets
- * unless each is at least 18 in. (horizontal developed length) away (IPC 706.3).
+ * unless each is at least 18 in. (horizontal developed length) away, and may
+ * not receive pumping-action discharge from a fixture, appliance or lifted run
+ * (IPC 706.3).
  */
 function checkCommonVents(net: Dwv, out: VentLayoutFinding[]): void {
+  // Keep a custom profile's check active without attributing its rule to a different book.
+  const basis = net.rules.codeBasis;
+  const section = isIpc2021Basis(basis) ? "IPC 706.3" : "project double-fitting rule";
   const byFitting = new Map<string, Fixture[]>();
   for (const f of net.fixtures) {
     f.doubleEntry = doubleEntryOf(net, f);
@@ -1989,9 +2153,45 @@ function checkCommonVents(net: Dwv, out: VentLayoutFinding[]): void {
         anchorId: fittingId,
         systemId: fit.systemId,
         at: net.fittingAt(fit),
-        message: `Water closets ${closets.map((f) => f.name).join(" and ")} join back to back at the ${family?.name.toLowerCase() ?? "double sanitary tee"}, ${distances.join(", ")} (IPC 706.3)`,
-        cite: `${net.rules.codeBasis} / IPC 706.3`,
+        message: `Water closets ${closets.map((f) => f.name).join(" and ")} join back to back at the ${family?.name.toLowerCase() ?? "double sanitary tee"}, ${distances.join(", ")} (${section})`,
+        cite: `${basis} / ${section}`,
         fixHint: minMm > 0 ? `use a double fixture fitting (long-turn), or give each water closet at least ${net.rules.venting.backToBackWcMinIn} in. of horizontal drain to the double sanitary tee` : "use a double fixture fitting (long-turn)",
+      });
+    }
+  }
+  if (!net.rules.venting.doubleSanitaryTeeProhibitPumped) return;
+  const checkedDoubles = new Set<string>();
+  for (const info of net.segs.values()) {
+    if (info.kind !== "drain") continue;
+    for (const h of info.hosted) {
+      if (checkedDoubles.has(h.id)) continue;
+      checkedDoubles.add(h.id);
+      const fit = net.els[h.id];
+      if (fit?.kind !== "run_fitting" || !fit.host || fit.ports.length !== 2 || !fit.ports.some((p) => p.id === "branch_2")) continue;
+      const family = fit.family ? fittingFamily(fit.family) : null;
+      const shortSanitaryTee = family?.pipe?.doubleOf === "dwv.sanitary_tee" && family.pipe.branch?.longTurn !== true;
+      if (!shortSanitaryTee) continue;
+      const { parts, segs } = pumpedBranchSources(net, fit);
+      if (parts.length === 0 && segs.length === 0) continue;
+      const fittingName = family?.name.toLowerCase() ?? "double sanitary tee";
+      const ids = parts.length > 0 ? parts.map((p) => p.id) : segs.map((s) => s.id);
+      const labelList = parts.length > 0
+        ? listed(parts.map((p) => p.mark.trim() || p.id))
+        : listed(segs.map((s) => runLabel(net.els, s)));
+      const message = parts.length > 0
+        ? `Pumped discharge from ${labelList} joins a ${fittingName} (${section})`
+        : `Pumped run ${labelList} joins a ${fittingName} (${section})`;
+      out.push({
+        rule: "common-vent",
+        code: "double_sanitary_tee_pumped_discharge",
+        severity: "error",
+        ...firstOf(ids, LIST_CAP, [fit.id]),
+        anchorId: fit.id,
+        systemId: fit.systemId,
+        at: net.fittingAt(fit),
+        message,
+        cite: `${basis} / ${section}`,
+        fixHint: "use a double fixture fitting, a double wye, or separate connections",
       });
     }
   }
@@ -2048,6 +2248,8 @@ export function analyzeVentLayout(model: Pick<ModelState, "elements"> & { readon
       trapArmMm: Math.round(f.armMm),
       fallMm: Math.round(f.fallMm),
       verticalDropMm: Math.round(f.verticalDropMm),
+      selfSiphoning: f.selfSiphoning,
+      armIds: [...new Set(f.armIds)],
       limitMm: f.selfSiphoning || maxFt === undefined ? null : Math.round(maxFt * MM_PER_FT),
       commonVent: f.doubleEntry && f.commonWith.length > 0 ? { fittingId: f.doubleEntry.fittingId, withFixtureIds: f.commonWith.map((o) => o.part.id) } : null,
     };

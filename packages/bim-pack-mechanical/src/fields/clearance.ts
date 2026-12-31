@@ -30,19 +30,19 @@ export const CLEARANCE_FIELD_PROVIDER: FieldProvider = {
     classes: ["mep.duct"],
     valueType: "text",
     group: "Coordination",
-    description: "The nearest thing within the duct's clearance, at the clash check's default clearances. A round section near the clearance reads as a range: the least the real gap can be, to the gap on its 12 corners.",
+    description: "The nearest thing within the duct's clearance, at the clash check's default clearances. A round section near the clearance reads as a range: the least the real gap can be, to the gap on its 12 corners. So does wall that a recess leaves thin, which the check takes as thicker than it is.",
     writer: locked("Measured from the model."),
     deps: { get elementKinds() { return bodyReadKinds(); } },
     read: (el, { elements, unitSystem }) => {
       if (el.kind !== "run_segment") return null;
       const units = unitSystem ?? "imperial";
-      const { readings, unread } = clearanceReadings(elements, el.id);
+      const { readings, unread } = clearanceReadings(elements, el.id, { unitSystem: units });
       const near = readings[0];
       if (!near) return unread.length ? `Not known: ${unread.length} element${unread.length === 1 ? "" : "s"} couldn't be measured` : "Nothing within the clearance";
       const clearance = lengthText(near.clearanceMm, units);
       if (near.gapMm <= 0) return `Meets ${near.name} (clearance ${clearance})`;
       if (near.gapMm >= near.clearanceMm) {
-        return `May be too close to ${near.name}: ${fineLengthText(near.leastMm, units)} to ${fineLengthText(near.gapMm, units)} (clearance ${clearance}; round sections measured as 12-sided)`;
+        return `May be too close to ${near.name}: ${fineLengthText(near.leastMm, units)} to ${fineLengthText(near.gapMm, units)} (clearance ${clearance}; ${near.thinWall ? "wall at a recess counts as thicker" : "round sections measured as 12-sided"})`;
       }
       return `${fineLengthText(near.gapMm, units)} from ${near.name} (clearance ${clearance})`;
     },
@@ -58,9 +58,9 @@ export const CLEARANCE_FIELD_PROVIDER: FieldProvider = {
     read: (el, { elements, unitSystem }) => {
       if (el.kind !== "run_segment") return null;
       const units = unitSystem ?? "imperial";
-      const near = clearanceReadings(elements, el.id).readings[0];
+      const near = clearanceReadings(elements, el.id, { unitSystem: units }).readings[0];
       if (!near) return null;
-      const e = clearanceEvidence(elements, el.id, near.id);
+      const e = clearanceEvidence(elements, el.id, near.id, { unitSystem: units });
       const how = `${bodyWords(e.first, units)}; ${bodyWords(e.second, units)}`;
       if (e.status !== "measured" || e.clearanceMm === null || e.leastMm === undefined || e.gapMm === undefined) return `${e.note} ${how}.`;
       const clearance = lengthText(e.clearanceMm, units);
@@ -68,7 +68,7 @@ export const CLEARANCE_FIELD_PROVIDER: FieldProvider = {
       const verdict = e.leastMm < e.clearanceMm ? "Reported" : "Passes";
       const why = e.leastMm === e.gapMm
         ? `the gap, ${fineLengthText(e.gapMm, units)}, is ${e.leastMm < e.clearanceMm ? "inside" : "clear of"} the clearance, ${clearance}`
-        : `the least gap, ${fineLengthText(e.leastMm, units)}, is ${e.leastMm < e.clearanceMm ? "inside" : "clear of"} the clearance, ${clearance}, though the corners measure ${fineLengthText(e.gapMm, units)}`;
+        : `the least gap, ${fineLengthText(e.leastMm, units)}, is ${e.leastMm < e.clearanceMm ? "inside" : "clear of"} the clearance, ${clearance}, ${e.thinWall ? "as the check takes the wall at a recess as a little thicker than it is. The gap to the wall as it is measures" : "though the corners measure"} ${fineLengthText(e.gapMm, units)}`;
       return `${verdict}: ${why}. ${how}.`;
     },
   }],

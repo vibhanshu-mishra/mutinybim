@@ -11,6 +11,7 @@ import { asElementId, executeCommand, openEndsOf, sheetProof, validateModel, typ
 import {
   JOINED_PLAN,
   JOINED_RUNS,
+  OPEN_ENDS_BRANCH,
   OPEN_ENDS_CAPPED,
   OPEN_ENDS_LEFT,
   OPEN_ENDS_PLAN,
@@ -55,6 +56,13 @@ describe("Showcase P-116: the end a removal opens (idea 191)", () => {
     }
     expect(m.elements["vp-p116-joined-systems"]).toMatchObject({ kind: "viewport", sheetId: OPEN_ENDS_SHEET, viewId: JOINED_PLAN });
     expect(sheetProof(m, OPEN_ENDS_SHEET, { projectName: "Showcase" }).findings).toEqual([]);
+  });
+
+  it("C: its branch is gone and the tee stays with that port open", () => {
+    expect(m.elements[`${OPEN_ENDS_BRANCH}-s1`]).toBeUndefined();
+    const [tee] = main(OPEN_ENDS_REFUSED).branches;
+    expect(m.elements[tee!]).toMatchObject({ kind: "run_fitting", host: { segmentId: `${OPEN_ENDS_REFUSED}-s1` }, branchKept: true });
+    expect(openEndsOf(m.elements, { ids: [tee!] })).toHaveLength(1);
   });
 
   it("the model holds the three mains and P-116 shows their plan and note", () => {

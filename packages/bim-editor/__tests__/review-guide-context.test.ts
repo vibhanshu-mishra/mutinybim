@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { matchesGuide } from '../src/editor/proposals/review-guide-context'
 import { ReviewGuideTab, type ReviewGuide } from '../src/editor/proposals/ReviewGuide'
@@ -75,6 +75,112 @@ test('the guide summary can open a specific drawing and resumes at the selected 
   click('See section')
   click('Open in model')
   expect(onLocate).toHaveBeenCalledWith({ kind: 'sheet', id: 'A-301' })
+})
+
+test('tabs and summary jumps keep the notes with their drawing', () => {
+  HTMLElement.prototype.scrollTo ??= jest.fn()
+  HTMLElement.prototype.scrollIntoView ??= jest.fn()
+  const entry = guide.stops[0]!
+  const drawing = (name: string, note?: string) => ({
+    ...entry.drawings[0]!, name, alt: name, image: name + '.svg',
+    scope: note && createElement('details', null, createElement('summary', null, note)),
+  })
+  const review: ReviewGuide = {
+    ...guide,
+    stops: [{ ...entry, scope: 'Check the landing', drawings: [
+      drawing('Plan', 'Check the turning radius'), drawing('Section', 'Check the slope'), drawing('Detail'),
+    ] }],
+    summary: goTo => createElement('button', { onClick: () => goTo(0, 1) }, 'See section'),
+  }
+  const { container } = render(createElement(ReviewGuideTab, { guide: review, initiallyOpen: true }))
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  const panel = container.querySelector<HTMLElement>('.rg-scroll')!
+  panel.scrollTo = jest.fn()
+  expect(screen.queryByText('Check the landing')).toBeNull()
+  // Partial notes keep these drawings as alternate views of a single change.
+  expect(screen.queryByRole('button', { name: /Next ·/ })).toBeNull()
+  fireEvent.click(screen.getByText('Check the turning radius'))
+  expect(container.querySelector('details')?.open).toBe(true)
+  click('Section')
+  expect(panel.scrollTo).toHaveBeenCalledWith(0, 0)
+  expect(screen.queryByText('Check the turning radius')).toBeNull()
+  expect(screen.getByText('Check the slope').closest('details')?.open).toBe(false)
+  click('Detail')
+  expect(screen.queryByText('Check the slope')).toBeNull()
+  expect(screen.getByText('Check the landing')).toBeTruthy()
+  click('Scope')
+  click('See section')
+  expect(screen.getByRole('img').getAttribute('alt')).toBe('Section')
+  expect(screen.getByText('Check the slope')).toBeTruthy()
+  expect(screen.queryByText('Check the landing')).toBeNull()
+})
+
+test('a summary jump keeps the last visible stop visited and skips an immediate redirect', async () => {
+  HTMLElement.prototype.scrollTo ??= jest.fn()
+  HTMLElement.prototype.scrollIntoView ??= jest.fn()
+  const entry = guide.stops[0]!
+  const review: ReviewGuide = {
+    ...guide, stops: ['Entry', 'Landing', 'Exit'].map(name => ({
+      ...entry, name, drawings: [{ ...entry.drawings[0]!, image: name + '.svg', alt: name }],
+    })),
+    summary: goTo => createElement('button', { onClick: () => goTo(1) }, 'See landing'),
+  }
+  const { container } = render(createElement(ReviewGuideTab, { guide: review, initiallyOpen: true }))
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  const visited = () => screen.queryAllByLabelText('Visited').map(icon => icon.closest('button')?.textContent)
+  // The host can restore a specific drawing via the summary before first paint.
+  click('Scope')
+  click('See landing')
+  expect(visited()).toEqual([])
+  fireEvent.click(container.querySelector('.rg-next')!)
+  expect(screen.getByRole('img').getAttribute('alt')).toBe('Exit')
+  await act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
+  fireEvent.click(container.querySelector('.rg-next')!)
+  expect(visited()).toContain('Exit')
+  click('See landing')
+  expect(visited()).toEqual(['Exit'])
+})
+
+test('Next and Previous follow individually scoped drawings across stops and return from the summary', () => {
+  HTMLElement.prototype.scrollTo ??= jest.fn()
+  HTMLElement.prototype.scrollIntoView ??= jest.fn()
+  const entry = guide.stops[0]!
+  const stop = (name: string, count: number) => ({
+    ...entry, name, drawings: Array.from({ length: count }, (_, i) => {
+      const sheet = name + (i + 1)
+      return { ...entry.drawings[0]!, name: sheet, alt: sheet, image: sheet + '.svg', scope: 'Notes for ' + sheet }
+    }),
+  })
+  const review: ReviewGuide = {
+    ...guide, stops: [stop('A', 2), stop('B', 7)],
+    summary: () => 'All drawings',
+  }
+  const { container } = render(createElement(ReviewGuideTab, { guide: review, initiallyOpen: true }))
+  const next = () => container.querySelector<HTMLButtonElement>('.rg-next')!
+  const check = (sheet: string) => {
+    expect(screen.getByRole('img').getAttribute('alt')).toBe(sheet)
+    expect(screen.getByText('Notes for ' + sheet)).toBeTruthy()
+  }
+  const sheets = ['A1', 'A2', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7']
+  check('A1')
+  for (const sheet of sheets.slice(1)) {
+    expect(next().textContent).toBe('Next · ' + sheet)
+    fireEvent.click(next())
+    check(sheet)
+  }
+  expect(next().textContent).toBe('View scope')
+  fireEvent.click(next())
+  expect(screen.getByText('All drawings')).toBeTruthy()
+  fireEvent.click(next())
+  check('B7')
+  for (const sheet of sheets.slice(0, -1).reverse()) {
+    const back = screen.getByRole('button', { name: 'Previous · ' + sheet })
+    back.focus()
+    fireEvent.click(back)
+    check(sheet)
+  }
+  expect(screen.getByRole('region', { name: guide.name }).contains(document.activeElement)).toBe(true)
+  expect(screen.queryByRole('button', { name: /Previous ·/ })).toBeNull()
 })
 
 test('a long set opens one sheet at a time and only offers live model targets', () => {

@@ -1,8 +1,8 @@
-import { asCeiling, ceilingsAt, ceilingThicknessMm, elementsOfKind, hostState, isNonStandingHosting, isOpenToStructure, lengthText, partHosting, unitSystemOf, type BimElement, type PartInstance, type PartTypeElement, partIsSlab } from "@permitzip/bim-kernel";
+import { asCeiling, ceilingsAt, ceilingThicknessMm, elementsOfKind, hostState, isNonStandingHosting, isOpenToStructure, lengthText, partHosting, unitSystemOf, type BimElement, type PartInstance, type PartTypeElement, partTypeIsFabric } from "@permitzip/bim-kernel";
 import { growAabb } from "../../geometry/convex";
 import { surfaceHoldsUp, type Surface } from "../../index-state";
 import { clip, feet } from "../format";
-import { bearsOnShell, containmentByWalls, outsideFootprint, standsOn, surfacesInBand } from "./footprint";
+import { bearsOnShell, containmentByWalls, outsideFootprint, partsReadingFloors, standsOn, surfacesInBand } from "./footprint";
 import { slabOpeningRules } from "./slab-openings";
 import { hostFinding } from "./spatial";
 
@@ -88,7 +88,9 @@ const HOSTED_DEVICES: ReadonlySet<string> = new Set(["lighting_fixture", "electr
 /** Whether the part, or its type, says it belongs outdoors: `site` true (or "yes"), or `location` "site". */
 function isSite(part: PartInstance, type: PartTypeElement): boolean {
   const flag = (v: unknown) => v === true || (typeof v === "string" && /^(site|true|yes)$/i.test(v));
-  return flag(part.values.site) || flag(type.definition.typeValues.site) || flag(part.values.location);
+  const defaults = type.definition.typeValues;
+  const location = part.values.location ?? defaults.location;
+  return flag(part.values.site) || flag(defaults.site) || (typeof location === "string" && location.toLowerCase() === "site");
 }
 
 interface Placed {
@@ -183,17 +185,18 @@ function hostUnder(ctx: RuleContext, p: Placed): Surface | "lower" | null {
 export const placementRules: readonly RuleDef[] = [
   {
     id: "outside-building",
-    version: 10,
+    version: 12,
     pack: "placement",
     severity: "error",
     title: "Equipment outside the modeled footprint: over or under no slab, roof, space or room of the building",
     scope: "element",
     kinds: ["part"],
     reads: ["wall", "room", "space"],
+    readersOf: partsReadingFloors,
     run: (ctx, el) => {
       const p = placed(ctx, el);
-      // A slab brought in from IFC as a part is a slab, which this rule never checks: a stoop or balcony past the floor edge is not equipment.
-      if (!p || partIsSlab(ctx.model.elements, p.part) || isSite(p.part, p.type) || onWallFace(ctx, p.part)) return;
+      // A slab or a member brought in from IFC as a part is building fabric, which this rule never checks: a balcony or a rafter's tail past the floor edge is not equipment.
+      if (!p || partTypeIsFabric(p.type) || isSite(p.part, p.type) || onWallFace(ctx, p.part)) return;
       const band = bandSurfacesNear(ctx, p);
       if (band.length === 0) return;
       // Inside the footprint: over (or under) any slab, roof, space or room of the building at this point, on any level.
@@ -242,7 +245,7 @@ export const placementRules: readonly RuleDef[] = [
   },
   {
     id: "floating-equipment",
-    version: 8,
+    version: 9,
     pack: "placement",
     constructability: "unsupported",
     severity: "warning",
@@ -250,6 +253,7 @@ export const placementRules: readonly RuleDef[] = [
     scope: "element",
     kinds: ["part"],
     reads: ["space"],
+    readersOf: partsReadingFloors,
     run: (ctx, el) => {
       const hosted = hostFinding(ctx, el);
       if (hosted !== undefined) {
@@ -286,7 +290,7 @@ export const placementRules: readonly RuleDef[] = [
   },
   {
     id: "buried-equipment",
-    version: 3,
+    version: 4,
     pack: "placement",
     severity: "warning",
     title: "Standing equipment sunk into the surface under it",

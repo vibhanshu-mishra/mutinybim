@@ -1,11 +1,36 @@
-import { asElementId, checkImportedObject, fittingInsulationShell, readonlyElementValues, hostedOpenings, hostVoidsOf, keptProperty, keptQuantitiesHold, keptSetsOf, meshFileBodies, meshFileBodyOf, meshFileInfoOf, importLevelSource, roomBody, type BimElement, type IfcKeptSet, type IfcKeptValue, type ImportDecision, type MeshFileBounds } from "@permitzip/bim-kernel";
-import { ExportTargetError, exportReportOf, exportTargets, type ExportClassCoverage, type ExportSkippedKind } from "@permitzip/bim-kernel/formats";
+import { asElementId, checkImportedObject, fittingInsulationShell, readonlyElementValues, hostedOpenings, hostVoidsOf, keptFlowWarning, keptProperty, keptQuantitiesHold, keptSetsOf, meshFileBodies, meshFileBodyOf, meshFileInfoOf, importLevelSource, previewImportedPlacementRepair, roomBody, verifyPlacementRepairPreview, type BimElement, type IfcKeptSet, type IfcKeptValue, type ImportDecision, type ImportPlacementRepairBasis, type ImportPlacementRepairField, type ImportPlacementRepairPreview, type MeshFileBounds, type ModelState } from "@permitzip/bim-kernel";
+import { ExportTargetError, exportReportOf, exportTargets, projectModelForExport, type ExportClassCoverage, type ExportSkippedKind } from "@permitzip/bim-kernel/formats";
+import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
+import { prepareIdsCheck, readIfcForIds, type IdsFindingReason, type IdsIfcFile, type IdsRule } from "@permitzip/bim-ifc/ids-check";
 import { ScriptRunError, type ScriptContext } from "./context";
 import { globalIdOf, readFlex, readRunFittings, type IfcFlexRead, type IfcRunFittingsRead } from "./ifc-reads";
 import { ScriptReadError, sliceHoldsAll } from "./slice";
 import { onCompleteWorking, onWorking, sliceOf } from "./working";
 import { IFC_IMPORT_KIND, ifcImportSummaries, type IfcImportStorey, type IfcImportSummary } from "@permitzip/bim-kernel";
 import { assertKnownOptions, knownOptionKeys } from "./option-keys";
+import {
+  convertLinkedPartsImpl,
+  linkedCopyDeltasImpl,
+  syncLinkedPartsImpl,
+  type ConvertLinkedPartsResult,
+  type ConvertLinkedPartsSpec,
+  type LinkedCopyDeltasOptions,
+  type LinkedCopyDeltasRead,
+  type SyncLinkedPartsResult,
+  type SyncLinkedPartsSpec,
+} from "./linked-parts";
+
+export type {
+  ConvertLinkedPartsResult,
+  ConvertLinkedPartsSpec,
+  ConvertedLinkedPart,
+  LinkedCopyDeltaEntry,
+  LinkedCopyDeltasOptions,
+  LinkedCopyDeltasRead,
+  LinkedPartRule,
+  SyncLinkedPartsResult,
+  SyncLinkedPartsSpec,
+} from "./linked-parts";
 
 export interface IfcProfileRunRead {
   readonly runId: string;
@@ -45,11 +70,13 @@ export interface IfcKeptSetsRead {
   /** The GlobalId it had in the file; null for an element that didn't come from one. */
   readonly ifcGlobalId: string | null;
   /**
-   * True while the element is as it landed with the same openings in it, so its kept quantity sets still describe
-   * it, whatever group, phase or construction stage it is in; false once it was edited or had a door or window added or taken out (an IFC export then leaves out its
-   * quantity sets and the lengths, areas and volumes in its property sets). Its sets stay on it either way.
+   * True while the imported shape and openings still match. An IFC export then keeps the quantity sets
+   * and sizes in the property sets. Changes to group, phase, construction stage or derived flow leave this
+   * flag alone. See flowWarning before using any measurements that depend on flow.
    */
   readonly quantitiesCurrent: boolean;
+  /** Source-only warning if a run's flow changed or its flow at import is unknown. Otherwise null. */
+  readonly flowWarning: string | null;
   readonly sets: readonly IfcKeptSet[];
 }
 
@@ -177,8 +204,8 @@ export interface IfcExportReportRead {
   /**
    * Each thing the writer would do to a building element instead of writing it as the model has it, sorted by element
    * id (an element can have two entries, such as a proxy written as a box), as the writer decided while writing it: `proxy` (written as IfcBuildingElementProxy), `predefined_type` (a predefined type it adjusted),
-   * `placeholder_body` (a box, flat or a leg per port instead of its shape), `no_body`, or `mesh` (a modelled solid
-   * as triangles). `why` is the writer's words, the same as its warning where it gives one. Empty when none.
+   * `placeholder_body` (a box, flat or a leg per port instead of its shape), `no_body`, `mesh` (a modelled solid
+   * as triangles), or `without_recesses` (a wall written whole). `why` is the writer's words, the same as its warning where it gives one. Empty when none.
    */
   readonly approximated: readonly IfcExportApproximation[];
 }
@@ -188,7 +215,7 @@ export interface IfcExportApproximation {
   readonly elementId: string;
   /** The IFC class it would be written as ("IfcBuildingElementProxy"). */
   readonly ifcClass: string;
-  /** "proxy", "predefined_type", "placeholder_body", "no_body" or "mesh". */
+  /** "proxy", "predefined_type", "placeholder_body", "no_body", "mesh" or "without_recesses" (a wall written whole). */
   readonly kind: string;
   readonly why: string;
 }
@@ -202,6 +229,8 @@ export interface IfcImportFileReads {
   readonly entity?: string | null;
   /** The GlobalId of the storey that one explicit containment relationship puts it in; not one reached through a parent or a space. */
   readonly storeyId?: string | null;
+  /** Unique name of that explicit building storey in the file, when checking a level tied to a storey by name (`linkedStoreys`). */
+  readonly storeyName?: string | null;
   /** The GlobalId of the one distribution system the file assigns it to directly. */
   readonly systemId?: string | null;
   /** A plain flat slab's bottom, mm, in the model's coordinates (the same frame as its level elevations). */
@@ -237,9 +266,204 @@ export interface IfcImportChecksRead {
   readonly checks: readonly IfcImportCheck[];
 }
 
-const IMPORT_READ_KEYS = knownOptionKeys<IfcImportFileReads>({ entity: true, storeyId: true, systemId: true, slabBottomMm: true, slabThicknessMm: true });
+/** Which imported placement face `ifc.previewPlacementRepair` inspects. */
+export type IfcPlacementRepairField = ImportPlacementRepairField;
+
+/** Inputs for `ifc.previewPlacementRepair`. */
+export interface IfcPlacementRepairSpec {
+  /** Imported wall or slab id on the active/proposal branch. */
+  readonly elementId: string;
+  /** `"wall_base"` for one plain imported wall, or `"slab_top"` for one plain flat imported slab. */
+  readonly field: IfcPlacementRepairField;
+  /** Desired offset from the element's level in mm (defaults to 0, the level elevation). Mutually exclusive with `targetElevationMm`. */
+  readonly targetOffsetMm?: number;
+  /** Desired absolute elevation in model coordinates in mm. Mutually exclusive with `targetOffsetMm`. */
+  readonly targetElevationMm?: number;
+  /** Maximum allowed shift in mm (defaults to 1000 mm / 1 m; cannot exceed 1000 mm). */
+  readonly maxDeltaMm?: number;
+  /** Pass `false` when the source IFC file's length units were unknown so repair refuses cleanly. */
+  readonly unitsKnown?: boolean;
+}
+
+/** Exact branch revision and element fingerprint captured by `ifc.previewPlacementRepair`. */
+export type IfcPlacementRepairBasis = ImportPlacementRepairBasis;
+
+/** Preview returned by `ifc.previewPlacementRepair` (`proposed` with one native placement command, or `not_offered` with a plain-word reason). */
+export type IfcPlacementRepairPreview = ImportPlacementRepairPreview;
+
+/** Summary returned by `ifc.applyPlacementRepair` after staging the single native placement edit. */
+export interface IfcPlacementRepairApplied {
+  readonly elementId: string;
+  readonly field: IfcPlacementRepairField;
+  readonly ifcGlobalId: string;
+  readonly levelId: string;
+  readonly levelName: string;
+  readonly fromOffsetMm: number;
+  readonly toOffsetMm: number;
+  readonly fromElevationMm: number;
+  readonly toElevationMm: number;
+  readonly deltaMm: number;
+  readonly summary: string;
+}
+
+/** One applicable element that failed an IDS requirement, as `ifc.checkIds` reads it. */
+export interface IfcIdsFailure {
+  /** Its GlobalId in the exported file. */
+  readonly globalId: string;
+  /** The model element the export wrote under that GlobalId, or null when the export names none. */
+  readonly elementId: string | null;
+  /**
+   * Why the element failed: `missing-name`, `different-name`, `missing-property`, `different-data-type`,
+   * `different-value`, `missing-classification`, `different-classification-system`, `different-classification-value`,
+   * `prohibited-classification`, `missing-material`, `different-material`, `prohibited-material`, `not-part-of`,
+   * or `prohibited-part-of`.
+   */
+  readonly reason: IdsFindingReason;
+}
+
+/** One IDS specification's result, as `ifc.checkIds` reads it. */
+export interface IfcIdsSpecRead {
+  readonly name: string;
+  readonly identifier: string | null;
+  readonly status: "pass" | "fail";
+  /** The specification's requirement(s): literal `Name`, text property, classification, material, `partOf`, or combined requirements. */
+  readonly rule: IdsRule;
+  /** Applicable elements in the file, how many passed, and the first 100 that failed (`failedCount` counts them all). */
+  readonly applicable: number;
+  readonly passed: number;
+  readonly failedCount: number;
+  readonly failed: readonly IfcIdsFailure[];
+}
+
+/** What `ifc.checkIds` found: a pass, a fail, or not checked and why. Never a pass on anything it could not read. */
+export interface IfcIdsCheckRead {
+  readonly status: "pass" | "fail" | "not_checked";
+  /** What was checked: the bytes an IFC export of the whole model would write, as the script has the model now. */
+  readonly against: "export";
+  /** The file's schema, when it was read. */
+  readonly ifcSchema: string | null;
+  /** Why it is not checked, or why it fails with no applicable element. Null otherwise. */
+  readonly reason: string | null;
+  /** Empty when not checked. */
+  readonly specs: readonly IfcIdsSpecRead[];
+}
+
+/** Options for `ifc.checkIds`. */
+export interface IfcCheckIdsOptions {
+  /** What to check. Only `"export"` (the default): the file an IFC export would write. */
+  readonly against?: "export";
+}
+
+const CHECK_IDS_KEYS = knownOptionKeys<IfcCheckIdsOptions>({ against: true });
+const IDS_FAILURES_LISTED = 100;
+/** The file is the writer's own, made here, so it may be larger than a handed-over file; the Showcase writes about 43 MB. */
+const IDS_EXPORT_MAX_BYTES = 256 * 1024 * 1024;
+
+/**
+ * Keep only the latest export for each script, even when its undo history retains earlier model revisions. A script that checks several IDS
+ * documents without editing in between writes and reads the file once; an edit makes a new model, so a new file.
+ */
+const IDS_EXPORTS = new WeakMap<ScriptContext, { readonly model: ModelState; readonly projectId: string; readonly file: IdsIfcFile | { readonly status: "not-checked"; readonly code: string; readonly reason: string }; readonly elementOfGuid: ReadonlyMap<string, string> }>();
+
+const IMPORT_READ_KEYS = knownOptionKeys<IfcImportFileReads>({ entity: true, storeyId: true, storeyName: true, systemId: true, slabBottomMm: true, slabThicknessMm: true });
+const PLACEMENT_REPAIR_KEYS = knownOptionKeys<IfcPlacementRepairSpec>({ elementId: true, field: true, targetOffsetMm: true, targetElevationMm: true, maxDeltaMm: true, unitsKnown: true });
+
+function assertRepairSliceReads(ctx: ScriptContext, helper: string, field: IfcPlacementRepairField): void {
+  const slice = sliceOf(ctx);
+  if (!slice) return;
+  if (!sliceHoldsAll(slice, "level")) {
+    throw new ScriptReadError(`To check levels with ${helper}, set reads.levels to true and run without a level or zone filter.`);
+  }
+  const missing: string[] = [];
+  if (!sliceHoldsAll(slice, "opening")) missing.push('"opening"');
+  if (!sliceHoldsAll(slice, "part")) missing.push('"part"');
+  if (field === "slab_top" && !sliceHoldsAll(slice, "wall")) missing.push('"wall"');
+  if (missing.length > 0) {
+    throw new ScriptReadError(`To verify hosted objects before repair with ${helper}, include ${missing.join(", ")} in reads.kinds or set reads.all to true.`);
+  }
+}
 
 export const ifc = {
+  /**
+   * Check the IFC file an export of the whole model would write against a buildingSMART IDS 1.0 document, given as
+   * its XML text (a script can't open files). It runs the same writer as documents.exportModel(ctx, { format: "ifc" })
+   * on the model as this script has it now, reads the file back and checks it. Writes no file and makes no edit.
+   * Needs reads: { all: true }. Checks one IFC4X3_ADD2 specification with required rooted-entity applicability
+   * (plus optional predefinedType, classification, material, or partOf applicability filters) and one or more literal
+   * requirements: `Name` attribute, text property (`IFCLABEL`, `IFCIDENTIFIER` or `IFCTEXT`), `classification`
+   * (system and optional code, including type inheritance), `material` (direct or type-inherited across layers,
+   * profiles, constituents and lists), and `partOf` (`IFCRELAGGREGATES`, `IFCRELCONTAINEDINSPATIALSTRUCTURE`,
+   * `IFCRELNESTS`, `IFCRELASSIGNSTOGROUP`, `IFCRELVOIDSELEMENT`, `IFCRELFILLSELEMENT`, or any of them when omitted).
+   * Any other IDS, and any value it can't pin down, is `not_checked` with the reason, never a pass. The file is written
+   * once and reused for further checks until the script edits the model.
+   */
+  checkIds(ctx: ScriptContext, ids: string, options: IfcCheckIdsOptions = {}): IfcIdsCheckRead {
+    if (typeof ids !== "string" || !ids.trim()) throw new ScriptRunError("ifc.checkIds needs the IDS document's XML text: ifc.checkIds(ctx, idsXml).");
+    assertKnownOptions(options, CHECK_IDS_KEYS, "ifc.checkIds");
+    if (options.against !== undefined && options.against !== "export") throw new ScriptRunError('ifc.checkIds checks the IFC export only: leave out against, or set it to "export".');
+    const notChecked = (reason: string, ifcSchema: string | null = null): IfcIdsCheckRead => ({ status: "not_checked", against: "export", ifcSchema, reason, specs: [] });
+    return onCompleteWorking(ctx, "ifc.checkIds", (model) => {
+      const slice = sliceOf(ctx);
+      if (slice?.exportMeshLimit) return notChecked("The model's imported meshes exceed this script runner's memory allowance for an export. Export the file from the host and check it there.");
+      const input = {
+        model,
+        project: { id: slice?.exportProjectId ?? (model.modelId || "model"), name: model.modelId || "Building Model" },
+        // The writer never reads a clock, and no GlobalId depends on the stamp.
+        timeStamp: "1970-01-01T00:00:00.000Z",
+        scope: { kind: "model" as const },
+      };
+      // An IDS this step can't read is answered before anything is written.
+      const rule = prepareIdsCheck(ids, { findingsLimit: IDS_FAILURES_LISTED });
+      if ("status" in rule) return notChecked(`${rule.reason} (${rule.code})`);
+      const cached = IDS_EXPORTS.get(ctx);
+      let read = cached?.model === model && cached.projectId === input.project.id ? cached : undefined;
+      if (!read) {
+        let written: { readonly bytes: Uint8Array; readonly globalIds: Readonly<Record<string, unknown>> };
+        try {
+          // A withheld surface file would change the file; the report refuses that in words.
+          if (slice?.exportUnavailableSurfaces?.length) exportReportOf("ifc", input, slice.exportUnavailableSurfaces);
+          written = withModelStatePacks(model, () => {
+            const writer = exportTargets().find((d) => d.id === "ifc");
+            if (!writer) throw new ExportTargetError("This host has no IFC writer, so there is no file to check.");
+            // The same outside-reader projection the host's export applies.
+            const projected = projectModelForExport(model);
+            const out: { readonly bytes: Uint8Array; readonly report?: unknown } = writer.write(projected === model ? input : { ...input, model: projected });
+            const report = out.report;
+            const guids = report && typeof report === "object" && "globalIds" in report && report.globalIds && typeof report.globalIds === "object" ? report.globalIds as Readonly<Record<string, unknown>> : {};
+            return { bytes: out.bytes, globalIds: guids };
+          });
+        } catch (err) {
+          if (err instanceof ExportTargetError) return notChecked(err.message);
+          throw err;
+        }
+        const elementOfGuid = new Map<string, string>();
+        for (const [elementId, guid] of Object.entries(written.globalIds)) if (typeof guid === "string") elementOfGuid.set(guid, elementId);
+        read = { model, projectId: input.project.id, file: readIfcForIds(written.bytes, { maxIfcBytes: IDS_EXPORT_MAX_BYTES }), elementOfGuid };
+        IDS_EXPORTS.set(ctx, read);
+      }
+      const { file, elementOfGuid } = read;
+      if ("status" in file) return notChecked(`${file.reason} (${file.code})`);
+      const result = rule.check(file);
+      if (result.status === "not-checked") return notChecked(`${result.reason} (${result.code})`);
+      return {
+        status: result.status,
+        against: "export",
+        ifcSchema: result.ifcSchema,
+        reason: result.reason === "no-required-objects" ? "The IDS requires at least one applicable element and the file has none." : null,
+        specs: [{
+          name: result.rule.name,
+          identifier: result.rule.identifier ?? null,
+          status: result.status,
+          rule: result.rule,
+          applicable: result.checked,
+          passed: result.passed,
+          failedCount: result.failed,
+          failed: result.findings.map((f) => ({ globalId: f.globalId, elementId: elementOfGuid.get(f.globalId) ?? null, reason: f.reason })),
+        }],
+      };
+    }, "ifc.checkIds checks the file an IFC export of the whole model writes: set reads: { all: true } and run the script again.");
+  },
+
   /**
    * What an IFC export of the whole model would write: its schema, counts, entities by name, what it leaves out and
    * why, which IFC classes carry their own property and quantity sets, which elements it approximates and how, and
@@ -307,7 +531,7 @@ export const ifc = {
     const sets = onWorking(ctx, "ifc.keptSets", (model) => keptSetsOf(el, model.elements));
     const globalId = "provenance" in el ? el.provenance?.ifcGlobalId : undefined;
     const current = sets.length > 0 && onWorking(ctx, "ifc.keptSets", (model) => keptQuantitiesHold(el, model.elements));
-    return { elementId, ifcGlobalId: typeof globalId === "string" ? globalId : null, quantitiesCurrent: current, sets };
+    return { elementId, ifcGlobalId: typeof globalId === "string" ? globalId : null, quantitiesCurrent: current, flowWarning: keptFlowWarning(el), sets };
   },
 
   /** One kept property or quantity by set and name, as the file wrote it, or null when the element kept none of that name. Reads the model only. */
@@ -449,7 +673,7 @@ export const ifc = {
     const el = elementOf(ctx, "ifc.importChecks", elementId);
     if (!file || typeof file !== "object" || Array.isArray(file)) throw new ScriptRunError("ifc.importChecks needs what the file says of the element, such as { entity: \"IfcWall\" }.");
     assertKnownOptions(file, IMPORT_READ_KEYS, "ifc.importChecks file");
-    const text = (key: "entity" | "storeyId" | "systemId") => {
+    const text = (key: "entity" | "storeyId" | "storeyName" | "systemId") => {
       const v = file[key];
       if (v !== undefined && v !== null && typeof v !== "string") throw new ScriptRunError(`ifc.importChecks: file.${key} must be a string or null.`);
       return v ?? null;
@@ -459,7 +683,7 @@ export const ifc = {
       if (v !== undefined && v !== null && (typeof v !== "number" || !Number.isFinite(v))) throw new ScriptRunError(`ifc.importChecks: file.${key} must be a number of mm or null.`);
       return v ?? null;
     };
-    const reads = { entity: text("entity"), storeyId: text("storeyId"), systemId: text("systemId"), slabBottomMm: mm("slabBottomMm"), slabThicknessMm: mm("slabThicknessMm") };
+    const reads = { entity: text("entity"), storeyId: text("storeyId"), storeyName: text("storeyName"), systemId: text("systemId"), slabBottomMm: mm("slabBottomMm"), slabThicknessMm: mm("slabThicknessMm") };
     const ifcGlobalId = globalIdOf(el);
     if (!ifcGlobalId) throw new ScriptRunError(`ifc.importChecks compares an element brought in from an IFC file; ${elementId} was drawn here.`);
     return onWorking(ctx, "ifc.importChecks", (model) => {
@@ -488,12 +712,120 @@ export const ifc = {
     });
   },
 
+  /**
+   * Preview restoring a raised or lowered base on one plain imported wall (`field: "wall_base"`) or the top face of
+   * one plain horizontal imported slab (`field: "slab_top"`), within the 1 m (1000 mm) review cap. Fails closed with
+   * `status: "not_offered"` and a plain-word `reason` if the element is not imported, has hosted openings or parts,
+   * wall cuts/recesses, slab holes/slopes/edge thickenings, surface bindings, unknown units, or needs a shift over
+   * 1000 mm. Read-only: makes no edits. Pass a `"proposed"` preview to `ifc.applyPlacementRepair` to stage the single
+   * native `set_element_placement` edit on the proposal branch.
+   */
+  previewPlacementRepair(ctx: ScriptContext, spec: IfcPlacementRepairSpec): IfcPlacementRepairPreview {
+    if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
+      throw new ScriptRunError('ifc.previewPlacementRepair needs { elementId, field: "wall_base" | "slab_top" }.');
+    }
+    assertKnownOptions(spec, PLACEMENT_REPAIR_KEYS, "ifc.previewPlacementRepair");
+    if (typeof spec.elementId !== "string" || !spec.elementId) {
+      throw new ScriptRunError("ifc.previewPlacementRepair: elementId must be a non-empty string.");
+    }
+    if (spec.field !== "wall_base" && spec.field !== "slab_top") {
+      throw new ScriptRunError('ifc.previewPlacementRepair: field must be "wall_base" or "slab_top".');
+    }
+    if (spec.targetOffsetMm !== undefined && (typeof spec.targetOffsetMm !== "number" || !Number.isFinite(spec.targetOffsetMm))) {
+      throw new ScriptRunError("ifc.previewPlacementRepair: targetOffsetMm must be a finite number in mm.");
+    }
+    if (spec.targetElevationMm !== undefined && (typeof spec.targetElevationMm !== "number" || !Number.isFinite(spec.targetElevationMm))) {
+      throw new ScriptRunError("ifc.previewPlacementRepair: targetElevationMm must be a finite number in mm.");
+    }
+    if (spec.maxDeltaMm !== undefined && (typeof spec.maxDeltaMm !== "number" || !Number.isFinite(spec.maxDeltaMm))) {
+      throw new ScriptRunError("ifc.previewPlacementRepair: maxDeltaMm must be a finite number in mm.");
+    }
+    if (spec.unitsKnown !== undefined && typeof spec.unitsKnown !== "boolean") {
+      throw new ScriptRunError("ifc.previewPlacementRepair: unitsKnown must be a boolean.");
+    }
+    assertRepairSliceReads(ctx, "ifc.previewPlacementRepair", spec.field);
+    return onWorking(ctx, "ifc.previewPlacementRepair", (model) =>
+      previewImportedPlacementRepair(model, spec.elementId, spec.field, {
+        ...(spec.targetOffsetMm !== undefined ? { targetOffsetMm: spec.targetOffsetMm } : {}),
+        ...(spec.targetElevationMm !== undefined ? { targetElevationMm: spec.targetElevationMm } : {}),
+        ...(spec.maxDeltaMm !== undefined ? { maxDeltaMm: spec.maxDeltaMm } : {}),
+        ...(spec.unitsKnown !== undefined ? { unitsKnown: spec.unitsKnown } : {}),
+      }),
+    );
+  },
+
+  /**
+   * Stage the single native `set_element_placement` edit from a `"proposed"` `ifc.previewPlacementRepair` result on
+   * the active/proposal branch. Verifies the preview's branch id, revision, element fingerprint, and safety guards
+   * before editing; refuses if the preview was `not_offered`, if the branch moved, or if the element changed since
+   * preview. Leaves Main and any linked IFC file untouched.
+   */
+  applyPlacementRepair(ctx: ScriptContext, preview: IfcPlacementRepairPreview): IfcPlacementRepairApplied {
+    if (!preview || typeof preview !== "object" || Array.isArray(preview)) {
+      throw new ScriptRunError("ifc.applyPlacementRepair needs a preview returned by ifc.previewPlacementRepair.");
+    }
+    if (preview.status !== "proposed") {
+      const reason = typeof preview.reason === "string" && preview.reason ? preview.reason : "Repair was not offered.";
+      throw new ScriptRunError(`Cannot apply placement repair: ${reason}`);
+    }
+    if (preview.field !== "wall_base" && preview.field !== "slab_top") {
+      throw new ScriptRunError('ifc.applyPlacementRepair: preview.field must be "wall_base" or "slab_top".');
+    }
+    assertRepairSliceReads(ctx, "ifc.applyPlacementRepair", preview.field);
+    const verified = onWorking(ctx, "ifc.applyPlacementRepair", (model) => verifyPlacementRepairPreview(model, preview));
+    if (!verified.ok) {
+      throw new ScriptRunError(`Cannot apply placement repair: ${verified.reason}`);
+    }
+    ctx.edit(preview.command);
+    return {
+      elementId: preview.elementId,
+      field: preview.field,
+      ifcGlobalId: preview.ifcGlobalId,
+      levelId: preview.levelId,
+      levelName: preview.levelName,
+      fromOffsetMm: preview.currentOffsetMm,
+      toOffsetMm: preview.targetOffsetMm,
+      fromElevationMm: preview.currentElevationMm,
+      toElevationMm: preview.targetElevationMm,
+      deltaMm: preview.deltaMm,
+      summary: preview.summary,
+    };
+  },
+
   /** A room's floor offset from its level and its stated height: the body an IFC export writes for it. Reads the model only. */
   roomBody(ctx: ScriptContext, roomId: string): IfcRoomBodyRead {
     const el = elementOf(ctx, "ifc.roomBody", roomId);
     if (el.kind !== "room") throw new ScriptRunError(`ifc.roomBody reads a room; ${roomId} is a ${el.kind}.`);
     const body = roomBody(el);
     return { roomId, floorOffsetMm: body.floorOffsetMm, heightMm: body.heightMm };
+  },
+
+  /**
+   * 1-for-1 linked IFC -> native part converter: reads elements from linked IFC models, places matching native parts
+   * at the exact linked coordinates and rotation (or snapped perpendicular to the nearest linked IFC wall face when
+   * `hostOnLinkedWall` is enabled), and records linked provenance (`linkId`, `globalId`, revision, snapshot) so
+   * revision deltas are tracked automatically. Idempotent by default (`onExisting: "skip"`).
+   */
+  convertLinkedParts(ctx: ScriptContext, spec: ConvertLinkedPartsSpec): ConvertLinkedPartsResult {
+    return convertLinkedPartsImpl(ctx, spec);
+  },
+
+  /**
+   * Compares converted/copied native elements carrying linked IFC provenance against the currently loaded linked IFC
+   * revision, flagging every element whose source moved, rotated, changed IFC class/type, changed geometry, or was
+   * deleted. Reads the model and linked sources only.
+   */
+  linkedCopyDeltas(ctx: ScriptContext, options: LinkedCopyDeltasOptions = {}): LinkedCopyDeltasRead {
+    return linkedCopyDeltasImpl(ctx, options);
+  },
+
+  /**
+   * Updates converted native parts to match a newer linked IFC revision (moving, rotating, re-hosting on moved linked
+   * walls, and refreshing provenance stamps) or acknowledges changes while keeping native placements (`action: "keep"`).
+   * Deleted linked sources are reported without deleting native parts unless `deleteRemoved: true`.
+   */
+  syncLinkedParts(ctx: ScriptContext, spec: SyncLinkedPartsSpec = {}): SyncLinkedPartsResult {
+    return syncLinkedPartsImpl(ctx, spec);
   },
 
   /**

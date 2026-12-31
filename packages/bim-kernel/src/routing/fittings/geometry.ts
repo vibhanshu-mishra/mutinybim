@@ -1,5 +1,5 @@
 import { asElementId, type BimElement } from "../../types";
-import { add3, dir3, dot3, flatOvalSection, hostedPoints, isVertical, len3, p3, partConnector, portInfo, scale3, segmentAxis, segmentAxisLengthMm, sub3, unit3, worldConnector } from "../geometry";
+import { add3, dir3, dot3, flatOvalSection, hostedPoints, isPlumbLeg, isVertical, len3, p3, partConnector, portInfo, scale3, segmentAxis, segmentAxisLengthMm, sub3, unit3, worldConnector } from "../geometry";
 import { riserBranchFitTarget } from "../rules";
 import { isBranchTakeoff } from "../topology";
 import { AIR_RUN_DOMAIN, TAP_FITTING, type HostedOn, type PortRef, type RunFitting, type RunPoint, type RunSegment, type RunSize } from "../types";
@@ -59,6 +59,9 @@ export interface FittingBody {
   readonly faces: Readonly<Record<string, ConnectorFace>>;
   /** How far the body reaches into the element linked at each port (that element's straight piece is cut back by this). */
   readonly takeoffs: Readonly<Record<string, number>>;
+  /** Explicit trapped turn. Distance along the outlet from the virtual intersection
+   * to the crest, and elevation of the crest centreline relative to that intersection. */
+  readonly outletCrest?: { readonly alongMm: number; readonly riseMm: number; readonly invertRiseMm: number };
   /** Elbows and offsets: centreline radius (mm). */
   readonly radiusMm?: number;
   /** Transitions: body length; offsets: length along the run. */
@@ -150,7 +153,12 @@ export function hostedBranchFitTarget(elements: Elements, host: RunSegment, on: 
 
 /** `segmentWidthAxis` before its default: null when neither a run, a fitting nor a part opening decides. */
 function joinedWidthAxis(elements: Elements, seg: RunSegment): RunPoint | null {
-  return riserWidthAxis(elements, seg) ?? openingWidthAxis(elements, seg, new Set());
+  const given = riserWidthAxis(elements, seg) ?? openingWidthAxis(elements, seg, new Set());
+  if (given || seg.domain !== AIR_RUN_DOMAIN || (seg.size.shape !== "rect" && seg.size.shape !== "oval")) return given;
+  // A nearly upright run can still lean across the default riser width. Where nothing it joins sets its width,
+  // keep its faces square to travel just like any other slope. A true riser keeps the usual fallback.
+  const delta = sub3(seg.end, seg.start);
+  return isPlumbLeg(delta) || len3(delta) < 0.01 ? null : unit3(cross3(Z, delta));
 }
 
 /** Fittings that carry a run's width straight through, from one port to the other. */
@@ -277,7 +285,7 @@ export function routeJoinFace(elements: Elements, join: RouteJoin): { ring: Ring
     const info = portInfo(elements, { elementId: asElementId(join.elementId), port: join.port });
     if (!info?.size) return null;
     const el = elements[join.elementId];
-    const unturned = el?.kind === "run_segment" ? openingWidthAxis(elements, el, new Set()) : el?.kind === "run_fitting" && carriesWidth(el) ? unturnedWidthAxisOf(elements, el) : null;
+    const unturned = el?.kind === "run_segment" ? joinedWidthAxis(elements, el) : el?.kind === "run_fitting" && carriesWidth(el) ? unturnedWidthAxisOf(elements, el) : null;
     const w = widthAxisFor(info.direction, portWidthAxis(elements, join) ?? unturned ?? RISER_DEFAULT_WIDTH_AXIS);
     return { ring: ring(info.position, info.direction, w, info.size), normal: unit3(info.direction) };
   }
@@ -798,14 +806,25 @@ function bullheadVanes(
  * skirt to the cylinder. A straight collar needs only the curved edge.
  * Never clamp a rim which overhangs the host into an apparently valid fit. */
 function seatedRim(host: RunSegment, rim: Ring, normal: RunPoint, flared: boolean): Ring[] {
-  if (host.size.shape !== "round" || rim.shape !== "round") return [rim];
   const axis = segmentAxis(host);
   if (Math.abs(dot3(axis, normal)) > 1e-7) return [rim];
   const across = unit3(cross3(axis, normal));
-  const radius = host.size.diameter / 2;
   const offset = dot3(sub3(rim.center, host.start), across);
-  if (Math.abs(offset) + len3(rim.a) > radius + 1e-7) return [rim];
-  const seat = { ...rim, saddle: { radius, normal, across, origin: host.start } };
+  let origin = host.start;
+  let radius: number;
+  if (host.size.shape === "round" && rim.shape === "round") {
+    radius = host.size.diameter / 2;
+  } else if (host.size.shape === "oval" && rim.shape === "oval" && !flared) {
+    // A horizontal flat oval has a half cylinder on each flank. Project
+    // onto the cylinder on the connected side, not the host centreline.
+    const section = flatOvalSection(host.size.width / 2, host.size.height / 2);
+    if (!section.wide || axis.z !== 0 || normal.z !== 0 || Math.abs(offset) > 1e-7 ||
+      len3(rim.a) < len3(rim.b) || Math.abs(dot3(unit3(rim.a), axis)) < 1 - 1e-7) return [rim];
+    origin = add3(origin, scale3(normal, section.halfStraight));
+    radius = section.radius;
+  } else return [rim];
+  if (Math.abs(offset) + ringReach(rim, across) > radius + 1e-7) return [rim];
+  const seat = { ...rim, saddle: { radius, normal, across, origin } };
   return flared ? [seat, rim] : [seat];
 }
 
@@ -919,6 +938,17 @@ function tapBody(elements: Elements, f: RunFitting, rf: ResolvedFitting): Fittin
     default:
       return { ...base, tubes: [{ rings: [ring(face, n, w, port.size), ring(out, n, w, port.size)], faceted: true }] };
   }
+}
+
+/** The throat continues through this connected straight. A closure here
+ * would put a second plate just behind an otherwise open saddle. */
+export function joinsOvalSaddle(elements: Elements, seg: RunSegment, end: "start" | "end"): boolean {
+  const link = seg.links[end];
+  if (!link || seg.size.shape !== "oval" || seg.flex) return false;
+  const tap = elements[link.elementId];
+  if (tap?.kind !== "run_fitting" || tap.fittingType !== TAP_FITTING || tap.ports[0]?.link?.elementId !== seg.id) return false;
+  const rim = fittingBody(elements, tap).tubes[0]?.rings[0];
+  return rim?.shape === "oval" && rim.saddle !== undefined;
 }
 
 function grownRound(size: RunSize, by: number): RunSize {
@@ -1220,6 +1250,28 @@ export function ringPoint(r: Ring, phi: number): RunPoint {
   const lateral = dot3(delta, across);
   const height = Math.sqrt(Math.max(0, radius * radius - lateral * lateral));
   return add3(point, scale3(normal, height - dot3(delta, normal)));
+}
+
+/** Matched rows for drawing and exporting a loft. The curved rim keeps the
+ * exact samples of the adjoining straight. Only a mixed transition subdivides
+ * a rectangle. Retain all four corners even at 12 and 20 samples, where the
+ * 45 degree directions fall between two samples. */
+export function loftRim(r: Ring, other: Ring, samples: number): RunPoint[] {
+  if (r.shape === "rect" && other.shape === "rect") {
+    return [0, 1, 2, 3].map(k => ringPoint(r, Math.PI / 4 + (k * Math.PI) / 2));
+  }
+  const out: RunPoint[] = [];
+  const quarter = samples / 4;
+  for (let i = 0; i < samples; i++) {
+    let slot = i;
+    if (r.shape === "rect") {
+      const quadrant = Math.floor(i / quarter);
+      const corner = (quadrant + 0.5) * quarter;
+      if (i === (quadrant % 2 === 0 ? Math.ceil(corner) : Math.floor(corner))) slot = corner;
+    }
+    out.push(ringPoint(r, (2 * Math.PI * slot) / samples));
+  }
+  return out;
 }
 
 const meshMemo = new WeakMap<FittingBody, FittingMesh>();

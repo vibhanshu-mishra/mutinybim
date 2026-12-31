@@ -60,6 +60,21 @@ export function isPlumbLeg(delta: RunPoint): boolean {
   return Math.hypot(delta.x, delta.y) < 0.01 && Math.abs(delta.z) >= 0.01;
 }
 
+/** The least an air run drawn on a slope leans off level or upright. Under it a height or a point is off by mistake, and a plan draws
+ * the run as upright. 1/8 in. per foot is 0.6°. */
+export const MIN_LEAN_DEG = 0.5;
+/** Points are kept to 0.001 mm, so a run drawn at the limit can read a hair under it. */
+export const MIN_LEAN_SLACK_DEG = 1e-3;
+
+/** How far a leg is from level or from upright, whichever is nearer, degrees. */
+export function leanDeg(v: RunPoint): number {
+  const slope = (Math.atan2(Math.abs(v.z), Math.hypot(v.x, v.y)) * 180) / Math.PI;
+  return Math.min(slope, 90 - slope);
+}
+
+/** Whether a leg that is neither level nor upright leans less than a run may; one drawn exactly at the limit doesn't, at any elevation. */
+export const leansTooLittle = (v: RunPoint): boolean => leanDeg(v) < MIN_LEAN_DEG - MIN_LEAN_SLACK_DEG;
+
 const PLUMB_PLAN_TOLERANCE = 1e-6;
 
 /** Use the same centreline tolerance when moving a riser in plan or changing a network's elevation. */
@@ -268,7 +283,8 @@ export function withLink(el: BimElement, port: string, link: PortRef | null): Bi
     }
     case "run_fitting": {
       if (!el.ports.some((p) => p.id === port)) return null;
-      return { ...el, ports: el.ports.map((p) => (p.id !== port ? p : link ? { ...p, link } : withoutLink(p))) };
+      const { branchKept, ...rest } = el;
+      return { ...rest, ...(branchKept && !link ? { branchKept } : {}), ports: el.ports.map((p) => (p.id !== port ? p : link ? { ...p, link } : withoutLink(p))) };
     }
     case "part": {
       const links: Record<string, PortRef> = { ...(el.links ?? {}) };

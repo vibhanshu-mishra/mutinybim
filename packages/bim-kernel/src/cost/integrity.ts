@@ -8,7 +8,9 @@ import type { CostBasisLevel, Money } from "../qto/types";
 import { elementValues } from "../store";
 import type { ModelState } from "../types";
 import { phaseWorkReader } from "./phase-work";
-import { codeAndStage, elementsOfWork, evaluatePriceTakeoff, nativeLineIdentity, priceTakeoff, pricingTakeoff, type PricedBreakdownTotals, type PricedTakeoff, type PriceTakeoffOptions } from "./price";
+import { modelPackSet, withPackSet } from "../packs/scope";
+import { bidPackageSplit, extractBidPackageDef, singleBidPackageProblems, type BidPackageDef, type BidPackageResult } from "./bid-packages";
+import { codeAndStage, elementsOfWork, evaluatePriceTakeoff, nativeLineIdentity, priceTakeoff, pricingTakeoff, scopedPricingTakeoff, type PricedBreakdownTotals, type PricedTakeoff, type PriceTakeoffOptions } from "./price";
 import type { ReaderParty } from "./sources";
 import { convertPinnedMajorQuote } from "./currency-evidence";
 
@@ -82,11 +84,50 @@ export interface BidLevelingComparison {
   readonly lines: readonly BidLevelingLine[];
   /** Union of scope codes present in the model that at least one source failed to price, in whole (`missingInSources`) or in part (`partialInSources`). */
   readonly scopeGaps: readonly BidScopeGap[];
+  /** The bid package the bids were leveled within (`options.scope`). Absent: the whole job, or the phase. */
+  readonly scope?: BidLevelingScope;
+}
+
+/** The bid package a comparison was leveled within, as the split found it on this revision. */
+export interface BidLevelingScope {
+  readonly packageId: string;
+  readonly label: string;
+  /** Role this package carries in a deliberate scope split (e.g. `"furnish"`, `"install"`). Absent when unset. */
+  readonly splitRole?: string;
+  /** The package's elements with work in the split, sorted: the only ones the bids are priced and checked on. */
+  readonly elementIds: readonly string[];
+  /** The package's code prefixes no measured element's code starts with (a typo shows up here). */
+  readonly unmatchedCodes: readonly string[];
 }
 
 export interface CompareCostSourcesOptions extends PriceTakeoffOptions {
   /** Which source acts as the baseline for variance calculations (defaults to `sourceIds[0]`). */
   readonly referenceSourceId?: string;
+  /**
+   * Level the bids within one bid package (#2284): a package as `cost.bidPackages` takes it, or one of the packages
+   * it returned. The package is split again on this revision (same phase), and only its elements are priced and
+   * checked for gaps, so a bid that leaves out another trade's work shows no gap for it. Needs the whole model.
+   */
+  readonly scope?: BidPackageDef | BidPackageResult;
+}
+
+/** The package's elements on this revision, with what the comparison reports about it. */
+function packageScope(model: ModelState, p: BidPackageDef | BidPackageResult, phaseId: string | undefined): BidLevelingScope {
+  if (p === null || typeof p !== "object" || Array.isArray(p)) throw new Error("Bid leveling: scope must be one bid package, { id, label?, system?, codes?, exclude?, include?, splitRole?, allowSharedWith? }.");
+  const splitOpts = phaseId !== undefined ? { phaseId } : {};
+  const problems = singleBidPackageProblems(p, splitOpts);
+  if (problems.length > 0) throw new Error(`Bid packages: ${problems.join("; ")}.`);
+  const def = extractBidPackageDef(p, false);
+  const split = withPackSet(modelPackSet(model.modelId), () => bidPackageSplit(model, [def], splitOpts));
+  const [only] = split.packages;
+  if (!only) throw new Error("Bid leveling: the scope's package was not split.");
+  return {
+    packageId: only.id,
+    label: only.label,
+    ...(only.splitRole !== null ? { splitRole: only.splitRole } : {}),
+    elementIds: only.elementIds,
+    unmatchedCodes: only.unmatchedCodes,
+  };
 }
 
 type ScopeLine = Pick<BidLevelingLine, "system" | "code" | "stageId" | "work">;
@@ -120,8 +161,9 @@ export function compareCostSources(
   const uniqueIds = [...new Set(sourceIds)];
   const [firstId] = uniqueIds;
   if (firstId === undefined) throw new Error("Name at least one price book to compare.");
-  const takeoff = pricingTakeoff(model, options);
-  const books = uniqueIds.map((id) => ({ id, ...evaluatePriceTakeoff(model, id, reader, options) }));
+  const scope = options.scope === undefined ? undefined : packageScope(model, options.scope, options.phaseId);
+  const takeoff = scope ? scopedPricingTakeoff(model, options, new Set(scope.elementIds)) : pricingTakeoff(model, options);
+  const books = uniqueIds.map((id) => ({ id, ...evaluatePriceTakeoff(model, id, reader, options, undefined, scope ? takeoff : undefined) }));
 
   const referenceSourceId = options.referenceSourceId ?? firstId;
   const refPriced = books.find((book) => book.id === referenceSourceId)?.priced;
@@ -193,6 +235,17 @@ export function compareCostSources(
     }
     if (usesNativeScope || (systems.size === 0 && scopeBySystem.size === 0 && anyNativeScope)) {
       for (const [key, line] of nativeScope) recordGap(key, line);
+    }
+    // An element with no quantity adds no scope line of its own, so a code that has only such elements would go unmentioned.
+    const inScope = new Set([...scopeSystems].flatMap((system) => [...(scopeBySystem.get(system)?.keys() ?? [])]));
+    const added = new Set<string>();
+    for (const u of p.unpriced) {
+      if (!u.unmeasured || u.system === undefined || u.code === undefined) continue;
+      const line: ScopeLine = { ...(u.work ? { work: u.work } : {}), system: u.system, code: u.code, stageId: u.stageId ?? null };
+      const key = scopeKey(line);
+      if (inScope.has(key) || (usesNativeScope && nativeScope.has(key)) || added.has(key)) continue;
+      added.add(key);
+      recordGap(key, line);
     }
     const sameCurrency = p.total.currency === refPriced.total.currency;
     const variance = sameCurrency ? { minor: p.total.minor - refPriced.total.minor, currency: p.total.currency } : null;
@@ -365,6 +418,7 @@ export function compareCostSources(
     sources,
     lines,
     scopeGaps,
+    ...(scope ? { scope } : {}),
   };
 }
 

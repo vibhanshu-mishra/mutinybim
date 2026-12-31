@@ -39,6 +39,19 @@ describe("a cold water branch", () => {
     expect(m.seg("br-s2").links.end).toBeDefined();
   });
 
+  it("changes nothing else about a piece, its fittings or its insulation", () => {
+    const m = water();
+    m.ok(route({ idPrefix: "ins", system: CW2, insulation: { kind: "wrap", thicknessMm: 25 }, from: { kind: "run_end", elementId: "br-s2", port: "end" }, points: [{ x: 12 * FT, y: 3 * FT }] }));
+    // Everything a piece stores, less its system and the version stamps every edit moves on.
+    const stored = () => [...m.segs(), ...m.fits()].filter((e) => !e.id.startsWith("main")).map(({ systemId: _s, version: _v, authoredRev: _a, ...rest }) => rest);
+    const before = stored();
+    m.ok(move(["br-s1"], CW.id, true));
+    expect(stored()).toEqual(before);
+    m.ok(move(["br-s1"], CW2.id, true));
+    expect(stored()).toEqual(before);
+    expect(system(m, CW2.id).entryId).toBeDefined();
+  });
+
   it("asks for the whole joined run: naming part of it is refused, naming all of it works", () => {
     const m = water();
     expect(m.refused(move(["br-s1"], CW.id))).toMatch(/and 1 more are joined to what you named/);

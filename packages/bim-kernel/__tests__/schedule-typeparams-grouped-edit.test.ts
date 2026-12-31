@@ -13,7 +13,9 @@ import {
   DEFAULT_SETTINGS,
   evaluateScheduleV2,
   freezeElements,
+  livePartType,
   planCommit,
+  resolveField,
   withUpgradePolicy,
   type Changeset,
   type Command,
@@ -208,6 +210,22 @@ function sameRowSetSummary(a: RowSet, b: RowSet) {
   }
 }
 
+it("resolves a lighting fixture's watts only from a live part type", () => {
+  const { elements } = seedHarness().head;
+  const lamp = elements["lt-1"];
+  if (lamp?.kind !== "part") throw new Error("Expected a placed fixture");
+  const type = elements[lamp.typeId];
+  if (type?.kind !== "part_type") throw new Error("Expected a lighting type");
+  const deleted = { ...type, deleted: true };
+  expect(livePartType(elements, lamp)).toBe(type);
+  expect(resolveField(elements, lamp.id, "param.watts").value).toBe(36);
+  for (const unavailable of [deleted, lamp]) {
+    const changed = { ...elements, [lamp.typeId]: unavailable };
+    expect(livePartType(changed, lamp)).toBeUndefined();
+    expect(resolveField(changed, lamp.id, "param.watts").value).toBeNull();
+  }
+});
+
 describe("part_type typeParams inline editing and set_parameters(scope: 'type')", () => {
   it("resolves declared, param.*, and custom undeclared typeParams with scope: 'type' writers and updates all instances", () => {
     const registry = testRegistry();
@@ -233,6 +251,15 @@ describe("part_type typeParams inline editing and set_parameters(scope: 'type')"
     const session = openSchedule(h.head, def, { registry, viewId: "sched-air", revision: h.head.revision });
     const initial = session.rows();
     expect(initial.columns.find((c) => c.id === "neck_diameter")?.writer).toEqual({ scope: "type" });
+
+    // Sort by the actual diameter column, not the order the parts were drawn.
+    const grouped = openSchedule(h.head, {
+      ...def,
+      groups: [{ path: "neck_diameter", header: true, footer: false, totals: false }],
+      sort: [...def.sort, { path: "neck_diameter", direction: "asc" }],
+    }, { registry, viewId: "sched-size", revision: h.head.revision }).rows();
+    expect(grouped.rowKeys).toEqual(["sd-3", "sd-1", "sd-2"]);
+    expect(grouped.groups?.map((g) => g.count)).toEqual([1, 2]);
     expect(initial.columns.find((c) => c.id === "finish")?.writer).toEqual({ scope: "type" });
     expect(initial.columns.find((c) => c.id === "cut_sheet")?.writer).toEqual({ scope: "type" });
 

@@ -535,3 +535,82 @@ test('refresh loss keeps an established call but grants no new direct guest conn
   expect(mesh.relayed).toEqual(['g', 'h'])
   expect(room.snapshot()).toMatchObject({ direct: false, failed: [] })
 })
+
+test.each(['a', 'b'])('when the other member retries, %s refreshes missing TURN before negotiating', async (you) => {
+  const fresh = Promise.withResolvers<typeof turn>()
+  const relay = jest.fn().mockResolvedValueOnce({ ...turn, iceServers: [] }).mockReturnValueOnce(fresh.promise)
+  const room = relayRoom(relay)
+  await room.join(false)
+  room.receive(entered(you))
+  const mesh = meshes.at(-1)!
+  const from = you === 'a' ? 'b' : 'a'
+  const data = you === 'a' ? { type: 'retry', generation: 1 } as const : { type: 'offer', generation: 2, sdp: 'v=0' } as const
+  const ice = { type: 'ice', generation: 2, candidate: { candidate: 'test' } } as const
+  mesh.failed = [from]
+  mesh.callbacks.state()
+  room.receive({ kind: 'signal', from, data })
+  room.receive({ kind: 'signal', from, data: ice })
+  expect(relay).toHaveBeenCalledTimes(2)
+  expect(mesh.receive).not.toHaveBeenCalled()
+  fresh.resolve(turn)
+  await jest.advanceTimersByTimeAsync(0)
+  expect(mesh.ice).toEqual(turn.iceServers)
+  expect(mesh.receive.mock.calls).toEqual([[{ sender: from, payload: data }], [{ sender: from, payload: ice }]])
+})
+
+test('remote retries cannot spend the relay budget on healthy calls, guests or repeated requests', async () => {
+  const relay = jest.fn().mockResolvedValue({ ...turn, iceServers: [] })
+  const room = relayRoom(relay)
+  await room.join(false)
+  room.receive(entered('a', [person('a'), person('b'), person('g', { guest: true })]))
+  const mesh = meshes.at(-1)!
+  const retry = (from: string) => room.receive({ kind: 'signal', from, data: { type: 'retry', generation: 1 } })
+  retry('b')
+  mesh.failed = ['g', 'b']
+  mesh.callbacks.state()
+  retry('g')
+  expect(relay).toHaveBeenCalledTimes(1)
+  retry('b')
+  await jest.advanceTimersByTimeAsync(0)
+  retry('b')
+  expect(relay).toHaveBeenCalledTimes(2)
+})
+
+test('a remote retry still passes through after a relay outage but never after a dropped session', async () => {
+  const late = Promise.withResolvers<typeof turn>()
+  const relay = jest.fn().mockResolvedValueOnce(noTurn).mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(late.promise)
+  const room = relayRoom(relay)
+  await room.join(false)
+  room.receive(entered('a'))
+  const mesh = meshes.at(-1)!
+  mesh.failed = ['b']
+  mesh.callbacks.state()
+  const retry = () => room.receive({ kind: 'signal', from: 'b', data: { type: 'retry', generation: 1 } })
+  retry()
+  await jest.advanceTimersByTimeAsync(60_000)
+  expect(mesh.receive).toHaveBeenCalledTimes(1)
+  retry()
+  expect(relay).toHaveBeenCalledTimes(3)
+  room.dropped()
+  late.resolve(turn)
+  await jest.advanceTimersByTimeAsync(0)
+  expect(mesh.receive).toHaveBeenCalledTimes(1)
+})
+
+test('the displayed construction estimate clears on stop, handoff and reconnect', async () => {
+  const { room } = await joined()
+  room.receive(entered('b'))
+  const estimate = { basis: 'allowances' as const, currency: 'USD', missing: 1, warnings: 0,
+    rows: [{name:'Site',labor:100,material:200,other:0,unsplit:0}] }
+  room.receive({kind:'estimate',estimate})
+  expect(room.snapshot()?.estimate).toEqual(estimate)
+  room.receive({kind:'estimate',estimate:null})
+  expect(room.snapshot()?.estimate).toBeNull()
+  room.receive({kind:'estimate',estimate})
+  room.receive({kind:'host',id:'b'})
+  expect(room.snapshot()?.estimate).toBeNull()
+  room.receive({kind:'estimate',estimate})
+  room.receive(entered('b'))
+  expect(room.snapshot()?.estimate).toBeFalsy()
+  room.receive({kind:'over',reason:'ended'})
+})

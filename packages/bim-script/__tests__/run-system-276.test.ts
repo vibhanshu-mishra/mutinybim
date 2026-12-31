@@ -7,7 +7,7 @@
 import { DEFAULT_SETTINGS, executeCommand, withUpgradePolicy, type Command, type ModelState, type Revision } from "@permitzip/bim-kernel";
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
 import { PROTOCOL_FEATURES } from "@permitzip/bim-sync";
-import { defineScript, routes, runScript, sliceModel, type ScriptContext } from "../src";
+import { defineScript, routes, runScript, sliceModel, units, type ScriptContext } from "../src";
 
 installFirstPartyAddOns();
 const READS = { levels: true, kinds: ["run_segment", "run_fitting", "mep_system"] };
@@ -44,6 +44,32 @@ describe("routes.changeSystem (#276)", () => {
     if (r.kind !== "edits") throw new Error(JSON.stringify(r));
     expect([...ids].sort()).toEqual(["br-f1", "br-s1", "br-s2"]);
     expect(taps).toBe(1);
+  });
+
+  it("moves a return branch that sits on its own system without taking the trunk it leaves, and the trunk without the branch", async () => {
+    const hot = { id: "hw", kind: "domestic_hot_water", name: "Hot water" } as const;
+    const back = { kind: "domestic_hot_water_return" } as const;
+    const read: Record<string, string | undefined> = {};
+    const r = await run((ctx) => {
+      const drain = { level: "L1", domain: "pipe", height: units.ft(9) } as const;
+      const trunk = routes.along(ctx, { ...drain, id: "hot", size: routes.pipe(units.in(1), "copper"), system: hot, points: [{ x: units.ft(0), y: units.ft(-20) }, { x: units.ft(24), y: units.ft(-20) }] });
+      const branch = routes.branch(ctx, { ...drain, id: "back", size: routes.pipe(units.in(0.75), "copper"), system: hot, trunk: trunk.segment(1), points: [{ x: units.ft(8), y: units.ft(-20) }, { x: units.ft(8), y: units.ft(-28) }] });
+      routes.setBranchSystem(ctx, { takeoff: branch, system: { ...back, id: "hwr", name: "Return" } });
+      // Two more systems that carry the same things, each with a pipe of its own.
+      for (const [id, system, y] of [["r2", { ...back, id: "hwr2", name: "Return 2" }, -40], ["h2", { ...hot, id: "hw2", name: "Hot water 2" }, -44]] as const) {
+        routes.along(ctx, { ...drain, id, size: routes.pipe(units.in(1), "copper"), system, points: [{ x: units.ft(0), y: units.ft(y) }, { x: units.ft(10), y: units.ft(y) }] });
+      }
+      const systemOf = (id: string) => { const el = ctx.model.find(id); return el?.kind === "run_segment" ? el.systemId : undefined; };
+      const [piece, main] = [branch.segment(1), trunk.segment(1)];
+      routes.changeSystem(ctx, { ids: [piece], system: "hwr2", connected: true });
+      read.branch = systemOf(piece);
+      read.trunkBefore = systemOf(main);
+      routes.changeSystem(ctx, { ids: [main], system: "hw2", connected: true });
+      read.trunk = systemOf(main);
+      read.branchAfter = systemOf(piece);
+    });
+    if (r.kind !== "edits") throw new Error(JSON.stringify(r));
+    expect(read).toEqual({ branch: "hwr2", trunkBefore: "hw", trunk: "hw2", branchAfter: "hwr2" });
   });
 
   it("names every piece with a prefix, with no need for connected", async () => {

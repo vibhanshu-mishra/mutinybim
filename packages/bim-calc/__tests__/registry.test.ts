@@ -53,6 +53,20 @@ describe("which NEC edition", () => {
 });
 
 describe("inputs", () => {
+  it("sizes ordinary FMC by fill only in the supported edition", () => {
+    const inputs = { conduit: "fmc", conductors: [{ size: "10", count: 6 }] };
+    const result = registry.run({ calc: "nec.conduit_fill", necEdition: "2023", inputs });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.run.values).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: "area_in2", value: 0.1266 }),
+      expect.objectContaining({ key: "conduit", value: "1/2 in FMC" }),
+    ]));
+    expect(registry.run({ calc: "nec.conduit_fill", necEdition: "2020", inputs })).toMatchObject({
+      ok: true, run: { issues: [expect.objectContaining({ severity: "error", message: expect.stringContaining("2020") })] },
+    });
+    expect(registry.run({ calc: "nec.size_circuit", necEdition: "2023", inputs: { ...FEEDER, conduit: "fmc" } }).ok).toBe(false);
+  });
+
   it("names the bad field in words", () => {
     const r = registry.run({ calc: "nec.voltage_drop", inputs: { size: "13", system: "1ph_2w", voltage_v: 277, load_a: 16, length_ft: 300 }, necEdition: "2023" });
     expect(!r.ok && r.reason).toMatch(/^The inputs for Voltage drop \(NEC Chapter 9 Table 9\) aren't valid: size: "13" isn't a conductor size/);
@@ -173,19 +187,30 @@ describe("the catalogue", () => {
       "plumbing.water_meter",
       // Round 14: Structural is first-party.
       "struct.arm_stress",
-      // ASCE 7-22 equivalent lateral force base shear (#2318).
+      // ASCE 7-22 equivalent lateral force base shear, story drift/P-Delta, vertical distribution & wind MWFRS (#76, #2318).
       "struct.asce7_seismic_base_shear",
+      "struct.asce7_seismic_drift",
+      "struct.asce7_seismic_vertical_distribution",
+      "struct.asce7_wind_mwfrs_directional",
+      "struct.cfs_bearing",
+      "struct.cfs_bracing",
       "struct.cfs_built_up_column",
       "struct.cfs_connector",
       "struct.cfs_header",
       "struct.cfs_member",
       "struct.cfs_prescriptive",
+      "struct.cfs_section",
       "struct.cfs_select",
       "struct.cfs_shear_wall",
       "struct.cfs_spans",
       "struct.cfs_strap_wall",
       "struct.cfs_track",
       "struct.cfs_uplift",
+      "struct.diaphragm_shear",
+      // Geotechnical bearing capacity and settlement (#2318).
+      "struct.geo_bearing_capacity_general",
+      "struct.geo_consolidation_settlement",
+      "struct.geo_immediate_settlement",
       "struct.gravity_load_path",
       "struct.masonry_anchor",
       "struct.masonry_footing_dowels",
@@ -201,6 +226,9 @@ describe("the catalogue", () => {
       "struct.prestressed_member",
       "struct.rafter_ties",
       "struct.rc_column",
+      // Modeled shear wall check fed from modeled walls (#2318).
+      "struct.shear_wall_from_model",
+      "struct.shear_wall_unit_shear",
       "struct.simple_beam",
       "struct.spread_footing",
       "struct.w_beam_design",
