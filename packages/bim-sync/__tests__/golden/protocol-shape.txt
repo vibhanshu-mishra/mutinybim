@@ -192,6 +192,7 @@ submittalsDivergence = submittals:divergence
 submittalsRecords = submittals:records
 surfaceCoverageTargets = organization:surface_coverage_targets
 tagsMaskLeader = annotation:tag_mask_leader
+tagsPiece = annotation:tag_piece
 tagsSlabStyles = annotation:tag_slab_styles
 tagsSlopeArrow = annotation:tag_slope_arrow
 tagsStructuralStyles = annotation:tag_structural_styles
@@ -265,6 +266,7 @@ annotation:linked_anchors
 annotation:note_about_elements
 annotation:note_align_group
 annotation:tag_mask_leader
+annotation:tag_piece
 annotation:tag_slab_styles
 annotation:tag_slope_arrow
 annotation:tag_structural_styles
@@ -494,6 +496,7 @@ annotation:linked_anchors
 annotation:note_about_elements
 annotation:note_align_group
 annotation:tag_mask_leader
+annotation:tag_piece
 annotation:tag_slab_styles
 annotation:tag_slope_arrow
 annotation:tag_structural_styles

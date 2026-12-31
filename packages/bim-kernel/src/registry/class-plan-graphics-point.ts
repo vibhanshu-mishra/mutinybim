@@ -1,7 +1,7 @@
 import { defineExtensionPoint } from "../packs/contract";
 import { activePackSet } from "../packs/scope";
 import type { PackSet } from "../packs/set";
-import type { BimElement } from "../types";
+import type { BimElement, Vec2 } from "../types";
 import type { KindPlanGraphicsFace, KindSectionGraphicsFace, PlanGraphic, PlanGraphicsContext } from "./kind-row-faces";
 import { recognizes } from "./recognition";
 import type { ObjectClass, Registry } from "./types";
@@ -15,6 +15,23 @@ import type { ObjectClass, Registry } from "./types";
  * the kind row's `planGraphics`; a row that answers null leaves the record
  * to the kind row and the plan's own cases.
  */
+
+/** One piece of a record that is laid out as many: a joist of a floor's framing. It is drawn, and is not an element. */
+export interface PlanPiece {
+  /** Its name in the layout. The layout may give it to another piece when it is laid again. */
+  readonly key: string;
+  /** What it is ("joist"): two pieces with different roles are never the same piece. */
+  readonly role: string;
+  /** Plan centreline, model mm; a post has a = b. */
+  readonly a: Vec2;
+  readonly b: Vec2;
+  /** What a tag on it can print, by field name. `mark` is its short name. Only what the plan's reader may see. */
+  readonly fields: Readonly<Record<string, string>>;
+  /** Its own length, mm, for a tag's `length`, which prints in the tag's units. */
+  readonly lengthMm?: number;
+  /** The outline the layout follows: where it is, and its shape in words that don't depend on where. A layout moved whole keeps its shape. */
+  readonly frame?: { readonly at: Vec2; readonly shape: string };
+}
 
 export interface ClassPlanGraphicsRow {
   /** The class it draws (a door class, a pack's `zz.louver`). One row per class. */
@@ -34,6 +51,8 @@ export interface ClassPlanGraphicsRow {
   readonly sectionGraphics?: KindSectionGraphicsFace;
   /** Details within a cut body. Painted over the cut fill only where the solid meets the section plane. */
   readonly cutGraphics?: KindSectionGraphicsFace;
+  /** The pieces it is laid out as, so a tag can name one of them. Absent: the record is one thing. */
+  readonly pieces?: (el: BimElement, elements: Readonly<Record<string, BimElement>>) => readonly PlanPiece[];
   /** The ids of the levels whose floor plans draw the record besides its own: what it states runs through several floors. Absent: its own level's only. */
   readonly onLevels?: (el: BimElement, elements: Readonly<Record<string, BimElement>>) => readonly string[];
 }
@@ -55,6 +74,7 @@ export function classPlanGraphicsRowProblems(rows: readonly ClassPlanGraphicsRow
     if (row.label.trim().length === 0) out.push(`class plan graphics ${row.classId} has no label`);
     if (row.cutGraphics !== undefined && typeof row.cutGraphics !== "function") out.push(`class plan graphics ${row.classId}: cutGraphics must be a function`);
     if (row.planKey !== undefined && typeof row.planKey !== "function") out.push(`class plan graphics ${row.classId}: planKey must be a function`);
+    if (row.pieces !== undefined && typeof row.pieces !== "function") out.push(`class plan graphics ${row.classId}: pieces must be a function`);
     if (typeof row.planGraphics !== "function") out.push(`class plan graphics ${row.classId}: planGraphics must be a function`);
   }
   return out;
@@ -127,6 +147,9 @@ export function classPlanGraphicsFace(el: BimElement, elements: Readonly<Record<
 export const classesOnOtherLevels = (): ReadonlySet<string> => activePackSet().memo("kernel.class_plan_graphics#levels", (set) => new Set(set.items(CLASS_PLAN_GRAPHICS_POINT).flatMap((r) => (r.onLevels ? [r.classId] : []))));
 /** The levels a record of `classId` is drawn on besides its own. */
 export const classOnLevels = (classId: string, el: BimElement, elements: Readonly<Record<string, BimElement>>): readonly string[] => activePackSet().memo("kernel.class_plan_graphics#table", tableOf).rows.get(classId)?.onLevels?.(el, elements) ?? [];
+
+/** The pieces `el` is laid out as, by its class. Empty when it is one thing. */
+export const planPiecesOf = (el: BimElement, elements: Readonly<Record<string, BimElement>>, registry: Registry): readonly PlanPiece[] => classGraphicsRowOf(el, elements, registry)?.pieces?.(el, elements) ?? [];
 
 /** The key a plan prints for `el` (its class's `planKey`), or null when its class has none here. */
 export function classPlanKeyOf(el: BimElement, ctx: PlanGraphicsContext, registry: Registry): readonly PlanGraphic[] | null {

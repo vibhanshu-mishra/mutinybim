@@ -6,6 +6,7 @@ import {
   dimensionParts,
   dimensionPoints,
   defaultTagStyleFor,
+  documentIndex,
   elementBodyInView,
   elementsOfKind,
   gridArcSnapPoints,
@@ -16,6 +17,9 @@ import {
   tagHasLeader,
   tagItemBox,
   tagLines,
+  tagPieceProblem,
+  tagPieceStamp,
+  tagPiecesOf,
   tagStyleCategoryOf,
   tagStyleName,
   viewLevelElements,
@@ -28,6 +32,7 @@ import {
   type DrawingItem,
   type GridCurve,
   type ModelState,
+  type PlanPiece,
   type TagSpec,
   type Vec2,
   type ViewElement,
@@ -185,6 +190,8 @@ function floorAreasInView(model: ModelState, view: ViewElement): Array<{ readonl
 
 export interface TagTargetHit {
   readonly elementId: string
+  /** One piece of a layout: a joist its floor's framing draws, which is not an element of its own. */
+  readonly piece?: string
   /** Paper mm where the leader attaches (closest point along a run, riser circle center, or part insertion point). */
   readonly at: Vec2
   /** Normalized 0..1 position along a horizontal run segment so the tag leader lands right where the user pointed. */
@@ -200,6 +207,8 @@ export interface TagTargetHit {
 export interface TagTargetOptions {
   /** Active Create Similar tag template: preserves category preference and prevents room/floor fallback when tagging runs or parts. */
   readonly tagLike?: TagSpec | null
+  /** Also land on one piece of a layout, such as one joist of a floor's framing. Only the Tag tool stores what that needs. */
+  readonly pieces?: boolean
 }
 
 function closestPointOnSegment(a: Vec2, b: Vec2, p: Vec2): { readonly point: Vec2; readonly t: number; readonly dist: number } {
@@ -215,6 +224,29 @@ function closestPointOnSegment(a: Vec2, b: Vec2, p: Vec2): { readonly point: Vec
   return { point, t, dist: Math.hypot(p.x - point.x, p.y - point.y) }
 }
 
+/** The elements a view shows that are laid out as pieces, one list per model and view: a hover asks on every move. */
+type PieceHosts = readonly { readonly id: string; readonly pieces: readonly PlanPiece[] }[]
+const pieceHosts = new WeakMap<ModelState, Map<string, PieceHosts>>()
+function pieceHostsIn(model: ModelState, view: ViewElement): PieceHosts {
+  if (view.viewType !== 'floor_plan' && view.viewType !== 'ceiling_plan') return []
+  const byView = pieceHosts.get(model) ?? new Map<string, PieceHosts>()
+  pieceHosts.set(model, byView)
+  const had = byView.get(view.id)
+  if (had) return had
+  const list = visibleViewLevelElements(model, view).flatMap((el) => {
+    const pieces = tagPiecesOf(model.elements, el.id)
+    return pieces.length > 0 ? [{ id: el.id, pieces }] : []
+  })
+  byView.set(view.id, list)
+  return list
+}
+
+/** The tag already on this piece in the view, so a click on it picks that tag and never adds a second. */
+export function pieceTagIn(model: ModelState, view: ViewElement, elementId: string, piece: string): string | null {
+  const items = documentIndex(model).itemsByOwner.get(view.id) ?? []
+  return items.find((i) => !i.deleted && i.tag?.elementId === elementId && i.tag.piece?.key === piece && tagPieceProblem(model, i.tag) === null)?.id ?? null
+}
+
 /**
  * The element a Tag hover or click lands on:
  * - Only inspects elements ACTUALLY VISIBLE in `view` (`visibleViewLevelElements`).
@@ -222,6 +254,7 @@ function closestPointOnSegment(a: Vec2, b: Vec2, p: Vec2): { readonly point: Vec
  *   vertical riser circles, and anywhere on a part or piece of equipment (the whole drawn body, not only its insertion point).
  * - When Create Similar (`tagLike`) came from a run or part, strongly prefers the same tag category and NEVER falls back
  *   to tagging a background room/space floor behind the pipe.
+ * - With `pieces`, a joist, header or track of framing laid out by its floor or roof is a target of its own.
  */
 export function tagTargetAt(
   model: ModelState,
@@ -316,6 +349,25 @@ export function tagTargetAt(
       }
     }
   }
+  // Like a tag on one piece, only a piece will do; like any other tag, no piece will.
+  if (opts.pieces && (!like || like.piece)) {
+    if (like?.piece) { best = null; bestScore = Infinity }
+    for (const host of pieceHostsIn(model, view)) {
+      for (const p of host.pieces) {
+        const a = toPaper(p.a)
+        const b = toPaper(p.b)
+        const cp = closestPointOnSegment(a, b, at)
+        if (cp.dist > reachMm || cp.dist >= bestScore) continue
+        const long = Math.hypot(b.x - a.x, b.y - a.y) > 0.5
+        bestScore = cp.dist
+        best = {
+          elementId: host.id, piece: p.key, at: cp.point,
+          ...(long ? { anchorT: Math.round(Math.max(0.05, Math.min(0.95, cp.t)) * 1000) / 1000, highlight: { kind: 'segment', a, b } } : { highlight: { kind: 'circle', at: a, r: 2.6 } }),
+        }
+      }
+    }
+    if (like?.piece) return best
+  }
   if (best) return best
 
   // Never fall back to room/space floor areas when Create Similar was started from a run or part tag.
@@ -360,10 +412,18 @@ export function dimensionFromDrag(a: { at: Vec2; snap: SnapPoint | null }, b: { 
 }
 
 /** A new tag on an element: automatic words, in the default tag style for its kind when one is set. */
-export function tagSpecFor(model: ModelState, elementId: string, leader: boolean): TagSpec {
+export function tagSpecFor(model: ModelState, elementId: string, leader: boolean, piece?: string): TagSpec {
+  if (piece !== undefined) return pieceTagSpec(model, elementId, piece, leader)
   const el = model.elements[elementId]
   const styleId = el ? defaultTagStyleFor(model, el) : null
   return { elementId, template: 'auto', leader, ...(styleId ? { styleId } : {}) }
+}
+
+/** A tag on one piece: its mark over its section, which is what tells one joist from the next. */
+function pieceTagSpec(model: ModelState, elementId: string, key: string, leader: boolean, like?: TagSpec): TagSpec {
+  const piece = tagPiecesOf(model.elements, elementId).find((p) => p.key === key)
+  const spec: TagSpec = like?.piece ? { ...tagSpecLike(model, like, elementId, { floor: false }), leader: like.leader } : { elementId, template: 'fields', fields: ['mark', 'section'], leader }
+  return { ...spec, piece: piece ? tagPieceStamp(piece) : { key } }
 }
 
 /**
@@ -374,7 +434,8 @@ export function tagSpecFor(model: ModelState, elementId: string, leader: boolean
  * doesn't carry; the new element's default style does, and the rest still
  * copies.
  */
-export function tagSpecLike(model: ModelState, like: TagSpec, elementId: string, opts: { readonly floor: boolean }): TagSpec {
+export function tagSpecLike(model: ModelState, like: TagSpec, elementId: string, opts: { readonly floor: boolean; readonly piece?: string }): TagSpec {
+  if (opts.piece !== undefined) return pieceTagSpec(model, elementId, opts.piece, like.leader, like)
   const el = model.elements[elementId]
   const kind = el ? tagStyleCategoryOf(model, el) : null
   const style = like.styleId ? organizationOf(model).tagStyleById.get(like.styleId) : undefined

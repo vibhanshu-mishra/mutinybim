@@ -192,6 +192,8 @@ import {
   ruleCitationLabel,
   perpendicularTagMove,
   planTagRetarget,
+  tagPieceProblem,
+  tagPiecesOf,
   tagFieldNames,
   tagStylePreset,
   tagStylePresets,
@@ -1065,11 +1067,28 @@ function formScheduleViewName(model: ModelState, spec: FormScheduleSpec): string
   throw new ScriptRunError(`Every name from "${base}" through "${base} 99" is taken, or the name is too long. Give this schedule a name.`);
 }
 
+/** What `documents.tagPieces` reads. */
+export interface TagPieces {
+  readonly pieces: readonly {
+    /** Names the piece in `documents.tag`. */
+    readonly key: string;
+    readonly mark: string; readonly role: string; readonly size: string; readonly lengthMm: number;
+    readonly from: { readonly x: number; readonly y: number }; readonly to: { readonly x: number; readonly y: number };
+    readonly tags: readonly string[];
+  }[];
+  readonly stale: readonly { readonly tagId: string; readonly viewId: string; readonly piece: string; readonly why: string }[];
+}
+
 export interface TagSpec {
   /** The view the tag is drawn in: a plan, a section or elevation, or a locked saved 3D view. */
   readonly view: string;
   /** The element it labels. */
   readonly element: string;
+  /**
+   * One piece of a layout, by the key `documents.tagPieces` lists: one joist of a steel floor's or roof's framing. On a plan. Its fields are `mark`,
+   * `size`, `section`, `length`, `role` and `plies`. Laid again so that the key names another piece, or none, the tag prints "?" and is reported.
+   */
+  readonly piece?: string;
   /** Where the tag's text sits: on plan; in a section, along the cut and up; in a 3D view, in its picture (`documents.pointIn3dView`). */
   readonly at: { readonly x: Measure; readonly y: Measure };
   /** In a 3D view: where on the element the leader lands ("center", "top", "bottom" or a model point). Absent: the edge of the drawn body facing the tag. */
@@ -3044,10 +3063,18 @@ const PLACE_OPTIONS = knownOptionKeys<Exclude<NonNullable<Parameters<typeof docu
 const FIT_DIAGRAM_OPTIONS = knownOptionKeys<Parameters<typeof documents.fitDiagram>[2]>({ width: true, height: true });
 const VIEWPORT_TITLE_OPTIONS = knownOptionKeys<Parameters<typeof documents.setViewportTitle>[2]>({ offset: true, ruleLength: true, title: true });
 const NORTH_ARROW_OPTIONS = knownOptionKeys<Parameters<typeof documents.setViewportNorthArrow>[2]>({ show: true, offset: true });
+/** One tag for each piece in a view: a second would print the same words twice. */
+function refuseSecondPieceTag(m: ModelState, view: string, element: string, piece: string, but: string | null, call: string): void {
+  const all = tagPiecesOf(m.elements, element);
+  const named = all.find((p) => p.key === piece) ?? all.find((p) => p.fields.mark === piece);
+  const had = named && (documentIndex(m).tagsByElement.get(element) ?? []).find((t) => !t.deleted && t.id !== but && t.ownerId === view && t.tag?.piece?.key === named.key && tagPieceProblem(m, t.tag) === null);
+  if (had) throw new ScriptRunError(`${call}: ${piece} already has a tag in that view, "${had.id}". Move or change that one (documents.moveTag, documents.updateTag).`);
+}
 const TAG_OPTIONS = knownOptionKeys<TagSpec>({
-  view: true, element: true, at: true, anchor3d: true, template: true, fields: true, leader: true, leaderOverride: true, mask: true,
+  view: true, element: true, piece: true, at: true, anchor3d: true, template: true, fields: true, leader: true, leaderOverride: true, mask: true,
   textSizeMm: true, styleId: true, elbow: true, anchorT: true, anchorPoint: true, showDetailRef: true, detailViewId: true, id: true,
 });
+const TAG_PIECES_OPTIONS = knownOptionKeys<{ readonly view?: string }>({ view: true });
 const DIMENSION_KEYS = { view: true, from: true, to: true, offset: true, textMove: true, mask: true, id: true } as const;
 const DIMENSION_IN_VIEW_OPTIONS = knownOptionKeys<DimensionInViewSpec>({ ...DIMENSION_KEYS, refs: true, kind: true, direction: true });
 const DIMENSION_3D_OPTIONS = knownOptionKeys<Dimension3dSpec>({ ...DIMENSION_KEYS, along: true, axis: true });
@@ -8091,6 +8118,32 @@ export const documents = {
       });
     });
   },
+  /**
+   * The pieces an element is laid out as, which `documents.tag` can name one by one with `piece`: the joists, headers and
+   * tracks of a steel floor or roof. Lengths and places are model mm. `tags` lists the tags already on each, by id, in
+   * `view` or in every view. `stale` lists the tags whose piece is gone or was renumbered, with why. Empty for an element that is one thing.
+   */
+  tagPieces(ctx: ScriptContext, element: string, options: { readonly view?: string } = {}): TagPieces {
+    assertKnownOptions(options, TAG_PIECES_OPTIONS, "documents.tagPieces");
+    return onCompleteWorking(ctx, "documents.tagPieces", (m) => {
+      const el = m.elements[element];
+      if (!isLiveElement(el)) throw new ScriptRunError(`documents.tagPieces: there is no element "${element}".`);
+      const tags = (documentIndex(m).tagsByElement.get(element) ?? []).filter((t) => !t.deleted && t.tag?.piece && (options.view === undefined || t.ownerId === options.view));
+      const on = new Map<string, string[]>();
+      const stale: { tagId: string; viewId: string; piece: string; why: string }[] = [];
+      for (const t of tags) {
+        if (!t.tag?.piece) continue;
+        const why = tagPieceProblem(m, t.tag);
+        if (why === null) on.set(t.tag.piece.key, [...(on.get(t.tag.piece.key) ?? []), t.id]);
+        else stale.push({ tagId: t.id, viewId: t.ownerId, piece: t.tag.piece.key, why });
+      }
+      const pieces = tagPiecesOf(m.elements, element).map((p) => ({
+        key: p.key, mark: p.fields.mark ?? p.key, role: p.role, size: p.fields.size ?? "", lengthMm: p.lengthMm ?? Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y),
+        from: { x: p.a.x, y: p.a.y }, to: { x: p.b.x, y: p.b.y }, tags: on.get(p.key) ?? [],
+      }));
+      return { pieces, stale };
+    }, "documents.tagPieces lists the tags in every view, so it needs reads: { all: true }.");
+  },
   /** A tag on one element in a plan view; returns the tag's id. */
   tag(ctx: ScriptContext, spec: TagSpec): string {
     assertKnownOptions(spec, TAG_OPTIONS, "documents.tag");
@@ -8107,6 +8160,7 @@ export const documents = {
       const on = resolveModel3dTarget(model, view, { element: spec.element, at: spec.anchor3d }, "Tag anchor3d").anchor;
       return on.point;
     });
+    if (spec.piece !== undefined) onWorking(ctx, "documents.tag", (m) => refuseSecondPieceTag(m, spec.view, spec.element, spec.piece ?? "", null, "documents.tag"));
     const elbow =
       spec.elbow === "auto"
         ? ("auto" as const)
@@ -8121,6 +8175,7 @@ export const documents = {
       points: [{ x: mm(spec.at.x, "Tag x"), y: mm(spec.at.y, "Tag y") }],
       tag: {
         elementId: spec.element,
+        ...(spec.piece !== undefined ? { piece: { key: spec.piece } } : {}),
         template: spec.template ?? (spec.fields ? "fields" : "auto"),
         leader: spec.leader ?? true,
         ...(spec.fields ? { fields: [...spec.fields] } : {}),
@@ -8495,6 +8550,8 @@ export const documents = {
     tagId: string,
     changes: {
       readonly element?: string;
+      /** Name another piece of the layout, or this one again after it was laid again. `null` tags the whole element. */
+      readonly piece?: string | null;
       readonly at?: { readonly x: Measure; readonly y: Measure };
       readonly template?: TagSpecOf["template"];
       readonly fields?: readonly string[] | null;
@@ -8520,10 +8577,17 @@ export const documents = {
     const nextTag: Record<string, unknown> = {
       ...cur,
       ...(changes.element !== undefined ? { elementId: changes.element } : {}),
+      ...(typeof changes.piece === "string" ? { piece: { key: changes.piece } } : {}),
       ...(changes.template !== undefined ? { template: changes.template } : {}),
       ...(changes.leader !== undefined ? { leader: changes.leader } : {}),
       ...(changes.showDetailRef !== undefined ? { showDetailRef: changes.showDetailRef } : {}),
     };
+    // A piece belongs to its own layout: a tag moved to another element doesn't take the key along.
+    if (changes.piece === null || (changes.piece === undefined && changes.element !== undefined && changes.element !== cur.elementId)) delete nextTag.piece;
+    if (typeof changes.piece === "string") {
+      const { piece } = changes;
+      onWorking(ctx, "documents.updateTag", (m) => refuseSecondPieceTag(m, String(m.elements[tagId]?.kind === "drawing_item" ? m.elements[tagId].ownerId : ""), changes.element ?? cur.elementId, piece, tagId, "documents.updateTag"));
+    }
     if (changes.fields === null) delete nextTag.fields;
     else if (changes.fields !== undefined) nextTag.fields = [...changes.fields];
     if (changes.styleId === null) delete nextTag.styleId;

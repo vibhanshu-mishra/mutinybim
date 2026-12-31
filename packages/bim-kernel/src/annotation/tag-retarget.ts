@@ -61,6 +61,8 @@ export function planTagRetarget(model: ModelState, move: { readonly from: readon
     for (const item of index.tagsByElement.get(id) ?? []) {
       if (item.deleted || !item.tag || (only && !only.has(item.id))) continue;
       found.add(item.id);
+      // Its piece was picked by hand. Nothing says which piece of the replacement stands for it.
+      if (item.tag.piece) return { refusal: `Tag ${item.id} names one piece of ${id}, ${item.tag.piece.key}. Tag the piece you want on ${to.id} and delete this one, or leave it out with \`tags\`.` };
       const stored = model.elements[item.ownerId];
       const view = stored?.kind === "view" ? resolveViewElement(model.elements, stored) : null;
       const plain: TagSpec = { ...item.tag, elementId: to.id };

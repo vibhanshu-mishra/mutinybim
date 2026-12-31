@@ -2942,6 +2942,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "cold-formed steel", "light gauge", "CFS", "AISI S100", "floor framing", "joist", "rim track", "girder", "header", "trimmer", "tail joist", "flush beam", "blocking", "bridging", "L-shaped", "cut list"],
   },
   {
+    name: "tag-one-joist",
+    title: "Tag one joist of a framed floor",
+    builds: "Frames a steel floor, tags joist J5 and the trimmers beside its hole with mark, section and length, then changes the section and the spacing. The tag follows its joist to a new section, and prints \"?\" and is listed as stale once J5 is another joist. No loads are stated.",
+    topics: ["tag", "annotation", "joist tag", "single member", "structural", "cold-formed steel", "CFS", "framing plan", "stale tag", "section", "mark"],
+  },
+  {
     name: "steel-trusses",
     title: "Supplier-designed steel trusses",
     builds: "A gable roof and a floor on cold-formed steel trusses entered from SAMPLE shop drawings, checked for height, spacing, bearing and openings. The loads the project asks for are compared with those the drawings state, and the seat strengths with the supplier's reactions. A drawing that leaves out its snow load is reported as not checked, and a drawing revised for less load as over.",

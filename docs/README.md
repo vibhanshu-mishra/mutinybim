@@ -32,6 +32,7 @@ your browser. The hosted app is at [app.mutinybim.com](https://app.mutinybim.com
 - [Structural visual library](STRUCTURAL-VISUAL-ASSETS.md): detailed 3D framing,
   hardware, steel and foundation pieces, and what they don't tell a check
 - [Decisions: structural visual library](structural-decisions/visual-assets.md)
+- [Decisions: tags on single members of laid-out framing](structural-decisions/member-tags.md)
 - [Decisions: portal frames and narrow braced panels](structural-decisions/portal-frames.md)
 - [Decisions: concealed spaces and the space under a stair](structural-decisions/concealed-spaces.md)
 - [Cold-formed steel framing coverage](STEEL-FRAMING-COVERAGE.md): what is

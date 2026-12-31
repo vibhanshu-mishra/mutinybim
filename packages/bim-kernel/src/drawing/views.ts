@@ -1097,7 +1097,7 @@ function seedPartLabelObstacles(
   const ceilingLabels = generatedTagsShown(view);
   const items = documentIndex(model).itemsByOwner.get(view.id) ?? [];
   const viewTags = items.filter((i) => i.tag && !i.deleted && i.points[0]);
-  const taggedHere = new Set(viewTags.flatMap((i) => (i.tag ? [i.tag.elementId] : [])));
+  const taggedHere = new Set(viewTags.flatMap((i) => (i.tag && !i.tag.piece ? [i.tag.elementId] : [])));
   const { page } = takenPartBoxes;
   const seedSpace = (el: Extract<BimElement, { kind: "space" }>) => {
     seededSpaces.add(el.id);
@@ -1223,9 +1223,9 @@ export function planGeneratedLabels(model: Pick<ModelState, "elements">, view: P
   };
 }
 
-/** The elements a view's own tags name. */
+/** The elements a view's own tags name. A tag on one piece of a layout doesn't label the whole. */
 export const taggedInView = (model: ModelState, viewId: string): ReadonlySet<string> =>
-  new Set((documentIndex(model).itemsByOwner.get(viewId as ElementId) ?? []).flatMap((i) => (i.tag && !i.deleted ? [i.tag.elementId] : [])));
+  new Set((documentIndex(model).itemsByOwner.get(viewId as ElementId) ?? []).flatMap((i) => (i.tag && !i.tag.piece && !i.deleted ? [i.tag.elementId] : [])));
 
 function runLabelsShown(view: ViewElement): boolean {
   return generatedTagsShown(view) && categoryLook(view, "run_labels").visible;
@@ -1393,7 +1393,7 @@ function drawPlan(
   const spacesLabeled = spaceLabelsShown(view);
   const openingTagsShown = openingMarksShown(view);
   // An element tagged in this view shows its tag, not the plan's own size label as well.
-  const taggedHere = new Set((documentIndex(model).itemsByOwner.get(view.id) ?? []).flatMap((i) => (i.tag && !i.deleted ? [i.tag.elementId] : [])));
+  const taggedHere = new Set((documentIndex(model).itemsByOwner.get(view.id) ?? []).flatMap((i) => (i.tag && !i.tag.piece && !i.deleted ? [i.tag.elementId] : [])));
   // Auto-tag asks how the plan prints once these carry tags: their own labels give way.
   if (assumeTagged) for (const id of assumeTagged) taggedHere.add(id);
   const generated = planGeneratedLabels(model, view, taggedHere);
@@ -2761,7 +2761,7 @@ function labelCoverIn(model: ModelState, view: ViewElement, listed?: PlanLists):
   // Only its scale and turn matter: ceiling words are measured on it and turned back.
   const frame = turnedFrame({ x: 0, y: 0 }, { min: { x: 0, y: 0 }, max: { x: 0, y: 0 } }, paperScale, page.turnDeg);
   const heights = generatedTagsShown(view);
-  const tagged = new Set((documentIndex(model).itemsByOwner.get(view.id) ?? []).flatMap((i) => (i.tag && !i.deleted && i.points[0] ? [i.tag.elementId] : [])));
+  const tagged = new Set((documentIndex(model).itemsByOwner.get(view.id) ?? []).flatMap((i) => (i.tag && !i.tag.piece && !i.deleted && i.points[0] ? [i.tag.elementId] : [])));
   const symbolScale = view.props?.symbolScale ?? 1;
   const display = displayOf(model, view);
   // Runs cover what is under them only where the plan masks them (hidden-line floor plans).
@@ -6628,7 +6628,7 @@ function planLabelHits(model: ModelState, rawView: ViewElement, frame: ViewFrame
   const needCandidates = runsLabeled || marksShown || !!centersOnly;
   if (!needCandidates && !spacesShown) return [];
   const ceilingView = view.viewType === "ceiling_plan";
-  const taggedHere = new Set((documentIndex(model).itemsByOwner.get(view.id) ?? []).flatMap((i) => (i.tag && !i.deleted ? [i.tag.elementId] : [])));
+  const taggedHere = new Set((documentIndex(model).itemsByOwner.get(view.id) ?? []).flatMap((i) => (i.tag && !i.tag.piece && !i.deleted ? [i.tag.elementId] : [])));
   // Space-only plans read the level’s space index below.
   const own = needCandidates ? levelElements(model, view) : [];
   const reachedList = needCandidates ? otherLevelReach(model, view) : [];

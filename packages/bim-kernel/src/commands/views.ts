@@ -9,6 +9,7 @@ import { canonicalJson } from "../canonical";
 import { SHEET_PDF_FEATURE, pdfAspect, type SheetFigureSpec, figureNeedsInlineImages, sheetFigureSchema } from "../annotation/figures";
 import { SHEET_INLINE_IMAGES_FEATURE } from "../drawing/inline-picture";
 import { GRID_HEAD_MAX_LATERAL_MM, gridHeadSettings } from "../annotation/grid-heads";
+import { tagPieceStamp, tagPiecesOf } from "../annotation/tag-pieces";
 import { sheetMarkupSpecSchema } from "../annotation/markups";
 import { applyKeyedTextPatch, applyTextReplaces, textReplaceOpsSchema } from "../annotation/text-patch";
 import { gridArcOf } from "../datums/grid-curve";
@@ -17,7 +18,7 @@ import { decidingUndo, peerReads } from "../elements/feature";
 import { peersReadStoredFeature } from "../schema-version/registry";
 import { parseLinkedElementKey } from "../reference-geometry/index-geometry";
 import { ANNOTATION_LINKED_ANCHORS_FEATURE } from "../reference-geometry/linked-anchors";
-import { GRAPHIC_STYLES_FEATURE, TAGS_MASK_LEADER_FEATURE } from "../organization/model";
+import { GRAPHIC_STYLES_FEATURE, TAGS_MASK_LEADER_FEATURE, TAGS_PIECE_FEATURE } from "../organization/model";
 import { DRAFTING_GRAPHICS_PROFILE_FEATURE, graphicsProfileById, graphicsProfiles, newViewGraphicsProfile, isBuiltInGraphicStyle} from "../drawing/graphics-profile";
 import { DIMENSION_FIXED_UNITS_FEATURE, DIMENSION_TEXT_FEATURE, LEADER_ROUTING_FEATURE, NOTE_ABOUT_ELEMENTS_FEATURE, NOTE_ALIGN_GROUP_FEATURE, NOTE_LEADER_REFS_FEATURE, PLACEMENT_ANCHORS_FEATURE} from "../contract-features";
 import { DIAGRAM_FAULT_CURRENT_FEATURE, DIAGRAM_FILTERS_FEATURE, DIAGRAM_LINK_LOADS_FEATURE, DIAGRAM_PIPING_HINTS_FEATURE, DIAGRAM_SCHEMATIC_HINTS_FEATURE } from "../diagrams/definition";
@@ -2501,6 +2502,29 @@ function checkTagStored(itemId: string, tag: TagSpec | undefined): void {
   }
 }
 
+/**
+ * A tag on one piece of a layout (one joist of a floor's framing). A new one names its piece by key: the piece has to be
+ * there, and where it stands is stored with the key. One that already says where its piece stood is kept as it is, found
+ * or not: it is a tag being moved, restyled or copied, and none of these may point it at another piece.
+ */
+function storedPieceTag(model: ModelState, owner: BimElement, itemId: string, tag: TagSpec): TagSpec {
+  if (!tag.piece) return tag;
+  if (!peerReads(TAGS_PIECE_FEATURE)) fail("A tag on one piece of a layout can't be saved yet: the model server this model is open on is an older version. Try again once it is updated.", [itemId]);
+  if (owner.kind !== "view" || (owner.viewType !== "floor_plan" && owner.viewType !== "ceiling_plan")) fail("A tag on one piece of a layout goes in a plan.", [itemId, owner.id], "wrong_kind");
+  if (tag.piece.at) return tag;
+  const pieces = tagPiecesOf(model.elements, tag.elementId);
+  const { key } = tag.piece;
+  // Its key, or its mark where only one piece has it.
+  const marked = pieces.filter((p) => p.fields.mark === key);
+  const piece = pieces.find((p) => p.key === key) ?? (marked.length === 1 ? marked[0] : undefined);
+  if (!piece && marked.length > 1) fail(`${marked.length} pieces of ${tag.elementId} are marked ${key}: ${marked.slice(0, 6).map((p) => p.key).join(", ")}. Name one.`, [itemId, tag.elementId]);
+  if (!piece) {
+    const some = pieces.slice(0, 12).map((p) => p.key).join(", ");
+    fail(pieces.length ? `${tag.elementId} has no piece "${key}" to tag. It is laid out as ${some}${pieces.length > 12 ? ` and ${pieces.length - 12} more` : ""}.` : `${tag.elementId} is not laid out as pieces a tag can name. Tag the element itself.`, [itemId, tag.elementId], "element_not_found");
+  }
+  return { ...tag, piece: tagPieceStamp(piece) };
+}
+
 /** Moved or opaque dimension text, and a dimension to the middle of a side of an element's plan box, are stored only by peers that read them. So are units it keeps on any model. */
 function checkDimStored(itemId: string, dim: DimSpec | undefined): void {
   if (dim?.style?.fixedUnits !== undefined && !peerReads(DIMENSION_FIXED_UNITS_FEATURE)) {
@@ -3464,7 +3488,7 @@ export function executeViewCommand(model: ModelState, command: ViewCommand): Exe
           ...(alignGroup ? { alignGroup } : {}),
           ...(aboutElementIds.length > 0 ? { aboutElementIds } : {}),
           ...(command.dim ? { dim: command.dim } : {}),
-          ...(command.tag ? { tag: command.tag } : {}),
+          ...(command.tag ? { tag: storedPieceTag(reader.model, owner, command.itemId, command.tag) } : {}),
           ...(command.callout ? { callout: command.callout } : {}),
           ...(command.figure ? { figure: command.figure } : {}),
           ...detailFieldsOf(command),
@@ -3504,8 +3528,9 @@ export function executeViewCommand(model: ModelState, command: ViewCommand): Exe
         const head = item.points[0];
         const to = points[0];
         // Moving a tag's head carries an elbow placed by hand with it; a command that sets the tag says where its elbow goes.
+        const owner = command.tag?.piece ? reader.find(item.ownerId) : undefined;
         const tag =
-          command.tag ??
+          (command.tag && owner ? storedPieceTag(reader.model, owner, item.id, command.tag) : command.tag) ??
           (item.tag?.elbow && item.tag.elbow !== "auto" && command.points && head && to ? { ...item.tag, elbow: roundVec({ x: item.tag.elbow.x + to.x - head.x, y: item.tag.elbow.y + to.y - head.y }) } : item.tag);
         const callout = command.callout ?? item.callout;
         if (!item.note) checkPoints(item.shape, points, text, item.id, dim, tag);
@@ -3549,7 +3574,7 @@ export function executeViewCommand(model: ModelState, command: ViewCommand): Exe
         if (command.points) authored.push({ elementId: item.id, field: F.points, value: canonicalJson(points) });
         if (command.text || patchedText !== undefined) authored.push({ elementId: item.id, field: F.text, value: text ?? "" });
         if (command.dim) authored.push({ elementId: item.id, field: F.dim, value: canonicalJson(command.dim) });
-        if (command.tag) authored.push({ elementId: item.id, field: F.tag, value: canonicalJson(command.tag) });
+        if (command.tag) authored.push({ elementId: item.id, field: F.tag, value: canonicalJson(tag ?? command.tag) });
         if (command.callout) authored.push({ elementId: item.id, field: F.callout, value: canonicalJson(command.callout) });
         if (command.figure) authored.push({ elementId: item.id, field: F.figure, value: canonicalJson(command.figure) });
         if (command.aboutElementIds !== undefined) authored.push({ elementId: item.id, field: F.aboutElementIds, value: canonicalJson(merged.aboutElementIds ?? []) });

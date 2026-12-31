@@ -144,6 +144,8 @@ export const TAG_STYLE_CATEGORIES = ["duct", "pipe", "air_terminal", "equipment"
  * so a writer asks first.
  */
 export const TAGS_MASK_LEADER_FEATURE = "annotation:tag_mask_leader";
+/** Peers that store a tag on one piece of a layout (`TagSpec.piece`). An older peer's strict schema refuses it, so a writer asks first. */
+export const TAGS_PIECE_FEATURE = "annotation:tag_piece";
 /** Kinds only peers advertising `TAGS_MASK_LEADER_FEATURE` store on a tag style. */
 export const TAG_STYLE_CATEGORIES_B16: readonly TagStyleCategory[] = ["room", "space"];
 export type TagStyleCategory = (typeof TAG_STYLE_CATEGORIES)[number];

@@ -6,11 +6,11 @@
  * can't frame the same floor, and a guest gets the drawn steel and no more.
  */
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
-import { commandSchema, executeCommand, lineJoinsOf, playCopy, sheetProof, signedPolygonArea, withUpgradePolicy, type BimElement, type Command, type ModelState } from "@permitzip/bim-kernel";
+import { commandSchema, executeCommand, lineJoinsOf, playCopy, sheetProof, signedPolygonArea, tagLines, withUpgradePolicy, type BimElement, type Command, type ModelState } from "@permitzip/bim-kernel";
 import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
 import { cfsDeckOf, cfsDeckValues, type CfsFloorSettingsInput } from "@permitzip/bim-pack-structural";
 import { blocksOver, GUEST_STUDY, guestStudy } from "../testing/showcase";
-import { STEEL_DECKS, STEEL_DECKS_GROUP, STEEL_DECK_SETTINGS, STEEL_DECK_SHEETS, STEEL_TRUSSES } from "../src/seed/showcase-steel-decks";
+import { STEEL_DECKS, STEEL_DECKS_GROUP, STEEL_DECK_SETTINGS, STEEL_DECK_MEMBER_TAGS, STEEL_DECK_SHEETS, STEEL_TRUSSES } from "../src/seed/showcase-steel-decks";
 
 const model = guestStudy("showcase-s635", STEEL_DECKS_GROUP);
 type Key = keyof typeof STEEL_DECKS;
@@ -104,6 +104,13 @@ describe("Showcase S-634 to S-638, S-640 and S-656", () => {
     const ids = new Set<string>([STEEL_DECKS.rect.host, STEEL_DECKS.rect.set, ...STEEL_DECKS.rect.supports]);
     const few = { ...model, elements: Object.fromEntries(Object.entries(model.elements).filter(([k]) => ids.has(k))) } as ModelState;
     expect(lint(few).map((f) => `${f.severity} ${f.rule}`)).toContain("warning struct.cfs_deck_review");
+  });
+
+  // A guest's copy carries the framing and not the tags, so the same tags are read against it.
+  it("tags two joists of S-635 one by one, and a guest's copy reads the same words for them", () => {
+    const words = (m: ModelState) => withModelStatePacks(m, () => STEEL_DECK_MEMBER_TAGS.map(({ id }) => { const t = model.elements[id]; return t?.kind === "drawing_item" && t.tag ? tagLines(m, t.tag) : id; }));
+    expect(words(model)).toEqual([["J3", "1000S162-54"], ["J5", "1000S162-54"]]);
+    expect(words(withModelStatePacks(model, () => playCopy(model, GUEST_STUDY).model))).toEqual(words(model));
   });
 
   it("gives a guest the drawn steel, and none of the loads, strengths, products or sources", () => {
