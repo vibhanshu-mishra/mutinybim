@@ -2208,6 +2208,7 @@ describe("createShowcaseDemoModel", () => {
       "S-542",
       "S-543",
       "S-544",
+      "S-547",
       "S-601",
       "S-602",
       "S-603",
@@ -3122,6 +3123,10 @@ describe("createShowcaseDemoModel", () => {
         const printed = sceneToSvg(scene).replace(/\u00a0/g, " ");
         expect(printed.match(/#5 BARS EACH WAY, BOTTOM/g)).toHaveLength(2);
         expect(printed).toContain("SAVING A DETAIL FOR REUSE");
+      } else if (sh.number === "S-547") {
+        // Marked beams tagged, unmarked walls left alone, and the table that names them.
+        expect(scene.primitives.length).toBeGreaterThan(100);
+        expect(sceneToSvg(scene).replace(/\u00a0/g, " ")).toContain("NO MARK");
       } else if (sh.number === "S-532") {
         // A two-bay plan and its girder schedule. Each girder appears in both.
         const labels = scene.primitives.flatMap((p) => p.kind === "text" ? [p.text] : []);

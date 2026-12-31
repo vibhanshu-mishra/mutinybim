@@ -20,7 +20,7 @@ import TableProperties from 'lucide-react/icons/table-properties'
 import Wind from 'lucide-react/icons/wind'
 import X from 'lucide-react/icons/x'
 import ArrowLeft from 'lucide-react/icons/arrow-left'
-import { AUTO_TAG_CATEGORIES, CONSTRUCTION_STAGES_FEATURE, ORGANIZATION_ZONE, VIEW_CATEGORY_LABELS, activeCategoryRegistry, elementCategoryChain, elementViewCategory, elementsOfKind, planAutoTags, planReferenceViews, portInfo, resolveViewProps, runLabel, siteOf, siteOriginFromElement, type CategoryId, type RunFitting, type RunSegment, SYSTEM_KINDS, disciplineLabel, displayContextOf, documentIndex, type Aabb3, normalizeLevelName, organizationOf, sheetDependsOn, sheetViewports, type Actor, type DisplayContext, type GroupVisibility, type ModelState, type PartInstance, type PartTypeDefinition, type SectionCut, type Sheet, type Vec2, type ViewCategory, type ViewElement, type ViewPropsPatch, originPointPosition, viewFloorMm, viewModelLevel, canonicalViewLevel, modelLevels, viewRotationDeg, type OriginPoint, diagramKindLabel, type StoredDiagramKind, type ScheduleCategory, type ElementId, type WorkFrame, asElementId, type AuthorRef, type BranchRef, parseBranchModelId, type SubmittalCommand, matchingPlanCrop, projectParametersOf, titleBlocksInUse } from '@permitzip/bim-kernel'
+import { CONSTRUCTION_STAGES_FEATURE, ORGANIZATION_ZONE, VIEW_CATEGORY_LABELS, activeCategoryRegistry, elementCategoryChain, elementViewCategory, elementsOfKind, planReferenceViews, portInfo, resolveViewProps, runLabel, siteOf, siteOriginFromElement, type CategoryId, type RunFitting, type RunSegment, SYSTEM_KINDS, disciplineLabel, displayContextOf, documentIndex, type Aabb3, normalizeLevelName, organizationOf, sheetDependsOn, sheetViewports, type Actor, type DisplayContext, type GroupVisibility, type ModelState, type PartInstance, type PartTypeDefinition, type SectionCut, type Sheet, type Vec2, type ViewCategory, type ViewElement, type ViewPropsPatch, originPointPosition, viewFloorMm, viewModelLevel, canonicalViewLevel, modelLevels, viewRotationDeg, type OriginPoint, diagramKindLabel, type StoredDiagramKind, type ScheduleCategory, type ElementId, type WorkFrame, asElementId, type AuthorRef, type BranchRef, parseBranchModelId, type SubmittalCommand, matchingPlanCrop, projectParametersOf, titleBlocksInUse } from '@permitzip/bim-kernel'
 import { siteContextImportCommand } from './lighting/site-context-import-command'
 import { useModelLamps } from './lighting/use-model-lamps'
 import { useViewLight } from './lighting/use-view-light'
@@ -333,6 +333,7 @@ import { useEditorHost } from '@permitzip/bim-editor/host'
 import { paintedPictures } from '@permitzip/bim-editor/host/project-picture'
 import { ScrollStrip, useStudioAppearance, MutinyMark, MutinySplash, WindowControls, useFullscreen, useMutinyPortalContainer, useMutinyPresentation, useMutinyTheme } from '@permitzip/bim-ui'
 import { SessionChromeStore, useSessionChrome } from './state/session-chrome-store'
+import { autoTagRun, type AutoTagRun } from './auto-tag-run'
 import { editorIdle, editorIdleAttributes } from './idle'
 import { useFontsReady } from './use-fonts-ready'
 import { partTypeEditBlockedReason } from './parts-list/part-edit'
@@ -3940,27 +3941,28 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
 
   /** Tag all untagged in the open plan or section: the same deterministic placement agents preview, as one undoable edit. */
   const tagAllView = drawingOpen === 'detail' && openView && TAGGABLE_VIEW_TYPES.has(openView.viewType) ? openView : null
-  const tagAll = tagAllView
-    ? {
-        disabledReason: editBlocked,
-        run: () => {
-          const now = currentModel()
-          if (!now) return
-          const plan = planAutoTags(now, tagAllView.id, { categories: [...AUTO_TAG_CATEGORIES], idPrefix: newId('tag') })
-          if (plan.items.length === 0) {
-            toast(plan.alreadyTagged > 0 ? 'Everything in this view is already tagged.' : 'Nothing in this view to tag.')
-            return
-          }
-          const n = plan.items.length
-          const refusal = submitWithUndo(
-            { type: 'batch_documents', label: `Tag ${n} element${n === 1 ? '' : 's'}`, commands: plan.items.slice(0, 500).map((it) => ({ type: 'add_drawing_item' as const, itemId: it.itemId, ownerId: tagAllView.id, shape: 'tag' as const, points: [it.at], tag: it.tag })) },
-            `tag ${n} element${n === 1 ? '' : 's'}`,
-          )
-          if (refusal) toast.error(refusal)
-          else if (plan.skipped.length > 0) toast(`${plan.skipped.length} couldn't be tagged: no clear spot beside them. Tag those by hand.`)
-        },
-      }
-    : null
+  const autoTag = (which: AutoTagRun) => () => {
+    const now = currentModel()
+    if (!now || !tagAllView) return
+    const { command, verb, report } = autoTagRun(now, tagAllView.id, which, newId('tag'))
+    const refusal = command ? submitWithUndo(command, verb) : null
+    if (refusal) {
+      toast.error(refusal)
+      return
+    }
+    // Every one tagged needs no words: the tags are on the drawing.
+    if (command && report.missingMarks.length === 0 && report.leftOut === 0) return
+    const unmarked = report.missingMarks.map((m) => m.elementId)
+    toast(report.text, unmarked.length === 0 ? undefined : {
+      duration: 15_000,
+      action: {
+        label: unmarked.length === 1 ? 'Select it' : 'Select them',
+        onClick: () => void (unmarked.length === 1 ? sessionRef.current?.selectElement(unmarked[0] ?? '') : sessionRef.current?.selectGroup('box', unmarked, null))?.catch((err: unknown) => console.error('[BuildingModelSurface] selecting the unmarked members failed', { count: unmarked.length, err })),
+      },
+    })
+  }
+  const tagAll = tagAllView ? { disabledReason: editBlocked, run: autoTag('all') } : null
+  const tagMembers = tagAllView ? { disabledReason: editBlocked, run: autoTag('members') } : null
 
   const standardNotesOwnerId = drawingOpen === 'sheet' && openSheet ? openSheet.id : drawingOpen === 'detail' && openView ? openView.id : null
   const placeStandardNotes = standardNotesOwnerId
@@ -4149,6 +4151,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
     lastDetailShape,
     draft,
     tagAll,
+    tagMembers,
     drawingAliases: aliases,
     openShortcuts: () => setShortcutsOpen(true),
     placeStandardNotes,

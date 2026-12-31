@@ -163,6 +163,8 @@ export interface BuildingModelRibbonContext {
   readonly drawingAliases?: Readonly<Record<string, string>>
   readonly openShortcuts?: () => void
   readonly tagAll: { readonly run: () => void; readonly disabledReason: string | null } | null
+  /** Tag every untagged beam, wall, slab and footing in the open plan or section by its mark; null or absent elsewhere. */
+  readonly tagMembers?: { readonly run: () => void; readonly disabledReason: string | null } | null
   /** Insert a reusable discipline general-notes block onto the open sheet or view. */
   readonly placeStandardNotes?: { readonly run: (setId: string) => void; readonly disabledReason: string | null } | null
   readonly setDrawingTool: (tool: DrawingTool) => void

@@ -3,6 +3,7 @@ import ALargeSmall from 'lucide-react/icons/a-large-small'
 import Check from 'lucide-react/icons/check'
 import Circle from 'lucide-react/icons/circle'
 import Cloud from 'lucide-react/icons/cloud'
+import Columns3 from 'lucide-react/icons/columns-3'
 import Eraser from 'lucide-react/icons/eraser'
 import FileText from 'lucide-react/icons/file-text'
 import Hexagon from 'lucide-react/icons/hexagon'
@@ -256,6 +257,16 @@ export function annotateTab(ctx: BuildingModelRibbonContext, leading: RibbonGrou
           disabledReason: ctx.tagAll ? ctx.tagAll.disabledReason : 'Open a plan or a section to tag what it shows.',
           run: ctx.tagAll?.run,
           testId: 'ribbon-tag-all',
+        },
+        {
+          id: 'tag-members',
+          label: 'Tag members',
+          icon: Columns3,
+          description: 'Tag every untagged beam, wall, slab and footing here with its mark. One with no mark is left alone and named, never tagged “?” (undo removes them all)',
+          keywords: ['tag beams', 'piece mark', 'structural tags', 'framing plan', 'footing mark'],
+          disabledReason: ctx.tagMembers ? ctx.tagMembers.disabledReason : 'Open a plan or a section to tag what it shows.',
+          run: ctx.tagMembers?.run,
+          testId: 'ribbon-tag-members',
         },
         {
           id: 'tag-styles',

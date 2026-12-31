@@ -392,11 +392,14 @@ live, and changes you type in it go back into the model.
 The **Annotate** tab works on an open sheet, plan, section or detail view.
 It has **Dimension**, **Detail line**, **Revision cloud**, **Text** (a note;
 drag its grips to re-wrap), **Tag**, **Keynote**, **Callout**, **Tag all**,
-**Tag styles** and **Text styles**.
+**Tag members**, **Tag styles** and **Text styles**.
 
 - **Tag** labels an element with its size, mark or CFM.
 - **Tag all** tags every untagged duct, pipe, terminal, fixture and piece of
   equipment in the view. Undo removes them all.
+- **Tag members** tags every untagged beam, wall, slab and footing with
+  its mark. One with no mark is left alone. A message names it, and **Select
+  them** picks the ones to give a mark.
 - **Keynote** gives elements a key and a keynote tag. A sheet's keynote list
   (**Sheets › Live table › Keynote list**) shows the words.
 - **Text styles**, in the **Text** menu, sets a font, height, weight, background
