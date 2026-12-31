@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { levelOf, surfaceFaceRow, type BimElement } from "@permitzip/bim-kernel";
+import { areaText, levelOf, surfaceFaceRow, type BimElement } from "@permitzip/bim-kernel";
 import {
-  CFS_FLOOR_CATEGORY, CFS_FLOOR_CLASS, CFS_ROOF_CATEGORY, CFS_ROOF_CLASS, cfsDeckCutList, cfsDeckDesignValues, cfsDeckFasteners, cfsDeckIndex, cfsDeckKind, cfsDeckOf, cfsDeckTakeoff, cfsDeckValues, otherHostMaterial, planCfsDeckSave, planCfsDeckUnsave, readCfsDeckSettings, savedCfsDeckPartIds,
+  CFS_FLOOR_CATEGORY, CFS_FLOOR_CLASS, CFS_ROOF_CATEGORY, CFS_ROOF_CLASS, cfsDeckCutList, cfsDeckDesignValues, cfsDeckFasteners, cfsFloorShares, floorRegionProblem, overlapWith, cfsDeckIndex, cfsDeckKind, cfsDeckOf, cfsDeckTakeoff, cfsDeckValues, otherHostMaterial, planCfsDeckSave, planCfsDeckUnsave, readCfsDeckSettings, savedCfsDeckPartIds,
   type CfsCheck, type CfsDeckCutRow, type CfsDeckFastenerRow, type CfsDeckItem, type CfsDeckKind, type CfsDeckSupportLoad, type CfsFloorSettingsInput, type CfsRoofSettingsInput, type CfsTakeoffRow,
 } from "@permitzip/bim-pack-structural";
 import { ScriptRunError, type ScriptContext } from "./context";
@@ -17,7 +17,7 @@ import { assertKnownOptions, knownOptionKeys } from "./option-keys";
  */
 
 export interface SteelFloorSpec {
-  /** The floor to frame. Its underside is the top of the joists. */
+  /** The floor to frame, or the part of it that layout.region outlines. Its underside is the top of the joists. */
   readonly floor: string;
   readonly layout?: CfsFloorSettingsInput["layout"];
   /** In place of layout: steel trusses a supplier designed, already placed. They are checked for fit and against what their drawings state. */
@@ -69,6 +69,8 @@ export interface SteelDeckInfo {
   /** Supplier trusses in place of members: what each bearing sits on. */
   readonly trusses: readonly { readonly part: string; readonly mark: string; readonly spanMm: number; readonly plies: number; readonly supplier: string | null; readonly bearings: readonly { readonly id: string; readonly on: string | null }[] }[];
   readonly openings: readonly { readonly id: string; readonly headerPlies: number; readonly trimmerPlies: number }[];
+  /** Floors framed in part: what is framed, what no steel set frames, the slab's openings outside it, and the edges where the slab goes on past it, which hold nothing up. Null: the whole floor, or not framed. */
+  readonly region: { readonly areaMm2: number; readonly floorMm2: number; readonly unframedMm2: number; readonly openingsOutside: readonly string[]; readonly innerEdges: readonly { readonly from: { readonly x: number; readonly y: number }; readonly to: { readonly x: number; readonly y: number } }[] } | null;
   readonly cutList: readonly CfsDeckCutRow[];
   readonly takeoff: readonly CfsTakeoffRow[];
   /** Screws by joint, for buying. A joint nobody stated screws for has null counts. Empty with no fasteners stated. The deck's own are not in it. */
@@ -94,7 +96,10 @@ const fail = (call: string, message: string): never => { throw new ScriptRunErro
 function setOf(ctx: ScriptContext, call: string, kind: CfsDeckKind, id: string): BimElement {
   const elements = elementsOf(ctx);
   const el = elements[id];
-  const own = cfsDeckKind(el) === kind ? el : elements[cfsDeckIndex(elements).get(id)?.[0] ?? ""];
+  const sets = cfsDeckKind(el) === kind ? [id] : (cfsDeckIndex(elements).get(id) ?? []);
+  // Framed in regions, the floor's id alone doesn't say which.
+  if (sets.length > 1 && kind === "floor" && cfsFloorShares(elements, id).filter((s) => !s.blocked).length > 1) return fail(call, `floor ${id} is framed in regions by ${sets.join(", ")}. Name one of those sets.`);
+  const own = elements[sets[0] ?? ""];
   return own && cfsDeckKind(own) === kind ? own : fail(call, `there is no steel ${kind} framing set ${id}, and no ${kind} of that id framed in steel. Read components in the script's reads.`);
 }
 
@@ -105,6 +110,7 @@ function info(ctx: ScriptContext, call: string, el: BimElement): SteelDeckInfo {
   const point = (p: { readonly x: number; readonly y: number }) => ({ x: round(p.x), y: round(p.y) });
   return {
     id: r.id, hostId: r.hostId, complete: r.complete, engineering: r.engineering, openings: r.openings,
+    region: r.region && { areaMm2: Math.round(r.region.areaMm2), floorMm2: Math.round(r.region.floorMm2), unframedMm2: Math.round(r.region.unframedMm2), openingsOutside: r.region.outside.map((i) => `hole${i + 1}`), innerEdges: r.region.inner.map((e) => ({ from: point(e.a), to: point(e.b) })) },
     trusses: r.trusses.map((t) => ({ part: t.partId, mark: t.mark, spanMm: t.spanMm, plies: t.plies, supplier: t.supplier, bearings: t.bearings.map((b) => ({ id: b.id, on: b.on })) })),
     members: r.members.map((m) => ({ key: m.key, id: m.id, role: m.role, designation: m.designation, lengthMm: m.lengthMm, slope: m.slope, beam: m.beam, plies: m.plies, openingId: m.openingId ?? null, punchoutsMm: m.punchoutsMm ?? [], from: point(m.a), to: point(m.b), topMm: round(m.zMax), bottomMm: round(m.zMin), supports: m.supports, by: by.get(m.key) ?? "" })),
     cutList: cfsDeckCutList(r.members), takeoff: cfsDeckTakeoff(r), screws: cfsDeckFasteners(r), code: r.code.ok ? `AISI S100-${r.code.record.edition}` : r.code.reason, editions: r.editions,
@@ -114,12 +120,30 @@ function info(ctx: ScriptContext, call: string, el: BimElement): SteelDeckInfo {
   };
 }
 
+/** The set a steelFloor call rewrites, or undefined to make one. Refused where it would share floor with another. */
+function floorSetToChange(ctx: ScriptContext, call: string, hostId: string, id: string | undefined, region: readonly { readonly x: number; readonly y: number }[] | undefined): string | undefined {
+  const elements = elementsOf(ctx);
+  const slab = elements[hostId];
+  if (region?.some((p) => typeof p.x !== "number" || typeof p.y !== "number")) return fail(call, "layout.region's corners are plain mm numbers, as the rest of layout is: { x: 4877, y: 0 }.");
+  const off = region && slab?.kind === "slab" ? floorRegionProblem(slab, region, unitsOf(ctx)) : null;
+  if (off) return fail(call, off);
+  const shares = cfsFloorShares(elements, hostId);
+  const same = (s: { readonly region: readonly { readonly x: number; readonly y: number }[] | null }) => (!region && !s.region) || (!!region && s.region?.length === region.length && s.region.every((p, i) => p.x === region[i]?.x && p.y === region[i]?.y));
+  const own = id ?? (shares.find(same) ?? (shares.length === 1 && !region && !shares[0]?.region ? shares[0] : undefined))?.id;
+  const others = shares.filter((s) => s.id !== own);
+  if (id === undefined && own === undefined && !region && others.length) return fail(call, `floor ${hostId} is framed in regions by ${others.map((s) => s.id).join(", ")}. Give id to change one of them, or layout.region to frame another part.`);
+  const met = overlapWith(region ?? null, others);
+  if (met) return fail(call, others.every((s) => !s.region) && !region ? `floor ${hostId} is already framed by ${met.by}. Change that set (leave id out), or delete it first.`
+    : `${region ? "this region" : `the whole of floor ${hostId}`} shares ${met.sharedMm2 === null ? "all of its floor" : areaText(met.sharedMm2, unitsOf(ctx))} with what ${met.by} frames. Regions can meet at an edge and can't overlap: change one of them, or delete ${met.by} first.`);
+  return own && elements[own] ? own : undefined;
+}
+
 function frame(ctx: ScriptContext, call: string, hostId: string, id: string | undefined, input: CfsFloorSettingsInput | CfsRoofSettingsInput): string {
   const { kind } = input;
   const elements = elementsOf(ctx);
   const host = elements[hostId];
   if (!host || (kind === "floor" ? host.kind !== "slab" : surfaceFaceRow(host.kind)?.role !== "roof")) return fail(call, `${hostId} is not a ${kind}.`);
-  const existing = cfsDeckIndex(elements).get(hostId)?.[0];
+  const existing = input.kind === "floor" ? floorSetToChange(ctx, call, hostId, id, input.layout?.region) : cfsDeckIndex(elements).get(hostId)?.[0];
   const main = existing ? readCfsDeckSettings(elements[existing] as BimElement).settings.hostId : null;
   if (existing && main !== hostId) fail(call, `${kind} ${hostId} is framed as a joined roof by ${existing}. Change that set through its main roof ${main}, or delete it first.`);
   for (const joined of (input.kind === "roof" ? input.layout?.joined : undefined) ?? []) {
@@ -143,7 +167,8 @@ function frame(ctx: ScriptContext, call: string, hostId: string, id: string | un
   if (had) { ctx.edit({ type: "set_element_values", elementIds: [had.id], values: encoded.values }); return had.id; }
   const setId = id ?? ctx.id(kind === "floor" ? "steel-floor" : "steel-roof");
   const levelId = levelOf(elements, host)?.id ?? fail(call, `${kind} ${hostId} has no level.`);
-  const ring = ("outline" in host && Array.isArray(host.outline) ? host.outline : "footprint" in host && Array.isArray(host.footprint) ? host.footprint : []) as { x: number; y: number }[];
+  const region = input.kind === "floor" ? input.layout?.region : undefined;
+  const ring = region ? [...region] : ("outline" in host && Array.isArray(host.outline) ? host.outline : "footprint" in host && Array.isArray(host.footprint) ? host.footprint : []) as { x: number; y: number }[];
   const position = ring.length ? { x: ring.reduce((sum, p) => sum + p.x, 0) / ring.length, y: ring.reduce((sum, p) => sum + p.y, 0) / ring.length } : { x: 0, y: 0 };
   ctx.edit({
     type: "create_element", elementId: setId, levelId, kind: "component", category: kind === "floor" ? CFS_FLOOR_CATEGORY : CFS_ROOF_CATEGORY, classId: kind === "floor" ? CFS_FLOOR_CLASS : CFS_ROOF_CLASS,

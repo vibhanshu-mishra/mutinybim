@@ -16,6 +16,7 @@ import { designCfsDeck, type CfsDeckDesignRead } from "./cfs-deck-design";
 import { layTrusses } from "./cfs-deck-trusses";
 import type { RoofTrussFit } from "../truss-fit";
 import { cfsPieces, cfsPostPieces, cfsPlatePieces, deckStrip, unit, webSide, type CfsDeckMember, type CfsDeckRole, type CfsDeckSupport, type CfsPiece, type CfsSkew, type CfsWebHoles } from "./cfs-deck-members";
+import { cfsFloorShares, floorRegionOn, floorRegionProblem, overlapWords, regionEdgeWords, type FloorRegion } from "./cfs-deck-region";
 import { cfsDeckIndex, cfsDeckKind, drawnDeckSection, readCfsDeckSettings, type CfsDeckKind, type CfsDeckSettings, type CfsFloorLayout } from "./cfs-deck-settings";
 import { savedDeckStatus } from "./cfs-deck-parts";
 import { studTrackMisfit, type CfsShape } from "./cfs-section";
@@ -45,6 +46,8 @@ export interface CfsDeckRead extends CfsDeckDesignRead {
   /** The floor or roof could be framed: nothing about its geometry was left out. Says nothing of strength. */
   readonly complete: boolean;
   readonly duplicateOf: string | null;
+  /** The part of the floor it frames, once laid out. Null where that is all of it. */
+  readonly region: FloorRegion | null;
   readonly code: CodeRecordRead;
   /** The recorded editions it was worked out under. A floor or roof has no seismic panels, so S400 is never one. */
   readonly editions: CfsEditions;
@@ -77,11 +80,11 @@ export function cfsDeckOf(elements: Elements, el: BimElement, units?: UnitSystem
  * laid or the code of record came out otherwise.
  */
 const designs = new WeakMap<BimElement, { readonly from: unknown; readonly design: CfsDeckDesignRead }>();
-function designOf(el: BimElement, laid: Laid, settings: CfsDeckSettings, codeReason: string | null, editions: CfsEditions): CfsDeckDesignRead {
-  const from = [laid.members, laid.area, codeReason, editions];
+function designOf(el: BimElement, laid: Laid, settings: CfsDeckSettings, codeReason: string | null, editions: CfsEditions, openEdges: string | null): CfsDeckDesignRead {
+  const from = [laid.members, laid.area, codeReason, editions, openEdges];
   const before = designs.get(el);
   if (before && sameAnswer(before.from, from)) return before.design;
-  const design = designCfsDeck(settings, laid.members, laid.area, codeReason, framingEdition(editions));
+  const design = designCfsDeck(settings, laid.members, laid.area, codeReason, framingEdition(editions), openEdges);
   designs.set(el, { from, design });
   return design;
 }
@@ -99,6 +102,8 @@ interface Laid {
   readonly area: DeckArea | null;
   /** What the layout leaves to be framed by hand, for the list of what is open. */
   readonly byHand?: readonly string[];
+  /** The part of the floor it frames, where that is not all of it. */
+  readonly region?: FloorRegion;
 }
 
 /** The plan the loads come from: its regions with their openings, for the width each member carries. */
@@ -131,7 +136,7 @@ function compute(ask: Asked, el: BimElement, kind: CfsDeckKind, units: UnitSyste
   const { hostId } = settings;
   const base = {
     id: el.id, kind, hostId, settings, code, editions, members: [], trusses: [], openings: [], rows: [], items: [], coverage: [], orphans: [], supportLoads: [], braceForces: [], engineering: "none" as const, unresolved: [`the ${kind} is not framed`],
-    choice: "none" as const, despite: null, digest: "", rolling: [], duplicateOf: null, saved: settings.saved !== null,
+    choice: "none" as const, despite: null, digest: "", rolling: [], duplicateOf: null, region: null, saved: settings.saved !== null,
   };
   const fail = (all: readonly FramingFinding[], more: readonly string[] = [], extra: Partial<CfsDeckRead> = {}): Worked => {
     const signature = inputDigest(all.map((f) => f.message));
@@ -141,14 +146,20 @@ function compute(ask: Asked, el: BimElement, kind: CfsDeckKind, units: UnitSyste
   const host = ask.of((m) => m[hostId]);
   if (!host || (kind === "floor" ? host.kind !== "slab" : !isRoof(host))) return fail([...findings, error("host-missing", `${hostId} is not a ${kind} in the model. Delete this steel framing or point it at a ${kind}.`)]);
   const twins = ask.of((m) => cfsDeckIndex(m).get(hostId)) ?? [];
+  const shares = kind === "floor" ? ask.of((m) => cfsFloorShares(m, hostId)) : [];
+  const mine = shares.find((x) => x.id === el.id);
+  if (mine?.blocked) return fail([...findings, error("duplicate-set", overlapWords(hostId, mine.region, mine.blocked, units))], [...twins], { duplicateOf: mine.blocked.by });
+  /** Sets that would frame what this one does, and so frame nothing. */
+  const idle = kind === "floor" ? shares.filter((x) => x.blocked?.by === el.id).map((x) => x.id) : twins.slice(1);
+  const framedTwice = (): FramingFinding[] => (idle.length ? [{ code: "framed-twice", severity: "warning", message: `The ${kind} ${hostId} also has steel framing sets ${idle.join(", ")}, which frame nothing. Delete them${shares.some((x) => x.region) ? ", or give them regions of their own" : ""}.` }] : []);
   const first = twins[0];
-  if (first && first !== el.id) return fail([...findings, error("duplicate-set", `The ${kind} ${hostId} is already framed by ${first}. This set frames nothing: delete it.`)], [first], { duplicateOf: first });
+  if (kind === "roof" && first && first !== el.id) return fail([...findings, error("duplicate-set", `The ${kind} ${hostId} is already framed by ${first}. This set frames nothing: delete it.`)], [first], { duplicateOf: first });
   const onTrusses = (set: NonNullable<CfsDeckSettings["trusses"]>): Worked => {
     if (settings.floor ?? settings.roof) return fail([...findings, error("bad-setting", "This set states both a layout and trusses. State one.")], [...set.supports, ...set.parts]);
     if (settings.saved) return fail([...findings, error("saved-stale", `Members of an earlier layout are still saved as parts. Delete them with structural.unsaveSteel${kind === "floor" ? "Floor" : "Roof"}.`)], [...set.supports, ...set.parts]);
     if (findings.length) return fail(findings, [...set.supports, ...set.parts]);
     const deck = ask.read((m) => layTrusses(m, host, set, units));
-    const all: FramingFinding[] = [...deck.findings, ...(twins.length > 1 ? [{ code: "framed-twice", severity: "warning" as const, message: `The ${kind} ${hostId} also has steel framing sets ${twins.slice(1).join(", ")}, which frame nothing. Delete them.` }] : [])];
+    const all: FramingFinding[] = [...deck.findings, ...framedTwice()];
     const complete = isComplete(all) && deck.fits.length > 0;
     for (const row of deck.design.rows) {
       if (row.status === "over") all.push({ code: "design-over", severity: "error", subject: row.target, message: `${row.target}: ${row.why}.` });
@@ -184,7 +195,10 @@ function compute(ask: Asked, el: BimElement, kind: CfsDeckKind, units: UnitSyste
   // signature even if no finding is shown. Keep the fresh signature for these units.
   const laid = !had ? lay() : had.findings.length || settings.floor?.girders.length ? { ...lay(), members: had.members, area: had.area } : had;
   findings.push(...laid.findings);
-  if (twins.length > 1) findings.push({ code: "framed-twice", severity: "warning", message: `The ${kind} ${hostId} also has steel framing sets ${twins.slice(1).join(", ")}, which frame nothing. Delete them.` });
+  const { region } = laid;
+  const openEdges = region && region.innerMm > 0 ? regionEdgeWords(region, units) : null;
+  if (openEdges) findings.push({ code: "region-edge", severity: "info", message: `${openEdges}.` });
+  findings.push(...framedTwice());
   const { members } = laid;
 
   if (scope === "layout") return { laid };
@@ -193,7 +207,7 @@ function compute(ask: Asked, el: BimElement, kind: CfsDeckKind, units: UnitSyste
   const mismatch = "Saved steel parts are missing or differ from the framing. Check the full model and framing inputs before saving again.";
   if (stale) findings.push({ code: "saved-stale", severity: "warning", message: mismatch });
 
-  const designed = designOf(el, laid, settings, code.ok ? null : code.reason, editions);
+  const designed = designOf(el, laid, settings, code.ok ? null : code.reason, editions, openEdges);
   for (const key of designed.orphans) findings.push({ code: "orphan-member", severity: "warning", subject: key, message: `The steel design names member ${key}, which this ${kind} no longer has.` });
   const d = settings.design;
   const digest = inputDigest([laid.signature, { ...d, acceptedFor: undefined, acceptedDespite: undefined }, settings.products, code.ok ? code.record.edition : code.state, ...editionMarks(editions), ...unavailable]);
@@ -251,7 +265,7 @@ function compute(ask: Asked, el: BimElement, kind: CfsDeckKind, units: UnitSyste
     else if (r.rolling.answer === "unverified") findings.push({ code: "rolling-unverified", severity: "info", subject: r.designation, message: `Whether ${machine?.machine} makes ${r.designation} is not verified.` });
   }
   const read: CfsDeckRead = {
-    ...base, ...designed, members, findings, complete, openings: laid.openings, signature: laid.signature, stale, digest, choice, despite, unresolved, rolling,
+    ...base, ...designed, members, findings, complete, region: region ?? null, openings: laid.openings, signature: laid.signature, stale, digest, choice, despite, unresolved, rolling,
     engineering: designed.engineering === "complete" && unresolved.length ? "open" : designed.engineering,
     dependsOn: [...new Set([hostId, ...laid.reads, ...(parts?.reads ?? []), ...twins, ...records])].filter((id) => id !== el.id),
   };
@@ -380,6 +394,9 @@ function layFloor(ask: Asked, setId: string, slab: Extract<BimElement, { kind: "
   const findings: FramingFinding[] = [];
   const level = ask.of((m) => levelMm(m, slab)) ?? 0;
   const { holes, hosted, problem } = ask.read((m) => floorFramingOpenings(m, slab));
+  const ring = l?.region;
+  const region = ring && !floorRegionProblem(slab, ring, units) ? ask.of((m) => floorRegionOn(m, slab, setId, ring, holes)) : undefined;
+  const edge = region?.outline ?? slab.outline;
   const reads = [...hosted, ...(l?.supports ?? [])];
   const joistTop = level + slabTop(slab).topMm - slab.thickness;
   const nothing = (): Laid => ({ members: [], findings, openings: [], signature: inputDigest([slab.outline, holes, joistTop, l, findings.map((f) => f.message)]), reads, area: null });
@@ -387,6 +404,10 @@ function layFloor(ask: Asked, setId: string, slab: Extract<BimElement, { kind: "
   if (problem) { findings.push(error("openings-overlap", problem)); return nothing(); }
   const cant = floorNotFramed(slab, "steel");
   if (cant) { findings.push(error("unsupported-floor", cant)); return nothing(); }
+  const off = ring ? floorRegionProblem(slab, ring, units) : null;
+  if (off) { findings.push(error("bad-region", off)); return nothing(); }
+  for (const i of region?.crossed ?? []) findings.push(error("region-cuts-opening", `The region's edge crosses floor opening hole${i + 1}. Take the whole opening in, or keep clear of it: its headers and trimmers are framed together.`, { openingId: `hole${i + 1}` }));
+  if (region?.crossed.length) return nothing();
   const { read, asDeep } = sections(s, findings);
   const joist = read("Joists", l.joist, "stud");
   const rim = read("Rim track", l.rim, "track");
@@ -400,6 +421,7 @@ function layFloor(ask: Asked, setId: string, slab: Extract<BimElement, { kind: "
   const squared = new Set<string>();
   holes.forEach((ring, i) => {
     const id = `hole${i + 1}`;
+    if (region && !region.holes.includes(i)) return;
     const own = l.openings[id];
     const [h, t] = [own?.headerPlies ?? l.headerPlies, own?.trimmerPlies ?? l.trimmerPlies];
     if (h === undefined || t === undefined) { findings.push(error("missing-settings", `Floor opening ${id} is not framed: state how many C-sections make its headers and its trimmers.`, { openingId: id })); return; }
@@ -443,7 +465,7 @@ function layFloor(ask: Asked, setId: string, slab: Extract<BimElement, { kind: "
 
   const t = rim.thicknessIn * IN;
   const rimStock: FloorStock = { label: rim.designation, widthMm: rim.flangeIn * IN, depthMm: (rim.webIn + 2 * rim.thicknessIn) * IN, plies: 1, kind: "cfs" };
-  const outline = slab.outline.map((p) => toFloorFrame(frame, p));
+  const outline = edge.map((p) => toFloorFrame(frame, p));
   const result = frameFloor({
     ...(units ? { unitSystem: units } : {}), outline, joist: stock(joist), rim: rimStock, header: stock(header), trimmer: stock(trimmer), spacingMm: l.spacingMm, layoutFrom: l.layoutFrom, supports: joistSupports, girders, girderSupports, openings,
     blockingAtSupports: l.blockingAtSupports, blockingRows: l.blockingRowsMm, bridgingRows: l.bridging?.rowsMm ?? [], overrides: l.joists, ...(l.cantilevers ? { cantilevers: l.cantilevers } : {}), steel: { rimWebMm: t, rimRiseMm: t, continuous: l.continuous },
@@ -508,9 +530,10 @@ function layFloor(ask: Asked, setId: string, slab: Extract<BimElement, { kind: "
   const { coating: _coating, ...laidFrom } = l;
   return {
     members, findings, reads, openings: openings.map((o) => ({ id: o.id, headerPlies: o.headerPlies, trimmerPlies: o.trimmerPlies })),
-    signature: inputDigest([slab.outline, holes, joistTop, joistSupports, girderSupports, laidFrom, drawn]),
-    area: { beams: listed.filter((x) => ask.of((m) => m[x]?.kind) === "beam"), regions: [{ id: "floor", outline: slab.outline, openings: openings.filter((o) => !squared.has(o.id)).map((o) => box(frame, o)) }] },
-    byHand,
+    // A region rests on its own openings and on where the slab goes on past it, not on the rest of the floor.
+    signature: inputDigest([edge, region ? region.holes.map((i) => holes[i]) : holes, joistTop, joistSupports, girderSupports, laidFrom, drawn, ...(region ? [region.inner] : [])]),
+    area: { beams: listed.filter((x) => ask.of((m) => m[x]?.kind) === "beam"), regions: [{ id: "floor", outline: edge, openings: openings.filter((o) => !squared.has(o.id)).map((o) => box(frame, o)) }] },
+    byHand, ...(region ? { region } : {}),
   };
 }
 const box = (f: FloorFrame, o: { readonly u0: number; readonly u1: number; readonly v0: number; readonly v1: number }): Vec2[] => [fromFloorFrame(f, o.u0, o.v0), fromFloorFrame(f, o.u1, o.v0), fromFloorFrame(f, o.u1, o.v1), fromFloorFrame(f, o.u0, o.v1)];

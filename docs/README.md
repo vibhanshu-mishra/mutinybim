@@ -30,6 +30,7 @@ your browser. The hosted app is at [app.mutinybim.com](https://app.mutinybim.com
   has a row for each capability
 - [Structural graphics standard](STRUCTURAL-GRAPHICS.md): line widths, marks and layout for structural drawings, and what is built
 - [Decisions: structural graphics profile](structural-decisions/graphics-profile.md)
+- [Decisions: steel framing of part of a floor](structural-decisions/steel-floor-regions.md)
 - [Structural visual library](STRUCTURAL-VISUAL-ASSETS.md): detailed 3D framing,
   hardware, steel and foundation pieces, and what they don't tell a check
 - [Decisions: structural visual library](structural-decisions/visual-assets.md)

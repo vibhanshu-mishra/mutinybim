@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { beamTopZ, clipPolygonToConvex, elementsOfKind, lengthText, levelOf, signedPolygonArea, slabTop, surfaceFaceRow, wallBodyProfile, type BimElement, type Command, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
+import { regionWords } from "../cfs/cfs-deck-region";
 import { cfsDeckIndex } from "../cfs/cfs-deck-settings";
 import { cfsDeckOf } from "../cfs/cfs-deck-from-model";
 import { FLOOR_ZONE_MM } from "../gravity-transfer/transfer-from-model";
@@ -465,14 +466,18 @@ export function proposeHouseFraming(elements: Elements, spec: HouseFramingSpec, 
   // A cold-formed deck is framing too. Use its actual bearings, never an assumed support.
   const steel = cfsDeckIndex(elements);
   const keepSteel = (kind: "floor" | "roof", host: BimElement): boolean => {
-    const id = steel.get(host.id)?.[0];
-    const set = id && elements[id];
-    if (!set) return false;
-    const read = cfsDeckOf(elements, set, units);
-    const supports = [...new Set(read?.members.flatMap((m) => m.supports.map((s) => s.id)) ?? [])].filter((key) => elements[key]);
-    for (const key of supports) carry(key, `the steel framing of ${nameOf(host, host.id)}`);
-    if ((kind === "floor" ? spec.floors : spec.roofs) && wanted(host)) items.push(keep(kind, [host.id], set, read, supports));
-    return true;
+    const sets = (steel.get(host.id) ?? []).flatMap((id) => elements[id] ?? []);
+    // A floor can be framed in regions, each its own set. One that shares floor with an earlier one frames nothing.
+    const reads = sets.map((set) => ({ set, read: cfsDeckOf(elements, set, units) })).filter(({ read }, i) => i === 0 || (kind === "floor" && read && !read.duplicateOf));
+    reads.forEach(({ set, read }, i) => {
+      const supports = [...new Set(read?.members.flatMap((m) => m.supports.map((s) => s.id)) ?? [])].filter((key) => elements[key]);
+      for (const key of supports) carry(key, `the steel framing of ${nameOf(host, host.id)}`);
+      if (!(kind === "floor" ? spec.floors : spec.roofs) || !wanted(host)) return;
+      const item = keep(kind, [host.id], set, read, supports);
+      const part = read?.region ? [`It frames ${regionWords(read.region, units)}. No framing is proposed for the rest: the floor takes one material.`] : [];
+      items.push({ ...item, ...(i ? { key: `${item.key}:${set.id}` } : {}), because: [...item.because, ...part] });
+    });
+    return sets.length > 0;
   };
   const floorSets = floorSetsByFloor(elements);
   for (const slab of elementsOfKind(elements, "slab")) {

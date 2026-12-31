@@ -2974,6 +2974,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "cold-formed steel", "light gauge", "CFS", "AISI S100", "floor framing", "joist", "rim track", "girder", "header", "trimmer", "tail joist", "flush beam", "blocking", "bridging", "L-shaped", "cut list"],
   },
   {
+    name: "steel-floor-regions",
+    title: "Steel framing under part of a slab",
+    builds: "One slab over three bays, two of them framed in cold-formed steel, each as its own region. The report gives what is framed, what isn't, and which openings each region holds. An overlapping region is refused, and one that stops short of its wall is left incomplete.",
+    topics: ["cold-formed steel", "steel floor", "partial slab", "region", "part of a floor", "bounded area", "bay", "structural.steelFloor", "unframed area"],
+  },
+  {
     name: "steel-trusses",
     title: "Supplier-designed steel trusses",
     builds: "A gable roof and a floor on cold-formed steel trusses entered from SAMPLE shop drawings, checked for height, spacing, bearing and openings. The loads the project asks for are compared with those the drawings state, and the seat strengths with the supplier's reactions. A drawing that leaves out its snow load is reported as not checked, and a drawing revised for less load as over.",
