@@ -2273,13 +2273,22 @@ interface PreludeType {
 }
 
 let preludeTypes: ReadonlyMap<string, PreludeType> | null = null;
+let preludeText: string | null = null;
+
+/**
+ * `writePrelude` puts the shared types together from a few long strings, so
+ * the whole is a second copy of them. It is made when something asks for it.
+ */
+function kitPrelude(): string {
+  return (preludeText ??= writePrelude());
+}
 
 /** Every type the kit's declarations share (`RouteSpec`, `ChainSpec`, `TagStyleSpec`), read once from the prelude. */
 function sharedTypes(): ReadonlyMap<string, PreludeType> {
   if (preludeTypes) return preludeTypes;
   const out = new Map<string, PreludeType>();
   // Doc comments hold apostrophes and backticks that would read as strings.
-  const src = KIT_PRELUDE.replace(/\/\*[\s\S]*?\*\//g, "");
+  const src = kitPrelude().replace(/\/\*[\s\S]*?\*\//g, "");
   for (const m of src.matchAll(/export interface (\w+)(<)?/g)) {
     const at = (m.index ?? 0) + m[0].length - (m[2] ? 1 : 0);
     const afterGenerics = m[2] ? closingOf(src, at) + 1 : at;
@@ -2303,7 +2312,7 @@ let kitTypeIndex: KitTypes | null = null;
 
 /** The same shared types as text, for an answer to carry. Read once, when something first asks. */
 export function kitTypes(): KitTypes {
-  return (kitTypeIndex ??= new KitTypes(KIT_PRELUDE));
+  return (kitTypeIndex ??= new KitTypes(kitPrelude()));
 }
 
 /** Utility types whose fields are those of their first argument. */
@@ -3051,7 +3060,7 @@ export function searchReference(query: string, requestedLimit?: number): readonl
 }
 
 /** Shared types the kit's signatures use. Generated from the commands where a command defines them. */
-const KIT_PRELUDE = `/** \`parts.unitAirPath\`: what the submitted unit has, in the order the air meets it. */
+const writePrelude = (): string => `/** \`parts.unitAirPath\`: what the submitted unit has, in the order the air meets it. */
 export interface UnitAirPathSpec {
   /** Fan before (\`blow_through\`) or after (\`draw_through\`) the cooling coil. */
   readonly fan: "blow_through" | "draw_through";
@@ -28686,9 +28695,10 @@ export function prepareDiscoveryCatalog(): void {
   for (const command of scriptCommands()) {
     commandOptions(command);
   }
-  // Every option is read now. This holds a second copy of the kit's types, over
-  // a megabyte of the lookup's memory cap, and is read again if anything asks.
+  // Every option is read now. These hold two more copies of the kit's types,
+  // several megabytes of the lookup's memory cap, and are made again if anything asks.
   preludeTypes = null;
+  preludeText = null;
 }
 
 /** The kit as TypeScript declarations (`declare module "@permitzip/bim-script"`), the commands generated from the kernel's schemas. */
@@ -28722,7 +28732,7 @@ export function kitDeclarationBlocks(): string[] {
     "export type EditCommand =",
     ...commands.slice(0, -1),
     `${commands.at(-1) ?? ""};`,
-    KIT_PRELUDE,
+    kitPrelude(),
     `export interface ScriptContext {\n  readonly kind: "part" | "layout" | "route";\n${ctxMembers(ctx)}\n}`,
     `export interface PartBuilder {\n${builder.map(member).join("\n")}\n}`,
     // Already ambient inside `declare module`: a second `declare` is an error (TS1038).

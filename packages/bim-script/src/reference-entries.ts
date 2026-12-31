@@ -29,7 +29,7 @@ export interface KitEntry {
   /** As a script writes it: `routes.along`, `ctx.edit`, `PartBuilder.box`. */
   readonly name: string;
   readonly summary: string;
-  /** TypeScript, as declared for script authors (shared types: `KIT_PRELUDE`). */
+  /** TypeScript, as declared for script authors (shared types: `writePrelude` in reference.ts). */
   readonly signature: string;
   /** A complete script using it (imports only @permitzip/bim-script). */
   readonly example: string;
