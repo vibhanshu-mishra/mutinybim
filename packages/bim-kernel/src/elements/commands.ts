@@ -60,7 +60,8 @@ import { voidAboveWallTop } from "../hosting/voids";
 import { DRIVE_USE_ID } from "../part-model/drive";
 import { isTieSetting, settableUse, USE_SETTING_PREFIX, useSettingsProblem } from "../use/settings";
 import { usablesOf } from "../use/usable";
-import { OPENING_COMBINE_KEY, OPENING_CUT_KEYS, OPENING_PAST_TOP_KEY, OPENING_SHAPE_KEY, OPENING_SILL_KEY, OPENING_VOID_ROW, openingArrangementProblem, openingRunsPastTop, openingStationInWall, openingsCombine, hasOpeningCut, hostLineOf, openingCutValuesProblem, openingHoleProblem, openingHolesOverlap, openingHoleSpan, openingSillMm, openingWallFit, roundOpening } from "../hosting/rows";
+import { pastEndReach } from "../hosting/past-end";
+import { OPENING_COMBINE_KEY, OPENING_CUT_KEYS, OPENING_PAST_END_KEY, OPENING_PAST_TOP_KEY, OPENING_SHAPE_KEY, OPENING_SILL_KEY, OPENING_VOID_ROW, openingArrangementProblem, openingRunsPastTop, openingStationInWall, openingsCombine, hasOpeningCut, hostLineOf, openingCutValuesProblem, openingHoleProblem, openingHolesOverlap, openingHoleSpan, openingSillMm, openingWallFit, roundOpening } from "../hosting/rows";
 import { hostedIds } from "../qto/hosted";
 import { asElementId, KNOWN_LOCK_STATES, type BimElement, type Component, type ElementId, type ElementTypeElement, type ElementTypeSize, type ModelState, type Opening, type ParamValue, type PartInstance, type SlabEdgeThickening, type Vec2 } from "../types";
 import { GRIDS_ARC_FEATURE } from "./create-feature";
@@ -790,7 +791,7 @@ function checkResizedOpening(opening: Opening, nextWidth: number, nextHeight: nu
   const units = unitSystemOf(model);
   const what = opening.openingType.replace(/_/g, " ");
   const len = Math.hypot(line.end.x - line.start.x, line.end.y - line.start.y);
-  if (openingStationInWall(opening.offset, nextWidth, len) === null) {
+  if (openingStationInWall(opening.offset, nextWidth, len, pastEndReach(opening, host.id, model.elements, len)) === null) {
     refuse("invalid_value", `The ${what} would be ${lengthText(nextWidth, units)} wide and wouldn't fit on its wall (${lengthText(len, units)} long). Move it along the wall or pick a narrower type`, [opening.id, host.id]);
   }
   const { sillMm: newLo, problem } = openingWallFit(opening, working, {
@@ -805,9 +806,10 @@ function checkResizedOpening(opening: Opening, nextWidth: number, nextHeight: nu
  * hole is the opening's own size unless its values give it a reach past the opening (`OPENING_CUT_KEYS`). With
  * `onlyReach`, for an edit that didn't check its neighbours before, a pair where neither hole reaches past its
  * opening is left alone, so such edits are as before for every opening without a reach.
+ * `ends` checks it against the wall's ends even when it reaches no further than the opening.
  * An in-place resize checks the final batch against the original wall and its original openings.
  */
-function checkOpeningHole(opening: Opening, working: Readonly<Record<string, BimElement>>, model: ModelState, size: { readonly width?: number; readonly height?: number; readonly sillMm?: number } = {}, options: { readonly onlyReach?: boolean; readonly resize?: TrackedReader } = {}): void {
+function checkOpeningHole(opening: Opening, working: Readonly<Record<string, BimElement>>, model: ModelState, size: { readonly width?: number; readonly height?: number; readonly sillMm?: number } = {}, options: { readonly onlyReach?: boolean; readonly ends?: boolean; readonly resize?: TrackedReader } = {}): void {
   const { onlyReach, resize } = options;
   const host = working[opening.hostId];
   const line = host ? hostLineOf(host, working) : null;
@@ -817,8 +819,8 @@ function checkOpeningHole(opening: Opening, working: Readonly<Record<string, Bim
   const len = Math.hypot(line.end.x - line.start.x, line.end.y - line.start.y);
   const hole = openingHoleSpan(opening, working, size);
   const own = hasOpeningCut(opening, working);
-  if (own) {
-    const why = openingHoleProblem(what, hole, len, units);
+  if (own || options.ends) {
+    const why = openingHoleProblem(what, hole, len, units, pastEndReach(opening, host.id, model.elements, len));
     if (why) refuse("invalid_value", why, [opening.id, host.id]);
   }
   if (resize && host.kind === "wall" && !openingRunsPastTop(opening)) {
@@ -1475,6 +1477,7 @@ export function executeElementCommand(model: ModelState, command: ElementCommand
         let redrawn = 0;
         const openingSillEdits = new Map<ElementId, Opening>();
         const openingCutEdits = new Map<ElementId, Opening>();
+        const openingEndEdits = new Map<ElementId, Opening>();
         const changedSillTypes = new Set<ElementId>();
         const clearedSections = new Set<ElementId>();
         const typeValueEdits = new Map<ElementId, Readonly<Record<string, ParamValue | null>>>();
@@ -1558,11 +1561,12 @@ export function executeElementCommand(model: ModelState, command: ElementCommand
             openingCutEdits.set(next.id, next);
           }
           // Taking either back means the opening has to fit, and stand clear, like any other.
-          if (next.kind === "opening" && (effValues[OPENING_PAST_TOP_KEY] !== undefined || effValues[OPENING_COMBINE_KEY] !== undefined)) {
+          if (next.kind === "opening" && (effValues[OPENING_PAST_TOP_KEY] !== undefined || effValues[OPENING_PAST_END_KEY] !== undefined || effValues[OPENING_COMBINE_KEY] !== undefined)) {
             const arrangeWhy = openingArrangementProblem(next.openingType.replace(/_/g, " "), next.openingType, effValues);
             if (arrangeWhy) refuse("invalid_value", arrangeWhy, [next.id]);
             if (effValues[OPENING_PAST_TOP_KEY] !== undefined) openingSillEdits.set(next.id, next);
             if (effValues[OPENING_COMBINE_KEY] !== undefined) openingCutEdits.set(next.id, next);
+            if (effValues[OPENING_PAST_END_KEY] !== undefined) openingEndEdits.set(next.id, next);
           }
           // Clearing a round shape can activate previously ignored rectangular extensions.
           if (effValues[OPENING_SHAPE_KEY] !== undefined) {
@@ -1653,6 +1657,12 @@ export function executeElementCommand(model: ModelState, command: ElementCommand
         for (const opening of openingCutEdits.values()) {
           reader.find(asElementId(opening.hostId));
           checkOpeningHole(opening, working, model);
+        }
+        // No longer allowed past the wall's end, it has to fit there; its neighbours are as they were.
+        for (const opening of openingEndEdits.values()) {
+          reader.find(asElementId(opening.hostId));
+          const now = working[opening.id];
+          if (now?.kind === "opening") checkOpeningHole(now, working, model, {}, { onlyReach: true, ends: true });
         }
         summary = `Set ${plural(totalKeys, "value")} on ${plural(targets.length, "element")}${redrawn > 0 ? `; redrew ${plural(redrawn, "member")} from ${redrawn === 1 ? "its section" : "their sections"}` : ""}`;
         break;
@@ -1769,7 +1779,7 @@ export function executeElementCommand(model: ModelState, command: ElementCommand
           if (!host || !line) refuse(host ? "wrong_kind" : "element_not_found", `The ${what} needs a wall before it can be resized`, [el.id]);
           const hostName = isCoreElement(host) || isClassifiedElement(host) ? elementName(host) : "its wall";
           const wallLength = Math.hypot(line.end.x - line.start.x, line.end.y - line.start.y);
-          if (openingStationInWall(base.offset, width, wallLength) === null) refuse("invalid_value", `The ${what} would be ${len(width)} wide, which runs past the end of ${hostName} (${len(wallLength)} long). Move it along the wall first or make it narrower`, [el.id]);
+          if (openingStationInWall(base.offset, width, wallLength, pastEndReach(base, host.id, model.elements, wallLength)) === null) refuse("invalid_value", `The ${what} would be ${len(width)} wide, which runs past the end of ${hostName} (${len(wallLength)} long). Move it along the wall first or make it narrower`, [el.id]);
           const { problem } = openingWallFit(base, working, { what, heightMm: height, hostName, hostHeightMm: host.kind === "wall" ? host.height : null, units });
           if (problem) refuse("invalid_value", problem, [el.id]);
           if (command.widthMm !== undefined) authored.push({ elementId: el.id, field: "width", value: width });

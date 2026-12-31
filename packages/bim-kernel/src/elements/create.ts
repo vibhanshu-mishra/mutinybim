@@ -13,7 +13,8 @@ import { roundVec } from "../geometry";
 import { ELEMENT_ID_MAX_LENGTH, REGISTRY_ID_MAX_LENGTH, REGISTRY_ID_PATTERN } from "../ids";
 import type { TrackedReader } from "../model";
 import { openingNameOf } from "../joins/hosted-openings";
-import { OPENING_SILL_KEY, hostLineOf, openingCutOf, openingCutValuesProblem, openingHoleProblem, openingArrangementProblem, openingHolesOverlap, openingHoleSpan, openingRunsPastTop, openingStationInWall, openingsCombine, openingWallFit, profileCovers, OPENING_VOID_ROW } from "../hosting/rows";
+import { pastEndReach } from "../hosting/past-end";
+import { JAMB_AT_END_MM, OPENING_PAST_END_KEY, OPENING_SILL_KEY, hostLineOf, openingCutOf, openingCutValuesProblem, openingHoleProblem, openingArrangementProblem, openingHolesOverlap, openingHoleSpan, openingRunsPastTop, openingStationInWall, openingsCombine, openingWallFit, profileCovers, OPENING_VOID_ROW } from "../hosting/rows";
 import { voidAboveWallTop } from "../hosting/voids";
 import { hostedIds } from "../qto/hosted";
 import { SURFACE_BIND_TARGETS, type GeometricPlacement, type LinePlacement, type PointPlacement, type SurfaceBinding } from "../placement/geometric";
@@ -219,7 +220,8 @@ export const createCommandSchemas = [
     kind: kindSchema,
     hostId: idSchema,
     /** Centre distance along the host from its start, mm. */
-    s: z.number().finite().min(0).max(1_000_000),
+    // Below 0 only for an opening that says it may run past the end (`OPENING_PAST_END_KEY`); any other is refused below.
+    s: z.number().finite().min(-1_000_000).max(1_000_000),
     /** Which side of the host it faces: 1 left of the host's direction, -1 right. */
     side: z.union([z.literal(1), z.literal(-1)]),
     typeId: idSchema.optional(),
@@ -899,8 +901,10 @@ function createHosted(d: Draft, c: CreateHosted): string {
   if (width === undefined) refuse("invalid_value", `Give the ${what}'s width`);
   const len = Math.hypot(line.end.x - line.start.x, line.end.y - line.start.y);
   const units = unitSystemOf(d.reader.model);
-  const s = openingStationInWall(c.s, width, len);
-  if (s === null) refuse("invalid_value", `The ${what} is ${lengthText(width, units)} wide and doesn't fit there: the wall is ${lengthText(len, units)} long. Move it along the wall or make it narrower`, [host.id]);
+  const pastEnd = pastEndReach({ openingType, ...(c.values ? { values: c.values } : {}) }, host.id, d.reader.model.elements, len);
+  const s = openingStationInWall(c.s, width, len, pastEnd);
+  if (s === null && pastEnd) refuse("invalid_value", `The ${what} would stand wholly past the end of its wall (${lengthText(len, units)} long), so it would cut no wall. Move it along the wall`, [host.id]);
+  if (s === null) refuse("invalid_value", `The ${what} is ${lengthText(width, units)} wide and doesn't fit there: the wall is ${lengthText(len, units)} long. Move it along the wall or make it narrower${openingType === "opening" ? `. If it is meant to run past the end, say so with ${OPENING_PAST_END_KEY}` : ""}`, [host.id]);
   const values: Record<string, ParamValue> = { ...(c.values ?? {}) };
   if (c.side === -1) values["host.side"] = -1;
   const height = c.size?.heightMm ?? typeSize?.heightMm ?? (openingType === "window" ? 1219 : 2134);
@@ -920,7 +924,7 @@ function createHosted(d: Draft, c: CreateHosted): string {
   if (cutWhy) refuse("invalid_value", cutWhy, [host.id]);
   const cut = openingCutOf(source, d.working);
   const hole = { a: s - width / 2 - cut.start, b: s + width / 2 + cut.end, lo: newLo - cut.below, hi: newLo + height + cut.above };
-  const holeWhy = openingHoleProblem(what, hole, len, units);
+  const holeWhy = openingHoleProblem(what, hole, len, units, pastEnd);
   if (holeWhy) refuse("invalid_value", holeWhy, [host.id]);
   const eid = fresh(d, c.elementId);
   const opening: Opening = {
@@ -971,6 +975,10 @@ function createHosted(d: Draft, c: CreateHosted): string {
         refuse("invalid_value", `The ${what} would reach above the top of ${words(host.kind).toLowerCase()} ${host.id}; lower the sill or make the ${what} shorter`, [host.id]);
       }
     }
+  }
+  if (pastEnd && (hole.a < -JAMB_AT_END_MM || hole.b > len + JAMB_AT_END_MM)) {
+    const past = lengthText(Math.max(-hole.a, hole.b - len), units);
+    d.notes.push(`It runs ${past} past the ${hole.a < -JAMB_AT_END_MM && hole.b > len + JAMB_AT_END_MM ? "ends" : hole.a < -JAMB_AT_END_MM ? "start" : "end"} of ${words(host.kind).toLowerCase()} ${host.id}, so only the wall there is cut, and no wall it meets. That end of the wall is cut through: check what it carries, the wall it joins, and its fire rating if it has one`);
   }
   const upgraded = upgradeToElementCore(opening);
   d.working[eid] = { ...(upgraded.kind === "opening" ? upgraded : opening), schemaVersion: currentSchemaVersion("opening") };

@@ -132,6 +132,13 @@ export function roundOpening(el: OpeningSource, elements: Elements): boolean {
 export const OPENING_PAST_TOP_KEY = "opening.past_top";
 
 /**
+ * True on a plain opening that is meant to run past an end of its wall: a pipe that crosses at an angle beside the
+ * end, whose hole stays centred on the pipe. Its size and place stay as asked, and only the wall that is there is
+ * cut. A wall that meets this one there is never cut. Its own value only: a type can't ask for this.
+ */
+export const OPENING_PAST_END_KEY = "opening.past_end";
+
+/**
  * A name shared by plain openings in one wall that are meant to run into each other (a sleeve that breaks into a
  * louver opening). Each keeps its own record, size and mark; where they overlap the wall is cut once. Two openings
  * that don't share a name still can't overlap, and a door or window never can.
@@ -145,6 +152,11 @@ export function openingRunsPastTop(el: PlainSource): boolean {
   return el.openingType === "opening" && el.values?.[OPENING_PAST_TOP_KEY] === true;
 }
 
+/** Whether an opening may run past either end of its wall (`OPENING_PAST_END_KEY`). */
+export function openingRunsPastEnd(el: PlainSource): boolean {
+  return el.openingType === "opening" && el.values?.[OPENING_PAST_END_KEY] === true;
+}
+
 function combineNameOf(el: PlainSource): string | null {
   const name = el.openingType === "opening" ? el.values?.[OPENING_COMBINE_KEY] : undefined;
   return typeof name === "string" && name.trim() !== "" ? name.trim() : null;
@@ -156,13 +168,14 @@ export function openingsCombine(a: PlainSource, b: PlainSource): boolean {
   return name !== null && name === combineNameOf(b);
 }
 
-/** Why these values can't be an opening's, or null. Only a plain opening runs past the wall's top or into another. */
+/** Why these values can't be an opening's, or null. Only a plain opening runs past the wall's top or end, or into another. */
 export function openingArrangementProblem(what: string, openingType: string, values: Readonly<Record<string, unknown>>): string | null {
-  const past = values[OPENING_PAST_TOP_KEY], name = values[OPENING_COMBINE_KEY];
+  const past = values[OPENING_PAST_TOP_KEY], end = values[OPENING_PAST_END_KEY], name = values[OPENING_COMBINE_KEY];
   if (past !== undefined && past !== null && typeof past !== "boolean") return `${OPENING_PAST_TOP_KEY} is true or false: whether the ${what} may run past the top of its wall`;
+  if (end !== undefined && end !== null && typeof end !== "boolean") return `${OPENING_PAST_END_KEY} is true or false: whether the ${what} may run past an end of its wall`;
   if (name !== undefined && name !== null && (typeof name !== "string" || name.trim() === "")) return `${OPENING_COMBINE_KEY} is a name, the same on each opening the ${what} may run into`;
-  if (openingType === "opening" || (past !== true && typeof name !== "string")) return null;
-  return `A ${what} has to stand whole in its wall. Only a plain opening may ${past === true ? "run past the wall's top" : "run into another"}`;
+  if (openingType === "opening" || (past !== true && end !== true && typeof name !== "string")) return null;
+  return `A ${what} has to stand whole in its wall. Only a plain opening may ${past === true ? "run past the wall's top" : end === true ? "run past the wall's end" : "run into another"}`;
 }
 
 /** Whether `inner` cuts nothing that `outer` doesn't. Both are an opening's own outline, which is convex. */
@@ -235,8 +248,25 @@ export function openingHolesOverlap(left: ReturnType<typeof openingHoleSpan>, ri
  */
 export const JAMB_AT_END_MM = 0.5;
 
-/** An opening's place along a wall `len` long, with a jamb that misses an end by rounding brought onto it. Null when it runs past an end. */
-export function openingStationInWall(offset: number, width: number, len: number): number | null {
+/** Where a host's body starts and stops along it (`pastEndReach`). */
+export interface HostReach {
+  readonly from: number;
+  readonly to: number;
+}
+
+/** Whether anything from `a` to `b` along a host is host. Less than the rounding of its ends is not. */
+export function openingReachesHost(a: number, b: number, host: HostReach): boolean {
+  return Math.min(b, host.to) - Math.max(a, host.from) > JAMB_AT_END_MM;
+}
+
+/**
+ * An opening's place along a wall `len` long, with a jamb that misses an end by rounding brought onto it. Null when it
+ * runs past an end. With `past` (`pastEndReach`) it may, and keeps its place, as long as it cuts some wall.
+ */
+export function openingStationInWall(offset: number, width: number, len: number, past: HostReach | null = null): number | null {
+  if (past && (offset - width / 2 < -JAMB_AT_END_MM || offset + width / 2 > len + JAMB_AT_END_MM)) {
+    return openingReachesHost(offset - width / 2, offset + width / 2, past) ? offset : null;
+  }
   if (offset - width / 2 < -JAMB_AT_END_MM || offset + width / 2 > len + JAMB_AT_END_MM) return null;
   // As wide as the wall, give or take rounding: over its middle.
   if (width >= len) return len / 2;
@@ -245,11 +275,13 @@ export function openingStationInWall(offset: number, width: number, len: number)
 
 /**
  * Why the hole around an opening doesn't fit its wall, or null: it can't run past either end of the wall or below
- * the wall's base. `len` is the wall's length.
+ * the wall's base. `len` is the wall's length. With `past` (`pastEndReach`) it can run past an end, and still has to cut some wall.
  */
-export function openingHoleProblem(what: string, hole: { readonly a: number; readonly b: number; readonly lo: number }, len: number, units: UnitSystem = DEFAULT_UNIT_SYSTEM): string | null {
+export function openingHoleProblem(what: string, hole: { readonly a: number; readonly b: number; readonly lo: number }, len: number, units: UnitSystem = DEFAULT_UNIT_SYSTEM, past: HostReach | null = null): string | null {
   // Within 0.5 mm: a hole the file lines up with the wall's end comes in to the nearest 0.1 mm.
-  if (hole.a < -JAMB_AT_END_MM || hole.b > len + JAMB_AT_END_MM) return `The hole around the ${what} would run past the end of its wall (${lengthText(len, units)} long); move it along the wall or make the hole smaller`;
+  if (past) {
+    if (!openingReachesHost(hole.a, hole.b, past)) return `The ${what} would stand wholly past the end of its wall (${lengthText(len, units)} long), so it would cut no wall. Move it along the wall`;
+  } else if (hole.a < -JAMB_AT_END_MM || hole.b > len + JAMB_AT_END_MM) return `The hole around the ${what} would run past the end of its wall (${lengthText(len, units)} long); move it along the wall or make the hole smaller`;
   if (hole.lo < -0.5) return `The hole around the ${what} would reach below the bottom of its wall; lower its reach below, or raise the sill`;
   return null;
 }
