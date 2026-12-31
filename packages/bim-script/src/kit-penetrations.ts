@@ -83,6 +83,8 @@ export interface ServicePenetrationSpec {
   readonly id?: string;
   /** Wall openings only: allow the opening to run past the top of the wall. */
   readonly pastTop?: boolean;
+  /** Wall openings only: allow the opening to run past an end of the wall. It stays centred on the run and only the wall that is there is cut; a wall it meets there isn't. */
+  readonly pastEnd?: boolean;
   /** Wall openings only: combine name allowing overlap with another plain opening sharing that name. */
   readonly combine?: string;
   /** Wall openings only: extra parameter values (e.g. firestop note). */
@@ -183,7 +185,7 @@ export interface ServicePenetrationSchedule {
 }
 
 const PLACE_OPTIONS = knownOptionKeys<ServicePenetrationSpec>({
-  run: true, host: true, clearance: true, shape: true, mark: true, id: true, pastTop: true, combine: true, values: true,
+  run: true, host: true, clearance: true, shape: true, mark: true, id: true, pastTop: true, pastEnd: true, combine: true, values: true,
 });
 
 const SCHEDULE_OPTIONS = knownOptionKeys<ServicePenetrationScheduleSpec>({
@@ -328,6 +330,7 @@ export interface PenetrationCutWriters {
     readonly mark?: string;
     readonly id?: string;
     readonly pastTop?: boolean;
+    readonly pastEnd?: boolean;
     readonly combine?: string;
     readonly values?: Readonly<Record<string, string | number | boolean>>;
   }): string;
@@ -381,7 +384,7 @@ export function placeServicePenetration(
     if (!hostKind) throw new ScriptRunError(`${helper}: "${spec.host}" is a ${hostEl.kind}; a service penetration must be hosted by a wall, floor slab, or roof.`);
 
     if (hostKind !== "wall") {
-      const wallOnly = (["mark", "id", "pastTop", "combine", "values"] as const).filter((k) => spec[k] !== undefined);
+      const wallOnly = (["mark", "id", "pastTop", "pastEnd", "combine", "values"] as const).filter((k) => spec[k] !== undefined);
       if (wallOnly.length > 0) {
         throw new ScriptRunError(`${helper}: ${wallOnly.join(", ")} apply only to wall penetrations, not to a ${hostKind} opening.`);
       }
@@ -405,8 +408,8 @@ export function placeServicePenetration(
       if (!body) throw new ScriptRunError("building.penetration: the run is parallel to the wall or does not reach it.");
       const { at, along: alongMm, du, dz, depth, support } = body;
       const lenWords = (v: number) => lengthText(v, unitSystemOf(model));
-      if (alongMm < 0 || alongMm > len) {
-        throw new ScriptRunError(`${helper}: run "${runEl.id}" misses the ends of wall "${hostEl.id}" (crossing station ${lenWords(alongMm)} outside 0..${lenWords(len)}).`);
+      if (!spec.pastEnd && (alongMm < 0 || alongMm > len)) {
+        throw new ScriptRunError(`${helper}: run "${runEl.id}" misses the ends of wall "${hostEl.id}" (crossing station ${lenWords(alongMm)} outside 0..${lenWords(len)}). If it clips that end, add "pastEnd: true" to cut only the wall it goes through.`);
       }
 
       const line = WALL_JOIN_ROW.line(hostEl, elements);
@@ -561,6 +564,7 @@ export function placeServicePenetration(
       ...(spec.mark !== undefined ? { mark: spec.mark } : {}),
       ...(spec.id !== undefined ? { id: spec.id } : {}),
       ...(spec.pastTop !== undefined ? { pastTop: spec.pastTop } : {}),
+      ...(spec.pastEnd !== undefined ? { pastEnd: spec.pastEnd } : {}),
       ...(spec.combine !== undefined ? { combine: spec.combine } : {}),
       ...(spec.values !== undefined ? { values: spec.values } : {}),
     });

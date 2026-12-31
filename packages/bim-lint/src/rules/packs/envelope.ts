@@ -17,6 +17,9 @@ import {
   organizationOf,
   phasesCoexist,
   notClosedWords,
+  openingReachesHost,
+  openingRunsPastEnd,
+  pastEndReach,
   openingRunsPastTop,
   openingsCombine,
   resolveElementMaterial,
@@ -539,7 +542,11 @@ function openingHead(elements: Elements, el: Opening, host: Wall) {
   const maxTopZ = minWallTopOverSpanMm(host, spanStart, spanEnd);
   const cutsTop = openingRunsPastTop(el) && sill >= -OPENING_TOL_MM &&
     midBase + sill < maxTopZ - OPENING_TOL_MM && headZ > maxTopZ + OPENING_TOL_MM;
-  return { spanStart, spanEnd, sill, midBase, headZ, maxTopZ, cutsTop };
+  const length = Math.hypot(host.end.x - host.start.x, host.end.y - host.start.y);
+  const pastStart = -spanStart > OPENING_TOL_MM, pastFar = spanEnd - length > OPENING_TOL_MM;
+  const reach = pastStart || pastFar ? pastEndReach(el, host.id, elements, length) : null;
+  const cutsEnd = reach !== null && openingReachesHost(spanStart, spanEnd, reach);
+  return { spanStart, spanEnd, sill, midBase, headZ, maxTopZ, cutsTop, length, pastStart, pastFar, cutsEnd };
 }
 
 // ---------------------------------------------------------------------------
@@ -859,7 +866,7 @@ export const envelopeRules: readonly RuleDef[] = [
       if (!host || host.kind !== "wall") return;
 
       const wallLenMm = Math.hypot(host.end.x - host.start.x, host.end.y - host.start.y);
-      const { spanStart, spanEnd, sill, midBase, headZ, maxTopZ, cutsTop } = openingHead(elements, el, host);
+      const { spanStart, spanEnd, sill, midBase, headZ, maxTopZ, cutsTop, cutsEnd } = openingHead(elements, el, host);
 
       const level = levelNameOfElement(ctx, el);
       const hostFloorMm = elevationOfElementMm(ctx, host);
@@ -870,7 +877,7 @@ export const envelopeRules: readonly RuleDef[] = [
 
       const boundsProblems: string[] = [];
       const units = unitSystemOf(ctx.model);
-      if (spanStart < -OPENING_TOL_MM || spanEnd > wallLenMm + OPENING_TOL_MM) {
+      if (!cutsEnd && (spanStart < -OPENING_TOL_MM || spanEnd > wallLenMm + OPENING_TOL_MM)) {
         boundsProblems.push(`extends past ${hostLabel} ends (${lengthText(spanStart, units)}..${lengthText(spanEnd, units)} vs ${lengthText(wallLenMm, units)} wall)`);
       }
       if (sill < -OPENING_TOL_MM) {
@@ -950,6 +957,33 @@ export const envelopeRules: readonly RuleDef[] = [
         at: elementAtPoint(ctx, el),
         message: clip(`${openingLabel(el)} runs ${lengthText(headZ - maxTopZ, unitSystemOf(ctx.model))} past the top of ${ctx.name(host.id)}, so the wall's top edge is cut through there`),
         fix: { tool: "bim_run_script", hint: "check what sits on the wall there (a plate, a beam, a slab) and the wall's fire rating, or move the opening down so wall is left over it" },
+      });
+    },
+  },
+  {
+    id: "envelope-opening-past-end",
+    version: 1,
+    pack: "coordination",
+    severity: "warning",
+    title: "An intentional opening cuts through the end of a wall",
+    scope: "element",
+    kinds: ["opening"],
+    reads: ["wall"],
+    run: (ctx, el) => {
+      if (el.kind !== "opening" || !openingRunsPastEnd(el)) return;
+      const host = ctx.model.elements[el.hostId];
+      if (host?.kind !== "wall") return;
+      const { cutsEnd, pastStart, pastFar, spanStart, spanEnd, length } = openingHead(ctx.model.elements, el, host);
+      if (!cutsEnd) return;
+      const past = lengthText(Math.max(-spanStart, spanEnd - length), unitSystemOf(ctx.model));
+      const which = pastStart && pastFar ? "both ends" : pastStart ? "the start" : "the end";
+      ctx.emit({
+        rule: "envelope-opening-past-end",
+        severity: "warning",
+        elementIds: [el.id, host.id],
+        at: elementAtPoint(ctx, el),
+        message: clip(`${openingLabel(el)} runs ${past} past ${which} of ${ctx.name(host.id)}, so that end of the wall is cut through there`),
+        fix: { tool: "bim_run_script", hint: "check what that end of the wall carries, the wall it joins (which isn't cut) and the fire rating, or move the opening clear of the end" },
       });
     },
   },

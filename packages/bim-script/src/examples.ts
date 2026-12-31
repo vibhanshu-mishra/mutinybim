@@ -936,6 +936,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["roof drain", "storm outlet", "add connector", "missing connector", "water heater connections", "scupper", "overflow drain", "downspout nozzle", "conductor head", "parapet", "roof drainage"],
   },
   {
+    name: "pipe-past-wall-end",
+    title: "Sleeve a pipe that crosses a wall at an angle beside its corner",
+    builds: "Two walls that meet at a corner, and a 4 in. pipe that crosses one at 45 degrees, 6 in. from the corner. Its hole, clearance included, runs past the end of the wall. Without pastEnd it is refused. With it the hole stays centred on the pipe and only its own wall is cut. The pipe clips the second wall's end too, so that one gets a hole of its own. Each hard clash becomes a penetration to seal. Reports the refusal, each hole's place and size, and the findings after it.",
+    topics: ["pastEnd", "wall opening", "pipe sleeve", "diagonal pipe", "45 degrees", "end of wall", "corner", "past the end", "penetration", "doesn't fit there", "coordination"],
+  },
+  {
     name: "openings-at-wall-ends",
     title: "Put openings right at a wall's ends",
     builds: "A wall turned 30 degrees that meets another at a corner. One 3 ft opening starts right at the corner and one is moved right up to the free end. The wall is cut for both, and the wall it meets isn't. What carries the wall above an opening at its end isn't checked.",

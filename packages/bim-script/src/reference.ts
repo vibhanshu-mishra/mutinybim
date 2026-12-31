@@ -9588,7 +9588,7 @@ export type OpenMotion =
 export interface OpeningHoleReach { start?: Measure; end?: Measure; below?: Measure; above?: Measure }
 export interface OpeningHole { readonly reach: { readonly start: number; readonly end: number; readonly below: number; readonly above: number }; readonly width: number; readonly height: number; readonly from: number; readonly to: number; readonly bottom: number; readonly top: number }
 export interface CasedOpeningSpec extends OpeningSpec { width: Measure; height: Measure }
-export interface WallOpeningSpec extends OpeningSpec { diameter?: Measure; pastTop?: boolean; combine?: string }
+export interface WallOpeningSpec extends OpeningSpec { diameter?: Measure; pastTop?: boolean; pastEnd?: boolean; combine?: string }
 /** from/to: distance along the wall from its start; left out, the recess runs to that end of the wall. face: looking from start to end. */
 export interface WallRecessSpec { readonly wall: string; readonly face: "left" | "right"; readonly from?: Measure; readonly to?: Measure; readonly bottom: Measure; readonly top: Measure; readonly depth: Measure; readonly id?: string }
 export interface WallRecessesRead { readonly wall: string; readonly length: Measure; readonly thickness: Measure; readonly volume: Measure; readonly recesses: readonly { readonly id: string; readonly face: "left" | "right"; readonly from?: Measure; readonly to?: Measure; readonly bottom: Measure; readonly top: Measure; readonly depth: Measure; readonly cut: boolean }[]; readonly problems: readonly string[] }
@@ -21300,6 +21300,8 @@ export interface ServicePenetrationSpec {
   readonly id?: string;
   /** Wall openings only: allow the opening to run past the top of the wall. */
   readonly pastTop?: boolean;
+  /** Wall openings only: allow the opening to run past an end of the wall. It stays centred on the run and only the wall that is there is cut; a wall it meets there isn't. */
+  readonly pastEnd?: boolean;
   /** Wall openings only: combine name allowing overlap with another plain opening sharing that name. */
   readonly combine?: string;
   /** Wall openings only: extra parameter values (e.g. firestop note). */

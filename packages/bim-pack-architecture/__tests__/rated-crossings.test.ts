@@ -79,6 +79,14 @@ describe("ratedCrossings", () => {
     expect(c?.opening?.spaceMm).toBeCloseTo((150 - 53.975) / 2 - 10, 1);
   });
 
+  it("still lists a pipe through a hole past the end of a rated wall, with the hole it goes through (#490)", () => {
+    // At 45 degrees, its centre crosses 180 mm from the wall's start. The hole starts 20 mm before it.
+    const past = { ...hole("end", "a", 180, 400, 400, 1300, "round"), values: { "opening.sill_mm": 1300, "opening.shape": "round", "opening.past_end": true } };
+    const [c, ...rest] = rows(read(model(wall("a", 0), past, pipe("p", [[-820, -1000, 1500], [1180, 1000, 1500]]))));
+    expect(rest).toEqual([]);
+    expect(c).toMatchObject({ host: "a", way: "through", opening: { id: "end", filled: false } });
+  });
+
   it("measures the space round a run in its hole", () => {
     const m = model(wall("a", 0),
       // A 150 round bore on centre, and a 54 mm copper tube (2 in nominal is 2-1/8 in outside): (150 - 53.975) / 2.

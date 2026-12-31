@@ -13,6 +13,7 @@
  * - Leaves the legacy `createDemoModel("f-a-demo")` mechanical fixture untouched
  */
 import { showcaseOpeningsAtEndsRows } from "../src/seed/showcase-openings-at-ends";
+import { showcasePipePastWallEndRows } from "../src/seed/showcase-pipe-past-wall-end";
 import { VEHICLE_STEER_SHOWCASE } from "../src/seed/showcase-vehicle-steer";
 import { ROUND_CLEARANCE_BEAM } from "../src/seed/showcase-round-clearance";
 import { FEEDBACK_LOG_COLUMNS } from "../src/seed/showcase-finding-trace";
@@ -2166,6 +2167,7 @@ describe("createShowcaseDemoModel", () => {
       "P-160",
       "P-162",
       "P-164",
+      "P-171",
       "P-501",
       "Q-001",
       "Q-005",
@@ -2735,6 +2737,12 @@ describe("createShowcaseDemoModel", () => {
         // Two 3D views of one small pavilion, its floors, roof and ceiling printed as solids, plus the note.
         expect(scene.primitives.length).toBeGreaterThan(100);
         expect(sceneToSvg(scene).replace(/\u00a0/g, " ")).toContain("PRINTED 3D VIEWS DRAW FLOORS, ROOFS AND CEILINGS");
+      } else if (sh.number === "P-171") {
+        // Every hole is as wide as it was drawn, and past its own wall's end.
+        expect(showcasePipePastWallEndRows(model)).toEqual([
+          { mark: "SL-11", host: "W-1", past: 40, wide: 380 }, { mark: "SL-12", host: "W-2", past: 340, wide: 380 }, { mark: "SL-13", host: "W-1", past: 40, wide: 380 },
+        ]);
+        expect(sheetProof(model, sh.id).findings).toEqual([]);
       } else if (sh.number === "A-1195") {
         // Both walls keep no wall outside either opening, and lose just the two holes.
         expect(showcaseOpeningsAtEndsRows(model)).toEqual([{ start: 0, end: 0, area: 15 }, { start: 0, end: 0, area: 15 }]);

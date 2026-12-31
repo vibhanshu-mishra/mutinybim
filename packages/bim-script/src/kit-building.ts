@@ -103,6 +103,7 @@ import {
   MATERIAL_LAYER_SET_KEY,
   OPENING_CUT_KEYS,
   OPENING_COMBINE_KEY,
+  OPENING_PAST_END_KEY,
   OPENING_PAST_TOP_KEY,
   OPENING_SHAPE_KEY,
   OPENING_SILL_KEY,
@@ -2092,10 +2093,12 @@ export interface WallOpeningSpec extends OpeningSpec {
   readonly diameter?: Measure;
   /** It may run past the top of the wall: only the wall that is there is cut. Its bottom still has to be in the wall. Default false, and one that would is refused. */
   readonly pastTop?: boolean;
+  /** It may run past either end of the wall, keeping its size and place: only this wall is cut, not one it meets there. It still has to cut some of this wall. Default false, and one that would is refused. */
+  readonly pastEnd?: boolean;
   /** A name shared with the plain openings in this wall it may run into. Each keeps its own size and mark, and the wall is cut once. */
   readonly combine?: string;
 }
-const WALL_OPENING_OPTIONS = knownOptionKeys<WallOpeningSpec>({ diameter: true, pastTop: true, combine: true, ...OPENING_KEYS });
+const WALL_OPENING_OPTIONS = knownOptionKeys<WallOpeningSpec>({ diameter: true, pastTop: true, pastEnd: true, combine: true, ...OPENING_KEYS });
 interface SetPartHostSpec { readonly parts: string | PlacedPart | readonly (string | PlacedPart)[]; readonly onSlab: string | null; readonly curb?: Measure | null }
 /** The kit accepts a single placement result, an id, or a list mixing the two. */
 function placedPartIds(parts: SetPartHostSpec["parts"]): string[] {
@@ -5584,14 +5587,16 @@ export const building = {
    * A straight run whose whole section passes through it, or ends inside it at a louver or wall cap, is listed as a penetration, not a clash,
    * and a part seated in it (a unit's wall plenum) meets no wall; one that clips its rim is still a hard clash that says the opening is too small or off-centre.
    * Cut as a beam pocket, a girder or column through it meets no wall in the structure check (`struct.member_clash`). Give `diameter` or both `width` and `height`, plus `sill`; returns its id.
-   * `pastTop: true` lets one run past the wall's top (a sleeve centred on it), and `combine` lets plain openings with the same name overlap.
-   * A jamb may lie right on either end of the wall. Past the end by more than 0.5 mm is refused.
+   * `pastTop: true` lets one run past the wall's top (a sleeve centred on it), `pastEnd: true` past either end (a pipe crossing at an angle beside a corner), and `combine` lets plain openings with the same name overlap.
+   * A jamb may lie right on either end of the wall. Past the end by more than 0.5 mm needs `pastEnd: true`: the opening keeps its size and place, only
+   * this wall is cut, and a wall it meets there stays whole. It has to cut some of this wall.
    */
   wallOpening(ctx: ScriptContext, spec: WallOpeningSpec): string {
     assertKnownOptions(spec, WALL_OPENING_OPTIONS, "wallOpening");
     if (asRoof(ctx.model.get(spec.wall))) throw new Error(`${spec.wall} is a roof. Cut it with building.roofOpening.`);
     const arranged: Values = {
       ...(spec.pastTop === undefined ? {} : { [OPENING_PAST_TOP_KEY]: spec.pastTop }),
+      ...(spec.pastEnd === undefined ? {} : { [OPENING_PAST_END_KEY]: spec.pastEnd }),
       ...(spec.combine === undefined ? {} : { [OPENING_COMBINE_KEY]: spec.combine }),
     };
     if (spec.diameter !== undefined) {
