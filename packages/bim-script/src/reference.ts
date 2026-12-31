@@ -6253,6 +6253,13 @@ export interface MetalDeckCheck {
   readonly selfWeightPsf: number | null; readonly superimposedDeadPsf: number | null; readonly liveLoadPsf: number | null; readonly totalPsf: number | null;
   readonly allowablePsf: number | null; readonly maxSpanMm: number | null; readonly source: string | null;
 }
+export type DeckSlabKind = "composite" | "form" | "separate";
+export interface DeckSlabPair {
+  readonly deckId: string; readonly slabId: string; readonly relation: "inside" | "in_depth" | "slab_on_deck" | "deck_on_slab" | "apart";
+  readonly sharedMm2: number; readonly shareOfDeck: number; readonly depthMm: number; readonly gapMm: number; readonly stated: DeckSlabKind | null;
+  readonly loadedTwice: { readonly beamIds: readonly string[]; readonly live: boolean; readonly superimposedDead: boolean } | null;
+  readonly status: "conflict" | "review" | "stated" | "plan_only"; readonly why: string; readonly fix: string; readonly at: { readonly x: number; readonly y: number };
+}
 export interface ColumnAnnotationSpec {
   readonly footing?: string | null; readonly basePlate?: string | null; readonly basePlateSize?: string | null; readonly note?: string | null; readonly gradeNote?: string | null;
 }

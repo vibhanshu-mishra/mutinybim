@@ -10,9 +10,17 @@ import {
   type MetalDeckCheck,
   type PDeltaStatus,
   type SeismicDriftResult,
+  DECK_SLAB_KINDS,
+  DECK_SLABS_KEY,
+  DECK_SLABS_MAX_LENGTH,
+  deckSlabPairs,
+  statedDeckSlabs,
+  type DeckSlabKind,
+  type DeckSlabPair,
 } from "@permitzip/bim-pack-structural";
 import { building, type PlanPoint } from "./kit-building";
 import { assertKnownOptions, knownOptionKeys } from "./option-keys";
+import { editElementValues } from "./output";
 import { onWorking } from "./working";
 export type {
   AuthoredForce,
@@ -300,6 +308,42 @@ function metalDeckChecks(ctx: ScriptContext, deckIds?: string | readonly string[
   return onWorking(ctx, "structural.metalDeckChecks", (model) => checkMetalDecks(model, ids));
 }
 
+/**
+ * Every metal deck (or those named) over or under a slab: whether they share space, touch or stand apart, how much plan
+ * they share, whether both hand load to the same beams, and what somebody stated the pair is. `status` is `conflict`,
+ * `review`, `stated` or `plan_only`, with `why` and `fix`. It infers no assembly and changes nothing.
+ */
+function metalDeckSlabs(ctx: ScriptContext, deckIds?: string | readonly string[]): readonly DeckSlabPair[] {
+  const ids = typeof deckIds === "string" ? [deckIds] : deckIds;
+  return onWorking(ctx, "structural.deckSlabPairs", (model) => deckSlabPairs(model, ids));
+}
+
+interface DeckWithSlabSpec { readonly deck: string; readonly slab: string; readonly as: DeckSlabKind | null }
+const DECK_WITH_SLAB = knownOptionKeys<DeckWithSlabSpec>({ deck: true, slab: true, as: true });
+/**
+ * State what a metal deck and a slab over one another are: `composite` (a composite slab on this deck), `form` (a slab on
+ * form deck) or `separate` layers; `null` takes it back. It is the engineer's statement, kept on the deck: nothing moves,
+ * and no composite action, load or strength is worked out from it. Returns the pair as it now reads.
+ */
+function deckWithSlab(ctx: ScriptContext, spec: DeckWithSlabSpec): DeckSlabPair {
+  assertKnownOptions(spec, DECK_WITH_SLAB, "structural.deckWithSlab");
+  const { deck, slab, as } = spec;
+  if (as !== null && !DECK_SLAB_KINDS.includes(as)) throw new Error(`structural.deckWithSlab: as is ${DECK_SLAB_KINDS.join(", ")} or null.`);
+  const pairOf = (): DeckSlabPair | undefined => metalDeckSlabs(ctx, deck).find((p) => p.slabId === slab);
+  if (!pairOf()) throw new Error(`structural.deckWithSlab: ${deck} isn't a metal deck over or under slab ${slab} in what this script read. Include slabs and levels in the script's reads.`);
+  const el = ctx.model.find(deck);
+  // What is stored and can't be read is replaced whole: it says nothing to keep.
+  const next: Record<string, DeckSlabKind> = { ...((el && statedDeckSlabs(el)) ?? {}) };
+  if (as === null) delete next[slab];
+  else next[slab] = as;
+  const text = Object.keys(next).length ? JSON.stringify(next) : null;
+  if (text !== null && text.length > DECK_SLABS_MAX_LENGTH) throw new Error("structural.deckWithSlab: this deck already names as many slabs as it can hold. Split the deck.");
+  editElementValues(ctx, [deck], { [DECK_SLABS_KEY]: text });
+  const now = pairOf();
+  if (!now) throw new Error(`structural.deckWithSlab: ${deck} and ${slab} can't be read again.`);
+  return now;
+}
+
 export interface SteelJoistSpec {
   readonly role: "joist" | "girder";
   readonly level: string;
@@ -466,4 +510,4 @@ function seismicDriftBlock(spec: SeismicDriftBlockSpec): SeismicDriftBlockOption
 }
 
 /** Structural script kit. Reads are subject to the script's declared model slice. */
-export const structural = Object.freeze({ loadCriteria, serviceability, simpleBeamFromCriteria, simpleBeamReactionBounds, seismicDriftCheck, seismicDriftBlock, equipmentMass, equipmentWeight, metalDeckChecks, steelJoist, ...padFooting, ...serviceNetworks, ...woodHouse, ...woodPurchase, ...woodFabrication, ...woodEngineering, ...wallFraming, ...woodDesign, ...woodMembers, ...woodProducts, ...floorFraming, ...roofFraming, ...gravityTransfer, ...lateralSystem, ...connectors, ...roofUplift, ...connectorCatalog, ...fireBlocking, ...lumberOrder, ...wallBracing, ...framingCuts, ...serviceRoutes, ...woodOrder, ...houseFraming, ...steelFraming, ...steelDecks, ...foundationLayout, ...foundationDepth, ...masonry, ...structuralSheetSet });
+export const structural = Object.freeze({ loadCriteria, serviceability, simpleBeamFromCriteria, simpleBeamReactionBounds, seismicDriftCheck, seismicDriftBlock, equipmentMass, equipmentWeight, metalDeckChecks, deckSlabPairs: metalDeckSlabs, deckWithSlab, steelJoist, ...padFooting, ...serviceNetworks, ...woodHouse, ...woodPurchase, ...woodFabrication, ...woodEngineering, ...wallFraming, ...woodDesign, ...woodMembers, ...woodProducts, ...floorFraming, ...roofFraming, ...gravityTransfer, ...lateralSystem, ...connectors, ...roofUplift, ...connectorCatalog, ...fireBlocking, ...lumberOrder, ...wallBracing, ...framingCuts, ...serviceRoutes, ...woodOrder, ...houseFraming, ...steelFraming, ...steelDecks, ...foundationLayout, ...foundationDepth, ...masonry, ...structuralSheetSet });

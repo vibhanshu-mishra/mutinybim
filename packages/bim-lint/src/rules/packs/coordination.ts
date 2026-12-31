@@ -1165,6 +1165,9 @@ function duplicateFootprints(ctx: RuleContext, el: BimElement): void {
     // Ignore only floating-point noise from conversion, clipping and area
     // division at the exact threshold. The share is unitless and at most 1.
     if (share - DUPLICATE_SHARE <= 8 * Number.EPSILON) continue;
+    // An add-on's rule that reads this pair closer than two footprints speaks for it.
+    const depthMm = Math.min(body.box.max.z, other.box.max.z) - Math.max(body.box.min.z, other.box.min.z);
+    if (ctx.settled(them, el, { kind: "overlap", depthMm })) continue;
     const c = sharedCentre(body.box, other.box);
     ctx.emit({
       rule: "duplicate-footprint",

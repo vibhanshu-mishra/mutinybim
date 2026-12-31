@@ -2954,6 +2954,20 @@ export default defineScript({
     topics: ["metal deck", "deck check", "allowable load", "deck span", "capacity", "struct.metal_deck", "structure"],
   },
   {
+    name: "structural.deckSlabPairs",
+    summary: "Every metal deck (or those named) over or under a slab, to find one roof modeled twice. `relation` is `inside` (they take up the same space, by `depthMm`), `in_depth` (the slab's depth takes in the deck, undersides level), `slab_on_deck`, `deck_on_slab` or `apart` (a plan overlap only, by `gapMm`). `loadedTwice` names the beams both hand live or superimposed dead load to; the load path adds both. `stated` is what `structural.deckWithSlab` recorded. `status` is `conflict`, `review` (the model doesn't say what they are), `stated` or `plan_only`, with `why` and `fix`. The same pairs are the model checks `struct.deck_in_slab` (warning) and `struct.deck_slab_review` (information). No assembly is inferred, nothing is changed, and a takeoff counts each element on its own. Include slabs, beams and levels in the script's reads.",
+    signature: "deckSlabPairs(ctx: ScriptContext, deckIds?: string | readonly string[]): readonly DeckSlabPair[]",
+    example: kitExampleSource("deck-over-slab"),
+    topics: ["metal deck over slab", "duplicate deck", "duplicate slab", "double counting", "slab on metal deck", "composite slab", "overlapping slabs", "load counted twice", "struct.deck_in_slab", "structure"],
+  },
+  {
+    name: "structural.deckWithSlab",
+    summary: "States what a metal deck and a slab over one another are: `composite` (a composite slab on this deck), `form` (a slab on form deck) or `separate` layers; `null` takes it back. Kept on the deck as the engineer's statement. Nothing moves, and no composite action, load or strength is worked out from it. A statement the placement contradicts is a warning. Returns the pair as it now reads.",
+    signature: "deckWithSlab(ctx: ScriptContext, spec: { deck: string; slab: string; as: DeckSlabKind | null }): DeckSlabPair",
+    example: kitExampleSource("deck-over-slab"),
+    topics: ["slab on metal deck", "composite slab", "form deck", "separate layers", "state assembly", "struct.deck_slabs", "structure"],
+  },
+  {
     name: "building.annotateDeck",
     summary: "Turns structural decks and sets what their tag says: `spanDirectionDeg` (0 runs left to right on the plan, 90 up it; the symbol's lines and the load path both follow it), `profile` (`1.5B`), `gauge` (`22`), `deckType` (`TYPE \"B\"`), `reference` (the sheet its general notes are on) and `instructions`; and the entered `selfWeightPsf`, `superimposedDeadPsf`, `allowableLoadPsf`, `maxSpan` and `capacitySource`. `null` clears one. A bare steel roof deck shows a blank line until described. A bare steel floor deck needs a profile, gauge, type or instruction before its note prints. Concrete and layered assemblies keep the deck fields without printing the bare steel note. The span direction still governs load transfer.",
     signature: "annotateDeck(ctx: ScriptContext, deckIds: string | readonly string[], spec: DeckAnnotationSpec): void",

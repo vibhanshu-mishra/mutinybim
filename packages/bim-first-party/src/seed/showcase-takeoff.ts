@@ -3,6 +3,7 @@ import { ASSET_INTAKE } from "./showcase-asset-intake";
 import { RUN_PARTS_GROUP } from "./showcase-run-parts";
 import { STRUCTURAL_PART_CLASH_GROUP } from "./showcase-structural-part-clashes";
 import { EMERGENCY_SOURCE_PORTS } from "./showcase-emergency-source-ports";
+import { DECK_OVER_SLAB_GROUP } from "./showcase-deck-over-slab";
 import { METAL_DECK_GROUP } from "./showcase-metal-deck";
 import { scheduleExclusions, takeoffScheduleDefinition } from "@permitzip/bim-kernel";
 import { ROUTE_PROPOSALS } from "./showcase-route-proposals";
@@ -126,6 +127,7 @@ export const EXCLUDE_FRAMING_STUDIES = {
     FLOOR_FRAMING_GROUP,
     ROOF_FRAMING_GROUP,
     METAL_DECK_GROUP,
+    DECK_OVER_SLAB_GROUP,
     GRAVITY_TRANSFER_GROUP,
     LATERAL_SHOWCASE_GROUP,
     CONNECTOR_CATALOG_GROUP,

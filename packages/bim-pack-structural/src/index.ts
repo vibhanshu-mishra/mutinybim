@@ -408,6 +408,8 @@ export * from "./foundation-types";
 export { planFoundationRetype } from "./foundation-autotype";
 export { METAL_DECK_CLASS } from "./catalog";
 export { B_DECK, METAL_DECK_BODY, fluteMesh } from "./metal-deck-body";
+export { DECK_SLAB_KINDS, DECK_SLABS_KEY, DECK_SLABS_MAX_LENGTH, deckSlabPairs, statedDeckSlabs, type DeckSlabKind, type DeckSlabPair, type DeckSlabRelation } from "./deck-over-slab";
+export { DECK_IN_SLAB_RULE_ID, DECK_SLAB_REVIEW_RULE_ID } from "./deck-over-slab-lint";
 export { DECK_NOT_CHECKED, deckSpans, metalDeckChecks, type DeckSpans, type MetalDeckCheck } from "./deck-check";
 export {
   CONTINUOUS_ASPECT, STRUCT_STEM_WALL_CLASS, STRUCT_WALL_CLASS, WALL_ALIGNMENT_KEY, WALL_FC_KEY, WALL_MARK_KEY, WALL_MATERIAL_ID, WALL_OFFSET_KEY, WALL_REINF_NOTES_KEY, WALL_SUPPORT_KEY, WALL_SUPPORT_MODE_KEY,

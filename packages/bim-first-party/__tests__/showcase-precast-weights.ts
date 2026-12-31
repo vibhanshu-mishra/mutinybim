@@ -97,6 +97,9 @@ export const G464_WEIGHT_WARNINGS: readonly string[] = ["B-1's section \"Beam\" 
 const S605_EDGE_WARNINGS = [["D-1", "10'-0\"", "B1"], ["D-1", "10'-0\"", "B2"], ["D-2", "4'-0 1/16\"", "B3"], ["D-2", "4'-0\"", "B3"]].map(([deck, past, beam]) =>
   `${deck} runs ${past} past ${beam} with no beam under that edge, so ${beam} is given all of that part's load. If a wall or another support holds the edge, ${beam}'s real load is less.`);
 
+/** S-549's three decks only show how a deck stands beside a concrete slab: no loads are stated. */
+const S549_DECK_WARNINGS = ["A", "B", "C"].flatMap((bay) => ["no stated self-weight, so its own weight isn't counted", "no stated superimposed dead load, so none is counted. Enter zero if there is none.", "no use, so it carries no live load"].map((why) => `DECK ${bay} has ${why}`));
+
 export const SHOWCASE_LOAD_PATH_WARNINGS: readonly string[] = [
   ...S605_EDGE_WARNINGS, ...S602_WEIGHT_WARNINGS, ...S601_WEIGHT_WARNINGS, ...S506_WEIGHT_WARNINGS, ...S510_WEIGHT_WARNINGS, ...S508_WEIGHT_WARNINGS, ...S535_WEIGHT_WARNINGS,
   ...S520_WEIGHT_WARNINGS, ...S522_WEIGHT_WARNINGS, ...S522_SUPPORT_WARNINGS, ...S529_WEIGHT_WARNINGS, ...S532_WEIGHT_WARNINGS,
@@ -105,7 +108,7 @@ export const SHOWCASE_LOAD_PATH_WARNINGS: readonly string[] = [
   // S-610 models timber dimensions, with no catalogue unit weight for these sections.
   `s610-eave-beam's section "Beam" isn't in the catalogue, so its own weight isn't counted`,
   `s610-eave-west's section "" isn't in the catalogue, so its own weight isn't counted`,
-  `s610-eave-east's section "" isn't in the catalogue, so its own weight isn't counted`,
+  `s610-eave-east's section "" isn't in the catalogue, so its own weight isn't counted`, ...S549_DECK_WARNINGS,
   // The A-1177 layout obstacle states the column envelope only.
   "a1177-column's section \"\" isn't in the catalogue, so its own weight isn't counted",
 ].sort();

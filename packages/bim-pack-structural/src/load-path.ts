@@ -4,12 +4,13 @@ import { plateShares, type ColumnShare, type PlateShares } from "./plate-shares"
 import { containsPoint, toLocal } from "./footing-outline";
 import { activePackSet, elementPlacementOf, serviceNetworkTotals, type NetworkAdapter, type NetworkAdapterItem, type NetworkAggregation, type NetworkQuantities } from "@permitzip/bim-pack/runtime";
 import { derivedZoneRule, derivedZonesOfHost } from "@permitzip/bim-kernel/spaces";
-import { elementsOfKind, len3, lengthText, unitSystemOf, type UnitSystem } from "@permitzip/bim-kernel";
+import { areaText, elementsOfKind, len3, lengthText, unitSystemOf, type UnitSystem } from "@permitzip/bim-kernel";
 import type { BimElement, ModelState, Vec2 } from "@permitzip/bim-kernel/types";
 import { fromCanonical, qty, to, type Quantity } from "@permitzip/bim-units";
 import { GRAVITY_LOAD_SERVICE_ID, LOAD_KEYS, LOAD_PATH_ADAPTER_ID, METAL_DECK_CLASS } from "./catalog";
 import { frameOf, frameSupportsOf, linkedBeamOf, type BeamBody, type Frame, type FrameBeam, type FrameColumn, type FrameDeck, type FrameFooting, type FrameSupportColumn, type FrameSupports, type LinkedBeam } from "./frame";
 import { deckOverhangs } from "./deck-check";
+import { deckSlabPairs, loadWords } from "./deck-over-slab";
 import { liveLoadRate } from "./live-loads";
 import { sectionKey } from "./sections-precast";
 import type { StatedWideFlangeSection } from "./sections-stated";
@@ -904,6 +905,10 @@ function readBeams(model: ModelState, frame: Frame, problems: string[], units: U
     if (!metalDecks.has(deck.id)) continue;
     if (deck.superimposedDeadPsf === null) problems.push(`${deck.label} has no stated superimposed dead load, so none is counted. Enter zero if there is none.`);
     if (deck.selfWeightPsf === null) problems.push(`${deck.label} has no stated self-weight, so its own weight isn't counted`);
+  }
+  // Each deck is read on its own, so a deck and a slab over the same beams add up. Say so; the totals stay as read.
+  if (tributaryOn) for (const p of deckSlabPairs(model)) {
+    if (p.loadedTwice) problems.push(`${decks.get(p.deckId)?.label ?? p.deckId} and ${decks.get(p.slabId)?.label ?? p.slabId} both hand ${loadWords(p.loadedTwice)} to the same beams over ${areaText(p.sharedMm2, units)}, so it is counted twice`);
   }
   if (tributaryOn) {
     for (const deck of frame.decks) {
