@@ -177,7 +177,7 @@ const live = (model: ModelState, id: string): boolean => {
 };
 
 function marksInView(model: ModelState, raw: ViewElement, items: readonly DrawingItem[], marked: ReadonlySet<string>, scale: number | undefined): ViewMarks {
-  const placed = items.filter((i) => i.shape === "tag" && !i.deleted && i.tag && live(model, i.tag.elementId));
+  const placed = items.filter((i) => i.shape === "tag" && !i.deleted && i.tag && !i.tag.piece && live(model, i.tag.elementId));
   const view = resolveViewElement(model.elements, raw);
   // A plan prints an opening's own mark only where no tag in it labels the opening, whether or not that tag prints.
   const taggedHere = new Set(placed.map((t) => String(t.tag?.elementId)));

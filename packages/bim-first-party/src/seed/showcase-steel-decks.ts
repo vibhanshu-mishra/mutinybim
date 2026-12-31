@@ -248,6 +248,12 @@ export function showcaseSteelDecks(): readonly Command[] {
   ];
 }
 
+/** Single members of S-635's floor with a tag each, by mark. `at` is inches in the floor's own place. */
+export const STEEL_DECK_MEMBER_TAGS = [
+  { id: "tag-s635-j3", piece: "J3:s635-w-west>G1", at: [-44, 58] },
+  { id: "tag-s635-j5", piece: "J5:s635-w-west>G1", at: [-44, 92] },
+] as const satisfies readonly { readonly id: string; readonly piece: string; readonly at: readonly [number, number] }[];
+
 /** Plans, sections, 3D views, schedules and notes. */
 export function showcaseSteelDeckSheets(): readonly Command[] {
   const show = { groupDisplay: { [STEEL_DECKS_GROUP]: "show" as const } };
@@ -286,10 +292,12 @@ export function showcaseSteelDeckSheets(): readonly Command[] {
     { type: "create_group", groupId: STEEL_DECKS_GROUP, name: "S-634 to S-638, S-640, S-656 Steel Floors and Roofs", description: "Synthetic floors and roofs framed in cold-formed steel, their walls and a beam; shown only on S-634 to S-640.", defaultVisibility: "hide" },
     { type: "assign_elements_to_group", groupId: STEEL_DECKS_GROUP, ids: every },
 
-    plan(r0, "Steel Floor Framing Plan", "Level 2", four(RECT, -24, -24, 360, 216), 48),
+    plan(r0, "Steel Floor Framing Plan", "Level 2", four(RECT, -68, -24, 360, 216), 48),
     section(r1, "Steel Floor, Section across the Joists", r0, [RECT(232, 210), RECT(232, -18)], 14, 6, 32, [STEEL_DECKS.rect.host]),
     ...threeD(r2, "Steel Floor Framing, 3D", four(RECT, -24, -24, 360, 216), RECT(168, 96), [15.5, 9.5, 7.2], 6.5, 48, [STEEL_DECKS.rect.host]),
     sheet(S.rect, "S-635", "STEEL FLOOR FRAMING", 367.999997), put(S.rect, r0, 150, 110), put(S.rect, r1, 150, 320), put(S.rect, r2, 610, 300),
+    // Two of its joists, each on a tag of its own.
+    ...STEEL_DECK_MEMBER_TAGS.map(({ id, piece, at }) => ({ type: "add_drawing_item", itemId: id, ownerId: r0, shape: "tag", points: [RECT(at[0], at[1])], tag: { elementId: STEEL_DECKS.rect.set, piece: { key: piece }, template: "fields", fields: ["mark", "section"], leader: true } }) as Command),
     schedule(S.rect, STEEL_DECKS.rect.set, "STEEL FLOOR FRAMING SCHEDULE AND CHECKS (SYNTHETIC)", 312, 24),
     note(S.rect, "note-s635-basis", { x: 560, y: 24 }, 200, "STEEL FLOOR FRAMING WORKED OUT FROM THE FLOOR", [
       "1. THE ENGINEER STATES THE JOIST, RIM TRACK, SPACING, DIRECTION, SUPPORTS, GIRDER AND BRACING ROWS. JOISTS, TRACK, HEADERS, TRIMMERS, TAILS, GIRDER AND POSTS FOLLOW THE FLOOR, ITS HOLE AND ITS WALLS, AND CHANGE WITH THEM.",
@@ -300,6 +308,7 @@ export function showcaseSteelDeckSheets(): readonly Command[] {
       "6. EACH ROW OF STRAPS BRACES THE JOISTS ONLY BECAUSE ITS STRENGTH, ITS SCREWS AND WHERE THE ROW IS ANCHORED ARE STATED. EACH IS CHECKED AGAINST THE FORCE THE LOADS PUT IN IT.",
       "7. THE GIRDER'S WEBS ARE CHECKED WHERE THEY BEAR AND UNDER EACH JOIST, WITH A PIECE OF STUD FASTENED TO THE WEB AT EACH. THE STIFFENERS ARE LISTED AND NOT DRAWN.",
       "8. TRACK BENDING, THE DECK AND DIAPHRAGM, TWIST OF SINGLE MEMBERS AND WHAT STANDS UNDER THE WALLS ARE NOT WORKED OUT HERE. THE SCHEDULE SAYS WHERE EACH IS SETTLED.",
+      "9. A TAG NAMES ONE MEMBER. IF THE FRAMING IS LAID AGAIN AND THAT MEMBER IS GONE OR ANOTHER HAS ITS MARK, THE TAG PRINTS A QUESTION MARK AND IS REPORTED. IT NEVER MOVES TO ANOTHER MEMBER.",
     ]),
 
     plan(l0, "Steel Floor Framing Plan, L-Shaped", "Level 2", ellBox, 64),

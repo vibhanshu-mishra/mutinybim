@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { DIMENSION_UNITS, TAG_TEMPLATES, TERMINATORS, clearSpotForTag, detailsLinkedToElement, dimensionLabels, dimensionUnitStyle, dimensionUnitsOf, documentIndex, formatSeeDetailRef, organizationOf, styleOf, tagHasLeader, tagLines, tagLinkedDetail, tagSituation, tagStyleCategoryOf, tagStyleName, unitSystemOf, type DimSpec, type DrawingItem, type ModelState, type TagSpec, type UnitSystem, type Vec2, type ViewElement } from '@permitzip/bim-kernel'
+import { DIMENSION_UNITS, TAG_TEMPLATES, TERMINATORS, clearSpotForTag, detailsLinkedToElement, dimensionLabels, dimensionUnitStyle, dimensionUnitsOf, documentIndex, formatSeeDetailRef, organizationOf, styleOf, tagHasLeader, tagLines, tagLinkedDetail, tagPieceProblem, tagSituation, tagStyleCategoryOf, tagStyleName, unitSystemOf, type DimSpec, type DrawingItem, type ModelState, type TagSpec, type UnitSystem, type Vec2, type ViewElement } from '@permitzip/bim-kernel'
 import { CopyPlus, ExternalLink } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Field, FieldDescription, FieldLabel } from '../../ui/field'
@@ -251,7 +251,7 @@ function siblingTags(model: ModelState, item: DrawingItem): DrawingItem[] {
   const kind = own ? tagStyleCategoryOf(model, own) : null
   if (!kind) return []
   return (documentIndex(model).itemsByOwner.get(item.ownerId) ?? []).filter((it) => {
-    if (it.deleted || !it.tag) return false
+    if (it.deleted || !it.tag || (it.tag.piece !== undefined) !== (item.tag?.piece !== undefined)) return false
     const el = model.elements[it.tag.elementId]
     return el !== undefined && tagStyleCategoryOf(model, el) === kind
   })
@@ -277,15 +277,16 @@ function TagFields({
   onOpenTagStyles?: (styleId: string | null) => void
 }) {
   const styles = organizationOf(model).tagStyles
+  const kindEl = model.elements[tag.elementId]
+  const lost = kindEl ? tagPieceProblem(model, tag) : null
   const styleName = tagStyleName(model, tag)
   const siblings = siblingTags(model, item)
-  const kindEl = model.elements[tag.elementId]
   const kind = kindEl ? tagStyleCategoryOf(model, kindEl) : null
   const pending = tag.styleId ? siblings.filter((s) => s.tag?.styleId !== tag.styleId) : []
   return (
     <>
       <span className="text-sm" data-testid="tag-prints">
-        {prints ? prints.join(' / ') : 'The element this tag labelled is gone.'}
+        {prints ? prints.join(' / ') : lost ? `This tag prints "?": ${lost}. Delete it, or tag the one you mean.` : 'The element this tag labelled is gone.'}
       </span>
       <Field>
         <FieldLabel htmlFor="tag-style">Style</FieldLabel>

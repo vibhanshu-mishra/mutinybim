@@ -76,6 +76,7 @@ import {
   snapPoints,
   snapToGraphics,
   tagPreviewText,
+  pieceTagIn,
   tagSpecFor,
   tagSpecLike,
   tagTargetAt,
@@ -1753,7 +1754,7 @@ export function DrawingCanvas({ target, drawingAliases, onTagAll, model, shapes,
       return
     }
     if (tool === 'tag') {
-      const hit = annotatedView ? tagTargetAt(model, annotatedView, toPaperPoint, at, TAG_REACH_MM / Math.max(zoom, 0.25), { tagLike }) : null
+      const hit = annotatedView ? tagTargetAt(model, annotatedView, toPaperPoint, at, TAG_REACH_MM / Math.max(zoom, 0.25), { tagLike, pieces: true }) : null
       if (!annotatedView || !hit) {
         toast(tagLike ? 'Hover over a matching pipe, duct, conduit, or piece of equipment to tag it.' : 'Hover over a pipe, duct, conduit, or piece of equipment to tag it, or inside a room.')
         return
@@ -1761,7 +1762,14 @@ export function DrawingCanvas({ target, drawingAliases, onTagAll, model, shapes,
       // The head goes where you clicked; a leader when that's away from the element. A room or space tag sits where you clicked inside it.
       const away = !hit.floor && Math.hypot(at.x - hit.at.x, at.y - hit.at.y) > 4
       const head = hit.floor || away ? at : { x: hit.at.x + 6, y: hit.at.y - 4 }
-      const baseSpec = tagLike ? tagSpecLike(model, tagLike, hit.elementId, { floor: hit.floor === true }) : tagSpecFor(model, hit.elementId, away)
+      const already = hit.piece !== undefined && annotatedView ? pieceTagIn(model, annotatedView, hit.elementId, hit.piece) : null
+      if (already) {
+        setSelection({ kind: 'item', id: already })
+        toast('This one already has a tag here. It is selected.')
+        return
+      }
+      const pieceOf = hit.piece !== undefined ? { piece: hit.piece } : {}
+      const baseSpec = tagLike ? tagSpecLike(model, tagLike, hit.elementId, { floor: hit.floor === true, ...pieceOf }) : tagSpecFor(model, hit.elementId, away, hit.piece)
       const spec: TagSpec = hit.anchorT !== undefined ? { ...baseSpec, anchorT: hit.anchorT } : baseSpec
       if (!tagPreviewText(model, spec)) {
         toast("That element doesn't carry fields for this tag style. Hover a matching pipe, riser, or part instead.")
@@ -1888,15 +1896,15 @@ export function DrawingCanvas({ target, drawingAliases, onTagAll, model, shapes,
         setTagHover({ hit, head: { x: hit.at.x + 6, y: hit.at.y - 4 }, label: `${already ? '−' : '+'} ${info.label}` })
       } else if (tagHover) setTagHover(null)
     } else if (!drag && (tool === 'tag' || tool === 'keynote') && annotatedView && (!active || insideRect(active.rect, at))) {
-      const hit = tagTargetAt(model, annotatedView, toPaperPoint, at, TAG_REACH_MM / Math.max(zoom, 0.25), { tagLike: tool === 'tag' ? tagLike : null })
+      const hit = tagTargetAt(model, annotatedView, toPaperPoint, at, TAG_REACH_MM / Math.max(zoom, 0.25), { tagLike: tool === 'tag' ? tagLike : null, pieces: tool === 'tag' })
       if (hit && !(tool === 'keynote' && hit.floor)) {
         const away = !hit.floor && Math.hypot(at.x - hit.at.x, at.y - hit.at.y) > 4
         const head = hit.floor || away ? at : { x: hit.at.x + 6, y: hit.at.y - 4 }
         const baseSpec =
           tool === 'tag'
             ? tagLike
-              ? tagSpecLike(model, tagLike, hit.elementId, { floor: hit.floor === true })
-              : tagSpecFor(model, hit.elementId, away)
+              ? tagSpecLike(model, tagLike, hit.elementId, { floor: hit.floor === true, ...(hit.piece !== undefined ? { piece: hit.piece } : {}) })
+              : tagSpecFor(model, hit.elementId, away, hit.piece)
             : tagSpecFor(model, hit.elementId, true)
         const spec: TagSpec = hit.anchorT !== undefined ? { ...baseSpec, anchorT: hit.anchorT } : baseSpec
         const label = tool === 'keynote' ? (cleanKey(keynoteKey) || 'Keynote') : tagPreviewText(model, spec)

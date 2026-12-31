@@ -475,7 +475,7 @@ export function planAutoTags(model: ModelState, viewId: string, opts: AutoTagOpt
   if (view.viewType !== "floor_plan" && view.viewType !== "ceiling_plan" && view.viewType !== "section" && view.viewType !== "elevation") throw new Error("Tags go in plans, sections, elevations and locked 3D views, which show the model.");
   const { toPaper, toModel, scale } = paperMapping(view);
   const items = documentIndex(model).itemsByOwner.get(view.id) ?? [];
-  const tagged = new Set(items.flatMap((i) => (i.tag ? [i.tag.elementId] : [])));
+  const tagged = new Set(items.flatMap((i) => (i.tag && !i.tag.piece ? [i.tag.elementId] : [])));
   const crop = effectiveCrop(model, view, items);
   const wanted = new Set(opts.categories);
   const obstacles = new Obstacles();
@@ -600,7 +600,7 @@ export function planAutoTags(model: ModelState, viewId: string, opts: AutoTagOpt
   const pieces = new Map<string, string>();
   if (dedupeBy && (opts.skipTagged ?? true)) {
     for (const item of items) {
-      if (!item.tag || item.deleted || opts.ignoreItemIds?.has(item.id)) continue;
+      if (!item.tag || item.tag.piece || item.deleted || opts.ignoreItemIds?.has(item.id)) continue;
       const host = model.elements[item.tag.elementId];
       const key = host && !("deleted" in host && host.deleted) ? pieceOf(host) : null;
       if (key && !pieces.has(key)) pieces.set(key, item.tag.elementId);
@@ -821,7 +821,7 @@ function planAutoTags3d(model: ModelState, view: ViewElement, opts: AutoTagOptio
   if (problem) throw new Error(problem);
   const { toPaper, toModel, scale } = paperMapping(view);
   const items = documentIndex(model).itemsByOwner.get(view.id) ?? [];
-  const tagged = new Set(items.flatMap((i) => (i.tag ? [i.tag.elementId] : [])));
+  const tagged = new Set(items.flatMap((i) => (i.tag && !i.tag.piece ? [i.tag.elementId] : [])));
   const wanted = new Set(opts.categories);
   const obstacles = new Obstacles();
   // What the view already carries. A dimension in a 3D picture runs at a slant, so its lines and
@@ -1218,6 +1218,8 @@ export function clearSpotForTag(model: ModelState, viewId: string, itemId: strin
   const view = model.elements[viewId];
   if (view?.kind !== "view" || (view.viewType !== "floor_plan" && view.viewType !== "ceiling_plan" && view.viewType !== "section" && view.viewType !== "elevation")) return null;
   const tag = item.tag;
+  // The candidates are laid out round the whole element, so they say nothing about one piece of it.
+  if (tag.piece) return null;
   const el = model.elements[tag.elementId];
   const category = el ? categoryOf(model, el) : null;
   if (!category) return null;

@@ -39,6 +39,8 @@ import { openingBottomOffsetMm } from "../hosting/voids";
 import { localBounds, paramNamed, partToWorld } from "../parts";
 import { placedGeometry } from "../part-placed";
 import { drawingHull, outlineRim } from "../view-mapping/outline";
+import { readTagPiece } from "./tag-pieces";
+import type { PlanPiece } from "../registry/class-plan-graphics-point";
 import { addOnAnnotationPoint, addOnRun, addOnTagCategory, addOnTagText, isAddOnRecord } from "./addon-kinds";
 import { keepFallbackLine, tagFieldAliases } from "./tag-types";
 import { memberCategoryOf } from "./members";
@@ -154,8 +156,19 @@ export const TAG_TEMPLATES = ["auto", "duct_size", "duct_size_insulation", "pipe
 export type TagTemplate = (typeof TAG_TEMPLATES)[number];
 
 
+/** One piece of the element a tag is on, and where it stood when it was tagged (`tag-pieces.ts`). */
+export interface TagPiece {
+  readonly key: string;
+  readonly role?: string;
+  readonly at?: Vec2;
+  readonly dir?: Vec2;
+  readonly frame?: { readonly at: Vec2; readonly shape: string };
+}
+
 export interface TagSpec {
   readonly elementId: string;
+  /** The tag names one piece the element is laid out as (one joist of a floor's framing), not the whole element. Give its `key`; the rest is filled in when the tag is stored. */
+  readonly piece?: TagPiece;
   readonly template: TagTemplate;
   /** template "fields": parameter names, one per line. */
   readonly fields?: readonly string[];
@@ -240,9 +253,13 @@ export function dimTextMovesProblem(spec: DimSpec, points: number): string | nul
   const texts = spec.chain ? points - 1 : 1;
   return moves > texts ? `This dimension prints ${texts} measurement${texts === 1 ? "" : "s"}, so it can't place ${moves} texts.` : null;
 }
+const tagPieceSchema = z
+  .object({ key: z.string().min(1).max(400), role: z.string().min(1).max(60).optional(), at: vec2.optional(), dir: vec2.optional(), frame: z.object({ at: vec2, shape: z.string().min(1).max(120) }).strict().optional() })
+  .strict();
 export const tagSpecSchema = z
   .object({
     elementId: z.string().min(1).max(ELEMENT_ID_MAX_LENGTH),
+    piece: tagPieceSchema.optional(),
     template: z.enum(TAG_TEMPLATES),
     fields: z.array(z.string().min(1).max(60)).max(6).readonly().optional(),
     leader: z.boolean(),
@@ -1461,11 +1478,14 @@ function tagElevationText(mm: number, units: TagStyleUnits | undefined, system: 
 /** How a tag's fields print: lengths and heights in these units (absent: the model's `settings.unitSystem`). */
 export interface TagFieldOptions {
   readonly units?: TagStyleUnits;
+  /** Read this piece of the element, not the element: its fields and no others. */
+  readonly piece?: PlanPiece;
 }
 
 /** One named field of an element as a tag prints it; "" when it has none. Part parameters are read by their own names. */
 export function tagFieldValue(model: Pick<ModelState, "elements"> & { readonly settings?: Partial<ModelSettings> }, el: BimElement, name: string, opts: TagFieldOptions = {}): string {
   const system = unitSystemOf(model);
+  if (opts.piece) return opts.piece.fields[name] ?? (name === "length" && opts.piece.lengthMm !== undefined ? tagLengthText(opts.piece.lengthMm, opts.units, system) : "");
   const feetInches = (mm: number) => tagLengthText(mm, opts.units, system);
   // Field paths shared with schedules and diagrams ("circuit", "panel.name", "pipe.size", "pipe.length_lf") read through the one resolver.
   if (isRelationshipField(name)) {
@@ -1715,7 +1735,8 @@ export function defaultTagStyleFor(model: Pick<ModelState, "elements" | "connect
  * which already prints in that style). Field lists and other templates keep their own words.
  */
 export function tagInheritsDefaultStyle(model: Pick<ModelState, "elements">, spec: TagSpec): boolean {
-  if (spec.styleId !== undefined) return false;
+  // A style set for the layout as a whole doesn't speak for one piece of it.
+  if (spec.styleId !== undefined || spec.piece) return false;
   const el = model.elements[spec.elementId];
   if (!el || ("deleted" in el && el.deleted)) return false;
   if (spec.template === "auto") return true;
@@ -1800,9 +1821,18 @@ export function tagColumns(model: Pick<ModelState, "elements"> & { readonly sett
   return renderTagColumns(model, spec);
 }
 
+/** The piece a tag names: undefined for a tag on a whole element, null when the piece is not the one it was put on. */
+function pieceOfTag(model: Pick<ModelState, "elements">, spec: TagSpec): PlanPiece | undefined | null {
+  if (!spec.piece) return undefined;
+  const read = readTagPiece(model, spec.elementId, spec.piece);
+  return read.state === "found" ? read.piece : null;
+}
+
 function renderTagColumns(model: Pick<ModelState, "elements"> & { readonly settings?: Partial<ModelSettings> }, spec: TagSpec, printed?: string[]): string[] | null {
   const el = model.elements[spec.elementId];
   if (!el || ("deleted" in el && el.deleted)) return null;
+  const piece = pieceOfTag(model, spec);
+  if (piece === null) return null;
   const style = styleOfTag(model, spec);
   if (!style?.columns || style.columns.length === 0) return null;
   const rendered: string[] = [];
@@ -1811,6 +1841,7 @@ function renderTagColumns(model: Pick<ModelState, "elements"> & { readonly setti
     if (col === undefined) throw new Error(`Column ${i + 1} of this tag style is missing. Edit the style and set it again.`);
     const lines = styleLines(model, el, [col], {
       units: style.units,
+      ...(piece ? { piece } : {}),
       ...(i === 0 && style.prefix ? { prefix: style.prefix } : {}),
       ...(i === style.columns.length - 1 && style.suffix ? { suffix: style.suffix } : {}),
     }, printed, true);
@@ -1831,11 +1862,18 @@ export function tagLines(model: Pick<ModelState, "elements"> & { readonly settin
 function renderTagLines(model: Pick<ModelState, "elements"> & { readonly settings?: Partial<ModelSettings> }, spec: TagSpec, printed?: string[]): string[] | null {
   const el = model.elements[spec.elementId];
   if (!el || ("deleted" in el && el.deleted)) return null;
+  const piece = pieceOfTag(model, spec);
+  if (piece === null) return null;
   const style = styleOfTag(model, spec);
   if (style) {
-    const lines = styleLines(model, el, style.lines, { units: style.units, prefix: style.prefix, suffix: style.suffix }, printed);
+    const lines = styleLines(model, el, style.lines, { units: style.units, prefix: style.prefix, suffix: style.suffix, ...(piece ? { piece } : {}) }, printed);
     if (lines.length > 0) return appendDetailRefLine(model, spec, lines);
     // If a mark-only style (e.g. `tst-mark-clean`) was attached to a space, room, ceiling, or run with no `mark`, fall back to the element's template text instead of printing "?".
+  }
+  if (piece) {
+    const fields = spec.template === "fields" ? (spec.fields ?? ["mark"]) : ["mark"];
+    const lines = fields.map((f) => { const text = tagFieldValue(model, el, f, { piece }); if (text) printed?.push(f); return text || "-"; });
+    return appendDetailRefLine(model, spec, lines);
   }
   const template = spec.template === "auto" ? autoTemplate(model, el) : spec.template;
   // An add-on kind with no tag category prints its row's tag text under `auto`, instead of a mark it may not carry.
@@ -1942,8 +1980,9 @@ export function tagShape(model: Pick<ModelState, "elements">, spec: TagSpec): Ta
 /** How far a tag's words turn on paper (degrees, clockwise): 0, or along its element's run when its style says so. */
 export function tagRotationDeg(model: Pick<ModelState, "elements">, view: ViewElement | null, spec: TagSpec, toPaper: (p: Vec2) => Vec2): number {
   if (styleOfTag(model, spec)?.orientation !== "along") return 0;
-  const a = anchorInView(model, view, { elementId: spec.elementId, anchor: "start" });
-  const b = anchorInView(model, view, { elementId: spec.elementId, anchor: "end" });
+  const piece = pieceOfTag(model, spec);
+  const a = spec.piece ? piece?.a : anchorInView(model, view, { elementId: spec.elementId, anchor: "start" });
+  const b = spec.piece ? piece?.b : anchorInView(model, view, { elementId: spec.elementId, anchor: "end" });
   if (!a || !b) return 0;
   const pa = toPaper(a);
   const pb = toPaper(b);
@@ -2123,12 +2162,26 @@ function symbolRimPoint(outline: readonly PlanOutline[], from: Vec2, to: Vec2): 
   return best > 0 ? { x: from.x + dx * best, y: from.y + dy * best } : null;
 }
 
+/** On the piece's centreline: at `anchorT`, else beside the head and clear of the ends, else its middle. */
+function pieceLeaderEnd(piece: PlanPiece, spec: TagSpec, toward?: Vec2): Vec2 {
+  const d = sub(piece.b, piece.a);
+  const len2 = d.x * d.x + d.y * d.y;
+  if (len2 < 1) return piece.a;
+  const beside = toward ? ((toward.x - piece.a.x) * d.x + (toward.y - piece.a.y) * d.y) / len2 : 0.5;
+  const t = spec.anchorT ?? Math.max(0.05, Math.min(0.95, beside));
+  return { x: piece.a.x + d.x * t, y: piece.a.y + d.y * t };
+}
+
 /**
  * The place a tag points at in the view frame: its element's anchor (its centreline middle, or insertion). In a section
  * or elevation, for a wall, roof, railing or other body, the place nearest `towardModel` where the view shows it; null
  * when the view shows none of it.
  */
 export function tagTarget(model: Pick<ModelState, "elements">, view: ViewElement | null, spec: TagSpec, towardModel?: Vec2): Vec2 | null {
+  if (spec.piece) {
+    const piece = pieceOfTag(model, spec);
+    return piece ? pieceLeaderEnd(piece, spec, towardModel) : null;
+  }
   const el = model.elements[spec.elementId];
   if (towardModel && el && landsOnBody(el) && (view?.viewType === "section" || view?.viewType === "elevation")) {
     const shown = drawnTarget(model as ModelState, view, el.id, towardModel);
@@ -2253,6 +2306,7 @@ function openingEdgeInSection(model: Pick<ModelState, "elements">, view: ViewEle
 export function tagLeaderTarget(model: Pick<ModelState, "elements">, view: ViewElement | null, spec: TagSpec, towardModel?: Vec2, offset?: Vec2 | null, printed?: Pick<AnnotationDrawContext, "codeCenters" | "scale">): Vec2 | null {
   const origin = tagTarget(model, view, spec, towardModel);
   if (!origin) return null;
+  if (spec.piece) return origin;
   const base = offset ? add(origin, offset) : origin;
   const el = model.elements[spec.elementId];
   if (!el || ("deleted" in el && el.deleted)) return base;

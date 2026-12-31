@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { lengthText, pitchText, surfaceFaceRow, unitSystemOf, type BimElement, type ClassPlanGraphicsRow, type ClassSolidPart, type ClassSolidsRow, type ModelState, type PlanGraphic, type UnitSystem } from "@permitzip/bim-kernel";
+import { lengthText, pitchText, surfaceFaceRow, unitSystemOf, type BimElement, type ClassPlanGraphicsRow, type ClassSolidPart, type ClassSolidsRow, type ModelState, type PlanGraphic, type PlanPiece, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
 import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import type { BlockDependencyDef, PlayValuesRow } from "@permitzip/bim-pack/runtime";
 import { printableCalcText as print } from "../calc-words";
+import { inputDigest } from "../json-parts";
 import { selectedProduct } from "./cfs-catalog";
 import { productEvidence } from "./cfs-product-check";
 import { sheetClauses } from "./cfs-edition";
@@ -32,7 +33,7 @@ export const CFS_DECK_BODIES: readonly ClassSolidsRow[] = ([["floor", CFS_FLOOR_
 }));
 
 export const CFS_DECK_PLAN_GRAPHICS: readonly ClassPlanGraphicsRow[] = ([["floor", CFS_FLOOR_CLASS], ["roof", CFS_ROOF_CLASS]] as const).map(([kind, classId]) => ({
-  classId, label: LABEL[kind],
+  classId, label: LABEL[kind], pieces: cfsDeckPieces,
   planGraphics(el, ctx) {
     if (ctx.detail === "coarse") return [];
     const out: PlanGraphic[] = [];
@@ -48,6 +49,26 @@ export const CFS_DECK_PLAN_GRAPHICS: readonly ClassPlanGraphicsRow[] = ([["floor
     return out;
   },
 }));
+
+/** Where the floor or roof is, and its shape apart from where it is, so framing moved with it whole is known for the same framing. */
+function hostFrame(host: BimElement | undefined): PlanPiece["frame"] {
+  const ring = host && "outline" in host && Array.isArray(host.outline) ? (host.outline as readonly Vec2[]) : [];
+  if (!host || ring.length < 3) return undefined;
+  const at = { x: Math.min(...ring.map((p) => p.x)), y: Math.min(...ring.map((p) => p.y)) };
+  // Whole mm, off the half, so the same shape elsewhere gives the same words.
+  const whole = (v: number) => Math.round(v + 0.01);
+  return { at, shape: inputDigest([host.id, ring.map((p) => [whole(p.x - at.x), whole(p.y - at.y)])]) };
+}
+/** Its members one by one, for a tag on one of them: what the drawing shows of each, and no load or strength. */
+export function cfsDeckPieces(el: BimElement, elements: Readonly<Record<string, BimElement>>): readonly PlanPiece[] {
+  const { hostId, saved } = readCfsDeckSettings(el).settings;
+  const members = saved ? (cfsDeckOf(elements, el)?.members ?? []) : cfsDeckDrawing(elements, el);
+  const frame = hostFrame(hostId ? elements[hostId] : undefined);
+  return members.map((m) => {
+    const mark = m.key.split(":")[0] ?? m.key;
+    return { key: m.key, role: m.role, a: m.a, b: m.b, lengthMm: m.lengthMm, fields: { mark, size: m.designation, section: m.designation, role: m.role.replaceAll("_", " "), plies: String(m.plies) }, ...(frame ? { frame } : {}) };
+  });
+}
 
 const IN = 25.4;
 /** Pieces, net length and weight by section. No waste, stock lengths, clips or screws. */
