@@ -32,21 +32,21 @@ function run(model: ModelState, commands: readonly Command[]): ModelState {
   );
 }
 
-/** A framing plan with two columns and two grid lines on Level 2, under the given ids. */
-function plan(ids: { readonly colA: string; readonly colB: string; readonly gridA: string; readonly gridB: string }): ModelState {
+/** A framing plan with two beams and two grid lines on Level 2, under the given ids. */
+function plan(ids: { readonly beamA: string; readonly beamB: string; readonly gridA: string; readonly gridB: string }): ModelState {
   const seed: ModelState = { modelId: "derived-ids", revision: 0 as ModelState["revision"], elements: {}, connections: [], settings: DEFAULT_SETTINGS };
   return run(seed, [
     { type: "create_level", levelId: "L2", name: "Level 2", elevationMm: 4000 },
     { type: "create_view", viewId: "plan", name: "Framing", viewType: "floor_plan", crop: { min: { x: -12 * FT, y: -12 * FT }, max: { x: 72 * FT, y: 36 * FT } }, props: { level: "Level 2", scale: 96 } },
-    { type: "create_element", elementId: ids.colA, levelId: "L2", kind: "column", placement: { kind: "point", position: { x: 0, y: 0 } }, size: { widthMm: 610, depthMm: 610, heightMm: 3000 }, values: { mark: "C1" } },
-    { type: "create_element", elementId: ids.colB, levelId: "L2", kind: "column", placement: { kind: "point", position: { x: 60 * FT, y: 0 } }, size: { widthMm: 610, depthMm: 610, heightMm: 3000 }, values: { mark: "C2" } },
+    { type: "create_element", elementId: ids.beamA, levelId: "L2", kind: "beam", placement: { kind: "line", start: { x: 0, y: 0 }, end: { x: 0, y: 24 * FT } }, size: { widthMm: 610, depthMm: 610 }, values: { mark: "B1" } },
+    { type: "create_element", elementId: ids.beamB, levelId: "L2", kind: "beam", placement: { kind: "line", start: { x: 60 * FT, y: 0 }, end: { x: 60 * FT, y: 24 * FT } }, size: { widthMm: 610, depthMm: 610 }, values: { mark: "B2" } },
     { type: "create_element", elementId: ids.gridA, levelId: "L2", kind: "grid", label: "1", placement: { kind: "line", start: { x: 0, y: -6 * FT }, end: { x: 0, y: 30 * FT } } },
     { type: "create_element", elementId: ids.gridB, levelId: "L2", kind: "grid", label: "2", placement: { kind: "line", start: { x: 60 * FT, y: -6 * FT }, end: { x: 60 * FT, y: 30 * FT } } },
   ] as Command[]);
 }
 
-const LONG_IDS = { colA: LONG_A, colB: LONG_B, gridA: `${BASE}-1`, gridB: `${BASE}-2` };
-const SHORT_IDS = { colA: "col-1", colB: "col-2", gridA: "grid-1", gridB: "grid-2" };
+const LONG_IDS = { beamA: LONG_A, beamB: LONG_B, gridA: `${BASE}-1`, gridB: `${BASE}-2` };
+const SHORT_IDS = { beamA: "beam-1", beamB: "beam-2", gridA: "grid-1", gridB: "grid-2" };
 
 const items = (m: ModelState, owner: string): readonly DrawingItem[] => documentIndex(m).itemsByOwner.get(owner) ?? [];
 const viewOf = (m: ModelState, id: string): ViewElement => {
@@ -56,7 +56,7 @@ const viewOf = (m: ModelState, id: string): ViewElement => {
 };
 
 function tagAll(m: ModelState, idPrefix: string): { model: ModelState; itemIds: string[] } {
-  const planned = planAutoTags(m, "plan", { categories: ["column"], idPrefix, leader: "never" });
+  const planned = planAutoTags(m, "plan", { categories: ["beam"], idPrefix, leader: "never" });
   const commands = planned.items.map((it): Command => ({ type: "add_drawing_item", itemId: it.itemId, ownerId: "plan", shape: "tag", points: [it.at], tag: it.tag }) as Command);
   return { model: run(m, commands), itemIds: planned.items.map((it) => it.itemId) };
 }
@@ -69,7 +69,7 @@ function dimensionEach(m: ModelState, ids: readonly string[], idPrefix: string):
 
 describe("derivedId", () => {
   it("keeps an id that fits exactly as built, up to and including the limit", () => {
-    for (const id of ["t-col-1", "adim-grid-1", `${"a".repeat(ELEMENT_ID_MAX_LENGTH - 1)}`, "a".repeat(ELEMENT_ID_MAX_LENGTH)]) expect(derivedId(id)).toBe(id);
+    for (const id of ["t-beam-1", "adim-grid-1", `${"a".repeat(ELEMENT_ID_MAX_LENGTH - 1)}`, "a".repeat(ELEMENT_ID_MAX_LENGTH)]) expect(derivedId(id)).toBe(id);
   });
 
   it("gives an id one character over the limit its readable start, ~ and a 16-digit hash, exactly at the limit", () => {
@@ -99,7 +99,7 @@ describe("derivedId", () => {
 });
 
 describe("auto-tag and auto-dimension with long source ids", () => {
-  it("tags both columns whose 200-character ids share their first 198 characters, each tag its own id within the limit", () => {
+  it("tags both beams whose 200-character ids share their first 198 characters, each tag its own id within the limit", () => {
     const { model, itemIds } = tagAll(plan(LONG_IDS), "t");
     expect(itemIds).toHaveLength(2);
     expect(new Set(itemIds).size).toBe(2);
@@ -125,7 +125,7 @@ describe("auto-tag and auto-dimension with long source ids", () => {
   });
 
   it("keeps ordinary ids byte for byte as before", () => {
-    expect(tagAll(plan(SHORT_IDS), "t").itemIds.sort()).toEqual(["t-col-1", "t-col-2"]);
+    expect(tagAll(plan(SHORT_IDS), "t").itemIds.sort()).toEqual(["t-beam-1", "t-beam-2"]);
     const model = dimensionEach(plan(SHORT_IDS), ["grid-1", "grid-2"], "adim");
     expect(items(model, "plan").map((i) => i.id).sort()).toEqual(["adim-grid-1", "adim-grid-2"]);
   });

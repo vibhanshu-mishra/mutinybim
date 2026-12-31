@@ -110,7 +110,7 @@ export * from "./keynote-block";
 import { loadPointPosition, loadPointsOnHost } from "../load-points/model";
 import { scheduleReadKinds } from "../schedules/rows";
 import { drawScheduleView } from "../schedules/view";
-import { defaultTagStyleFor, dimensionPoints, paperTextWidth, drawDimension, drawTag, tagColumns, tagHasLeader, tagItemBox, tagLines, type AnnotationDrawContext } from "../annotation/annotations";
+import { defaultTagStyleFor, dimensionPoints, fixedTagWords, paperTextWidth, drawDimension, drawTag, tagColumns, tagHasLeader, tagItemBox, tagLines, type AnnotationDrawContext } from "../annotation/annotations";
 import { annotation3dState, noteIn3dView } from "../annotation/view3d-anchors";
 import { annotationReads, leadersOf, noteIn2dView, noteReferenceProblems } from "../annotation/anchor-resolution";
 import { obstaclesFromScene, reportLeaderRoute, routeLeader } from "../annotation/leader-routing";
@@ -256,7 +256,7 @@ export function turnedFrame(center: Vec2, window: Rect, scale: number, rotationD
   return { center, size: { x: size.x * c + size.y * s, y: size.x * s + size.y * c }, scale, modelCenter, rotationDeg, windowSize: size };
 }
 
-export function viewScale(view: ViewElement): number {
+export function viewScale(view: Pick<ViewElement, "viewType" | "props">): number {
   if (view.viewType === "profile") return view.props?.profile?.horizontalScale ?? view.props?.scale ?? 600;
   if (view.viewType === "chart") return 1;
   return view.props?.scale ?? (view.viewType === "detail" ? DEFAULT_DETAIL_SCALE : DEFAULT_PLAN_SCALE);
@@ -1098,7 +1098,7 @@ function seedPartLabelObstacles(
   const seededSpaces = new Set<string>();
   const ceilingLabels = generatedTagsShown(view);
   const items = documentIndex(model).itemsByOwner.get(view.id) ?? [];
-  const viewTags = items.filter((i) => i.tag && !i.deleted && i.points[0]);
+  const viewTags = items.filter((i) => i.tag && !i.deleted && i.points[0] && !keyReplacesTag(model, view, i));
   const taggedHere = new Set(viewTags.flatMap((i) => (i.tag ? [i.tag.elementId] : [])));
   const { page } = takenPartBoxes;
   const seedSpace = (el: Extract<BimElement, { kind: "space" }>) => {
@@ -1225,9 +1225,34 @@ export function planGeneratedLabels(model: Pick<ModelState, "elements">, view: P
   };
 }
 
-/** The elements a view's own tags name. */
-export const taggedInView = (model: ModelState, viewId: string): ReadonlySet<string> =>
-  new Set((documentIndex(model).itemsByOwner.get(viewId as ElementId) ?? []).flatMap((i) => (i.tag && !i.deleted ? [i.tag.elementId] : [])));
+/** Answers of `keyReplacesTag`, kept while neither the elements nor the view change. */
+const keyForTag = new WeakMap<object, WeakMap<object, Map<string, boolean>>>();
+
+/**
+ * Whether a floor plan prints this tagged record's own key instead of the tag: its class is labelled one way only
+ * (`tagWords`) and the plan states that label itself. So a mark tag placed on a column earlier, by hand or by a script,
+ * gives way to the column's size key. The tag stays in the model, and prints where the plan states no key.
+ */
+export function keyReplacesTag(model: ModelState, rawView: Pick<ViewElement, "viewType" | "props"> & { readonly id?: string }, item: Pick<DrawingItem, "tag">): boolean {
+  const el = item.tag ? model.elements[item.tag.elementId] : undefined;
+  if (!el || rawView.viewType !== "floor_plan" || fixedTagWords(model, el) === null) return false;
+  const byView = keyForTag.get(model.elements) ?? new WeakMap<object, Map<string, boolean>>();
+  keyForTag.set(model.elements, byView);
+  const known = byView.get(rawView) ?? new Map<string, boolean>();
+  byView.set(rawView, known);
+  const before = known.get(el.id);
+  if (before !== undefined) return before;
+  const view = { ...rawView, props: resolveViewProps(model.elements, rawView).props };
+  const ctx = () => graphicsForPlan(model, view, viewScale(view), view.props.detailLevel ?? "medium", viewModelLevel(model, view.props.level, view.props.levelElevationMm)?.id);
+  const stands = generatedTagsShown(view) && !planKeyHidden(model, view, el) && (planKeyOf(el, ctx())?.length ?? 0) > 0;
+  known.set(el.id, stands);
+  return stands;
+}
+
+/** The elements a view's own tags name, leaving out those whose plan key prints instead. */
+export function taggedInView(model: ModelState, viewId: string, view: BimElement | undefined = model.elements[viewId as ElementId]): ReadonlySet<string> {
+  return new Set((documentIndex(model).itemsByOwner.get(viewId as ElementId) ?? []).flatMap((i) => (i.tag && !i.deleted && !(view?.kind === "view" && keyReplacesTag(model, view, i)) ? [i.tag.elementId] : [])));
+}
 
 function runLabelsShown(view: ViewElement): boolean {
   return generatedTagsShown(view) && categoryLook(view, "run_labels").visible;
@@ -1395,7 +1420,7 @@ function drawPlan(
   const spacesLabeled = spaceLabelsShown(view);
   const openingTagsShown = openingMarksShown(view);
   // An element tagged in this view shows its tag, not the plan's own size label as well.
-  const taggedHere = new Set((documentIndex(model).itemsByOwner.get(view.id) ?? []).flatMap((i) => (i.tag && !i.deleted ? [i.tag.elementId] : [])));
+  const taggedHere = new Set(taggedInView(model, view.id, view));
   // Auto-tag asks how the plan prints once these carry tags: their own labels give way.
   if (assumeTagged) for (const id of assumeTagged) taggedHere.add(id);
   const generated = planGeneratedLabels(model, view, taggedHere);
@@ -4442,7 +4467,7 @@ function drawItemsInModelBody(p: Painter, items: readonly DrawingItem[], model: 
       const tagged = model.elements[item.tag.elementId];
       if (!planTagDrawn(tagged, hostsDrawn, aboveCut)) continue;
     }
-    if (item.shape === "tag" && !tagPrints(item)) continue;
+    if (item.shape === "tag" && (!tagPrints(item) || keyReplacesTag(model, view, item))) continue;
     const from = p.prims.length;
     drawing(p, { item: item.shape });
     drawItemInModel(p, drawn, a, b, ctx, window, model, profile, contacts, noteAlignColumnFor(drawn, alignColumns));
@@ -6635,7 +6660,7 @@ function planLabelHits(model: ModelState, rawView: ViewElement, frame: ViewFrame
   const needCandidates = runsLabeled || marksShown || !!centersOnly;
   if (!needCandidates && !spacesShown) return [];
   const ceilingView = view.viewType === "ceiling_plan";
-  const taggedHere = new Set((documentIndex(model).itemsByOwner.get(view.id) ?? []).flatMap((i) => (i.tag && !i.deleted ? [i.tag.elementId] : [])));
+  const taggedHere = new Set(taggedInView(model, view.id, view));
   // Space-only plans read the level’s space index below.
   const own = needCandidates ? levelElements(model, view) : [];
   const reachedList = needCandidates ? otherLevelReach(model, view) : [];

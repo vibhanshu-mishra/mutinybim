@@ -37,7 +37,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`building.trimProfile`](#buildingtrimprofile): A section for `building.sweep` / `building.sweepAlongWall`, as plan points (`x` out, `y` up): `"cornice"` (a cove and corona hanging below its line, 12 x 12 in.), `"band"` (a band course with a weathered top, 4 x 10 in.), `"sill"` (sloped, 3 x 3 in.) or `"half_round"` (a ridge cap or roll centred on its line, 5 in. radius). `projection` and `height` resize it.
 - [`building.referencePlane`](#buildingreferenceplane): Create a vertical reference plane from two distinct plan points.
 - [`building.grid`](#buildinggrid): A structural column grid line (`grid`, e.g. `1`, `A`) drawn with Revit circular bubbles across every plan, RCP, and building section; returns its id.
-- [`building.column`](#buildingcolumn): A structural or architectural column at a plan point with fixed `height` or level-tied `topLevel`/`topOffset`, optional `baseOffset`, `rotationDeg`, AISC wide-flange or precast concrete `section` (`PC18X18`, `PC24X24`, `PC24X36`: sized and classed `struct.column_precast`), `grade`, and `mark`, or its own plan section `outline` (one outer ring with optional `sectionHole`, in its turned axes around `at`; sets its width and depth); returns its id.
+- [`building.column`](#buildingcolumn): A structural or architectural column at a plan point with fixed `height` or level-tied `topLevel`/`topOffset`, optional `baseOffset`, `rotationDeg`, AISC wide-flange or precast concrete `section` (`PC18X18`, `PC24X24`, `PC24X36`: sized and classed `struct.column_precast`), `grade`, and `mark` (kept for schedules and load paths; a drawing never prints it: plans name every column by its size, so don't invent grid marks such as C2A), or its own plan section `outline` (one outer ring with optional `sectionHole`, in its turned axes around `at`; sets its width and depth); returns its id.
 - [`building.hollowRectangle`](#buildinghollowrectangle): Builds the outer outline and sectionHole for a sharp-cornered tube.
 - [`building.columnHeadContact`](#buildingcolumnheadcontact): Save a geometry check across the full head of a vertical column or post under a named beam, roof (including a rafter modeled as a sloping roof) or flat slab.
 - [`building.memberJoint`](#buildingmemberjoint): Explicitly define a joint between two named members (`lowerId` column/post or beam and `upperId` beam, rafter/roof or slab), naming the participating faces (`head`, `notch_seat`, or `top` against `underside`) and intended joint kind (`flush_bearing`, `notch`, `clearance`, or `connector`).
@@ -52,7 +52,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`building.annotateSlab`](#buildingannotateslab): Sets how concrete slabs are noted on a structural plan. `tag`: `full` (the default: thickness, reinforcement, prepared subgrade, the general notes sheet, geotechnical report and vapor retarder), `short` (`5" SLAB ON GRADE REINF WITH #4 AT 12" OC EA WAY TOP.`) or `mark` (the slab type's mark, for a legend). `barSize`, `barSpacing`, `barDirection` and `barLayer` are what the engineer entered; without a size and spacing the note shows a blank line for the bars. `reference` names the general notes sheet, `notes` replaces the standard wording after the reinforcement, `instructions` adds a line, and `onGrade` settles what the model can't show.
 - [`building.metalDeck`](#buildingmetaldeck): A bare steel deck over an area, for a roof, a floor or a canopy, as its own element (`struct.metal_deck`), not a slab.
 - [`building.annotateDeck`](#buildingannotatedeck): Turns structural decks and sets what their tag says: `spanDirectionDeg` (0 runs left to right on the plan, 90 up it; the symbol's lines and the load path both follow it), `profile` (`1.5B`), `gauge` (`22`), `deckType` (`TYPE "B"`), `reference` (the sheet its general notes are on) and `instructions`; and the entered `selfWeightPsf`, `superimposedDeadPsf`, `allowableLoadPsf`, `maxSpan` and `capacitySource`. `null` clears one.
-- [`building.annotateColumn`](#buildingannotatecolumn): Enters what a steel column's key prints, on the plan of the level the column starts at: `basePlate` (a mark such as `BP1`), `basePlateSize` (typed, e.g. `PL 14"X14"X1"`), `gradeNote` (typed, printed after the base plate: `BP9 - 65 KSI`), `note` (a further comment there) and `footing` (the id of the footing it stands on, needed only when the column is over none or two).
+- [`building.annotateColumn`](#buildingannotatecolumn): Enters what a steel column's key prints under its size, on the plan of the level the column starts at.
 - [`building.woodTruss`](#buildingwoodtruss): A prefabricated wood truss (metal connector plates) from its shop drawing, one part type per mark.
 - [`building.steelTruss`](#buildingsteeltruss): A prefabricated cold-formed steel truss from its shop drawing, one part type per mark.
 - [`building.placeWoodTrusses`](#buildingplacewoodtrusses): Places a run of one truss, wood or steel: `at` is the first truss's left end on the middle of its thickness, `rotationDeg` the way its span runs, `height` its seat (the top of the plate) over the level. `count` trusses stand at `spacing` (default the truss's own), to the `left` or `right` of the first looking along the span.
@@ -1819,7 +1819,7 @@ export default defineScript({
 
 ## building.column
 
-A structural or architectural column at a plan point with fixed `height` or level-tied `topLevel`/`topOffset`, optional `baseOffset`, `rotationDeg`, AISC wide-flange or precast concrete `section` (`PC18X18`, `PC24X24`, `PC24X36`: sized and classed `struct.column_precast`), `grade`, and `mark`, or its own plan section `outline` (one outer ring with optional `sectionHole`, in its turned axes around `at`; sets its width and depth); returns its id. An unknown section is refused with the families available; a wide flange the catalogue lacks takes its own published dimensions as `section` (see `building.setSection`). Re-section it later with `building.setSection`.
+A structural or architectural column at a plan point with fixed `height` or level-tied `topLevel`/`topOffset`, optional `baseOffset`, `rotationDeg`, AISC wide-flange or precast concrete `section` (`PC18X18`, `PC24X24`, `PC24X36`: sized and classed `struct.column_precast`), `grade`, and `mark` (kept for schedules and load paths; a drawing never prints it: plans name every column by its size, so don't invent grid marks such as C2A), or its own plan section `outline` (one outer ring with optional `sectionHole`, in its turned axes around `at`; sets its width and depth); returns its id. An unknown section is refused with the families available; a wide flange the catalogue lacks takes its own published dimensions as `section` (see `building.setSection`). Re-section it later with `building.setSection`.
 
 ```ts
 column(ctx: ScriptContext, spec: { readonly level: string; readonly at: PlanPoint; readonly width?: Measure; readonly depth?: Measure; readonly height?: Measure; readonly topLevel?: string; readonly topOffset?: Measure; readonly baseOffset?: Measure; readonly rotationDeg?: number; readonly typeId?: string; readonly classId?: string; readonly section?: string | WideFlangeSpec; readonly grade?: string; readonly mark?: string; readonly columnMaterial?: string; readonly material?: string; readonly outline?: readonly PlanPoint[]; readonly sectionHole?: readonly PlanPoint[]; readonly values?: Readonly<Record<string, number | string | boolean>>; readonly id?: string }): string
@@ -1836,7 +1836,7 @@ export default defineScript({
   reads: { levels: true },
   parameters: {},
   run(ctx) {
-    building.column(ctx, { level: "L1", at: { x: units.ft(16), y: units.ft(12) }, topLevel: "L2", topOffset: units.in(-8), section: "W8X31", grade: "A992", mark: "C1A" });
+    building.column(ctx, { level: "L1", at: { x: units.ft(16), y: units.ft(12) }, topLevel: "L2", topOffset: units.in(-8), section: "W8X31", grade: "A992" });
   },
 });
 ```
@@ -2516,13 +2516,13 @@ export default defineScript({
 
 ## building.annotateColumn
 
-Enters what a steel column's key prints, on the plan of the level the column starts at: `basePlate` (a mark such as `BP1`), `basePlateSize` (typed, e.g. `PL 14"X14"X1"`), `gradeNote` (typed, printed after the base plate: `BP9 - 65 KSI`), `note` (a further comment there) and `footing` (the id of the footing it stands on, needed only when the column is over none or two). A continuing column with the same section, grade and notes skips a repeated key. A change of grade, plate or comment shows the upper key on its starting level. Use `building.turnKey` for an explicit leader. A footing prints its own type mark over its top elevation. `null` clears a value.
+Enters what a steel column's key prints under its size, on the plan of the level the column starts at. Every column, steel or concrete, is named by its size on a leader (`W10X33`, `HSS6X6X1/4`, `24x24`, `24 DIA`), never by a mark, and a tag placed on it prints the same. Give `basePlate` (a mark such as `BP1`) for a special base plate only, and `gradeNote` (typed, printed after the base plate: `BP9 - 65 KSI`) for a grade the general notes don't cover; with neither, nothing prints under the size. `basePlateSize` (typed, e.g. `PL 14"X14"X1"`) stays in the record for schedules. Also `note` (a further comment there) and `footing` (the id of the footing it stands on, needed only when the column is over none or two). A continuing column with the same section, grade and notes skips a repeated key. A change of grade, plate or comment shows the upper key on its starting level. Use `building.turnKey` for an explicit leader. A footing prints its own type mark over its top elevation. `null` clears a value.
 
 ```ts
 annotateColumn(ctx: ScriptContext, columnIds: string | readonly string[], spec: ColumnAnnotationSpec): void
 ```
 
-Topics: annotate column, column annotation, base plate, foundation annotation, footing annotation, anchor, grade note, struct.base_plate, struct.footing, structure
+Topics: annotate column, column annotation, column tag, column size, column key, concrete column tag, base plate, foundation annotation, footing annotation, anchor, grade note, struct.base_plate, struct.footing, structure
 
 <details><summary>Example script</summary>
 
@@ -2533,7 +2533,7 @@ export default defineScript({
   reads: { levels: true },
   parameters: {},
   run(ctx) {
-    const col = building.column(ctx, { level: "L1", at: { x: units.ft(0), y: units.ft(0) }, section: "W8X31", mark: "C-1" });
+    const col = building.column(ctx, { level: "L1", at: { x: units.ft(0), y: units.ft(0) }, section: "W8X31" });
     building.annotateColumn(ctx, col, { basePlate: "BP1", basePlateSize: 'PL 14"X14"X1"' });
   },
 });

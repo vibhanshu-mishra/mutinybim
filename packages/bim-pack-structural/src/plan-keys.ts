@@ -13,8 +13,8 @@ import { DECK_COMPOSITE_SYMBOL } from "./plan-symbols";
 /**
  * The keys a structural plan prints, each read from the model every time and never copied:
  *
- * - Column: a leader off the column with its section over its base plate mark, and a typed comment after the mark
- *   (`BP9 - 65 KSI`). Stated once, on the plan of the level the column starts at.
+ * - Column, of any material: a leader off the column with its size over its base plate mark, and a typed comment after
+ *   the mark (`BP9 - 65 KSI`). Its own mark never prints. Stated once, on the plan of the level the column starts at.
  * - Foundation: a leader off the footing's own edge, its type mark over the elevation of its top.
  * - Steel beam: section, `(studs)` and camber over the line, the offset from the floor and a typed grade under it, and
  *   each end's reaction in kips. A part with no value drops out.
@@ -209,12 +209,13 @@ export function columnStartLevel(els: PlanGraphicsContext["elements"], el: BimEl
 
 function columnKeyAt(el: BimElement, ctx: PlanGraphicsContext, side: KeySide): readonly PlanGraphic[] | null {
   if (el.kind !== "column") return null;
-  const lines = columnKeyLines(ctx.elements, el);
+  const lines = columnKeyLines(ctx.elements, el, unitsOf(ctx));
   const { section } = lines;
   if (!section && !lines.plate) return null;
   const levelId = columnStartLevel(ctx.elements, el);
   if (ctx.levelId && levelId && levelId !== ctx.levelId) return [];
-  const below = sameSectionBelow(ctx, el, section);
+  // A steel shaft runs on past its splice; each storey's concrete column is its own, so every plan sizes the ones on it.
+  const below = el.material === "steel" || el.classId === "struct.column_steel" ? sameSectionBelow(ctx, el, section) : null;
   let plate = lines.plate;
   if (below) {
     // Use the same instance-or-type grade as the column schedule. An explicit leader always requests a key.

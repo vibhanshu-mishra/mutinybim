@@ -1,4 +1,5 @@
 import { beamPlanKey, columnPlanKey, columnStartLevel, foundationPlanKey, slabPlanKey } from "./plan-keys";
+import { columnKeyLines } from "./foundation-annotation";
 import { METAL_DECK_CLASS } from "./catalog";
 import { rectangularTube } from "./hss-designation";
 import { componentPlanOutline, columnSectionHolePlan, columnSectionPlan, memberSectionOutline, sectionOutlineBox, type BimElement, type ClassPlanGraphicsRow, type PlanGraphic, type PlanGraphicsContext, type Vec2 } from "@permitzip/bim-kernel";
@@ -54,11 +55,21 @@ function uprightDeg(rad: number): number {
   return deg;
 }
 
-export const STEEL_COLUMN_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
-  classId: "struct.column_steel",
+/** How every column is labelled, whatever it is made of: by its size, on its plan key and in any tag, never by a mark. */
+const COLUMN_LABEL = {
   planKey: columnPlanKey,
+  // On a plan the base plate and comment go under the size; a tag elsewhere says the same.
+  tagWords: (el, elements, units) => { const { section, plate } = columnKeyLines(elements, el, units); return [section, plate].filter(Boolean); },
   // A piece above a splice is named on the floor it starts at, however far above that floor and its plan's cut the splice is.
   onLevels: (el, elements) => { const start = columnStartLevel(elements, el); return start === null ? [] : [start]; },
+} satisfies Partial<ClassPlanGraphicsRow>;
+
+/** Concrete, precast, wood and masonry columns: the label only. The plan draws their bodies itself. */
+const COLUMN_PLAN_GRAPHICS: ClassPlanGraphicsRow = { classId: "struct.column", ...COLUMN_LABEL, label: "Column size", planGraphics: () => null };
+
+export const STEEL_COLUMN_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
+  classId: "struct.column_steel",
+  ...COLUMN_LABEL,
   label: "Steel column section",
   planGraphics(el, ctx) {
     if (el.kind !== "column") return null;
@@ -311,6 +322,7 @@ const SLAB_PLAN_GRAPHICS: ClassPlanGraphicsRow = { classId: "arch.slab", label: 
 
 export const STRUCTURAL_PLAN_GRAPHICS: readonly ClassPlanGraphicsRow[] = [
   STEEL_COLUMN_PLAN_GRAPHICS,
+  COLUMN_PLAN_GRAPHICS,
   STEEL_BEAM_PLAN_GRAPHICS,
   PRECAST_BEAM_PLAN_GRAPHICS,
   PAD_FOOTING_PLAN_GRAPHICS,

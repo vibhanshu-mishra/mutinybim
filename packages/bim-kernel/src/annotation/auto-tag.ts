@@ -1,7 +1,7 @@
 import { drawingCaps } from "./drawing-caps";
 import { documentIndex } from "../commands/views";
 import { effectiveCrop } from "../crop";
-import { automaticSpaceLabelsShown, graphicsForPlan, planPrintedText, spaceLabelAnchorInView, spaceLabelLines, view3dShownElements, viewCropAndWindow, visibleViewLevelElements } from "../drawing/views";
+import { automaticSpaceLabelsShown, graphicsForPlan, keyReplacesTag, planPrintedText, spaceLabelAnchorInView, spaceLabelLines, view3dShownElements, viewCropAndWindow, visibleViewLevelElements } from "../drawing/views";
 import { planKeyOf } from "../drawing/plan-graphics";
 import { viewRotationDeg } from "../drawing/north";
 import { viewModelLevel } from "../levels";
@@ -17,7 +17,7 @@ import type { DrawingItem } from "../documents";
 import { gridArcOf, gridCurveSegments } from "../datums/grid-curve";
 import type { BimElement, ModelState, Vec2, ViewElement } from "../types";
 import type { Primitive } from "../drawing/sheet";
-import { anchorInView, defaultTagStyleFor, dimensionLabels, dimensionPoints, drawDimension, isGasRun, isPointInsideHostArea, paperTextWidth, tagFieldValue, tagHeadBox, tagItemBox, tagLines, tagRotationDeg, tagShape, tagTarget, tagTextSizeMm, type AnnotationBox, type TagSpec, type TagTemplate } from "./annotations";
+import { anchorInView, defaultTagStyleFor, fixedTagWords, dimensionLabels, dimensionPoints, drawDimension, isGasRun, isPointInsideHostArea, paperTextWidth, tagFieldValue, tagHeadBox, tagItemBox, tagLines, tagRotationDeg, tagShape, tagTarget, tagTextSizeMm, type AnnotationBox, type TagSpec, type TagTemplate } from "./annotations";
 import { derivedId } from "../derived-id";
 import { bodyInView, bodyOutlineInView, bodySeenAt, noteIn3dView, seenBodyPoints, solidIn3d, tagTargetInView3d, view3dAnnotationProblem } from "./view3d-anchors";
 
@@ -85,7 +85,7 @@ export interface AutoTagOptions {
 }
 
 /** Why a skipped element was left out, for a caller that sorts them: it has no mark to print, or its piece already carries a tag (`dedupeBy`). Absent: every other reason. */
-export type AutoTagSkipCode = "no_mark" | "same_piece" | "plan_key";
+export type AutoTagSkipCode = "no_mark" | "no_size" | "same_piece" | "plan_key";
 
 const isSizeTemplate = (t: TagTemplate) => t === "duct_size" || t === "duct_size_insulation" || t === "pipe_size" || t === "pipe_size_insulation";
 
@@ -144,6 +144,9 @@ const TEMPLATE_FOR: Record<AutoTagCategory, TagTemplate> = {
   slab: "mark",
   footing: "mark",
 };
+
+/** Why a column with no size of its own gets no tag: it is named by its size alone. */
+const NO_SIZE = "has no size to print; set its section (struct.section)";
 
 /** Paper boxes and segments a candidate must stay clear of. Bucketed on a grid so each check reads a few cells. */
 class Obstacles {
@@ -448,6 +451,7 @@ export function annotationBoxes(model: ModelState, view: ViewElement, items: rea
   for (const item of items) {
     if (item.deleted) continue;
     if (item.tag && item.points[0]) {
+      if (keyReplacesTag(model, view, item)) continue;
       const box = tagItemBox(model, view, item, toPaper);
       if (box) out.push(box);
     } else if (item.dim) {
@@ -637,8 +641,10 @@ export function planAutoTags(model: ModelState, viewId: string, opts: AutoTagOpt
       alreadyTagged += 1;
       continue;
     }
-    // A record whose class prints its own key on plans is labeled once, by the plan. A style asked for by name still tags it.
-    if (planContext && !opts.styleId && !opts.specFor && planKeyOf(c.el, planContext) !== null) {
+    // A record whose class prints its own key on plans is labeled once, by the plan. A style asked for by name still tags it,
+    // unless its class is labelled one way only (a column by its size).
+    const fixed = fixedTagWords(model, c.el);
+    if (planContext && (fixed !== null || (!opts.styleId && !opts.specFor)) && planKeyOf(c.el, planContext) !== null) {
       skipped.push({ order, elementId: c.el.id, reason: "the plan prints its key already; a tag would label it twice", code: "plan_key" });
       continue;
     }
@@ -654,6 +660,10 @@ export function planAutoTags(model: ModelState, viewId: string, opts: AutoTagOpt
     const spec: TagSpec = given ?? { elementId: c.el.id, template, leader: false, ...(opts.textSizeMm ? { textSizeMm: opts.textSizeMm } : {}), ...(styleId ? { styleId } : {}) };
     const lines = tagLines(model, spec) ?? ["?"];
     // A member tags its mark: one with none is left for a person, never tagged "?".
+    if (fixed?.length === 0) {
+      skipped.push({ order, elementId: c.el.id, reason: NO_SIZE, code: "no_size" });
+      continue;
+    }
     if (!given && MEMBERS.has(c.category) && lines.length === 1 && lines[0] === "?") {
       skipped.push({ order, elementId: c.el.id, reason: "has no mark to print; give it one (values.mark) or tag it with a style that prints another field", code: "no_mark" });
       continue;
@@ -905,6 +915,10 @@ function planAutoTags3d(model: ModelState, view: ViewElement, opts: AutoTagOptio
     const styleId = given ? given.styleId : (opts.styleId ?? defaultTagStyleFor(model, c.el));
     const spec: TagSpec = given ?? { elementId: c.el.id, template: TEMPLATE_FOR[c.category], leader: opts.leader !== "never", ...(opts.textSizeMm ? { textSizeMm: opts.textSizeMm } : {}), ...(styleId ? { styleId } : {}) };
     const lines = tagLines(model, spec) ?? ["?"];
+    if (fixedTagWords(model, c.el)?.length === 0) {
+      skipped.push({ elementId: c.el.id, reason: NO_SIZE, code: "no_size" });
+      continue;
+    }
     if (MEMBERS.has(c.category) && !given && lines.every((l) => l === "?" || l.trim() === "")) {
       skipped.push({ elementId: c.el.id, reason: "has no mark to print; give it one (values.mark) or tag it with a style that prints another field", code: "no_mark" });
       continue;

@@ -53,13 +53,14 @@ describe("Showcase S-507: precast members re-sectioned in place", () => {
 });
 
 describe("Showcase S-507: structural tag styles", () => {
-  it("tags the re-sectioned tee with its section and the column with its mark and section, and prints no camber nobody set", () => {
+  it("tags the re-sectioned tee with its section, names the column by its size alone, and prints no camber nobody set", () => {
     const tag = (id: string): TagSpec => {
       const item = model.elements[id];
       if (item?.kind !== "drawing_item" || !item.tag) throw new Error(`${id} is not a tag`);
       return item.tag;
     };
     expect(withModelStatePacks(model, () => tagLines(model, tag("tag-s507-it1")))).toEqual(["IT42/24"]);
-    expect(withModelStatePacks(model, () => tagLines(model, tag("tag-s507-c2")))).toEqual(["RS-C2", "PC24X36"]);
+    const printed = buildSheetSceneFor(model, COLUMN_RESECTION_SHEET, { projectName: "Showcase" }).primitives.flatMap((p) => (p.kind === "text" ? [p.text.toUpperCase()] : []));
+    expect(printed).toContain("24X36");
   });
 });

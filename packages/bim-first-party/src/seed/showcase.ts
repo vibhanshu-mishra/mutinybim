@@ -538,6 +538,7 @@ import { showcaseOpenShelfCabinetParts, showcaseOpenShelfCabinetSheet } from "./
 import { showcaseWallFinishNote, showcaseWallFinishViews } from "./showcase-room-wall-finishes";
 import { showcaseCaseworkNote, showcaseCaseworkRun } from "./showcase-casework-runs";
 import { showcasePlanSymbolSlab, showcasePlanSymbols } from "./showcase-plan-symbols";
+import { showcaseColumnKeysSheet } from "./showcase-column-keys";
 import { showcaseOwnSectionMembers, showcaseOwnSectionSheet } from "./showcase-own-sections";
 import { showcaseColumnResection, showcaseColumnResectionMembers, showcaseColumnResectionSheet } from "./showcase-column-resection";
 import { POST_ON_BEAM_GROUP, showcasePostOnBeam } from "./showcase-post-on-beam";
@@ -1551,11 +1552,11 @@ function addStructuralGridDimensions(model: ModelState): ModelState {
 }
 
 /**
- * S-103, the Level 2 piece-mark plan (#1238): the Level 2 framing plan again, each beam and column
- * tagged with its piece mark (values.mark) instead of its size. S-102 keeps the sizes: a placed tag
+ * S-103, the Level 2 piece-mark plan (#1238): the Level 2 framing plan again, each beam tagged with its
+ * piece mark (values.mark) instead of its size. Columns keep their size, their only label. S-102 keeps the sizes: a placed tag
  * replaces the plan's own label for its element, so the marks get their own plan, as an erection plan does.
  */
-export const SHOWCASE_PIECE_MARK_PLAN = { viewId: "view-struct-l2-marks", sheetId: "sheet-s103", categories: ["beam", "column"] } as const;
+export const SHOWCASE_PIECE_MARK_PLAN = { viewId: "view-struct-l2-marks", sheetId: "sheet-s103", categories: ["beam"] } as const;
 
 function addStructuralTags(model: ModelState): ModelState {
   const { viewId, sheetId, categories } = SHOWCASE_PIECE_MARK_PLAN;
@@ -10121,6 +10122,8 @@ function buildShowcase(modelId: string): ModelState {
   m = runCmds(m, showcasePadFootingMembers());
   m = runCmds(m, showcasePadFootingDesign(m));
   m = runCmds(m, showcasePadFootingSheet(m));
+  // S-548: concrete, wide-flange and HSS columns, each named by its size on a leader and never by its mark.
+  m = runCmds(m, showcaseColumnKeysSheet());
   // S-531: concrete stem walls on continuous footings: perimeter, face alignment and a fixed wall; plan, section and 3D.
   m = runCmds(m, showcaseStemWalls());
   // S-540: the same footing and wall in a section and in scripted details, drawn from graphic styles.

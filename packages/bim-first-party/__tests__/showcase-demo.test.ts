@@ -2261,6 +2261,7 @@ describe("createShowcaseDemoModel", () => {
       "S-542",
       "S-543",
       "S-544",
+      "S-548",
       "S-601",
       "S-602",
       "S-603",
@@ -3192,7 +3193,10 @@ describe("createShowcaseDemoModel", () => {
         const labels = scene.primitives.flatMap((p) => p.kind === "text" ? [p.text] : []);
         for (const mark of ["MV-G1", "MV-G2"]) expect(labels.filter((label) => label === mark)).toHaveLength(2);
         expect(labels.filter((label) => label === `20'-0"`)).toHaveLength(2);
-        expect(labels).toEqual(expect.arrayContaining(["MV-C1", "MV-C2", "MV-C3", "MV-C4", "GRAND TOTAL", `40'-0"`]));
+        expect(labels).toEqual(expect.arrayContaining(["GRAND TOTAL", `40'-0"`]));
+        // The four columns print their size, never the marks MV-C1 to MV-C4 stored on them.
+        expect(labels.filter((label) => label === "16x16")).toHaveLength(4);
+        expect(labels.filter((label) => label.startsWith("MV-C"))).toEqual([]);
         expect(scene.textBlocks?.some((block) => block.itemId === "note-s532-basis")).toBe(true);
       } else if (sh.number === "P-117") {
         // One short sanitary branch, its tags and the preview note: a sparse sheet on purpose.
@@ -3207,6 +3211,12 @@ describe("createShowcaseDemoModel", () => {
       } else if (sh.number === "S-544") {
         // Five synthetic parts and one note: a sparse sheet on purpose.
         expect(scene.textBlocks?.some((block) => block.itemId === "note-s544")).toBe(true);
+        expect(sheetProof(model, sh.id).findings).toEqual([]);
+      } else if (sh.number === "S-548") {
+        // Three small plans and a note: every column says its size, and none of their marks prints.
+        const said = scene.primitives.flatMap((p) => (p.kind === "text" ? [p.text] : []));
+        expect(said).toEqual(expect.arrayContaining(["34x34", "W8X31", "BP2 - 65 KSI", "HSS8X8X1/2"]));
+        expect(said.filter((t) => /^(PC-\d|C-\d|C529)$/.test(t))).toEqual([]);
         expect(sheetProof(model, sh.id).findings).toEqual([]);
       } else if (sh.number === "P-147") {
         // A few runs, the parts on them and one note: a sparse sheet on purpose.

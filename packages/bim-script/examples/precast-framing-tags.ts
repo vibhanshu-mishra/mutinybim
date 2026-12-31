@@ -5,9 +5,11 @@
  * inverted tee (IT) girders sit on columns, and double tees (DT) span 60 ft
  * between them. Each DT is three model elements that share its piece mark:
  * a 12 ft flange (a slab) and two stems (beams) 5 ft apart. Then it tags
- * every DT, IT and column on a framing plan with documents.autoTag:
+ * every DT and IT on a framing plan with documents.autoTag:
  *
  * - members print their piece mark (`values.mark`);
+ * - columns get no tag and no mark: the plan names each one by its size
+ *   (`24x24`) on a leader of its own;
  * - `dedupeBy: "mark"` gives each piece one tag, so a DT is labelled once,
  *   not once per stem and once more for its flange;
  * - a beam's tag sits at midspan, clear of the stems beside it, the grid
@@ -47,8 +49,8 @@ export default defineScript({
 
     // Columns at the grid intersections, and IT girders between them on both lines.
     for (const [line, x] of [[1, 0], [2, SPAN]] as const) {
-      for (const [i, y] of [0, bay / 2, bay].entries()) {
-        building.column(ctx, { level, at: at(x, y), width: units.in(24), depth: units.in(24), height: ft(10), mark: `C${line}${"ABC"[i]}` });
+      for (const y of [0, bay / 2, bay]) {
+        building.column(ctx, { level, at: at(x, y), width: units.in(24), depth: units.in(24), height: ft(10) });
       }
       for (const [i, [y0, y1]] of ([[0, bay / 2], [bay / 2, bay]] as const).entries()) {
         building.beam(ctx, { level, from: at(x, y0), to: at(x, y1), width: units.in(24), depth: units.in(34), mark: `IT-${line}${i + 1}` });
@@ -66,9 +68,9 @@ export default defineScript({
       }
     }
 
-    // The framing plan, every DT, IT and column tagged once by its piece mark.
+    // The framing plan, every DT and IT tagged once by its piece mark. The plan sizes the columns itself.
     const plan = documents.planView(ctx, { level, name: "Level 2 - Precast Framing", scale: 96, discipline: "structure" });
-    const done = documents.autoTag(ctx, { view: plan, categories: ["beam", "column", "slab"], dedupeBy: "mark", leaders: "never" });
+    const done = documents.autoTag(ctx, { view: plan, categories: ["beam", "slab"], dedupeBy: "mark", leaders: "never" });
     const samePiece = done.skipped.filter((s) => s.code === "same_piece").length;
     const unplaced = done.skipped.filter((s) => s.code === undefined);
     ctx.report("Tags", { tagged: done.tagged, samePiece, unplaced: unplaced.map((s) => `${s.elementId}: ${s.reason}`) });

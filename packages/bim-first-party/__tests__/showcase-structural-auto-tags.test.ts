@@ -1,8 +1,8 @@
 /**
  * @jest-environment node
  *
- * #1238: S-103, the Level 2 framing piece-mark plan, tags every beam and
- * column with its piece mark, placed by the same automatic placement as
+ * #1238: S-103, the Level 2 framing piece-mark plan, tags every beam
+ * with its piece mark, placed by the same automatic placement as
  * documents.autoTag. Check the real Showcase seed: every member tagged once
  * with its `values.mark`, each beam's tag near midspan, every tag clear of
  * linework and of every other annotation, a second run adds nothing, and
@@ -21,7 +21,7 @@ const markOf = (el: BimElement | undefined): string => {
   return typeof values?.mark === "string" ? values.mark : "";
 };
 
-/** The members the plan tags: every beam and column it shows. */
+/** The members the plan tags: every beam it shows. */
 function expectedHosts(model: ModelState): string[] {
   const plan = planAutoTags(model, viewId, { categories, idPrefix: "probe", skipTagged: false, ignoreItemIds: new Set(generated(model).map((i) => i.id)) });
   return [...plan.items.map((i) => i.elementId), ...plan.skipped.map((s) => s.elementId)].sort();
@@ -34,7 +34,7 @@ function generated(model: ModelState) {
 describe("S-103 Level 2 piece-mark plan (#1238)", () => {
   const showcase = createShowcaseDemoModel("showcase-structural-auto-tags");
 
-  it("tags every beam and column once, with its mark", () => {
+  it("tags every beam once, with its mark", () => {
     const tags = generated(showcase);
     const hosts = tags.map((i) => i.tag!.elementId).sort();
     expect(hosts.length).toBeGreaterThan(20);
@@ -119,6 +119,10 @@ describe("S-103 Level 2 piece-mark plan (#1238)", () => {
     const s103 = texts(sheetId);
     expect(s103).toEqual(expect.arrayContaining(["B2-A3", "LEVEL 2 FRAMING PIECE-MARK PLAN"]));
     expect(s103.some((t) => t.startsWith("W18x"))).toBe(false);
+    // A column has no mark to print on either plan: its size is its only name.
+    const columnMarks = new Set(Object.values(showcase.elements).flatMap((el) => (el.kind === "column" && markOf(el) ? [markOf(el)] : [])));
+    expect(columnMarks.size).toBeGreaterThan(5);
+    expect(s103.filter((t) => columnMarks.has(t))).toEqual([]);
     expect(texts("sheet-s102")).toContain("W18X35");
   });
 });

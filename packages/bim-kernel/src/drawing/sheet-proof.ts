@@ -82,7 +82,7 @@ import { estimatedTextBox, printedTextWidthMm } from "./printed-text";
 import { draftingItemShown } from "../view-categories";
 import { calloutHead, HEAD_RADIUS_MM } from "../annotation/callouts";
 export { estimatedTextBox } from "./printed-text";
-import { buildSheetSceneFor, drawView, sheetViewportOverhangs, sheetViewportOverlaps, frameForViewport, modelToPaper, paperToModel, planAutoPartMarks, sheetViewports, spaceLabelAnchorInView, spaceLabelLines, type SheetDrawOptions, type ViewFrame } from "./views";
+import { buildSheetSceneFor, drawView, keyReplacesTag, sheetViewportOverhangs, sheetViewportOverlaps, frameForViewport, modelToPaper, paperToModel, planAutoPartMarks, sheetViewports, spaceLabelAnchorInView, spaceLabelLines, type SheetDrawOptions, type ViewFrame } from "./views";
 
 export type SheetProofKind = "collision" | "tight" | "label_off_host" | "value_mismatch" | "part_mark_omitted" | "unit_leak" | "title_block_overflow" | "viewport_overhang" | "viewport_overlap" | "note_overhang" | "faces_unordered";
 
@@ -688,7 +688,7 @@ function attribute(
   };
   // Drawing-item tags: replay each one alone and remember every occurrence in order so coincident tags keep distinct owners.
   for (const item of items) {
-    if (item.kind !== "drawing_item" || item.shape !== "tag" || !item.tag || hiddenById(view.props, item.id)) continue;
+    if (item.kind !== "drawing_item" || item.shape !== "tag" || !item.tag || hiddenById(view.props, item.id) || keyReplacesTag(model, view, item)) continue;
     const prims: Primitive[] = [];
     try {
       drawTag({ model, view, toPaper, scale: frame.scale, prims }, item);

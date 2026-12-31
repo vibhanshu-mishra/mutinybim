@@ -118,7 +118,7 @@ describe("column key", () => {
   it("shows an upper piece's own plate and notes and respects the chosen leader side", () => {
     const m = splice();
     const roof = { levelId: "level-roof" };
-    for (const field of ["struct.grade_note", "struct.base_note", "struct.base_plate", "struct.base_plate_size"]) {
+    for (const field of ["struct.grade_note", "struct.base_note", "struct.base_plate"]) {
       const changed = withValues(m, "C1A-up", { [field]: "Special" });
       expect(words(key(columnPlanKey, changed, "C1A-up", roof))).toEqual(["W8X31", "Special"]);
       expect(words(key(columnPlanKey, changed, "C1A-up"))).toEqual([]);
