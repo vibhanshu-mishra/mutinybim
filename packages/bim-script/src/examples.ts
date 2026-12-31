@@ -2974,6 +2974,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "cold-formed steel", "light gauge", "CFS", "AISI S100", "floor framing", "joist", "rim track", "girder", "header", "trimmer", "tail joist", "flush beam", "blocking", "bridging", "L-shaped", "cut list"],
   },
   {
+    name: "steel-floor-neighbor-openings",
+    title: "Steel floor openings beside each other",
+    builds: "Cold-formed steel floors with two openings close together. The report gives what each trimmer rests or hangs on: one opening hung on the other's headers, one trimmer shared along a common edge, a staggered pair that is reported and then framed with a wall between, and two edges an inch out of line that are reported.",
+    topics: ["cold-formed steel", "steel floor", "floor opening", "neighboring openings", "aligned openings", "staggered openings", "trimmer", "header", "trimmer crosses opening", "structural.steelFloor", "stair and shaft"],
+  },
+  {
     name: "steel-trusses",
     title: "Supplier-designed steel trusses",
     builds: "A gable roof and a floor on cold-formed steel trusses entered from SAMPLE shop drawings, checked for height, spacing, bearing and openings. The loads the project asks for are compared with those the drawings state, and the seat strengths with the supplier's reactions. A drawing that leaves out its snow load is reported as not checked, and a drawing revised for less load as over.",

@@ -26,7 +26,8 @@ import type { FindingSeverity, FramingFinding } from "../wood-framing/wall-frami
  *   cantilever over their last support, and how far back they run: then each is
  *   one uncut piece from its free end to the first support at least that far
  *   back, with blocking over the support it cantilevers from.
- * - A floor opening is framed with trimmers either side (full joist length) and
+ * - A floor opening is framed with trimmers either side (full joist length, or
+ *   to the header of another opening in their way) and
  *   headers across its ends; the joists cut by it become tail joists hung off
  *   the headers. An opening against an edge, over a girder or overlapping
  *   another is refused in words.
@@ -329,6 +330,33 @@ function girderSeat(box: Box, support: FloorSupportInput): readonly [number, num
 
 interface Crossing { readonly id: string; readonly s0: number; readonly s1: number; readonly hung: boolean }
 
+/** Trimmers and headers that carry each other in a ring, or null. */
+function hangingLoop(members: readonly FloorMember[], trimmerName: (o: FloorOpeningInput, side: "a" | "b") => string, openings: readonly FloorOpeningInput[]): { readonly keys: string[]; readonly openings: string[] } | null {
+  const trimmers = members.filter((m) => m.role === "trimmer" && (m.ply ?? 1) === 1);
+  const headers = members.filter((m) => m.role === "header" && m.ply === 1);
+  if (!trimmers.some((m) => m.bearsOn?.some((x) => x.startsWith("H-")))) return null;
+  const nearest = (id: string, u: number) => headers.filter((h) => `H-${h.openingId}` === id).sort((x, y) => Math.abs((x.u0 + x.u1) / 2 - u) - Math.abs((y.u0 + y.u1) / 2 - u))[0];
+  const on = (m: FloorMember): FloorMember[] => {
+    if (m.role === "trimmer") return [m.bearsOn?.[0].startsWith("H-") ? nearest(m.bearsOn[0], m.u0) : undefined, m.bearsOn?.[1].startsWith("H-") ? nearest(m.bearsOn[1], m.u1) : undefined].flatMap((x) => (x ? [x] : []));
+    const o = openings.find((x) => x.id === m.openingId);
+    return o ? (["a", "b"] as const).flatMap((side) => trimmers.filter((x) => x.key.startsWith(`${trimmerName(o, side)}1:`) && x.u0 <= m.u0 + EPS && x.u1 >= m.u1 - EPS)) : [];
+  };
+  const done = new Set<string>();
+  const walk = (m: FloorMember, path: readonly FloorMember[]): readonly FloorMember[] | null => {
+    const at = path.findIndex((x) => x.key === m.key);
+    if (at >= 0) return path.slice(at);
+    if (done.has(m.key)) return null;
+    for (const next of on(m)) { const ring = walk(next, [...path, m]); if (ring) return ring; }
+    done.add(m.key);
+    return null;
+  };
+  for (const m of trimmers) {
+    const ring = walk(m, []);
+    if (ring) return { keys: ring.map((x) => x.key), openings: [...new Set(ring.flatMap((x) => (x.openingId ? [x.openingId] : [])))].sort() };
+  }
+  return null;
+}
+
 interface LinePiece { u0: number; u1: number; from: string; to: string; span: number; bearing: [number, number]; ends: [FloorMemberEnd, FloorMemberEnd]; over: [number, number]; between: { on: string; atMm: number }[]; steel?: Pick<FloorMember, "bearAtMm" | "over"> }
 
 export function frameFloor(input: FloorFramingInput): FloorFramingResult {
@@ -497,7 +525,7 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
   const cantilevers = input.cantilevers ?? {};
   const cantileversUsed = new Set<string>();
   const shortBack = new Map<string, { back: number; keys: string[] }>();
-  const pieces = (lineKey: string, v0: number, v1: number, a: number, b: number, startTag: string | null, endTag: string | null, edgeA: number, edgeB: number): readonly LinePiece[] => {
+  const pieces = (lineKey: string, v0: number, v1: number, a: number, b: number, startTag: string | null, endTag: string | null, edgeA: number, edgeB: number, cutAtSupports = false): readonly LinePiece[] => {
     const cross = crossingsAt(v0, v1, a, b);
     const seat = (c: Crossing, len: number) => (c.hung ? 0 : Math.max(0, len));
     // Proximity to the slab can identify a hanger, but a dropped support
@@ -566,7 +594,7 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
     const half = new Map(interior.filter((c) => c.hung).map((c) => [(c.s0 + c.s1) / 2, (c.s1 - c.s0) / 2] as const));
     const out: LinePiece[] = [];
     // A run over dropped supports in one piece. A flush beam in the way cuts it all the same: a joist can't pass through it.
-    if (steel?.continuous && interior.length && interior.every((c) => !c.hung)) {
+    if (steel?.continuous && !cutAtSupports && interior.length && interior.every((c) => !c.hung)) {
       const [p, q] = [stops[0], stops[stops.length - 1]];
       if (p && q) return [{ u0: a, u1: b, from: p.tag, to: q.tag, span: q.bear - p.bear, bearing: [r1(p.len), r1(q.len)], ends: [p.end, q.end], over: [0, 0], between: [], steel: { bearAtMm: [r1(p.bear - a), r1(q.bear - a)], over: interior.map((c) => ({ id: c.id, atMm: r1((c.s0 + c.s1) / 2 - a), bearingMm: r1(c.s1 - c.s0) })) } }];
     }
@@ -617,10 +645,28 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
     if (v <= vMin + EPS || v >= vMax - EPS) break;
     lines.push({ k, v });
   }
-  const trimmerBands = valid.flatMap((o) => [
-    { o, side: "a" as const, v0: o.v0 - o.trimmerPlies * tt, v1: o.v0 },
-    { o, side: "b" as const, v0: o.v1, v1: o.v1 + o.trimmerPlies * tt },
+  const allBands = valid.flatMap((o) => [
+    { o, side: "a" as const, name: `${o.id}-trimmer-a`, v0: o.v0 - o.trimmerPlies * tt, v1: o.v0 },
+    { o, side: "b" as const, name: `${o.id}-trimmer-b`, v0: o.v1, v1: o.v1 + o.trimmerPlies * tt },
   ]);
+  type Band = (typeof allBands)[number];
+  const zoneOf = (o: FloorOpeningInput) => ({ a: o.u0 - o.headerPlies * ht, b: o.u1 + o.headerPlies * ht });
+  const meets = (x: { readonly a: number; readonly b: number }, y: { readonly a: number; readonly b: number }) => x.a < y.b - EPS && y.a < x.b - EPS;
+  /** Two bands in one stretch of floor: only there can one get in the other's way. */
+  const sameStretch = (x: Band, y: Band) => scanU(edges, (x.v0 + x.v1) / 2).some((i) => meets(i, zoneOf(x.o)) && meets(i, zoneOf(y.o)));
+  // Openings with an edge on one line share the trimmer along it: the one with more plies, or the first.
+  const sharedWith = new Map<Band, Band>();
+  allBands.forEach((x, i) => {
+    const y = allBands.find((z, j) => z !== x && z.side === x.side && !sharedWith.has(z) && Math.abs((x.side === "a" ? x.v1 - z.v1 : x.v0 - z.v0)) <= EPS
+      && (z.o.trimmerPlies > x.o.trimmerPlies || (z.o.trimmerPlies === x.o.trimmerPlies && j < i)) && sameStretch(x, z));
+    if (y) sharedWith.set(x, y);
+  });
+  const trimmerBands = allBands.filter((x) => !sharedWith.has(x));
+  /** The trimmer beside an opening, by the name its headers bear on. */
+  const trimmerName = (o: FloorOpeningInput, side: "a" | "b"): string => { const own = allBands.find((x) => x.o === o && x.side === side); let at = own; while (at && sharedWith.has(at)) at = sharedWith.get(at); return at?.name ?? `${o.id}-trimmer-${side}`; };
+  const serves = (tb: Band): FloorOpeningInput[] => valid.filter((o) => trimmerName(o, tb.side) === tb.name);
+  /** Trimmers left out because two would take one place, by the pair of openings. */
+  const clashing = new Map<string, { a: string; b: string; keys: string[]; near: number }>();
   /** Where a joist's side at v meets the rims' inside faces, for the stretch it is in: a curve can turn within a joist's thickness. */
   const sideRange = (v: number, interval: Interval): readonly [number, number] | null => {
     const own = scanU(edges, v).find((x) => x.a < interval.b && x.b > interval.a);
@@ -629,7 +675,7 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
   const onGrazing: string[] = [];
   const used = new Set<string>();
   const longCantilever: { key: string; past: number; back: number }[] = [];
-  const addLine = (key: string, role: FloorRole, v0: number, v1: number, extra: Partial<FloorMember>, interval: Interval, cutBy: FloorOpeningInput[]) => {
+  const addLine = (key: string, role: FloorRole, v0: number, v1: number, extra: Partial<FloorMember>, interval: Interval, cutBy: FloorOpeningInput[], band?: Band) => {
     const vc = (v0 + v1) / 2;
     // Each stretch starts and ends inside the rims.
     const from = rimFace(interval.ea, vc);
@@ -650,7 +696,26 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
       segs = next;
     }
     for (const s of segs) {
-      for (const p of pieces(key, v0, v1, s.a, s.b, s.startTag, s.endTag, s.edgeA, s.edgeB)) {
+      const lay = (cut: boolean) => pieces(key, v0, v1, s.a, s.b, s.startTag, s.endTag, s.edgeA, s.edgeB, cut);
+      const inTheWay = (p: LinePiece): Band | undefined => {
+        if (!band) return undefined;
+        const [here, own] = [{ a: p.u0, b: p.u1 }, serves(band)];
+        return trimmerBands.find((x, j) => x !== band && x.v0 < band.v1 - EPS && band.v0 < x.v1 - EPS && sameStretch(band, x)
+          && (own.some((o) => meets(here, zoneOf(o))) ? serves(x).some((o) => meets(here, zoneOf(o))) : serves(x).some((o) => meets(here, zoneOf(o))) || j < trimmerBands.indexOf(band)));
+      };
+      // One length over several supports may reach another opening's trimmer that lengths cut at the supports don't.
+      const whole = lay(false);
+      for (const p of whole.some(inTheWay) ? lay(true) : whole) {
+        const other = inTheWay(p);
+        if (band && other) {
+          // Past a support from its own opening it only stands for a joist, and the other's trimmer does that there.
+          if (serves(band).some((o) => meets({ a: p.u0, b: p.u1 }, zoneOf(o)))) {
+            const [a, b] = [band, other].sort((x, y) => trimmerBands.indexOf(x) - trimmerBands.indexOf(y)) as [Band, Band];
+            const c = clashing.get(`${a.name}|${b.name}`) ?? { a: a.o.id, b: b.o.id, keys: [a.name, b.name], near: Math.min(Math.abs(a.v0 - b.v0), Math.abs(a.v1 - b.v1)) };
+            clashing.set(`${a.name}|${b.name}`, c);
+          }
+          continue;
+        }
         const tail = p.from.startsWith("H-") || p.to.startsWith("H-");
         const [free0, free1] = p.over;
         let k = `${key}:${free0 ? "free>" : ""}${p.from}>${p.to}${free1 ? ">free" : ""}`;
@@ -691,15 +756,17 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
       if (ov?.double) addLine(`J${k}b`, "joist", box.v1, box.v1 + t, { assembly: pair, ply: 2 }, interval, cutBy);
     }
   }
-  // Trimmers run the full stretch either side of each opening, ply by ply.
+  // Trimmers run the full stretch either side of each opening, ply by ply. One that would run into another opening ends at that
+  // opening's header, hung on it as the joists there are, and goes on from the header past it.
   for (const tb of trimmerBands) {
     const o = tb.o;
+    const cutBy = valid.filter((x) => x !== o && tb.v0 >= x.v0 - EPS && tb.v1 <= x.v1 + EPS);
     const vc = (tb.v0 + tb.v1) / 2;
     const interval = scanU(edges, vc).find((r) => r.a < o.u1 && r.b > o.u0);
     if (!interval) continue;
     for (let p = 0; p < o.trimmerPlies; p++) {
       const v0 = tb.side === "a" ? tb.v1 - (p + 1) * tt : tb.v0 + p * tt;
-      addLine(`${o.id}-trimmer-${tb.side}${p + 1}`, "trimmer", v0, v0 + tt, { size: trimmerStock.label, openingId: o.id, assembly: `${o.trimmerPlies}-${trimmerStock.label}`, ply: p + 1 }, interval, []);
+      addLine(`${o.id}-trimmer-${tb.side}${p + 1}`, "trimmer", v0, v0 + tt, { size: trimmerStock.label, openingId: o.id, assembly: `${o.trimmerPlies}-${trimmerStock.label}`, ply: p + 1 }, interval, cutBy.filter((x) => meets(interval, zoneOf(x))), tb);
     }
   }
   // Headers across each end of the opening, between the trimmers.
@@ -707,10 +774,15 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
     for (const [end, ua] of [["a", o.u0 - o.headerPlies * ht], ["b", o.u1]] as const) {
       for (let p = 0; p < o.headerPlies; p++) {
         const u0 = end === "a" ? o.u0 - (p + 1) * ht : ua + p * ht;
-        members.push({ key: `${o.id}-header-${end}${p + 1}`, role: "header", size: headerStock.label, assembly: `${o.headerPlies}-${headerStock.label}`, ply: p + 1, openingId: o.id, lengthMm: r1(o.v1 - o.v0), u0, u1: u0 + ht, v0: o.v0, v1: o.v1, z0: -d, z1: 0, bearsOn: [`${o.id}-trimmer-a`, `${o.id}-trimmer-b`], spanMm: r1(o.v1 - o.v0 + o.trimmerPlies * tt), bearingMm: [0, 0], ends: ["hung", "hung"] });
+        members.push({ key: `${o.id}-header-${end}${p + 1}`, role: "header", size: headerStock.label, assembly: `${o.headerPlies}-${headerStock.label}`, ply: p + 1, openingId: o.id, lengthMm: r1(o.v1 - o.v0), u0, u1: u0 + ht, v0: o.v0, v1: o.v1, z0: -d, z1: 0, bearsOn: [trimmerName(o, "a"), trimmerName(o, "b")], spanMm: r1(o.v1 - o.v0 + o.trimmerPlies * tt), bearingMm: [0, 0], ends: ["hung", "hung"] });
       }
     }
   }
+
+  for (const c of clashing.values()) findings.push(finding("trimmer-clash", "error", `Openings ${c.a} and ${c.b} can't both be framed here: ${c.keys.join(" and ")} would take the same place, ${say(c.near)} out of line. Neither is drawn there. Line the two edges up so that one trimmer serves both, move the openings until the trimmers clear each other, put a listed support between them, or make them one opening.`, { openingId: c.b, incomplete: true }));
+  // A trimmer hung on another opening's header, whose own trimmer hangs on the first one's, holds up nothing.
+  const loop = hangingLoop(members, trimmerName, valid);
+  if (loop) findings.push(finding("trimmer-loop", "error", `Openings ${loop.openings.join(" and ")} can't be framed this way: ${loop.keys.join(", ")} each hang on the next and none reaches a support first. Put a listed support between the openings, move one until its trimmers run clear to the supports, or make them one opening.`, { openingId: loop.openings[loop.openings.length - 1], incomplete: true }));
 
   // An opening that isn't square to the joists, framed to its own edges: a header along each angled edge, from one side
   // of the frame round it to another, and short joists from that frame to it.
@@ -720,8 +792,8 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
     const sides = [
       { name: `H-${o.id}`, on: (p: Vec2) => Math.abs(p.x - o.u0) <= EPS, at: { x: o.u0, y: o.v0 }, d: { x: 0, y: 1 } },
       { name: `H-${o.id}`, on: (p: Vec2) => Math.abs(p.x - o.u1) <= EPS, at: { x: o.u1, y: o.v0 }, d: { x: 0, y: 1 } },
-      { name: `${o.id}-trimmer-a`, on: (p: Vec2) => Math.abs(p.y - o.v0) <= EPS, at: { x: o.u0, y: o.v0 }, d: { x: 1, y: 0 } },
-      { name: `${o.id}-trimmer-b`, on: (p: Vec2) => Math.abs(p.y - o.v1) <= EPS, at: { x: o.u0, y: o.v1 }, d: { x: 1, y: 0 } },
+      { name: trimmerName(o, "a"), on: (p: Vec2) => Math.abs(p.y - o.v0) <= EPS, at: { x: o.u0, y: o.v0 }, d: { x: 1, y: 0 } },
+      { name: trimmerName(o, "b"), on: (p: Vec2) => Math.abs(p.y - o.v1) <= EPS, at: { x: o.u0, y: o.v1 }, d: { x: 1, y: 0 } },
     ];
     const inBox = (p: Vec2) => p.x >= o.u0 - EPS && p.x <= o.u1 + EPS && p.y >= o.v0 - EPS && p.y <= o.v1 + EPS;
     const skew: { readonly key: string; readonly edge: Edge; readonly shift: number }[] = [];
