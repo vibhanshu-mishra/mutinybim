@@ -237,6 +237,7 @@ export * from "./drawing/annotation-composition";
 export * from "./drawing/annotation-ref-check";
 export * from "./annotation/view3d-anchors";
 export * from "./annotation/auto-tag";
+export * from "./annotation/auto-tag-report";
 export * from "./annotation/auto-dimension";
 export * from "./annotation/elbow-leader";
 export * from "./annotation/elbow-layout";

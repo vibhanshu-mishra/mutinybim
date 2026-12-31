@@ -23,6 +23,7 @@ import {
   documentIndex,
   noteText,
   paragraphsForCommand,
+  autoTagReport,
   planAutoTags,
   planTagSpread,
   resolveNote,
@@ -515,6 +516,7 @@ export function registerBimAnnotationTools(server: McpServer, caller: ResolveBim
             tags: plan.items.slice(0, 100).map((i) => ({ element_id: i.elementId, prints: i.text, leader: i.tag.leader })),
             already_tagged: plan.alreadyTagged,
             could_not_tag: plan.skipped,
+            summary: autoTagReport(model, plan).text,
             ...(preview?.status === "would_save" ? { preview_token: preview.preview_token } : preview ? { message: preview.message } : {}),
           });
         });
@@ -539,8 +541,8 @@ export function registerBimAnnotationTools(server: McpServer, caller: ResolveBim
           if (model.revision !== args.base_revision) return `The model is at Rev ${model.revision}, not Rev ${args.base_revision} where the tags were previewed. Preview again.`;
           const viewId = findView(model, args.view);
           if (!viewId) return `No view "${args.view}".`;
-          const { command } = autoTagBatch(model, viewId, args, stableId("autotag", extra, { view: viewId, categories: args.categories }));
-          if (!command) return "Nothing to tag in this view.";
+          const { plan, command } = autoTagBatch(model, viewId, args, stableId("autotag", extra, { view: viewId, categories: args.categories }));
+          if (!command) return autoTagReport(model, plan).text;
           const stale = previewTokenProblem({ modelId: args.model_id, branchId: previewBranchOf(model), command, revision: model.revision, token: args.preview_token, otherwise: "These aren't the tags that were previewed. Preview again with the same arguments." });
           if (stale) return stale;
           return command;

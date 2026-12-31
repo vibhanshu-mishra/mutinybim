@@ -3570,6 +3570,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "sheet set", "drawing set", "sheet order", "general notes", "framing plan", "structural details", "overall 3D view"],
   },
   {
+    name: "tag-members-missing-marks",
+    title: "Tag beams by mark and list the ones with none",
+    builds: "Draws three beams, tags them by mark with `documents.autoTag`, and reports the one it left out because it has no mark. `outcome` tells all left out, all tagged and nothing to tag apart; `missingMarks` names the members. As sheet S-547 shows.",
+    topics: ["autoTag", "no mark", "missing mark", "skipped members", "tag beams", "tag walls", "member tags", "piece mark", "structural"],
+  },
+  {
     name: "structural-tag-styles",
     title: "Structural tag styles: beam section and camber",
     builds: "Draws two steel beams, one with a 3/4 in. camber, starts a tag style from the structural preset \"Beam size and camber\", and tags both beams with it. The cambered beam reads W14X22 C=3/4\"; the other reads W16X26, with no gap or dash where the camber would be. Only these two tags take the style.",

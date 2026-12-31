@@ -139,6 +139,7 @@ import {
   paperSizeText,
   fineLengthText,
   pickAt,
+  autoTagReport,
   planAutoTags,
   bodyEdgeDimension,
   type BodyEdge,
@@ -194,6 +195,7 @@ import {
   type AudienceCalendarReview,
   type AutoDimensionSide,
   type AutoTagCategory,
+  type AutoTagOutcome,
   type BimElement,
   type CadUnit,
   type Command,
@@ -6657,14 +6659,15 @@ export const documents = {
    * (a double tee whose neighbours abut it). Returns how many it tagged, what it skipped (with why, and a
    * `code` for a member with no mark or a piece already tagged), and any tag
    * that had to sit across a grid line or section cut (with their ids) or the
-   * plan's own words.
+   * plan's own words. `outcome` tells a run that tagged nothing because
+   * everything was left out from one with nothing to tag, `summary` says it in
+   * words, and members with no mark are also put in the run's report by name,
+   * so a script that ignores the result still shows them.
    */
-  autoTag(ctx: ScriptContext, spec: AutoTagSpec): { readonly tagged: number; readonly skipped: readonly { readonly elementId: string; readonly reason: string; readonly code?: "no_mark" | "same_piece" | "plan_key" }[]; readonly crossing: readonly { readonly elementId: string; readonly crosses: readonly string[] }[] } {
-    const { view, plan } = onWorking(ctx, "documents.autoTag", (model) => {
+  autoTag(ctx: ScriptContext, spec: AutoTagSpec): { readonly tagged: number; readonly skipped: readonly { readonly elementId: string; readonly reason: string; readonly code?: "no_mark" | "same_piece" | "plan_key" }[]; readonly crossing: readonly { readonly elementId: string; readonly crosses: readonly string[] }[]; readonly outcome: AutoTagOutcome; readonly alreadyTagged: number; readonly missingMarks: readonly { readonly elementId: string; readonly name: string }[]; readonly summary: string } {
+    const { view, plan, report } = onWorking(ctx, "documents.autoTag", (model) => {
       const v = viewIn(model, spec.view, "view");
-      return {
-        view: v,
-        plan: planAutoTags(model, v.id, {
+      const planned = planAutoTags(model, v.id, {
           categories: spec.categories,
           leader: spec.leaders ?? "when_away",
           skipTagged: !(spec.includeTagged ?? false),
@@ -6673,12 +6676,14 @@ export const documents = {
           ...(spec.styleId ? { styleId: spec.styleId } : {}),
           ...(spec.only ? { onlyElementIds: new Set(spec.only) } : {}),
           ...(spec.dedupeBy ? { dedupeBy: spec.dedupeBy } : {}),
-        }),
-      };
+        });
+      return { view: v, plan: planned, report: autoTagReport(model, planned) };
     });
     const items = plan.items.slice(0, 500);
     for (const it of items) ctx.edit({ type: "add_drawing_item", itemId: it.itemId, ownerId: view.id, shape: "tag", points: [it.at], tag: it.tag });
-    return { tagged: items.length, skipped: plan.skipped, crossing: items.flatMap((it) => (it.crosses ? [{ elementId: it.elementId, crosses: it.crosses }] : [])) };
+    const { missingMarks } = report;
+    if (missingMarks.length > 0) ctx.report(`Members not tagged in ${view.name}: no mark`, { count: missingMarks.length, members: missingMarks.slice(0, 40), summary: report.text });
+    return { tagged: items.length, skipped: plan.skipped, crossing: items.flatMap((it) => (it.crosses ? [{ elementId: it.elementId, crosses: it.crosses }] : [])), outcome: report.outcome, alreadyTagged: report.alreadyTagged, missingMarks, summary: report.text };
   },
   /**
    * Dimensions runs, walls or grid lines in a plan or section as one edit;
