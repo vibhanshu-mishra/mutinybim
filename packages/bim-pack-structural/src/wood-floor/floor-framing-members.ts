@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { convexStripSpan, lengthText, signedPolygonArea, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
 import { postSeats } from "../wood-framing/post-seats";
-import type { FindingSeverity, FramingFinding } from "../wood-framing/wall-framing-members";
+import type { FindingSeverity, FramingFinding, SupportHeight } from "../wood-framing/wall-framing-members";
 
 /**
  * Wood floor framing worked out from a floor outline: a pure function, in mm,
@@ -67,6 +67,8 @@ export interface FloorSupportInput {
   /** A flat segment cut from a stepped or sloped wall profile; excluded from the legacy wood girder fallback. */
   readonly stepped?: boolean;
   readonly why?: string;
+  /** Its top and the height needed, where it has a level or sloping top that can be read. */
+  readonly height?: SupportHeight;
 }
 
 /** Wall and beam seats are read at the girder's two ends; interior girder splits occur only at stated `postsAt`. */

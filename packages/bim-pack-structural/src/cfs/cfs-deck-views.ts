@@ -7,6 +7,7 @@ import { selectedProduct } from "./cfs-catalog";
 import { productEvidence } from "./cfs-product-check";
 import { sheetClauses } from "./cfs-edition";
 import { cfsDeckFasteners } from "./cfs-deck-fasteners";
+import { bearingGap } from "./cfs-deck-bearings";
 import { braceSpacing, cfsDeckDrawing, cfsDeckOf, type CfsDeckRead } from "./cfs-deck-from-model";
 import { cfsDeckCutList, type CfsDeckCutRow } from "./cfs-deck-members";
 import {
@@ -149,10 +150,12 @@ export function cfsDeckSheet(model: ModelState, request: CalcSheetBuildRequest):
   for (const [key, x] of Object.entries(d?.stiffeners ?? {})) { const what = `${x.designation} x ${say(x.lengthIn * 25.4)}, ${x.fasteners} fasteners to the web${x.fitted ? ", cut to bear on the flange" : ""}: ${print(x.source)}`; stiff.set(what, [...(stiff.get(what) ?? []), key]); }
   const cuts = s.trusses ? [] : cfsDeckCutList(read.members);
   const cutHeaders = ["Section", "Use", "Length", "Slope", ...(cuts.some((c) => c.skewDeg !== undefined) ? ["End skew"] : []), "Pieces"];
+  const missed = read.bearings.filter((b) => b.state !== "carries" && b.state !== "unused");
   const layoutRows: string[][] = s.trusses ? trussRows(read, say) : !l ? [["-", "NOT STATED"]] : [
     ...(s.floor ? [["Joists", `${made(s.floor.joist)} at ${say(s.floor.spacingMm)}${s.floor.continuous ? ", continuous over dropped supports" : ""}`], ["Rim track", made(s.floor.rim)], ...s.floor.girders.map((g) => [`Girder ${g.id}`, `${g.plies}-${made(g.size)}`])] : []),
     ...(s.roof ? [["Rafters", `${made(s.roof.rafter)} at ${say(s.roof.spacingMm)}`], ...(s.roof.ridge ? [["Ridge", `${s.roof.ridge.plies}-${made(s.roof.ridge.size)}`]] : []), ...(s.roof.hip ? [["Hips", `${s.roof.hip.plies}-${made(s.roof.hip.size)}`]] : []), ...(s.roof.ties ? [["Rafter ties", `${made(s.roof.ties.size)}, at every pair; the ridge carries nothing`]] : []), ...(s.roof.joined ? [["Framed with", s.roof.joined.join(", ")]] : []), ...(s.roof.valley ? [["Valleys", s.roof.valley.kind === "rafters" ? `${s.roof.valley.plies}-${made(s.roof.valley.size)}` : `built over, on ${made(s.roof.valley.size)} laid flat`]] : [])] : []),
-    ["Bears on", l.supports.join(", ") || "NOTHING STATED"], ["Acceptance", print(accepted)], ["Coating", l.coating ? print(l.coating) : "NOT STATED"],
+    ["Bears on", l.supports.filter((id) => !missed.some((b) => b.id === id)).join(", ") || (missed.length ? "NOTHING" : "NOTHING STATED")],
+    ...missed.map((b) => [`NOT BEARING: ${print(b.id)}`, print(bearingGap(b, units))]), ["Acceptance", print(accepted)], ["Coating", l.coating ? print(l.coating) : "NOT STATED"],
     ["Bridging", l.bridging ? `${l.bridging.widthIn} in x ${l.bridging.mils} mil strap, both flanges, ${l.bridging.rowsMm.length} rows` : "none stated"],
     ...(s.floor?.punchouts ? [["Joist punchouts", `${s.floor.punchouts.widthIn} x ${s.floor.punchouts.lengthIn} in at ${s.floor.punchouts.spacingIn} in, first at ${s.floor.punchouts.firstIn} in; none within ${s.floor.punchouts.endClearIn} in of an end or ${s.floor.punchouts.bearingClearIn} in of a bearing`]] : []),
     ["Joist and rafter bracing", braced(d?.bracing)], ["Header, girder, hip and ridge bracing", braced(d?.carrierBracing)],

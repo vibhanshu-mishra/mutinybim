@@ -84,6 +84,12 @@ export interface FramingMember {
 
 export type FindingSeverity = "error" | "warning" | "info";
 
+/** The top of a listed support over its length, and the height the framing needs there. Elevations, mm. */
+export interface SupportHeight {
+  readonly lowMm: number;
+  readonly highMm: number;
+  readonly neededMm: number;
+}
 export interface FramingFinding {
   readonly code: string;
   readonly severity: FindingSeverity;
@@ -97,6 +103,10 @@ export interface FramingFinding {
   readonly subject?: string;
   /** True when what it reports leaves framing out (an opening, a corner, a backing): the framing is then incomplete. Every error does too. */
   readonly incomplete?: boolean;
+  /** What would settle it, where the finding knows. */
+  readonly change?: string;
+  /** For a support off the height needed: which one, the member it was measured at, and both heights. */
+  readonly support?: SupportHeight & { readonly id: string; readonly at: string };
 }
 
 /** Framing is complete when nothing reported left any of it out. */

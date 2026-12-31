@@ -9406,7 +9406,8 @@ Topics: direct strength method, DSM, structural, cold-formed steel, light gauge,
  *    and a limit on vibration are stated, and an acceptance
  *    (structural.acceptSteelFloor) that a heavier load makes stale.
  * 5. A wood set on the same floor is refused, and a listed wall that carries
- *    nothing leaves the framing incomplete.
+ *    nothing leaves the framing incomplete. So do walls at the wrong height:
+ *    bearings gives each one's top, the height needed and the offset.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
@@ -9522,7 +9523,11 @@ export default defineScript({
     structural.steelFloor(ctx, { floor: deck, layout: { ...layout, supports: [west] }, design: design(40, settled) });
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
-    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+    // 8 in joists on walls built for 10 in ones: how high each wall is, how high it has to be, and what would settle it.
+    structural.steelFloor(ctx, { floor: deck, layout: { ...layout, joist: "800S162-54", rim: "800T200-54", girders: [] }, design: design(40, settled) });
+    const shallow = structural.steelFloorOf(ctx, set);
+    structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
+    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message }, shallowJoists: { framed: shallow.complete, bearings: shallow.bearings } });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);
@@ -9545,13 +9550,13 @@ export default defineScript({
 
 ## structural.steelFloorOf
 
-Read a steel floor as the model is now, by its set or its floor. complete says the framing could be laid out; engineering says how far its design is settled (none, open, over, complete), and unresolved lists what is open. Also: members with stable ids, their sections, heights and what each bears on or hangs from, cut list, takeoff with weight, checks of joists, tails, headers, trimmers, girders and posts to AISI S100-16 under a confirmed Code of Record, each connection's demand against its stated strength, the load brought to each wall, beam and post foot, the acceptance, whether saved parts are stale, and findings (a missing support, a wall at the wrong height, a hole it can't frame).
+Read a steel floor as the model is now, by its set or its floor. complete says the framing could be laid out; engineering says how far its design is settled (none, open, over, complete), and unresolved lists what is open. Also: members with stable ids, their sections, heights and what each bears on or hangs from, cut list, takeoff with weight, checks of joists, tails, headers, trimmers, girders and posts to AISI S100-16 under a confirmed Code of Record, each connection's demand against its stated strength, the load brought to each wall, beam and post foot, the acceptance, whether saved parts are stale, and findings (a missing support, a wall at the wrong height, a hole it can't frame). bearings gives each listed wall or beam's top, the height the steel needs, the offset between them and what would settle one that carries nothing. A wall that goes on up past the joists, such as a concrete core, never carries them for crossing them: model a ledger or seat at its face as a beam with its top at the joists' underside, or a flush beam they hang on, and list that beam. What holds the beam to the wall is yours to state.
 
 ```ts
 steelFloorOf(ctx: ScriptContext, idOrFloor: string): SteelDeckInfo
 ```
 
-Topics: structural, cold-formed steel, light gauge, CFS, AISI S100, steel joist, metal joist, floor framing, joist, rim track, girder, header, trimmer, tail joist, blocking, bridging, stair opening, cut list, takeoff, commercial, residential
+Topics: structural, cold-formed steel, light gauge, CFS, AISI S100, steel joist, metal joist, floor framing, joist, rim track, girder, header, trimmer, tail joist, blocking, bridging, stair opening, cut list, takeoff, commercial, residential, bearing wall, wall height, wall too high, wall too low, support-not-bearing, framing incomplete
 
 <details><summary>Example script</summary>
 
@@ -9572,7 +9577,8 @@ Topics: structural, cold-formed steel, light gauge, CFS, AISI S100, steel joist,
  *    and a limit on vibration are stated, and an acceptance
  *    (structural.acceptSteelFloor) that a heavier load makes stale.
  * 5. A wood set on the same floor is refused, and a listed wall that carries
- *    nothing leaves the framing incomplete.
+ *    nothing leaves the framing incomplete. So do walls at the wrong height:
+ *    bearings gives each one's top, the height needed and the offset.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
@@ -9688,7 +9694,11 @@ export default defineScript({
     structural.steelFloor(ctx, { floor: deck, layout: { ...layout, supports: [west] }, design: design(40, settled) });
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
-    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+    // 8 in joists on walls built for 10 in ones: how high each wall is, how high it has to be, and what would settle it.
+    structural.steelFloor(ctx, { floor: deck, layout: { ...layout, joist: "800S162-54", rim: "800T200-54", girders: [] }, design: design(40, settled) });
+    const shallow = structural.steelFloorOf(ctx, set);
+    structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
+    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message }, shallowJoists: { framed: shallow.complete, bearings: shallow.bearings } });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);
@@ -9738,7 +9748,8 @@ Topics: structural, cold-formed steel, light gauge, CFS, AISI S100, steel joist,
  *    and a limit on vibration are stated, and an acceptance
  *    (structural.acceptSteelFloor) that a heavier load makes stale.
  * 5. A wood set on the same floor is refused, and a listed wall that carries
- *    nothing leaves the framing incomplete.
+ *    nothing leaves the framing incomplete. So do walls at the wrong height:
+ *    bearings gives each one's top, the height needed and the offset.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
@@ -9854,7 +9865,11 @@ export default defineScript({
     structural.steelFloor(ctx, { floor: deck, layout: { ...layout, supports: [west] }, design: design(40, settled) });
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
-    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+    // 8 in joists on walls built for 10 in ones: how high each wall is, how high it has to be, and what would settle it.
+    structural.steelFloor(ctx, { floor: deck, layout: { ...layout, joist: "800S162-54", rim: "800T200-54", girders: [] }, design: design(40, settled) });
+    const shallow = structural.steelFloorOf(ctx, set);
+    structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
+    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message }, shallowJoists: { framed: shallow.complete, bearings: shallow.bearings } });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);
@@ -9904,7 +9919,8 @@ Topics: structural, cold-formed steel, light gauge, CFS, AISI S100, steel joist,
  *    and a limit on vibration are stated, and an acceptance
  *    (structural.acceptSteelFloor) that a heavier load makes stale.
  * 5. A wood set on the same floor is refused, and a listed wall that carries
- *    nothing leaves the framing incomplete.
+ *    nothing leaves the framing incomplete. So do walls at the wrong height:
+ *    bearings gives each one's top, the height needed and the offset.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
@@ -10020,7 +10036,11 @@ export default defineScript({
     structural.steelFloor(ctx, { floor: deck, layout: { ...layout, supports: [west] }, design: design(40, settled) });
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
-    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+    // 8 in joists on walls built for 10 in ones: how high each wall is, how high it has to be, and what would settle it.
+    structural.steelFloor(ctx, { floor: deck, layout: { ...layout, joist: "800S162-54", rim: "800T200-54", girders: [] }, design: design(40, settled) });
+    const shallow = structural.steelFloorOf(ctx, set);
+    structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
+    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message }, shallowJoists: { framed: shallow.complete, bearings: shallow.bearings } });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);
@@ -10070,7 +10090,8 @@ Topics: structural, cold-formed steel, light gauge, CFS, AISI S100, steel joist,
  *    and a limit on vibration are stated, and an acceptance
  *    (structural.acceptSteelFloor) that a heavier load makes stale.
  * 5. A wood set on the same floor is refused, and a listed wall that carries
- *    nothing leaves the framing incomplete.
+ *    nothing leaves the framing incomplete. So do walls at the wrong height:
+ *    bearings gives each one's top, the height needed and the offset.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
@@ -10186,7 +10207,11 @@ export default defineScript({
     structural.steelFloor(ctx, { floor: deck, layout: { ...layout, supports: [west] }, design: design(40, settled) });
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
-    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+    // 8 in joists on walls built for 10 in ones: how high each wall is, how high it has to be, and what would settle it.
+    structural.steelFloor(ctx, { floor: deck, layout: { ...layout, joist: "800S162-54", rim: "800T200-54", girders: [] }, design: design(40, settled) });
+    const shallow = structural.steelFloorOf(ctx, set);
+    structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
+    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message }, shallowJoists: { framed: shallow.complete, bearings: shallow.bearings } });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);
@@ -10236,7 +10261,8 @@ Topics: structural, cold-formed steel, light gauge, CFS, AISI S100, steel joist,
  *    and a limit on vibration are stated, and an acceptance
  *    (structural.acceptSteelFloor) that a heavier load makes stale.
  * 5. A wood set on the same floor is refused, and a listed wall that carries
- *    nothing leaves the framing incomplete.
+ *    nothing leaves the framing incomplete. So do walls at the wrong height:
+ *    bearings gives each one's top, the height needed and the offset.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
@@ -10352,7 +10378,11 @@ export default defineScript({
     structural.steelFloor(ctx, { floor: deck, layout: { ...layout, supports: [west] }, design: design(40, settled) });
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
-    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+    // 8 in joists on walls built for 10 in ones: how high each wall is, how high it has to be, and what would settle it.
+    structural.steelFloor(ctx, { floor: deck, layout: { ...layout, joist: "800S162-54", rim: "800T200-54", girders: [] }, design: design(40, settled) });
+    const shallow = structural.steelFloorOf(ctx, set);
+    structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
+    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message }, shallowJoists: { framed: shallow.complete, bearings: shallow.bearings } });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);

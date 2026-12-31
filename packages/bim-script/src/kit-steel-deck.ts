@@ -2,7 +2,7 @@
 import { levelOf, surfaceFaceRow, type BimElement } from "@permitzip/bim-kernel";
 import {
   CFS_FLOOR_CATEGORY, CFS_FLOOR_CLASS, CFS_ROOF_CATEGORY, CFS_ROOF_CLASS, cfsDeckCutList, cfsDeckDesignValues, cfsDeckFasteners, cfsDeckIndex, cfsDeckKind, cfsDeckOf, cfsDeckTakeoff, cfsDeckValues, otherHostMaterial, planCfsDeckSave, planCfsDeckUnsave, readCfsDeckSettings, savedCfsDeckPartIds,
-  type CfsCheck, type CfsDeckCutRow, type CfsDeckFastenerRow, type CfsDeckItem, type CfsDeckKind, type CfsDeckSupportLoad, type CfsFloorSettingsInput, type CfsRoofSettingsInput, type CfsTakeoffRow,
+  type CfsCheck, type CfsDeckBearing, type CfsDeckCutRow, type CfsDeckFastenerRow, type CfsDeckItem, type CfsDeckKind, type CfsDeckSupportLoad, type CfsFloorSettingsInput, type CfsRoofSettingsInput, type CfsTakeoffRow,
 } from "@permitzip/bim-pack-structural";
 import { ScriptRunError, type ScriptContext } from "./context";
 import { elementsOf, unitsOf } from "./kit-wall-framing";
@@ -66,6 +66,11 @@ export interface SteelDeckInfo {
   /** none: no loads stated. open: something is unchecked or unsettled. over: something fails. complete: every member, connection and item is settled. */
   readonly engineering: "none" | "open" | "over" | "complete";
   readonly members: readonly SteelDeckMember[];
+  /**
+   * Each listed wall or beam: whether the framing lands on it, its top, the height the steel needs there and the offset
+   * (above is positive), and what would settle one that carries nothing. Empty for trusses, which list their own.
+   */
+  readonly bearings: readonly CfsDeckBearing[];
   /** Supplier trusses in place of members: what each bearing sits on. */
   readonly trusses: readonly { readonly part: string; readonly mark: string; readonly spanMm: number; readonly plies: number; readonly supplier: string | null; readonly bearings: readonly { readonly id: string; readonly on: string | null }[] }[];
   readonly openings: readonly { readonly id: string; readonly headerPlies: number; readonly trimmerPlies: number }[];
@@ -104,7 +109,7 @@ function info(ctx: ScriptContext, call: string, el: BimElement): SteelDeckInfo {
   const round = (v: number) => Math.round(v * 1000) / 1000;
   const point = (p: { readonly x: number; readonly y: number }) => ({ x: round(p.x), y: round(p.y) });
   return {
-    id: r.id, hostId: r.hostId, complete: r.complete, engineering: r.engineering, openings: r.openings,
+    id: r.id, hostId: r.hostId, complete: r.complete, engineering: r.engineering, openings: r.openings, bearings: r.bearings,
     trusses: r.trusses.map((t) => ({ part: t.partId, mark: t.mark, spanMm: t.spanMm, plies: t.plies, supplier: t.supplier, bearings: t.bearings.map((b) => ({ id: b.id, on: b.on })) })),
     members: r.members.map((m) => ({ key: m.key, id: m.id, role: m.role, designation: m.designation, lengthMm: m.lengthMm, slope: m.slope, beam: m.beam, plies: m.plies, openingId: m.openingId ?? null, punchoutsMm: m.punchoutsMm ?? [], from: point(m.a), to: point(m.b), topMm: round(m.zMax), bottomMm: round(m.zMin), supports: m.supports, by: by.get(m.key) ?? "" })),
     cutList: cfsDeckCutList(r.members), takeoff: cfsDeckTakeoff(r), screws: cfsDeckFasteners(r), code: r.code.ok ? `AISI S100-${r.code.record.edition}` : r.code.reason, editions: r.editions,

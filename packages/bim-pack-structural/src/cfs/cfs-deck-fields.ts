@@ -1,4 +1,5 @@
-import type { FieldProvider } from "@permitzip/bim-kernel";
+import type { FieldProvider, UnitSystem } from "@permitzip/bim-kernel";
+import { bearingGap } from "./cfs-deck-bearings";
 import { cfsDeckOf, NOT_SHARED, type CfsDeckRead } from "./cfs-deck-from-model";
 import { CFS_FLOOR_CLASS, CFS_ROOF_CLASS } from "./cfs-deck-settings";
 
@@ -14,9 +15,9 @@ const ENGINEERING: Readonly<Record<CfsDeckRead["engineering"], string>> = {
 };
 const CHOICE: Readonly<Record<CfsDeckRead["choice"], string>> = { none: "Not accepted", current: "Accepted for these inputs", stale: "Accepted for other inputs: check it again" };
 
-const row = (path: string, label: string, read: (r: CfsDeckRead) => string | null): Field => ({
+const row = (path: string, label: string, read: (r: CfsDeckRead, units?: UnitSystem) => string | null): Field => ({
   path, label, classes: [CFS_FLOOR_CLASS, CFS_ROOF_CLASS], valueType: "text", writer: { kind: "none", reason: FROM }, group: "Steel framing",
-  read: (el, ctx) => { const r = cfsDeckOf(ctx.elements, el, ctx.unitSystem); return r ? read(r) : null; },
+  read: (el, ctx) => { const r = cfsDeckOf(ctx.elements, el, ctx.unitSystem); return r ? read(r, ctx.unitSystem) : null; },
 });
 
 export const CFS_DECK_FIELD_PROVIDER: FieldProvider = {
@@ -26,6 +27,12 @@ export const CFS_DECK_FIELD_PROVIDER: FieldProvider = {
     row("steel_framing_section", "Section", (r) => r.settings.floor?.joist ?? r.settings.roof?.rafter ?? (r.trusses.length ? `Trusses ${[...new Set(r.trusses.map((t) => t.mark))].join(", ")}` : null)),
     row("steel_framing_pieces", "Pieces", (r) => String(r.members.length + r.trusses.length)),
     row("steel_framing_layout", "Layout", (r) => (r.complete ? "Complete" : "Not complete")),
+    row("steel_framing_bearings", "Bears on", (r, units) => {
+      if (!r.bearings.length) return null;
+      const on = r.bearings.filter((b) => b.state === "carries").map((b) => b.id);
+      const off = r.bearings.filter((b) => b.state !== "carries").map((b) => `not on ${b.id}, ${bearingGap(b, units)}`);
+      return [on.join(", ") || "Nothing", ...off].join("; ");
+    }),
     row("steel_framing_engineering", "Engineering", (r) => (r.settings.drawingOnly ? `Not shown: ${NOT_SHARED}` : ENGINEERING[r.engineering])),
     row("steel_framing_open", "Open items", (r) => { if (r.settings.drawingOnly) return null; const all = [...new Set([...r.findings.map((f) => f.message), ...r.unresolved])]; return all.length ? `${all.length}: ${all[0]}` : "None"; }),
     row("steel_framing_acceptance", "Acceptance", (r) => (r.settings.drawingOnly ? null : r.settings.trusses ? "The supplier's design, accepted outside this model" : CHOICE[r.choice])),

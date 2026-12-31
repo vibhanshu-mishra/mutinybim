@@ -132,7 +132,7 @@ function flatWallSegmentsAt(el: Extract<BimElement, { kind: "wall" }>, base: num
     }
   }
   const pointAt = (s: number): Vec2 => ({ x: el.start.x + (dx * s) / len, y: el.start.y + (dy * s) / len });
-  return spans.map(({ s0, s1 }) => ({ id: el.id, footprint: supportRect(pointAt(s0), pointAt(s1), el.thickness, frame), bears: true, stepped: true }));
+  return spans.map(({ s0, s1, lo, hi }) => ({ id: el.id, footprint: supportRect(pointAt(s0), pointAt(s1), el.thickness, frame), bears: true, stepped: true, height: { lowMm: base + lo, highMm: base + hi, neededMm: targetMm } }));
 }
 
 /**
@@ -174,10 +174,11 @@ export function floorSupportOf(elements: Elements, id: string, frame: Frame, und
     const hi = Math.max(...tops);
     const base = levelMm(elements, el);
     const footprint = supportRect(el.start, el.end, el.thickness, frame);
-    if (hi - lo > BEARING_TOLERANCE_MM) return { id, footprint, bears: false, why: `wall ${id} has a sloped or stepped top` };
+    const height = { lowMm: base + lo, highMm: base + hi, neededMm: undersideMm };
+    if (hi - lo > BEARING_TOLERANCE_MM) return { id, footprint, bears: false, why: `wall ${id} has a sloped or stepped top`, height };
     const off = base + hi - undersideMm;
-    if (Math.abs(off) > BEARING_TOLERANCE_MM) return { id, footprint, bears: false, why: `the top of wall ${id} is ${words(off)} the underside of the joists` };
-    return { id, footprint, bears: true };
+    if (Math.abs(off) > BEARING_TOLERANCE_MM) return { id, footprint, bears: false, why: `the top of wall ${id} is ${words(off)} the underside of the joists`, height };
+    return { id, footprint, bears: true, height };
   }
   if (el.kind === "beam") {
     const section = rolled ? catalogueSectionOf(el, elements) : null;
@@ -188,11 +189,12 @@ export function floorSupportOf(elements: Elements, id: string, frame: Frame, und
     const outline = beamPlanOutline(el, elements, box.width);
     if (!outline) return { error: `beam ${id} has no usable bearing footprint` };
     const footprint = outline.map(p => toFloorFrame(frame, p));
-    if (Math.abs(z.start - z.end) > BEARING_TOLERANCE_MM) return { id, footprint, bears: false, why: `beam ${id} slopes` };
+    const height = { lowMm: Math.min(z.start, z.end), highMm: Math.max(z.start, z.end), neededMm: undersideMm };
+    if (Math.abs(z.start - z.end) > BEARING_TOLERANCE_MM) return { id, footprint, bears: false, why: `beam ${id} slopes`, height };
     // A dropped beam carries the joists on its top; a flush beam carries them in hangers, its top at theirs.
-    if (Math.abs(z.start - undersideMm) <= BEARING_TOLERANCE_MM) return { id, footprint, bears: true };
-    if (Math.abs(z.start - topMm) <= BEARING_TOLERANCE_MM) return { id, footprint, bears: true, hangs: true };
-    return { id, footprint, bears: false, why: `the top of beam ${id} is ${words(z.start - undersideMm)} the underside of the joists, and not at their top` };
+    if (Math.abs(z.start - undersideMm) <= BEARING_TOLERANCE_MM) return { id, footprint, bears: true, height };
+    if (Math.abs(z.start - topMm) <= BEARING_TOLERANCE_MM) return { id, footprint, bears: true, hangs: true, height: { ...height, neededMm: topMm } };
+    return { id, footprint, bears: false, why: `the top of beam ${id} is ${words(z.start - undersideMm)} the underside of the joists, and not at their top`, height };
   }
   return { error: `support ${id} is a ${el.kind}: only walls and beams carry floor joists here` };
 }
@@ -206,6 +208,11 @@ export function floorGirderSupportsOf(elements: Elements, id: string, frame: Fra
   const r = floorSupportsOf(elements, id, frame, undersideMm, topMm, units, rolled);
   return "error" in r ? [] : r.filter((x) => !x.hangs);
 }
+
+/** Supports as a saved layout's signature has always had them. Their heights read what is already in it, so they must not make one stale. */
+export const unmeasured = (all: readonly FloorSupportInput[]): Omit<FloorSupportInput, "height">[] => all.map(({ height: _height, ...r }) => r);
+export const unmeasuredByGirder = (all: Readonly<Record<string, readonly FloorSupportInput[]>>): Record<string, Omit<FloorSupportInput, "height">[]> =>
+  Object.fromEntries(Object.entries(all).map(([id, rows]) => [id, unmeasured(rows)]));
 
 /** The common slab footprint used by wood and cold-formed steel layouts. */
 export function floorFramingOpenings(elements: Elements, slab: Extract<BimElement, { kind: "slab" }>) {
@@ -358,7 +365,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
     zBottom: zOff + m.z0,
     zTop: zOff + m.z1,
   }));
-  const signature = digest(JSON.stringify([slab.outline, holes, slab.thickness, floorTop, supports, ...(Object.keys(girderSupports).length ? [girderSupports] : []), s, uMin, vMin, vMax]));
+  const signature = digest(JSON.stringify([slab.outline, holes, slab.thickness, floorTop, unmeasured(supports), ...(Object.keys(girderSupports).length ? [unmeasuredByGirder(girderSupports)] : []), s, uMin, vMin, vMax]));
   const all = [...findings, ...result.findings];
   const stale = settings.saved !== null && settings.saved.signature !== signature;
   if (settings.savedDamaged) all.push({ code: "saved-damaged", severity: "warning", message: "The floor framing's saved-as-parts record can't be read. Save the framing again to replace its parts." });

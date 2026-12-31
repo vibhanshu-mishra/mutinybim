@@ -510,8 +510,8 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.steelFloorOf",
-    summary: "Read a steel floor as the model is now, by its set or its floor. complete says the framing could be laid out; engineering says how far its design is settled (none, open, over, complete), and unresolved lists what is open. Also: members with stable ids, their sections, heights and what each bears on or hangs from, cut list, takeoff with weight, checks of joists, tails, headers, trimmers, girders and posts to AISI S100-16 under a confirmed Code of Record, each connection's demand against its stated strength, the load brought to each wall, beam and post foot, the acceptance, whether saved parts are stale, and findings (a missing support, a wall at the wrong height, a hole it can't frame).",
-    topics: ["structural", "cold-formed steel", "light gauge", "CFS", "AISI S100", "steel joist", "metal joist", "floor framing", "joist", "rim track", "girder", "header", "trimmer", "tail joist", "blocking", "bridging", "stair opening", "cut list", "takeoff", "commercial", "residential"],
+    summary: "Read a steel floor as the model is now, by its set or its floor. complete says the framing could be laid out; engineering says how far its design is settled (none, open, over, complete), and unresolved lists what is open. Also: members with stable ids, their sections, heights and what each bears on or hangs from, cut list, takeoff with weight, checks of joists, tails, headers, trimmers, girders and posts to AISI S100-16 under a confirmed Code of Record, each connection's demand against its stated strength, the load brought to each wall, beam and post foot, the acceptance, whether saved parts are stale, and findings (a missing support, a wall at the wrong height, a hole it can't frame). bearings gives each listed wall or beam's top, the height the steel needs, the offset between them and what would settle one that carries nothing. A wall that goes on up past the joists, such as a concrete core, never carries them for crossing them: model a ledger or seat at its face as a beam with its top at the joists' underside, or a flush beam they hang on, and list that beam. What holds the beam to the wall is yours to state.",
+    topics: ["structural", "cold-formed steel", "light gauge", "CFS", "AISI S100", "steel joist", "metal joist", "floor framing", "joist", "rim track", "girder", "header", "trimmer", "tail joist", "blocking", "bridging", "stair opening", "cut list", "takeoff", "commercial", "residential", "bearing wall", "wall height", "wall too high", "wall too low", "support-not-bearing", "framing incomplete"],
     signature: "steelFloorOf(ctx: ScriptContext, idOrFloor: string): SteelDeckInfo",
     example: kitExampleSource("steel-floor-framing"),
   },
@@ -5142,6 +5142,20 @@ export interface SteelDeckMember {
   /** The check row or separate item that speaks for it. */
   readonly by: string;
 }
+export interface SteelDeckBearing {
+  readonly id: string;
+  /** unused: no member lands on it. too_high, too_low: off the height needed. not_level: it slopes, steps or is rolled. unreadable: missing, or no size. */
+  readonly state: "carries" | "unused" | "too_high" | "too_low" | "not_level" | "unreadable";
+  readonly members: number;
+  /** On its top, or hung off the side of a flush beam. through: members that run into a wall that goes on up past them, which is not bearing. */
+  readonly by: "seat" | "hung" | null; readonly through: number;
+  /** Elevations, mm. The offset is top less needed: above is positive. Null where there is no one height to give. */
+  readonly topMm: number | null; readonly neededMm: number | null; readonly offsetMm: number | null; readonly toleranceMm: number;
+  /** What the height is needed by: the joists, a girder, or the rafters at one place. */
+  readonly at: string;
+  /** Why it carries nothing, and what would settle it. Empty where it carries. */
+  readonly why: string; readonly change: string;
+}
 export interface SteelDeckInfo {
   readonly id: string; readonly hostId: string | null;
   /** The recorded editions it was worked out under. Null where none is usable. A floor or roof never uses S400. */
@@ -5151,6 +5165,8 @@ export interface SteelDeckInfo {
   /** none: no loads stated. open: something is unchecked or unsettled. over: something fails. complete: every member, connection and item is settled. */
   readonly engineering: "none" | "open" | "over" | "complete";
   readonly members: readonly SteelDeckMember[];
+  /** Each listed wall or beam, and whether the framing lands on it. One off the height needed carries nothing, however small the shim that would close the gap. */
+  readonly bearings: readonly SteelDeckBearing[];
   /** Supplier trusses in place of members, and what each bearing sits on. */
   readonly trusses: readonly { readonly part: string; readonly mark: string; readonly spanMm: number; readonly plies: number; readonly supplier: string | null; readonly bearings: readonly { readonly id: string; readonly on: string | null }[] }[];
   readonly openings: readonly { readonly id: string; readonly headerPlies: number; readonly trimmerPlies: number }[];
