@@ -52,10 +52,15 @@ const girder = z.strictObject({
   /** World height the posts stand at. */
   postBaseMm: height.optional(),
 });
+/**
+ * The most walls and beams one steel floor lists. It bounds the work of a read, which grows a little faster than the count: a first
+ * read of a floor 40 ft deep took about 0.13 s on 24 walls, 1.1 s on 96 and 3.1 s on 200, on a shared 4-core machine.
+ */
+export const MOST_FLOOR_SUPPORTS = 100;
 const floorLayout = z.strictObject({
   joist: code, rim: code,
   spacingMm: mm.min(150).max(1220), directionDeg: z.number().finite().min(-360).max(360), layoutFrom: z.enum(["min", "max"]).default("min"),
-  supports: z.array(id).max(24),
+  supports: z.array(id).max(MOST_FLOOR_SUPPORTS, `lists more than ${MOST_FLOOR_SUPPORTS} walls and beams. Draw the floor as two and frame each`),
   /** One joist over its interior supports, or one cut at each. */
   continuous: z.boolean().default(false),
   /** Supports the joists run past to a free end, and the least each runs back behind it. */
@@ -201,7 +206,7 @@ function fieldsOf(kind: CfsDeckKind): Fields {
   const at = `struct.cfs_${kind}`;
   const name = kind === "floor" ? "Steel floor" : "Steel roof";
   const layout = kind === "floor"
-    ? { key: `${at}_layout`, max: 3200, label: `${name} layout`, property: "Layout", schema: floorLayout, description: LAYOUT_TEXT.floor } satisfies JsonField<CfsFloorLayout>
+    ? { key: `${at}_layout`, max: 4800, label: `${name} layout`, property: "Layout", schema: floorLayout, description: LAYOUT_TEXT.floor } satisfies JsonField<CfsFloorLayout>
     : { key: `${at}_layout`, max: 2400, label: `${name} layout`, property: "Layout", schema: roofLayout, description: LAYOUT_TEXT.roof } satisfies JsonField<CfsRoofLayout>;
   return {
     layout,

@@ -2974,6 +2974,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["structural", "cold-formed steel", "light gauge", "CFS", "AISI S100", "floor framing", "joist", "rim track", "girder", "header", "trimmer", "tail joist", "flush beam", "blocking", "bridging", "L-shaped", "cut list"],
   },
   {
+    name: "steel-floor-many-walls",
+    title: "Steel floor over many bearing walls",
+    builds: "One 208 ft floor on 27 party walls, framed in cold-formed steel in one set. The report lists how many walls the joists bear on and that none was left out.",
+    topics: ["cold-formed steel", "steel floor", "bearing walls", "party walls", "more than 24 supports", "structural.steelFloor", "multifamily"],
+  },
+  {
     name: "steel-trusses",
     title: "Supplier-designed steel trusses",
     builds: "A gable roof and a floor on cold-formed steel trusses entered from SAMPLE shop drawings, checked for height, spacing, bearing and openings. The loads the project asks for are compared with those the drawings state, and the seat strengths with the supplier's reactions. A drawing that leaves out its snow load is reported as not checked, and a drawing revised for less load as over.",
