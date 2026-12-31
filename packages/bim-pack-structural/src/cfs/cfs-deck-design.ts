@@ -13,6 +13,7 @@ import { chords, placeOnMembers, type CfsLoadCase, type CfsOnPlan, type CfsPlace
 import { unit, type CfsDeckMember, type CfsDeckRole, type CfsDeckSupport } from "./cfs-deck-members";
 import type { CfsConnectionKind, CfsDeckDesign, CfsDeckItemKind, CfsDeckSettings } from "./cfs-deck-settings";
 import { parseCfsDesignation } from "./cfs-section";
+import { bearingPlaces, notCarried, pastBearing, spansBetween } from "./cfs-deck-spans";
 import { checkCfsBeam, placeReactions, type CfsPointLoad, type CfsSpansParsed, type CfsStripLoad } from "./cfs-spans";
 
 /**
@@ -32,8 +33,6 @@ import { checkCfsBeam, placeReactions, type CfsPointLoad, type CfsSpansParsed, t
 
 const IN = 25.4;
 const FT = 304.8;
-/** Steel past a support's middle that is the bearing itself, and not an overhang. */
-const STUB = 100;
 /** Deck past a member's end that is still its own: over a header, a rim or half a ridge. */
 const REACH = 300;
 
@@ -255,15 +254,11 @@ export function designCfsDeck(s: CfsDeckSettings, members: readonly CfsDeckMembe
       const base = { target: b.key, designation: b.first.designation, members: b.plies.map((m) => m.key), governs: b.key };
       const open = (why: string, reactions: CfsDeckRow["reactions"] = [], idle = false): void => void single.push({ ...base, spansFt: [], checks: [], status: "not_checked", why, reactions, idle });
       // Two walls that meet under a hip are one place it bears.
-      const rest = [...b.supports].sort((x, y) => x.atMm - y.atMm).reduce<CfsDeckSupport[]>((all, x) => {
-        const last = all[all.length - 1];
-        return last && x.atMm - last.atMm < IN ? [...all.slice(0, -1), { ...last, id: `${last.id} + ${x.id}` }] : [...all, x];
-      }, []);
+      const rest = bearingPlaces(b.supports);
       const [lowest, highest] = [rest[0], rest[rest.length - 1]];
-      if (!lowest || !highest || rest.length < 2 || highest.atMm - lowest.atMm < 1) return open("It is not carried at both ends.");
+      if (!lowest || !highest || !spansBetween(rest)) return open(notCarried(rest));
       // Along the member itself, feet, from its first stretch past a support or from the support.
-      const over = (x: CfsDeckSupport, past: number) => past > x.bearingMm / 2 + STUB;
-      const [stub0, stub1] = [over(lowest, lowest.atMm), over(highest, b.planMm - highest.atMm)];
+      const [stub0, stub1] = [pastBearing(lowest, lowest.atMm), pastBearing(highest, b.planMm - highest.atMm)];
       const [from, to] = [stub0 ? 0 : lowest.atMm, stub1 ? b.planMm : highest.atMm];
       const ft = (mm: number) => round(((Math.max(from, Math.min(to, mm)) - from) * b.k) / FT);
       const at = rest.map((x) => ft(x.atMm));

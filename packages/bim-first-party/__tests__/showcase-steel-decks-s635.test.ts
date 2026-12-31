@@ -6,7 +6,7 @@
  * can't frame the same floor, and a guest gets the drawn steel and no more.
  */
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
-import { commandSchema, executeCommand, lineJoinsOf, playCopy, sheetProof, signedPolygonArea, withUpgradePolicy, type BimElement, type Command, type ModelState } from "@permitzip/bim-kernel";
+import { buildSheetSceneFor, commandSchema, executeCommand, lineJoinsOf, playCopy, sceneToSvg, sheetProof, signedPolygonArea, withUpgradePolicy, type BimElement, type Command, type ModelState } from "@permitzip/bim-kernel";
 import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
 import { cfsDeckOf, cfsDeckValues, type CfsFloorSettingsInput } from "@permitzip/bim-pack-structural";
 import { blocksOver, GUEST_STUDY, guestStudy } from "../testing/showcase";
@@ -58,6 +58,16 @@ describe("Showcase S-634 to S-638, S-640 and S-656", () => {
     for (const r of ["rafter_tie", "ridge_board"]) expect([...roles("tied")]).toContain(r);
     // Supplier's trusses, and nothing framed in their place.
     expect([deck(model, "truss").trusses?.length, deck(model, "truss").members.length]).toEqual([11, 0]);
+  });
+
+  it("S-635: the sheet says how far the steel spans and what carries it, apart from the checks", () => {
+    const r = deck(model, "rect");
+    const joists = r.spans.filter((s) => s.role === "joist");
+    expect(joists.length).toBeGreaterThan(0);
+    expect(joists.every((s) => s.carried === "both_ends" && s.bearings.length >= 2 && s.longestUnsupportedMm > 0)).toBe(true);
+    const svg = sceneToSvg(buildSheetSceneFor(model, STEEL_DECK_SHEETS.rect, { projectName: "Showcase" }));
+    // A sheet prints in capitals.
+    expect(svg).toContain("SPANS AS LAID OUT");
   });
 
   it("S-635: braces and stiffened webs are checked from what is stated, printed, and lost with the statement", () => {

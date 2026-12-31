@@ -70,7 +70,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`structural.compareConnectors`](#structuralcompareconnectors): Try a connector set's library and the catalogs' records side by side on one connection: those that pass first, with the governing load and capacity, how many fasteners, and why the others don't pass.
 - [`structural.adoptConnector`](#structuraladoptconnector): Copy a catalog's record into a connector set's library so structural.chooseConnector can choose it.
 - [`structural.steelWall`](#structuralsteelwall): Frame a straight wall in cold-formed steel. layout states the stud and track (600S162-54, 600T125-54), spacingMm, bearing (bearing or non_bearing: never assumed), and optionally layoutFrom, slipGapMm (a non-bearing top slip track), header (a C-section, used in pairs), jacks, kings, coating, punchouts, bridging (channel through the punchouts, or strap on both faces, at maxSpacingMm or by rule: height) and openings by id. design states the method, material, axial load on each stud, transverse psf and header plf, each with its source; without it nothing is checked. directStrength: {} in design checks studs, kings, jacks and headers by the Direct Strength Method. seat states the gap between stud and track; bracing states what the bridging and its anchors are good for, and drawn bridging without it braces nothing; members gives one member its own loads; separately names where connections, anchorage, track, uplift and the lateral system are worked out. products (selected: true makes the wall drawn, checked and weighed as that product) and rollFormer record makers' own data, verified or unverified. fasteners states screws and sheets to count.
-- [`structural.steelWallOf`](#structuralsteelwallof): Read a steel wall as the model is now. complete says the framing could be laid out; engineering says how far its design is settled (none, open, over, complete), and unresolved lists what is open.
+- [`structural.steelWallOf`](#structuralsteelwallof): Read a steel wall as the model is now. complete says the framing could be laid out; engineering says how far its design is settled (none, open, over, complete), and unresolved lists what is open. spans gives each run of joists, longest first, with its measured span, its bearings and the check that governs, and missing lists what the checks still need: a floor can be complete and its span unchecked, and there is no longest span built in.
 - [`structural.steelWalls`](#structuralsteelwalls): Every steel wall framing set in the model, read as structural.steelWallOf reads one.
 - [`structural.acceptSteelWall`](#structuralacceptsteelwall): Record that a steel wall's sizes are accepted for its loads, products and geometry as they are now.
 - [`structural.steelMember`](#structuralsteelmember): Check one simply supported lipped C-section (stud, joist, rafter or header) to AISI S100-16 by the Effective Width Method, or by the Direct Strength Method with directStrength: {}: compression or tension, strong-axis bending, shear, their combinations, the web and the axial load at each end, a load at one place, and deflection, with or without punchouts.
@@ -85,7 +85,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`structural.saveSteelFloor`](#structuralsavesteelfloor): Save a complete steel floor as parts with stable ids: each member's web, flanges and lips.
 - [`structural.unsaveSteelFloor`](#structuralunsavesteelfloor): Delete a steel floor's saved parts and go back to framing worked out from the floor on every read.
 - [`structural.steelRoof`](#structuralsteelroof): Frame a shed, gable or hip roof in cold-formed steel from its planes, alone or with the roofs that meet it in valleys. layout states the rafter (800S162-54), spacingMm and supports (ids of the walls it bears on), and optionally ridge (size, plies, postsMm, post: a ridge that carries the rafters, needed by gables), ties (size, netAreaIn2: a tie on the walls across every pair of rafters of a plain gable, whose ridge then carries nothing and has no posts), hip (size, plies: needed by hip roofs), joined (ids of other roofs that meet this one, such as a cross gable or a dormer's roof) and valley (needed wherever two planes meet in a valley: { kind: rafters, size, plies } for members that carry the jacks of both, or { kind: overbuilt, size } to stand the other roof on a track laid flat over this one), header, trimmer, headerPlies and trimmerPlies (needed when the roof has an opening), openings by id (opening1), blockingAtSupports, bridging and rafters by number.
-- [`structural.steelRoofOf`](#structuralsteelroofof): Read a steel roof as the model is now, by its set or any roof it frames: rafters, jacks, hips, valleys or the plates along them, ridges, posts, headers and trimmers with their slopes and lengths, cut list, takeoff, checks to AISI S100-16 for bending, the load along each rafter and net uplift, connection demands down and up, the load brought to each wall and post, what is unresolved, the acceptance and findings.
+- [`structural.steelRoofOf`](#structuralsteelroofof): Read a steel roof as the model is now, by its set or any roof it frames: rafters, jacks, hips, valleys or the plates along them, ridges, posts, headers and trimmers with their slopes and lengths, cut list, takeoff, checks to AISI S100-16 for bending, the load along each rafter and net uplift, connection demands down and up, the load brought to each wall and post, spans and what they bear on, what is missing and unresolved, the acceptance and findings.
 - [`structural.steelRoofs`](#structuralsteelroofs): Every steel roof framing set in the model, read as structural.steelRoofOf reads one.
 - [`structural.acceptSteelRoof`](#structuralacceptsteelroof): Record that a steel roof's sizes are accepted for its loads and geometry as they are now.
 - [`structural.saveSteelRoof`](#structuralsavesteelroof): Save a complete steel roof as parts with stable ids, sloped as they were drawn.
@@ -8011,7 +8011,7 @@ export default defineScript({
 
 ## structural.steelWallOf
 
-Read a steel wall as the model is now. complete says the framing could be laid out; engineering says how far its design is settled (none, open, over, complete), and unresolved lists what is open. Also: members with stable ids and the check that speaks for each, cut list, takeoff with weight, screws, each member check (common, end, corner and tee studs, headers, jacks, kings, cripples, bridging) with its unbraced length, demand, available strength, ratio and clause under confirmed AISI S100-16 and S240 (2015 or 2020) Codes of Record, the acceptance and its reason, clear punchout heights for services, what the recorded roll former can make, and findings.
+Read a steel wall as the model is now. complete says the framing could be laid out; engineering says how far its design is settled (none, open, over, complete), and unresolved lists what is open. spans gives each run of joists, longest first, with its measured span, its bearings and the check that governs, and missing lists what the checks still need: a floor can be complete and its span unchecked, and there is no longest span built in. Also: members with stable ids and the check that speaks for each, cut list, takeoff with weight, screws, each member check (common, end, corner and tee studs, headers, jacks, kings, cripples, bridging) with its unbraced length, demand, available strength, ratio and clause under confirmed AISI S100-16 and S240 (2015 or 2020) Codes of Record, the acceptance and its reason, clear punchout heights for services, what the recorded roll former can make, and findings.
 
 ```ts
 steelWallOf(ctx: ScriptContext, id: string): SteelWallInfo
@@ -9649,6 +9649,9 @@ Topics: direct strength method, DSM, structural, cold-formed steel, light gauge,
  *    nothing leaves the framing incomplete.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
+ *    Then a 112 ft run of joists: measured with no loads stated, over its
+ *    strength once they are, and with no span at all on one wall. No longest
+ *    span is built in, so read spans and missing, not complete alone.
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
  *
  * Every load, strength and product is a SAMPLE number.
@@ -9763,6 +9766,16 @@ export default defineScript({
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
     ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+
+    const far = (xIn: number, yIn: number) => at(xIn, 400 + yIn);
+    const [fw, fe] = [wall([2.75, 0], [2.75, 48], far), wall([1341.25, 0], [1341.25, 48], far)];
+    const run = building.floor(ctx, { level: l2, thickness: inch(0.75), points: [far(0, 0), far(1344, 0), far(1344, 48), far(0, 48)] });
+    const long = (supports: string[], loads?: Design) => {
+      const id = structural.steelFloor(ctx, { floor: run, layout: { joist: "1000S162-54", rim: "1000T200-54", spacingMm: 16 * IN, directionDeg: 0, supports }, ...(loads ? { design: loads } : {}) });
+      const r = structural.steelFloorOf(ctx, id);
+      return { laidOut: r.complete, engineering: r.engineering, spans: r.spans.filter((x) => x.role === "joist").map((x) => `${Math.round(x.longestUnsupportedMm / 304.8)} ft, bears on ${x.bearings.length} of 2: ${x.strength}. ${x.why}`), missing: r.missing };
+    };
+    ctx.report("5. A 112 ft run", { oneWall: long([fw], design(40, settled)), overStrength: long([fw, fe], design(40, settled)), noLoads: long([fw, fe]) });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);
@@ -9815,6 +9828,9 @@ Topics: structural, cold-formed steel, light gauge, CFS, AISI S100, steel joist,
  *    nothing leaves the framing incomplete.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
+ *    Then a 112 ft run of joists: measured with no loads stated, over its
+ *    strength once they are, and with no span at all on one wall. No longest
+ *    span is built in, so read spans and missing, not complete alone.
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
  *
  * Every load, strength and product is a SAMPLE number.
@@ -9929,6 +9945,16 @@ export default defineScript({
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
     ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+
+    const far = (xIn: number, yIn: number) => at(xIn, 400 + yIn);
+    const [fw, fe] = [wall([2.75, 0], [2.75, 48], far), wall([1341.25, 0], [1341.25, 48], far)];
+    const run = building.floor(ctx, { level: l2, thickness: inch(0.75), points: [far(0, 0), far(1344, 0), far(1344, 48), far(0, 48)] });
+    const long = (supports: string[], loads?: Design) => {
+      const id = structural.steelFloor(ctx, { floor: run, layout: { joist: "1000S162-54", rim: "1000T200-54", spacingMm: 16 * IN, directionDeg: 0, supports }, ...(loads ? { design: loads } : {}) });
+      const r = structural.steelFloorOf(ctx, id);
+      return { laidOut: r.complete, engineering: r.engineering, spans: r.spans.filter((x) => x.role === "joist").map((x) => `${Math.round(x.longestUnsupportedMm / 304.8)} ft, bears on ${x.bearings.length} of 2: ${x.strength}. ${x.why}`), missing: r.missing };
+    };
+    ctx.report("5. A 112 ft run", { oneWall: long([fw], design(40, settled)), overStrength: long([fw, fe], design(40, settled)), noLoads: long([fw, fe]) });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);
@@ -9981,6 +10007,9 @@ Topics: structural, cold-formed steel, light gauge, CFS, AISI S100, steel joist,
  *    nothing leaves the framing incomplete.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
+ *    Then a 112 ft run of joists: measured with no loads stated, over its
+ *    strength once they are, and with no span at all on one wall. No longest
+ *    span is built in, so read spans and missing, not complete alone.
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
  *
  * Every load, strength and product is a SAMPLE number.
@@ -10095,6 +10124,16 @@ export default defineScript({
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
     ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+
+    const far = (xIn: number, yIn: number) => at(xIn, 400 + yIn);
+    const [fw, fe] = [wall([2.75, 0], [2.75, 48], far), wall([1341.25, 0], [1341.25, 48], far)];
+    const run = building.floor(ctx, { level: l2, thickness: inch(0.75), points: [far(0, 0), far(1344, 0), far(1344, 48), far(0, 48)] });
+    const long = (supports: string[], loads?: Design) => {
+      const id = structural.steelFloor(ctx, { floor: run, layout: { joist: "1000S162-54", rim: "1000T200-54", spacingMm: 16 * IN, directionDeg: 0, supports }, ...(loads ? { design: loads } : {}) });
+      const r = structural.steelFloorOf(ctx, id);
+      return { laidOut: r.complete, engineering: r.engineering, spans: r.spans.filter((x) => x.role === "joist").map((x) => `${Math.round(x.longestUnsupportedMm / 304.8)} ft, bears on ${x.bearings.length} of 2: ${x.strength}. ${x.why}`), missing: r.missing };
+    };
+    ctx.report("5. A 112 ft run", { oneWall: long([fw], design(40, settled)), overStrength: long([fw, fe], design(40, settled)), noLoads: long([fw, fe]) });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);
@@ -10147,6 +10186,9 @@ Topics: structural, cold-formed steel, light gauge, CFS, AISI S100, steel joist,
  *    nothing leaves the framing incomplete.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
+ *    Then a 112 ft run of joists: measured with no loads stated, over its
+ *    strength once they are, and with no span at all on one wall. No longest
+ *    span is built in, so read spans and missing, not complete alone.
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
  *
  * Every load, strength and product is a SAMPLE number.
@@ -10261,6 +10303,16 @@ export default defineScript({
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
     ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+
+    const far = (xIn: number, yIn: number) => at(xIn, 400 + yIn);
+    const [fw, fe] = [wall([2.75, 0], [2.75, 48], far), wall([1341.25, 0], [1341.25, 48], far)];
+    const run = building.floor(ctx, { level: l2, thickness: inch(0.75), points: [far(0, 0), far(1344, 0), far(1344, 48), far(0, 48)] });
+    const long = (supports: string[], loads?: Design) => {
+      const id = structural.steelFloor(ctx, { floor: run, layout: { joist: "1000S162-54", rim: "1000T200-54", spacingMm: 16 * IN, directionDeg: 0, supports }, ...(loads ? { design: loads } : {}) });
+      const r = structural.steelFloorOf(ctx, id);
+      return { laidOut: r.complete, engineering: r.engineering, spans: r.spans.filter((x) => x.role === "joist").map((x) => `${Math.round(x.longestUnsupportedMm / 304.8)} ft, bears on ${x.bearings.length} of 2: ${x.strength}. ${x.why}`), missing: r.missing };
+    };
+    ctx.report("5. A 112 ft run", { oneWall: long([fw], design(40, settled)), overStrength: long([fw, fe], design(40, settled)), noLoads: long([fw, fe]) });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);
@@ -10313,6 +10365,9 @@ Topics: structural, cold-formed steel, light gauge, CFS, AISI S100, steel joist,
  *    nothing leaves the framing incomplete.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
+ *    Then a 112 ft run of joists: measured with no loads stated, over its
+ *    strength once they are, and with no span at all on one wall. No longest
+ *    span is built in, so read spans and missing, not complete alone.
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
  *
  * Every load, strength and product is a SAMPLE number.
@@ -10427,6 +10482,16 @@ export default defineScript({
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
     ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+
+    const far = (xIn: number, yIn: number) => at(xIn, 400 + yIn);
+    const [fw, fe] = [wall([2.75, 0], [2.75, 48], far), wall([1341.25, 0], [1341.25, 48], far)];
+    const run = building.floor(ctx, { level: l2, thickness: inch(0.75), points: [far(0, 0), far(1344, 0), far(1344, 48), far(0, 48)] });
+    const long = (supports: string[], loads?: Design) => {
+      const id = structural.steelFloor(ctx, { floor: run, layout: { joist: "1000S162-54", rim: "1000T200-54", spacingMm: 16 * IN, directionDeg: 0, supports }, ...(loads ? { design: loads } : {}) });
+      const r = structural.steelFloorOf(ctx, id);
+      return { laidOut: r.complete, engineering: r.engineering, spans: r.spans.filter((x) => x.role === "joist").map((x) => `${Math.round(x.longestUnsupportedMm / 304.8)} ft, bears on ${x.bearings.length} of 2: ${x.strength}. ${x.why}`), missing: r.missing };
+    };
+    ctx.report("5. A 112 ft run", { oneWall: long([fw], design(40, settled)), overStrength: long([fw, fe], design(40, settled)), noLoads: long([fw, fe]) });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);
@@ -10479,6 +10544,9 @@ Topics: structural, cold-formed steel, light gauge, CFS, AISI S100, steel joist,
  *    nothing leaves the framing incomplete.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
+ *    Then a 112 ft run of joists: measured with no loads stated, over its
+ *    strength once they are, and with no span at all on one wall. No longest
+ *    span is built in, so read spans and missing, not complete alone.
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
  *
  * Every load, strength and product is a SAMPLE number.
@@ -10593,6 +10661,16 @@ export default defineScript({
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
     ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+
+    const far = (xIn: number, yIn: number) => at(xIn, 400 + yIn);
+    const [fw, fe] = [wall([2.75, 0], [2.75, 48], far), wall([1341.25, 0], [1341.25, 48], far)];
+    const run = building.floor(ctx, { level: l2, thickness: inch(0.75), points: [far(0, 0), far(1344, 0), far(1344, 48), far(0, 48)] });
+    const long = (supports: string[], loads?: Design) => {
+      const id = structural.steelFloor(ctx, { floor: run, layout: { joist: "1000S162-54", rim: "1000T200-54", spacingMm: 16 * IN, directionDeg: 0, supports }, ...(loads ? { design: loads } : {}) });
+      const r = structural.steelFloorOf(ctx, id);
+      return { laidOut: r.complete, engineering: r.engineering, spans: r.spans.filter((x) => x.role === "joist").map((x) => `${Math.round(x.longestUnsupportedMm / 304.8)} ft, bears on ${x.bearings.length} of 2: ${x.strength}. ${x.why}`), missing: r.missing };
+    };
+    ctx.report("5. A 112 ft run", { oneWall: long([fw], design(40, settled)), overStrength: long([fw, fe], design(40, settled)), noLoads: long([fw, fe]) });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);
@@ -10815,7 +10893,7 @@ export default defineScript({
 
 ## structural.steelRoofOf
 
-Read a steel roof as the model is now, by its set or any roof it frames: rafters, jacks, hips, valleys or the plates along them, ridges, posts, headers and trimmers with their slopes and lengths, cut list, takeoff, checks to AISI S100-16 for bending, the load along each rafter and net uplift, connection demands down and up, the load brought to each wall and post, what is unresolved, the acceptance and findings. The same record as structural.steelFloorOf.
+Read a steel roof as the model is now, by its set or any roof it frames: rafters, jacks, hips, valleys or the plates along them, ridges, posts, headers and trimmers with their slopes and lengths, cut list, takeoff, checks to AISI S100-16 for bending, the load along each rafter and net uplift, connection demands down and up, the load brought to each wall and post, spans and what they bear on, what is missing and unresolved, the acceptance and findings. The same record as structural.steelFloorOf.
 
 ```ts
 steelRoofOf(ctx: ScriptContext, idOrRoof: string): SteelDeckInfo

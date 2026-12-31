@@ -2,7 +2,7 @@
 import { levelOf, surfaceFaceRow, type BimElement } from "@permitzip/bim-kernel";
 import {
   CFS_FLOOR_CATEGORY, CFS_FLOOR_CLASS, CFS_ROOF_CATEGORY, CFS_ROOF_CLASS, cfsDeckCutList, cfsDeckDesignValues, cfsDeckFasteners, cfsDeckIndex, cfsDeckKind, cfsDeckOf, cfsDeckTakeoff, cfsDeckValues, otherHostMaterial, planCfsDeckSave, planCfsDeckUnsave, readCfsDeckSettings, savedCfsDeckPartIds,
-  type CfsCheck, type CfsDeckCutRow, type CfsDeckFastenerRow, type CfsDeckItem, type CfsDeckKind, type CfsDeckSupportLoad, type CfsFloorSettingsInput, type CfsRoofSettingsInput, type CfsTakeoffRow,
+  type CfsCheck, type CfsDeckCutRow, type CfsDeckFastenerRow, type CfsDeckItem, type CfsDeckKind, type CfsDeckSpan, type CfsDeckSupportLoad, type CfsFloorSettingsInput, type CfsRoofSettingsInput, type CfsTakeoffRow,
 } from "@permitzip/bim-pack-structural";
 import { ScriptRunError, type ScriptContext } from "./context";
 import { elementsOf, unitsOf } from "./kit-wall-framing";
@@ -56,6 +56,7 @@ export interface SteelDeckMember {
   /** The check row or separate item that speaks for it. */
   readonly by: string;
 }
+export type SteelDeckSpan = CfsDeckSpan;
 export interface SteelDeckInfo {
   readonly id: string;
   readonly hostId: string | null;
@@ -78,6 +79,10 @@ export interface SteelDeckInfo {
   readonly separate: readonly CfsDeckItem[];
   /** What the framing brings to each wall, beam and post foot. */
   readonly supportLoads: readonly CfsDeckSupportLoad[];
+  /** Each run of members alike, longest first: its spans as drawn, the bearings under it, and what the checks say. A span here is measured; only strength "ok" is a check passed, for the loads stated. */
+  readonly spans: readonly SteelDeckSpan[];
+  /** What the member checks still need: a bearing, loads, a material, a service limit, a Code of Record. */
+  readonly missing: readonly string[];
   readonly unresolved: readonly string[];
   readonly acceptance: { readonly state: "current" | "stale"; readonly despite: string | null } | null;
   /** Saved as parts, and whether those still match. */
@@ -109,7 +114,7 @@ function info(ctx: ScriptContext, call: string, el: BimElement): SteelDeckInfo {
     members: r.members.map((m) => ({ key: m.key, id: m.id, role: m.role, designation: m.designation, lengthMm: m.lengthMm, slope: m.slope, beam: m.beam, plies: m.plies, openingId: m.openingId ?? null, punchoutsMm: m.punchoutsMm ?? [], from: point(m.a), to: point(m.b), topMm: round(m.zMax), bottomMm: round(m.zMin), supports: m.supports, by: by.get(m.key) ?? "" })),
     cutList: cfsDeckCutList(r.members), takeoff: cfsDeckTakeoff(r), screws: cfsDeckFasteners(r), code: r.code.ok ? `AISI S100-${r.code.record.edition}` : r.code.reason, editions: r.editions,
     design: r.rows.map((d) => ({ target: d.target, designation: d.designation, members: d.members, governs: d.governs, spansFt: d.spansFt, status: d.status, worst: d.checks.reduce<number | null>((w, c) => (c.ratio === null ? w : Math.max(w ?? 0, c.ratio)), null), why: d.why, checks: d.checks, reactions: d.reactions })),
-    separate: r.items, supportLoads: r.supportLoads, unresolved: r.unresolved, acceptance: r.choice === "none" ? null : { state: r.choice, despite: r.despite }, saved: r.saved, stale: r.stale,
+    separate: r.items, supportLoads: r.supportLoads, spans: r.spans, missing: r.missing, unresolved: r.unresolved, acceptance: r.choice === "none" ? null : { state: r.choice, despite: r.despite }, saved: r.saved, stale: r.stale,
     rolling: r.rolling.map((x) => ({ designation: x.designation, ...x.rolling })), findings: r.findings.map((f) => ({ severity: f.severity, code: f.code, message: f.message })),
   };
 }

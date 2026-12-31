@@ -12,6 +12,7 @@ import { cfsDeckCutList, type CfsDeckCutRow } from "./cfs-deck-members";
 import {
   CFS_FLOOR_CLASS, CFS_ROOF_CLASS, CFS_TRUSS_LOADS, cfsDeckGuestKeys, cfsDeckGuestRecord, cfsDeckKind, drawnDeckDimensions, drawnDeckSection, isCfsDeck, readCfsDeckSettings, type CfsDeckKind,
 } from "./cfs-deck-settings";
+import { spanMembers } from "./cfs-deck-spans";
 import { cfsGross, designationKey, STEEL_LB_PER_IN3, type CfsEnteredDimensions } from "./cfs-section";
 import type { CfsTakeoffRow } from "./cfs-wall-views";
 
@@ -130,6 +131,9 @@ function trussRows(read: CfsDeckRead, say: (mm: number) => string): string[][] {
   ];
 }
 
+/** The longest spans, which come first. The script reads them all. */
+const SPAN_ROWS = 8;
+
 export function cfsDeckSheet(model: ModelState, request: CalcSheetBuildRequest): CalcSheetSpec | { readonly refused: string } {
   const el = request.subjectId ? model.elements[request.subjectId] : undefined;
   const units = unitSystemOf(model);
@@ -139,7 +143,7 @@ export function cfsDeckSheet(model: ModelState, request: CalcSheetBuildRequest):
   const l = s.floor ?? s.roof;
   const d = s.design;
   const say = (mm: number) => lengthText(mm, units);
-  const state = !read.complete ? "INCOMPLETE" : read.engineering === "over" ? "OVER STRENGTH" : read.engineering === "complete" ? "every member and item settled" : read.engineering === "none" ? "strength not checked" : "strength not fully checked";
+  const state = !read.complete ? "LAYOUT INCOMPLETE, NOT VERIFIED" : read.engineering === "over" ? "OVER STRENGTH" : read.engineering === "complete" ? "every member and item settled" : read.engineering === "none" ? "laid out, strength not checked" : "strength not fully checked";
   const accepted = read.choice === "current" ? (read.unresolved.length ? `ACCEPTED WITH ${read.unresolved.length} OPEN: ${read.despite ?? "no reason given"}` : "accepted for these loads") : read.choice === "stale" ? "ACCEPTED FOR OTHER LOADS, GEOMETRY OR EDITIONS" : "not accepted";
   const made = (designation: string) => { const x = selectedProduct(s.products, designation); return x ? `${print(designation)}, ${print(x.maker)}${x.productId ? ` ${print(x.productId)}` : ""} (${print(productEvidence(x))})` : print(designation); };
   const braced = (b: NonNullable<typeof d>["bracing"]) => { const side = (v: number | "held" | undefined) => (v === undefined ? "none" : v === "held" ? "held" : braceSpacing(v, units)); return b ? `top flange ${side(b.topIn)}, bottom ${side(b.bottomIn)}: ${print(b.source)}` : "none counted"; };
@@ -180,6 +184,13 @@ export function cfsDeckSheet(model: ModelState, request: CalcSheetBuildRequest):
         const worst = [...r.checks].sort((a, b) => (b.ratio ?? -1) - (a.ratio ?? -1))[0];
         return [print(r.target), r.designation, worst?.ratio != null ? print(worst.label) : "-", worst?.ratio != null ? worst.ratio.toFixed(2) : "-", r.status === "ok" ? "OK" : r.status === "over" ? "OVER" : "NOT CHECKED"];
       }) : [["-", "-", "-", "-", "NO LOADS STATED"]] },
+      ...(t || !read.spans.length ? [] : [{ title: "Spans as laid out (a measurement, not a finding)", headers: ["Members", "Unsupported", "Bears on", "Strength"], rows: [...read.spans.slice(0, SPAN_ROWS).map((x) => [
+        `${print(spanMembers(x))}, ${x.role.replaceAll("_", " ")}`,
+        x.carried === "both_ends" ? [...(x.overhangsMm[0] ? [`${say(x.overhangsMm[0])} past`] : []), ...x.spansMm.map(say), ...(x.overhangsMm[1] ? [`${say(x.overhangsMm[1])} past`] : [])].join(" + ") : `${say(x.longestUnsupportedMm)}, NO SPAN`,
+        x.bearings.length ? x.bearings.map((b) => `${print(b.id)} (${b.end === "seat" ? say(b.bearingMm) : b.end === "hung" ? "hung" : "bearing not stated"})`).join(", ") : "NOTHING",
+        x.strength === "ok" ? "OK" : x.strength === "over" ? "OVER" : x.strength === "no_loads" ? "NO LOADS STATED" : x.strength === "not_shared" ? "NOT SHARED" : "NOT CHECKED",
+      ]), ...(read.spans.length > SPAN_ROWS ? [["-", "-", "-", `AND ${read.spans.length - SPAN_ROWS} MORE`]] : [])] }]),
+      ...(read.missing.length ? [{ title: "Still needed to check the members", headers: ["Item"], rows: read.missing.map((x) => [print(x)]) }] : []),
       ...(read.supportLoads.length ? [{ title: "Load brought to each support", headers: ["Support", "Most at one place, down", "Most at one place, up", "Places"], rows: read.supportLoads.slice(0, 24).map((x) => [print(x.id), lb(x.mostLb), x.upliftLb > 0.5 ? lb(x.upliftLb) : "-", String(x.places)]) }] : []),
       { title: "Items beyond the members", headers: ["Item", "Where it is settled"], rows: read.items.length ? read.items.map((i) => [print(i.label), i.status === "worked_out" ? `Worked out here: ${print(i.why)}` : i.status === "stated" ? `Stated elsewhere: ${print(i.why)}` : "NOT SETTLED"]) : [["-", "-"]] },
       ...(t ? [] : [{ title: "Cut list", headers: cutHeaders, rows: cuts.length ? steelCutRows(cuts, units) : [["-", "-", "-", "-", "-"]] },

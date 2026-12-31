@@ -1,5 +1,6 @@
-import type { FieldProvider } from "@permitzip/bim-kernel";
+import { lengthText, type FieldProvider, type UnitSystem } from "@permitzip/bim-kernel";
 import { cfsDeckOf, NOT_SHARED, type CfsDeckRead } from "./cfs-deck-from-model";
+import { spanMembers, type CfsDeckSpan } from "./cfs-deck-spans";
 import { CFS_FLOOR_CLASS, CFS_ROOF_CLASS } from "./cfs-deck-settings";
 
 /**
@@ -12,11 +13,14 @@ const FROM = "Worked out from the floor or roof, its supports and the stated set
 const ENGINEERING: Readonly<Record<CfsDeckRead["engineering"], string>> = {
   none: "No loads stated: nothing is checked", open: "Checks still open", over: "A member or connection is over its strength", complete: "Every check worked out or settled elsewhere",
 };
+const SPAN_ANSWERS: Readonly<Record<CfsDeckSpan["strength"], string>> = {
+  ok: "within its strength for the stated loads", over: "over its strength", not_checked: "not fully checked", no_loads: "measured, not checked", not_shared: "its checks are not shared",
+};
 const CHOICE: Readonly<Record<CfsDeckRead["choice"], string>> = { none: "Not accepted", current: "Accepted for these inputs", stale: "Accepted for other inputs: check it again" };
 
-const row = (path: string, label: string, read: (r: CfsDeckRead) => string | null): Field => ({
+const row = (path: string, label: string, read: (r: CfsDeckRead, units?: UnitSystem) => string | null): Field => ({
   path, label, classes: [CFS_FLOOR_CLASS, CFS_ROOF_CLASS], valueType: "text", writer: { kind: "none", reason: FROM }, group: "Steel framing",
-  read: (el, ctx) => { const r = cfsDeckOf(ctx.elements, el, ctx.unitSystem); return r ? read(r) : null; },
+  read: (el, ctx) => { const r = cfsDeckOf(ctx.elements, el, ctx.unitSystem); return r ? read(r, ctx.unitSystem) : null; },
 });
 
 export const CFS_DECK_FIELD_PROVIDER: FieldProvider = {
@@ -27,6 +31,14 @@ export const CFS_DECK_FIELD_PROVIDER: FieldProvider = {
     row("steel_framing_pieces", "Pieces", (r) => String(r.members.length + r.trusses.length)),
     row("steel_framing_layout", "Layout", (r) => (r.complete ? "Complete" : "Not complete")),
     row("steel_framing_engineering", "Engineering", (r) => (r.settings.drawingOnly ? `Not shown: ${NOT_SHARED}` : ENGINEERING[r.engineering])),
+    row("steel_framing_span", "Longest span", (r, units) => {
+      const x = r.spans[0];
+      if (!x) return null;
+      const length = lengthText(x.longestUnsupportedMm, units);
+      const at = spanMembers(x);
+      if (x.carried !== "both_ends") return `${length} at ${at}, with nothing under it`;
+      return `${length} at ${at}: ${SPAN_ANSWERS[x.strength]}`;
+    }),
     row("steel_framing_open", "Open items", (r) => { if (r.settings.drawingOnly) return null; const all = [...new Set([...r.findings.map((f) => f.message), ...r.unresolved])]; return all.length ? `${all.length}: ${all[0]}` : "None"; }),
     row("steel_framing_acceptance", "Acceptance", (r) => (r.settings.drawingOnly ? null : r.settings.trusses ? "The supplier's design, accepted outside this model" : CHOICE[r.choice])),
     row("steel_framing_saved", "Saved parts", (r) => (r.settings.trusses ? "The trusses are parts already" : !r.saved ? "None" : r.settings.drawingOnly ? "Not verified in this drawing copy" : r.stale ? "Missing or out of date: check the full model" : "Up to date")),

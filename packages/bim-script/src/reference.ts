@@ -447,7 +447,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.steelWallOf",
-    summary: "Read a steel wall as the model is now. complete says the framing could be laid out; engineering says how far its design is settled (none, open, over, complete), and unresolved lists what is open. Also: members with stable ids and the check that speaks for each, cut list, takeoff with weight, screws, each member check (common, end, corner and tee studs, headers, jacks, kings, cripples, bridging) with its unbraced length, demand, available strength, ratio and clause under confirmed AISI S100-16 and S240 (2015 or 2020) Codes of Record, the acceptance and its reason, clear punchout heights for services, what the recorded roll former can make, and findings.",
+    summary: "Read a steel wall as the model is now. complete says the framing could be laid out; engineering says how far its design is settled (none, open, over, complete), and unresolved lists what is open. spans gives each run of joists, longest first, with its measured span, its bearings and the check that governs, and missing lists what the checks still need: a floor can be complete and its span unchecked, and there is no longest span built in. Also: members with stable ids and the check that speaks for each, cut list, takeoff with weight, screws, each member check (common, end, corner and tee studs, headers, jacks, kings, cripples, bridging) with its unbraced length, demand, available strength, ratio and clause under confirmed AISI S100-16 and S240 (2015 or 2020) Codes of Record, the acceptance and its reason, clear punchout heights for services, what the recorded roll former can make, and findings.",
     topics: ["structural", "cold-formed steel", "light gauge", "steel stud", "metal stud", "track", "CFS", "AISI S100", "AISI S240", "framing", "header", "jack stud", "king stud", "cripple", "bridging", "strap", "punchout", "service penetration", "cut list", "takeoff", "roll former", "commercial", "residential"],
     signature: "steelWallOf(ctx: ScriptContext, id: string): SteelWallInfo",
     example: kitExampleSource("steel-stud-framing"),
@@ -552,7 +552,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.steelRoofOf",
-    summary: "Read a steel roof as the model is now, by its set or any roof it frames: rafters, jacks, hips, valleys or the plates along them, ridges, posts, headers and trimmers with their slopes and lengths, cut list, takeoff, checks to AISI S100-16 for bending, the load along each rafter and net uplift, connection demands down and up, the load brought to each wall and post, what is unresolved, the acceptance and findings. The same record as structural.steelFloorOf.",
+    summary: "Read a steel roof as the model is now, by its set or any roof it frames: rafters, jacks, hips, valleys or the plates along them, ridges, posts, headers and trimmers with their slopes and lengths, cut list, takeoff, checks to AISI S100-16 for bending, the load along each rafter and net uplift, connection demands down and up, the load brought to each wall and post, spans and what they bear on, what is missing and unresolved, the acceptance and findings. The same record as structural.steelFloorOf.",
     topics: ["structural", "cold-formed steel", "light gauge", "CFS", "AISI S100", "steel rafter", "metal rafter", "roof framing", "rafter", "jack rafter", "hip", "valley", "cross gable", "dormer", "ridge", "gable", "shed roof", "header", "trimmer", "skylight", "uplift", "bridging", "cut list", "takeoff", "commercial", "residential"],
     signature: "steelRoofOf(ctx: ScriptContext, idOrRoof: string): SteelDeckInfo",
     example: kitExampleSource("steel-roof-framing"),
@@ -5268,6 +5268,19 @@ export interface SteelDeckMember {
   /** The check row or separate item that speaks for it. */
   readonly by: string;
 }
+/** Lengths are along the member, in mm. */
+export interface SteelDeckSpan {
+  readonly role: string; readonly designation: string; readonly plies: number; readonly members: readonly string[]; readonly lengthMm: number;
+  /** Between the middles of its bearings. Empty where it is not carried at two places. */
+  readonly spansMm: readonly number[]; readonly overhangsMm: readonly [number, number];
+  /** The most of it with nothing under it. */
+  readonly longestUnsupportedMm: number; readonly carried: "both_ends" | "one_place" | "nowhere";
+  readonly bearings: readonly { readonly id: string; readonly atMm: number; readonly bearingMm: number; readonly end: "seat" | "hung" | "unstated" }[];
+  /** no_loads: nothing was checked, however short it is. not_checked: loads are stated and a check could not be made. */
+  readonly strength: "ok" | "over" | "not_checked" | "no_loads" | "not_shared";
+  /** The worst of the members checked together. Null where nothing was worked out. */
+  readonly governs: { readonly member: string; readonly check: string; readonly ratio: number } | null; readonly why: string;
+}
 export interface SteelDeckInfo {
   readonly id: string; readonly hostId: string | null;
   /** The recorded editions it was worked out under. Null where none is usable. A floor or roof never uses S400. */
@@ -5289,6 +5302,10 @@ export interface SteelDeckInfo {
   readonly separate: readonly { readonly item: SteelDeckItem; readonly label: string; readonly status: "stated" | "open" | "worked_out"; readonly why: string; readonly members: readonly string[] }[];
   /** What the framing brings to each wall, beam and post foot: the most at one place, and over all of them what is always there. */
   readonly supportLoads: readonly { readonly id: string; readonly mostLb: number; readonly upliftLb: number; readonly places: number; /** Null when trusses state no dead load case. */ readonly steadyLb: number | null }[];
+  /** Each run of members alike, longest first: its spans as drawn, the bearings under it, and what the checks say. A span is measured; only strength "ok" is a check passed, for the loads stated. */
+  readonly spans: readonly SteelDeckSpan[];
+  /** What the member checks still need: a bearing, loads, a material, a service limit, a Code of Record. */
+  readonly missing: readonly string[];
   readonly unresolved: readonly string[];
   readonly acceptance: { readonly state: "current" | "stale"; readonly despite: string | null } | null;
   /** Saved as parts, and whether those no longer match. */

@@ -52240,6 +52240,9 @@ Run it: `npm run example -- steel-floor-framing`, or paste it to an assistant co
  *    nothing leaves the framing incomplete.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
+ *    Then a 112 ft run of joists: measured with no loads stated, over its
+ *    strength once they are, and with no span at all on one wall. No longest
+ *    span is built in, so read spans and missing, not complete alone.
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
  *
  * Every load, strength and product is a SAMPLE number.
@@ -52354,6 +52357,16 @@ export default defineScript({
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
     ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+
+    const far = (xIn: number, yIn: number) => at(xIn, 400 + yIn);
+    const [fw, fe] = [wall([2.75, 0], [2.75, 48], far), wall([1341.25, 0], [1341.25, 48], far)];
+    const run = building.floor(ctx, { level: l2, thickness: inch(0.75), points: [far(0, 0), far(1344, 0), far(1344, 48), far(0, 48)] });
+    const long = (supports: string[], loads?: Design) => {
+      const id = structural.steelFloor(ctx, { floor: run, layout: { joist: "1000S162-54", rim: "1000T200-54", spacingMm: 16 * IN, directionDeg: 0, supports }, ...(loads ? { design: loads } : {}) });
+      const r = structural.steelFloorOf(ctx, id);
+      return { laidOut: r.complete, engineering: r.engineering, spans: r.spans.filter((x) => x.role === "joist").map((x) => `${Math.round(x.longestUnsupportedMm / 304.8)} ft, bears on ${x.bearings.length} of 2: ${x.strength}. ${x.why}`), missing: r.missing };
+    };
+    ctx.report("5. A 112 ft run", { oneWall: long([fw], design(40, settled)), overStrength: long([fw, fe], design(40, settled)), noLoads: long([fw, fe]) });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);
