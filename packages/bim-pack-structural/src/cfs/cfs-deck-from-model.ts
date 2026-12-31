@@ -13,6 +13,7 @@ import { frameRoof, planeZ, type RoofMember, type RoofOpeningInput, type RoofSup
 import { canRoll, selectedProduct, twiceSelected, type CfsRolling } from "./cfs-catalog";
 import { productConflicts } from "./cfs-product-check";
 import { designCfsDeck, type CfsDeckDesignRead } from "./cfs-deck-design";
+import { cfsDeckSpans, spanMembers, type CfsDeckSpan } from "./cfs-deck-spans";
 import { layTrusses } from "./cfs-deck-trusses";
 import type { RoofTrussFit } from "../truss-fit";
 import { cfsPieces, cfsPostPieces, cfsPlatePieces, deckStrip, unit, webSide, type CfsDeckMember, type CfsDeckRole, type CfsDeckSupport, type CfsPiece, type CfsSkew, type CfsWebHoles } from "./cfs-deck-members";
@@ -49,6 +50,10 @@ export interface CfsDeckRead extends CfsDeckDesignRead {
   /** The recorded editions it was worked out under. A floor or roof has no seismic panels, so S400 is never one. */
   readonly editions: CfsEditions;
   readonly openings: readonly { readonly id: string; readonly headerPlies: number; readonly trimmerPlies: number }[];
+  /** Each run of members alike: what the layout measures, what it bears on, and what the checks say of it. Longest first. */
+  readonly spans: readonly CfsDeckSpan[];
+  /** What the member checks still need before they can answer. */
+  readonly missing: readonly string[];
   /** What an acceptance would leave unsettled, in words. */
   readonly unresolved: readonly string[];
   readonly choice: "none" | "current" | "stale";
@@ -130,7 +135,7 @@ function compute(ask: Asked, el: BimElement, kind: CfsDeckKind, units: UnitSyste
   const findings: FramingFinding[] = problems.map((p, i) => error("bad-setting", `A stored steel framing setting can't be read: ${p}.`, { subject: String(i) }));
   const { hostId } = settings;
   const base = {
-    id: el.id, kind, hostId, settings, code, editions, members: [], trusses: [], openings: [], rows: [], items: [], coverage: [], orphans: [], supportLoads: [], braceForces: [], engineering: "none" as const, unresolved: [`the ${kind} is not framed`],
+    id: el.id, kind, hostId, settings, code, editions, members: [], spans: [], missing: [], trusses: [], openings: [], rows: [], items: [], coverage: [], orphans: [], supportLoads: [], braceForces: [], engineering: "none" as const, unresolved: [`the ${kind} is not framed`],
     choice: "none" as const, despite: null, digest: "", rolling: [], duplicateOf: null, saved: settings.saved !== null,
   };
   const fail = (all: readonly FramingFinding[], more: readonly string[] = [], extra: Partial<CfsDeckRead> = {}): Worked => {
@@ -200,9 +205,18 @@ function compute(ask: Asked, el: BimElement, kind: CfsDeckKind, units: UnitSyste
   const choice = !d?.acceptedFor ? "none" : d.acceptedFor === digest ? "current" : "stale";
   if (choice === "stale") findings.push({ code: "choice-stale", severity: "warning", message: `The steel sizes of ${kind} ${hostId} were accepted for other loads, geometry or editions. Check them again.` });
   const complete = isComplete(findings) && members.length > 0;
+  const spans = cfsDeckSpans(members, designed.rows, d ? "loads" : settings.drawingOnly ? "not_shared" : "none");
+  const loose = spans.filter((x) => x.carried !== "both_ends");
+  /** How far the members of a row run: the governing one where it was checked, or else the longest with nothing to span between. */
+  const reach = (row: (typeof designed.rows)[number]): string => {
+    const x = spans.find((y) => y.members.includes(row.governs)) ?? spans.find((y) => y.members.some((key) => row.members.includes(key)));
+    const free = loose.find((y) => y.members.some((key) => row.members.includes(key)));
+    if (free) return `: ${lengthText(free.longestUnsupportedMm, units)} with nothing under it, at ${spanMembers(free)}`;
+    return x ? `, spanning ${x.spansMm.map((v) => lengthText(v, units)).join(" + ")} at ${row.governs.split(":")[0]}` : "";
+  };
   for (const row of designed.rows) {
-    if (row.status === "over") findings.push({ code: "design-over", severity: "error", subject: row.target, message: `${row.target} (${row.designation}) is over its strength: ${row.why}.` });
-    else if (row.status === "not_checked") findings.push({ code: "design-open", severity: "warning", subject: row.target, message: `${row.target} (${row.designation}) is not fully checked: ${row.why}` });
+    if (row.status === "over") findings.push({ code: "design-over", severity: "error", subject: row.target, message: `${row.target} (${row.designation})${reach(row) && `${reach(row)},`} is over its strength: ${row.why}.` });
+    else if (row.status === "not_checked") findings.push({ code: "design-open", severity: "warning", subject: row.target, message: `${row.target} (${row.designation}) is not fully checked${reach(row)}. ${row.why}` });
   }
   findings.push(...cautionFinding(designed.rows));
   const open = designed.items.filter((i) => i.status === "open");
@@ -227,6 +241,14 @@ function compute(ask: Asked, el: BimElement, kind: CfsDeckKind, units: UnitSyste
   }
   const used = [...new Set(members.filter((m) => m.role !== "strap").map((m) => m.designation))].sort();
   const conflicts = productConflicts(settings.products, used);
+  const missing = settings.drawingOnly ? [] : [
+    ...loose.map((x) => `a second bearing for ${spanMembers(x)} (layout.supports), or the support they cantilever over`),
+    ...(d ? [] : ["the loads, with their method, combination and source (design)", "the steel's fyKsi and fuKsi, with their source (design)"]),
+    ...(d && !d.service ? ["the service load and the deflection limit (design.service)"] : []),
+    ...(code.ok ? [] : [code.reason]),
+  ];
+  const longest = spans[0];
+  const measured = !longest ? "" : longest.carried === "both_ends" ? ` Its longest span, ${lengthText(longest.longestUnsupportedMm, units)} at ${spanMembers(longest)}, is measured and not checked.` : ` ${lengthText(longest.longestUnsupportedMm, units)} of ${spanMembers(longest)} has nothing under it.`;
   const unresolved = [
     ...(laid.byHand ?? []),
     ...(stale ? [mismatch] : []),
@@ -238,7 +260,7 @@ function compute(ask: Asked, el: BimElement, kind: CfsDeckKind, units: UnitSyste
   ];
   const despite = d?.acceptedDespite ?? null;
   if (choice === "current" && unresolved.length) findings.push({ code: "accepted-open", severity: "warning", message: `Accepted with ${unresolved.length} items open. Reason given: ${despite ?? "none"}` });
-  if (!d) findings.push({ code: "no-loads", severity: "info", message: settings.drawingOnly ? `Steel framing of ${kind} ${hostId}: ${NOT_SHARED}.` : `No loads are stated for the steel framing of ${kind} ${hostId}, so its strength is not checked.` });
+  if (!d) findings.push({ code: "no-loads", severity: "info", message: settings.drawingOnly ? `Steel framing of ${kind} ${hostId}: ${NOT_SHARED}.` : `No loads are stated for the steel framing of ${kind} ${hostId}, so its strength is not checked.${measured}` });
 
   const machine = settings.rollFormer;
   const rolling = machine ? used.map((x) => ({ designation: x, rolling: canRoll(x, d?.fyKsi, machine, settings.products) })) : [];
@@ -251,7 +273,7 @@ function compute(ask: Asked, el: BimElement, kind: CfsDeckKind, units: UnitSyste
     else if (r.rolling.answer === "unverified") findings.push({ code: "rolling-unverified", severity: "info", subject: r.designation, message: `Whether ${machine?.machine} makes ${r.designation} is not verified.` });
   }
   const read: CfsDeckRead = {
-    ...base, ...designed, members, findings, complete, openings: laid.openings, signature: laid.signature, stale, digest, choice, despite, unresolved, rolling,
+    ...base, ...designed, members, spans, missing, findings, complete, openings: laid.openings, signature: laid.signature, stale, digest, choice, despite, unresolved, rolling,
     engineering: designed.engineering === "complete" && unresolved.length ? "open" : designed.engineering,
     dependsOn: [...new Set([hostId, ...laid.reads, ...(parts?.reads ?? []), ...twins, ...records])].filter((id) => id !== el.id),
   };
