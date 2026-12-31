@@ -2287,6 +2287,7 @@ describe("createShowcaseDemoModel", () => {
       "A-1125",
       "A-1130",
       "A-1140",
+      "S-551",
       wetAreaSheet,
       wallOpeningSheet,
       regionSheet,
@@ -4524,7 +4525,9 @@ describe("createShowcaseDemoModel", () => {
     const unsupported = [...Object.values(BEAM_END_STRETCH_IDS), STEEL_DECKS.ell.supports[2],
       "ramp-dt-1", "ramp-dt-2", "ramp-sp-s", "ramp-sp-n", "s603-dt-a", "s603-dt-b", "a202-dt", ...STUD_SPACE_IDS.headers, ...HUNG_PANELS_IDS.purlins,
       // G-465's beam only stands over a round duct to show its clearance range; it carries nothing.
-      ROUND_CLEARANCE_BEAM];
+      ROUND_CLEARANCE_BEAM,
+      // S-551's ledger is held along its length by the concrete core, which this check doesn't read; its ends stand on nothing.
+      "s551-ledger-C"];
     expect(lp.unsupportedBeamEnds.filter((u) => !bay.has(u.beamId)).map((u) => `${u.beamId}:${u.end}`).sort()).toEqual(
       unsupported.flatMap((id) => [`${id}:start`, `${id}:end`]).sort(),
     );

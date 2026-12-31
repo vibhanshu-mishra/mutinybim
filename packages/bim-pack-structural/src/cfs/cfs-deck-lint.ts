@@ -24,7 +24,7 @@ const run = (severity: "error" | "warning", rule: string) => (ctx: RuleContext, 
     ctx.emit({
       rule, severity, subject: `${f.code}:${f.subject ?? f.openingId ?? f.message}`, message: f.message.slice(0, 160), elementIds: [el.id, ...(host ? [host.id] : [])],
       at: { level: levelIdOf(el), x_ft: p.x / FT, y_ft: p.y / FT, z_ft: 0 },
-      fix: { tool: "bim_run_script", hint: read.kind === "floor" ? "Read it with structural.steelFloorOf, then change it with structural.steelFloor" : "Read it with structural.steelRoofOf, then change it with structural.steelRoof" },
+      fix: { tool: "bim_run_script", hint: f.change ?? (read.kind === "floor" ? "Read it with structural.steelFloorOf, then change it with structural.steelFloor" : "Read it with structural.steelRoofOf, then change it with structural.steelRoof") },
     });
   }
 };

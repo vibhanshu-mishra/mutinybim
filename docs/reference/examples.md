@@ -50690,7 +50690,8 @@ Run it: `npm run example -- steel-floor-framing`, or paste it to an assistant co
  *    and a limit on vibration are stated, and an acceptance
  *    (structural.acceptSteelFloor) that a heavier load makes stale.
  * 5. A wood set on the same floor is refused, and a listed wall that carries
- *    nothing leaves the framing incomplete.
+ *    nothing leaves the framing incomplete. So do walls at the wrong height:
+ *    bearings gives each one's top, the height needed and the offset.
  * 6. A floor with an edge at an angle, and joists run past a
  *    wall to a free end (cantilevers).
  * 7. The first floor saved as parts (structural.saveSteelFloor), and read back.
@@ -50806,7 +50807,11 @@ export default defineScript({
     structural.steelFloor(ctx, { floor: deck, layout: { ...layout, supports: [west] }, design: design(40, settled) });
     const missing = structural.steelFloorOf(ctx, set);
     structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
-    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message } });
+    // 8 in joists on walls built for 10 in ones: how high each wall is, how high it has to be, and what would settle it.
+    structural.steelFloor(ctx, { floor: deck, layout: { ...layout, joist: "800S162-54", rim: "800T200-54", girders: [] }, design: design(40, settled) });
+    const shallow = structural.steelFloorOf(ctx, set);
+    structural.steelFloor(ctx, { floor: deck, layout, design: design(40, settled), fasteners });
+    ctx.report("5. Refused, and reported", { woodOnTheSameFloor: refused, eastWallLeftOut: { framed: missing.complete, why: missing.findings.find((f) => f.severity === "error")?.message }, shallowJoists: { framed: shallow.complete, bearings: shallow.bearings } });
 
     // 6. An edge that leans 4 in 12, on a wall that follows it, and joists 24 in past the west wall.
     const lean = (xIn: number, yIn: number) => at(1000 + xIn, yIn);

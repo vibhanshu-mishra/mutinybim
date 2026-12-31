@@ -239,7 +239,7 @@ const NEAR = 2;
 /** Planes this close in height at an edge meet there; further apart, one stands above the other. */
 const STEP_MM = 5;
 
-const finding = (code: string, severity: FindingSeverity, message: string, extra: { openingId?: string; incomplete?: boolean } = {}): FramingFinding => ({ code, severity, message, ...extra });
+const finding = (code: string, severity: FindingSeverity, message: string, extra: Pick<FramingFinding, "openingId" | "incomplete" | "support"> = {}): FramingFinding => ({ code, severity, message, ...extra });
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const dot = (a: Vec2, b: Vec2) => a.x * b.x + a.y * b.y;
 const cross = (a: Vec2, b: Vec2) => a.x * b.y - a.y * b.x;
@@ -507,6 +507,8 @@ export function frameRoof(input: RoofFramingInput): RoofFramingResult {
 
   /** The walls a sloped member bears on, low to high, and why the others it crosses carry nothing. */
   const why = new Map<string, Set<string>>();
+  /** The first place each wall is off the underside, for the reader that states both heights. */
+  const offHeight = new Map<string, NonNullable<FramingFinding["support"]>>();
   const bearingsOf = (a: Vec2, b: Vec2, top: RoofPlane, drop: number, key: string, facetId?: string, width = w): Bearing[] => {
     const L = len(sub(b, a));
     if (L <= 0) return [];
@@ -525,11 +527,12 @@ export function frameRoof(input: RoofFramingInput): RoofFramingResult {
       const zb = (x: number) => planeZ(top, add(a, mul(dir, x))) - drop;
       const zw = s.topAt(add(a, mul(dir, (s0 + s1) / 2)));
       const note = (text: string) => { const set = why.get(s.id) ?? new Set<string>(); set.add(text); why.set(s.id, set); };
+      const off = () => { if (!offHeight.has(s.id)) offHeight.set(s.id, { id: s.id, at: key, lowMm: zw ?? 0, highMm: zw ?? 0, neededMm: zb(s0) }); };
       if (zw === null) { note(`${s.id} has no top that can be read`); continue; }
-      if (zw < zb(s0) - tol) { note(`the top of ${s.id} is ${say(zb(s0) - zw)} below the underside of the rafters (${key})`); continue; }
+      if (zw < zb(s0) - tol) { note(`the top of ${s.id} is ${say(zb(s0) - zw)} below the underside of the rafters (${key})`); off(); continue; }
       if (steel) {
         // The sloped underside meets a level top along the wall's low face, and nothing is cut to seat it.
-        if (zw > zb(s0) + tol) { note(`the top of ${s.id} is ${say(zw - zb(s0))} above the underside of the rafters (${key}), and steel is not notched to fit`); continue; }
+        if (zw > zb(s0) + tol) { note(`the top of ${s.id} is ${say(zw - zb(s0))} above the underside of the rafters (${key}), and steel is not notched to fit`); off(); continue; }
         out.push({ support: s.id, s0, seat: 0, heel: 0, centre: (s0 + s1) / 2 });
         continue;
       }
@@ -928,7 +931,8 @@ export function frameRoof(input: RoofFramingInput): RoofFramingResult {
   for (const [id, texts] of why) {
     const used = members.some((m) => m.bearsOn?.includes(id));
     if (used) continue;
-    findings.push(finding("support-not-bearing", "warning", `${id} carries no rafter: ${[...texts][0]}${texts.size > 1 ? ` (${texts.size - 1} more)` : ""}.`));
+    const height = offHeight.get(id);
+    findings.push(finding("support-not-bearing", "warning", `${id} carries no rafter: ${[...texts][0]}${texts.size > 1 ? ` (${texts.size - 1} more)` : ""}.`, height ? { support: height } : {}));
   }
 
   // Blocking over the walls the rafters bear on, between neighbours of one facet.
