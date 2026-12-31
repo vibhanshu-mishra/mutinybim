@@ -343,6 +343,7 @@ import { showcaseMasonrySupports, showcaseMasonrySupportsSheet } from "./showcas
 import { showcaseSteelFraming, showcaseSteelFramingSheet } from "./showcase-steel-framing";
 import { showcaseSteelDecks, showcaseSteelDeckSheets } from "./showcase-steel-decks";
 import { showcaseNeighborOpenings } from "./showcase-neighbor-openings";
+import { showcaseEdgeOpenings } from "./showcase-edge-openings";
 import { showcaseMetalDeck } from "./showcase-metal-deck";
 import { showcaseResidentialChoices, showcaseResidentialConnectors, showcaseResidentialDesign, showcaseResidentialDesignSheets } from "./showcase-residential-design";
 import { showcaseConcealedSpaces } from "./showcase-concealed-spaces";
@@ -9809,6 +9810,8 @@ function buildShowcase(modelId: string): ModelState {
   m = runCmds(m, showcaseSteelDeckSheets());
   // S-555 (#497): steel floors with openings whose framing meets.
   m = runCmds(m, showcaseNeighborOpenings());
+  // S-556 (#498): a steel floor with openings against its edges.
+  m = runCmds(m, showcaseEdgeOpenings());
   // A-202: partitions whose tops stop short of the slab or flat roof over them (wall-top-structure-gap).
   m = runCmds(m, showcaseWallHeadGap());
   // A-203: a ceiling out through a roof, a truss through brick and one through a roof, each beside a clear one.

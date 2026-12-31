@@ -29,8 +29,9 @@ import type { FindingSeverity, FramingFinding } from "../wood-framing/wall-frami
  * - A floor opening is framed with trimmers either side (full joist length, or
  *   to the header of another opening in their way) and
  *   headers across its ends; the joists cut by it become tail joists hung off
- *   the headers. An opening against an edge, over a girder or overlapping
- *   another is refused in words.
+ *   the headers. A side too near the floor's edge for its headers or trimmers goes
+ *   without them where the floor there lies on a listed support. An opening
+ *   through an edge, over a girder or overlapping another is refused in words.
  * - Girders (dropped, under the joists) are built up of plies, cut at every
  *   post, and each end must bear on a post or a support. Posts stand from their
  *   stated base to the girder's underside.
@@ -310,6 +311,17 @@ function convexOverlap(p: readonly Vec2[], q: readonly Vec2[]): boolean {
   return true;
 }
 
+/** A rim, a band or a beam at the floor's edge. `side` is which side of an opening it is on, null at an angle or for a beam. */
+interface EdgeCloser { readonly key: string; readonly ring: readonly Vec2[]; readonly side: Side | null; readonly box?: Box }
+type Side = "u0" | "u1" | "v0" | "v1";
+/**
+ * A side of an opening with no room for its own framing, where the floor to the edge lies on a support listed in the settings.
+ * `outer` is the floor's edge and `face` where a member stops against the rim there.
+ */
+interface OnSupport { readonly ids: readonly string[]; readonly by: string; readonly outer: number; readonly face: number; readonly seats: Partial<Record<"a" | "b", Seat>> }
+/** Where a header beside such a side bears, across the joists. */
+interface Seat { readonly id: string; readonly from: number; readonly to: number }
+
 /** Where two lines, each a point and a direction, cross. */
 function lineCross(p: Vec2, d: Vec2, q: Vec2, e: Vec2): Vec2 {
   const den = d.x * e.y - d.y * e.x;
@@ -410,6 +422,8 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
   };
   const boxOf = (ring: readonly Vec2[]): Box => ({ u0: Math.min(...ring.map((p) => p.x)), u1: Math.max(...ring.map((p) => p.x)), v0: Math.min(...ring.map((p) => p.y)), v1: Math.max(...ring.map((p) => p.y)) });
   const edgeRings: (readonly Vec2[])[] = [];
+  /** What closes each edge, by its member or the beam that stands there. Square ones say where their inner face is. */
+  const closers: EdgeCloser[] = [];
   const rimBoxes: Box[] = [];
   for (const e of edges) {
     if (lengthwise(e)) continue;
@@ -440,11 +454,13 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
           findings.push(finding("flush-beam-edge", "error", `Flush beam ${flush.id} stands in the rim of edge ${e.index} for only part of it: frame that edge by hand, or run the beam along all of it.`, { incomplete: true }));
         }
         rimBoxes.push({ u0: Math.min(u0, at[0]), u1: Math.max(u1, at[1]), v0: lo, v1: hi });
+        closers.push({ key: flush.id, ring: ringOf({ u0: Math.min(u0, at[0]), u1: Math.max(u1, at[1]), v0: lo, v1: hi }), side: null });
         continue;
       }
     }
     rimBoxes.push(box);
     edgeRings.push(corners ?? ringOf(box));
+    closers.push({ key: `rim${e.index}`, ring: corners ?? ringOf(box), side: corners ? null : inward > 0 ? "u0" : "u1", box });
     members.push({ key: `rim${e.index}`, role: "rim_joist", size: input.rim.label, lengthMm: r1(box.v1 - box.v0), ...box, z0: rimTop - rimD, z1: rimTop, ...(corners ? { corners } : {}) });
   }
   const bandBoxes: Box[] = [];
@@ -469,12 +485,14 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
     const box = corners ? boxOf(corners) : { u0: lo, u1: hi, v0, v1 };
     bandBoxes.push(box);
     edgeRings.push(corners ?? ringOf(box));
+    closers.push({ key: `band${e.index}`, ring: corners ?? ringOf(box), side: corners ? null : inward > 0 ? "v0" : "v1", box });
     members.push({ key: `band${e.index}`, role: "band_joist", size: input.rim.label, lengthMm: r1(box.u1 - box.u0), ...box, z0: rimTop - rimD, z1: rimTop, ...(corners ? { corners } : {}) });
   }
   // Along an angled edge the rim follows the edge, its inside corners where the next rims' inside faces cross.
   for (const e of angled) {
     const corners = [e.a, e.b, mitreAt(e, "b") as Vec2, mitreAt(e, "a") as Vec2] as const;
     edgeRings.push(corners);
+    closers.push({ key: `rim${e.index}`, ring: corners, side: null });
     const run = (p: Vec2, q: Vec2) => Math.hypot(q.x - p.x, q.y - p.y);
     members.push({ key: `rim${e.index}`, role: "rim_joist", size: input.rim.label, lengthMm: r1(Math.max(run(corners[0], corners[1]), run(corners[3], corners[2]))), ...boxOf(corners), z0: -rimD, z1: 0, corners });
   }
@@ -620,21 +638,86 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
 
   // ---------------------------------------------------------- openings
   const valid: FloorOpeningInput[] = [];
+  const onSupport = new Map<string, Partial<Record<Side, OnSupport>>>();
+  const seatedAt = (o: FloorOpeningInput, side: Side): OnSupport | undefined => onSupport.get(o.id)?.[side];
+  /** The opening with what frames it: out to its headers and trimmers, or to the floor's edge where a support takes their place. */
+  const framed = (o: FloorOpeningInput): Box => ({
+    u0: seatedAt(o, "u0")?.outer ?? o.u0 - o.headerPlies * ht, u1: seatedAt(o, "u1")?.outer ?? o.u1 + o.headerPlies * ht,
+    v0: seatedAt(o, "v0")?.outer ?? o.v0 - o.trimmerPlies * tt, v1: seatedAt(o, "v1")?.outer ?? o.v1 + o.trimmerPlies * tt,
+  });
+  /** The part of the floor whose joists the opening cuts. */
+  const cutRange = (o: FloorOpeningInput) => ({ v0: seatedAt(o, "v0")?.outer ?? o.v0, v1: seatedAt(o, "v1")?.outer ?? o.v1 });
+  /** Why a side can't be framed, or null. A side with room for its framing is left to it. */
+  const nearEdge = (o: FloorOpeningInput, side: Side): string | null => {
+    const [need, along] = side === "u0" || side === "u1" ? [o.headerPlies * ht, "headers"] : [o.trimmerPlies * tt, "trimmers"];
+    const across = side === "u0" || side === "u1";
+    const sign = side.endsWith("0") ? -1 : 1;
+    const at = o[side];
+    // The framing of the two sides beside it counts too: a header there reaches as far as the trimmers do.
+    const strip: Box = across
+      ? { u0: Math.min(at, at + sign * need), u1: Math.max(at, at + sign * need), v0: o.v0, v1: o.v1 }
+      : { u0: o.u0 - o.headerPlies * ht, u1: o.u1 + o.headerPlies * ht, v0: Math.min(at, at + sign * need), v1: Math.max(at, at + sign * need) };
+    const met = closers.filter((c) => convexOverlap(c.ring, ringOf(strip)));
+    const own = met.filter((c) => c.side === side);
+    if (!own.length) return null;
+    const c = own[0];
+    if (own.length > 1 || !c?.box) return `its ${along} reach ${own.map((x) => x.key).join(" and ")}, where the floor's edge steps. Move it in by ${say(need)}, or to one side of the step`;
+    const outer = c.box[side];
+    const [rimFaceAt, stop] = [outer - sign * rimT, outer - sign * rimClear];
+    const gap = Math.abs(at - rimFaceAt);
+    const spans = across ? c.box.v0 <= o.v0 + EPS && c.box.v1 >= o.v1 - EPS : c.box.u0 <= o.u0 + EPS && c.box.u1 >= o.u1 - EPS;
+    const flip = (ring: readonly Vec2[]) => ring.map((p) => ({ x: p.y, y: p.x }));
+    const [near, far] = [Math.min(rimFaceAt, at), Math.max(rimFaceAt, at)];
+    // The headers beside this side, where they aren't left out themselves.
+    const heads = across ? [] : (["a", "b"] as const).filter((end) => !seatedAt(o, end === "a" ? "u0" : "u1")).map((end) => ({ end, from: end === "a" ? o.u0 - o.headerPlies * ht : o.u1, to: end === "a" ? o.u0 : o.u1 + o.headerPlies * ht }));
+    const [lo, hi] = across ? [o.v0, o.v1] : [Math.min(o.u0, ...heads.map((x) => x.from)), Math.max(o.u1, ...heads.map((x) => x.to))];
+    const dropped = joistSupports.filter((s) => s.bears && !s.hangs);
+    // Every bit of the strip from the rim to the opening lies on them, end to end.
+    const lying = dropped.flatMap((s) => { const run = footprintRangeU(across ? flip(s.footprint) : s.footprint, (near + far) / 2, Math.max(0, far - near - 2 * TOL)); return run ? [{ id: s.id, run }] : []; }).sort((x, y) => x.run[0] - y.run[0]);
+    let reached = lo;
+    const ids: string[] = [];
+    for (const x of lying) if (x.run[0] <= reached + TOL && x.run[1] > reached + EPS && reached < hi - TOL) { reached = x.run[1]; if (!ids.includes(x.id)) ids.push(x.id); }
+    const seats = Object.fromEntries(heads.flatMap(({ end, from, to }) => dropped.flatMap((s) => {
+      const on = footprintRangeU(flip(s.footprint), (from + to) / 2, to - from);
+      const seat = on ? (sign < 0 ? [Math.max(stop, on[0]), on[1]] : [on[0], Math.min(stop, on[1])]) : null;
+      return seat && on && on[0] <= near + TOL && on[1] >= far - TOL ? [[end, { id: s.id, from: seat[0], to: seat[1] }]] : [];
+    }).slice(0, 1))) as OnSupport["seats"];
+    if (spans && reached >= hi - TOL && heads.every((x) => seats[x.end])) {
+      onSupport.set(o.id, { ...onSupport.get(o.id), [side]: { ids, by: c.key, outer, face: stop, seats } });
+      return null;
+    }
+    const fit = Math.floor((gap + EPS) / (across ? ht : tt));
+    return `its ${along} need ${say(need)}, there is ${say(gap)} between it and ${c.key} at the floor's edge, and listed supports don't lie under all of that strip. A rim or band is not counted as carrying it. List the wall under that edge, move the opening ${say(need - gap)} in${fit >= 1 ? `, or state ${fit} for its ${along}, which fits` : ""}`;
+  };
   for (const o of input.openings) {
-    const grown: Box = { u0: o.u0 - o.headerPlies * ht, u1: o.u1 + o.headerPlies * ht, v0: o.v0 - o.trimmerPlies * tt, v1: o.v1 + o.trimmerPlies * tt };
     const why = (() => {
       if (!(o.u1 - o.u0 > EPS && o.v1 - o.v0 > EPS)) return "it has no size";
-      const corners = [[grown.u0, grown.v0], [grown.u1, grown.v0], [grown.u1, grown.v1], [grown.u0, grown.v1]] as const;
-      if (!corners.every(([u, v]) => isInside(u, v)) || scanU(edges, (o.v0 + o.v1) / 2).filter((r) => r.a < grown.u1 && r.b > grown.u0).length !== 1) return "it is not wholly inside the floor";
-      if (edgeRings.some((r) => convexOverlap(r, ringOf(grown)))) return "it reaches the rim or band joists: an opening at the floor's edge is framed by hand";
-      const g = girderBoxes.find((x) => overlaps(x.box, grown));
+      const hole: Box = { u0: o.u0, u1: o.u1, v0: o.v0, v1: o.v1 };
+      const through = [...new Set(closers.filter((c) => convexOverlap(c.ring, ringOf(hole))).map((c) => c.key))];
+      if (through.length) return `it cuts through the floor's edge at ${through.join(" and ")}, so nothing closes the floor there. Draw the floor's outline around it and list what carries the edges that makes, or move it inside the rim or band joists`;
+      const corners = [[o.u0, o.v0], [o.u1, o.v0], [o.u1, o.v1], [o.u0, o.v1]] as const;
+      const spans = scanU(edges, (o.v0 + o.v1) / 2).filter((r) => r.a < o.u1 && r.b > o.u0);
+      if (!corners.every(([u, v]) => isInside(u, v)) || spans.length !== 1) return "it is not wholly inside the floor";
+      for (const side of ["u0", "u1", "v0", "v1"] as const) { const no = nearEdge(o, side); if (no) return no; }
+      const beside = onSupport.get(o.id);
+      if (beside && o.ring) return `it is too close to ${Object.values(beside).map((x) => x.by).join(" and ")} to follow its angled edges. Frame the rectangle round it instead (follow: false), or move it in`;
+      const grown = framed(o);
+      // What is left is framing that has room beside its own side and still meets an edge: an angled one, a corner or a step.
+      const clear: Box = { u0: beside?.u0 ? o.u0 : grown.u0, u1: beside?.u1 ? o.u1 : grown.u1, v0: beside?.v0 ? o.v0 : grown.v0, v1: beside?.v1 ? o.v1 : grown.v1 };
+      const hit = [...new Set(closers.filter((c) => convexOverlap(c.ring, ringOf(clear))).map((c) => c.key))];
+      if (hit.length) return `its framing reaches the rim or band joists (${hit.join(", ")}) at an angle, a step or a beam in the edge. Move it in, or frame it by hand`;
+      if (![[clear.u0, clear.v0], [clear.u1, clear.v0], [clear.u1, clear.v1], [clear.u0, clear.v1]].every(([u = 0, v = 0]) => isInside(u, v))) return "it is not wholly inside the floor with its framing";
+      const g = girderBoxes.find((x) => overlaps(x.box, clear));
       if (g) return `it crosses girder ${g.id}`;
-      const other = valid.find((x) => overlaps({ u0: x.u0 - x.headerPlies * ht, u1: x.u1 + x.headerPlies * ht, v0: x.v0 - x.trimmerPlies * tt, v1: x.v1 + x.trimmerPlies * tt }, grown, -EPS));
+      const other = valid.find((x) => overlaps(framed(x), grown, -EPS));
       if (other) return `it overlaps opening ${other.id} with their trimmers and headers`;
       return null;
     })();
-    if (why) findings.push(finding("invalid-opening", "error", `Floor opening ${o.id} is not framed: ${why}.`, { openingId: o.id, incomplete: true }));
-    else valid.push(o);
+    if (why) { onSupport.delete(o.id); findings.push(finding("invalid-opening", "error", `Floor opening ${o.id} is not framed: ${why}.`, { openingId: o.id, incomplete: true })); continue; }
+    valid.push(o);
+    for (const [side, x] of Object.entries(onSupport.get(o.id) ?? {})) findings.push(finding("opening-on-support", "info", side.startsWith("u")
+      ? `Floor opening ${o.id} has no headers by ${x.by}: the floor from there to the edge lies on ${x.ids.join(" and ")}, and no joist ends there.`
+      : `Floor opening ${o.id} has no trimmers by ${x.by}: its headers run on to bear on ${[...new Set(Object.values(x.seats).map((y) => y.id))].join(" and ") || x.ids.join(" and ")}.`, { openingId: o.id }));
   }
 
   // ---------------------------------------------------------- joists
@@ -645,12 +728,12 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
     if (v <= vMin + EPS || v >= vMax - EPS) break;
     lines.push({ k, v });
   }
-  const allBands = valid.flatMap((o) => [
+  const allBands = valid.flatMap((o) => ([
     { o, side: "a" as const, name: `${o.id}-trimmer-a`, v0: o.v0 - o.trimmerPlies * tt, v1: o.v0 },
     { o, side: "b" as const, name: `${o.id}-trimmer-b`, v0: o.v1, v1: o.v1 + o.trimmerPlies * tt },
-  ]);
+  ]).filter((x) => !seatedAt(o, x.side === "a" ? "v0" : "v1")));
   type Band = (typeof allBands)[number];
-  const zoneOf = (o: FloorOpeningInput) => ({ a: o.u0 - o.headerPlies * ht, b: o.u1 + o.headerPlies * ht });
+  const zoneOf = (o: FloorOpeningInput) => { const f = framed(o); return { a: f.u0, b: f.u1 }; };
   const meets = (x: { readonly a: number; readonly b: number }, y: { readonly a: number; readonly b: number }) => x.a < y.b - EPS && y.a < x.b - EPS;
   /** Two bands in one stretch of floor: only there can one get in the other's way. */
   const sameStretch = (x: Band, y: Band) => scanU(edges, (x.v0 + x.v1) / 2).some((i) => meets(i, zoneOf(x.o)) && meets(i, zoneOf(y.o)));
@@ -662,9 +745,9 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
     if (y) sharedWith.set(x, y);
   });
   const trimmerBands = allBands.filter((x) => !sharedWith.has(x));
-  /** The trimmer beside an opening, by the name its headers bear on. */
+  /** What one of an opening's headers bears on at one side: a trimmer by its name, or the support under the floor's edge. */
   const trimmerName = (o: FloorOpeningInput, side: "a" | "b"): string => { const own = allBands.find((x) => x.o === o && x.side === side); let at = own; while (at && sharedWith.has(at)) at = sharedWith.get(at); return at?.name ?? `${o.id}-trimmer-${side}`; };
-  const serves = (tb: Band): FloorOpeningInput[] => valid.filter((o) => trimmerName(o, tb.side) === tb.name);
+  const serves = (tb: Band): FloorOpeningInput[] => valid.filter((o) => !seatedAt(o, tb.side === "a" ? "v0" : "v1") && trimmerName(o, tb.side) === tb.name);
   /** Trimmers left out because two would take one place, by the pair of openings. */
   const clashing = new Map<string, { a: string; b: string; keys: string[]; near: number }>();
   /** Where a joist's side at v meets the rims' inside faces, for the stretch it is in: a curve can turn within a joist's thickness. */
@@ -687,8 +770,7 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
     for (const o of cutBy) {
       const next: typeof segs = [];
       for (const s of segs) {
-        const ha = o.u0 - o.headerPlies * ht;
-        const hb = o.u1 + o.headerPlies * ht;
+        const { a: ha, b: hb } = zoneOf(o);
         if (hb <= s.a || ha >= s.b) { next.push(s); continue; }
         if (ha - s.a > EPS) next.push({ ...s, b: ha, endTag: `H-${o.id}`, edgeB: ha });
         if (s.b - hb > EPS) next.push({ ...s, a: hb, startTag: `H-${o.id}`, edgeA: hb });
@@ -749,7 +831,7 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
       const lineBox = { u0: interval.a, u1: interval.b, ...box };
       if (steel ? bandBoxes.some((b) => overlaps(b, { ...lineBox, v1: ov?.double ? box.v1 + t : box.v1 })) : bandBoxes.some((b) => overlaps(b, lineBox))) { findings.push(finding("joist-on-band", "info", `Joist J${k} falls on a band joist: the band takes its place there.`)); continue; }
       if (trimmerBands.some((b) => b.v0 < box.v1 - EPS && box.v0 < b.v1 - EPS && b.o.u0 < interval.b && b.o.u1 > interval.a)) continue;
-      const cutBy = valid.filter((o) => v > o.v0 && v < o.v1 && o.u0 < interval.b && o.u1 > interval.a);
+      const cutBy = valid.filter((o) => v > cutRange(o).v0 && v < cutRange(o).v1 && o.u0 < interval.b && o.u1 > interval.a);
       // Both plies of a doubled joist name the whole and their place in it, so designing either designs the pair.
       const pair = `2-${input.joist.label}`;
       addLine(`J${k}`, "joist", box.v0, box.v1, ov?.double ? { assembly: pair, ply: 1 } : {}, interval, cutBy);
@@ -760,7 +842,7 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
   // opening's header, hung on it as the joists there are, and goes on from the header past it.
   for (const tb of trimmerBands) {
     const o = tb.o;
-    const cutBy = valid.filter((x) => x !== o && tb.v0 >= x.v0 - EPS && tb.v1 <= x.v1 + EPS);
+    const cutBy = valid.filter((x) => x !== o && tb.v0 >= cutRange(x).v0 - EPS && tb.v1 <= cutRange(x).v1 + EPS);
     const vc = (tb.v0 + tb.v1) / 2;
     const interval = scanU(edges, vc).find((r) => r.a < o.u1 && r.b > o.u0);
     if (!interval) continue;
@@ -769,12 +851,22 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
       addLine(`${o.id}-trimmer-${tb.side}${p + 1}`, "trimmer", v0, v0 + tt, { size: trimmerStock.label, openingId: o.id, assembly: `${o.trimmerPlies}-${trimmerStock.label}`, ply: p + 1 }, interval, cutBy.filter((x) => meets(interval, zoneOf(x))), tb);
     }
   }
-  // Headers across each end of the opening, between the trimmers.
+  // Headers across each end of the opening, between the trimmers, or on to a support under the floor's edge.
   for (const o of valid) {
+    const [low, high] = [seatedAt(o, "v0"), seatedAt(o, "v1")];
+    const [v0, v1] = [low?.face ?? o.v0, high?.face ?? o.v1];
     for (const [end, ua] of [["a", o.u0 - o.headerPlies * ht], ["b", o.u1]] as const) {
+      if (seatedAt(o, end === "a" ? "u0" : "u1")) continue;
+      const seats = [low?.seats[end], high?.seats[end]] as const;
+      const [m0, m1] = seats.map((x) => (x ? (x.from + x.to) / 2 : null));
+      const on = (x: Seat | undefined, side: "a" | "b") => x?.id ?? trimmerName(o, side);
+      // From the middle of the trimmers or of the seat.
+      const span = (m1 ?? o.v1 + (o.trimmerPlies * tt) / 2) - (m0 ?? o.v0 - (o.trimmerPlies * tt) / 2);
+      const bearAtMm = [m0 == null ? 0 : r1(m0 - v0), r1((m1 ?? v1) - v0)] as const;
+      const bearingMm = [seats[0], seats[1]].map((x) => (x ? r1(x.to - x.from) : 0)) as [number, number];
       for (let p = 0; p < o.headerPlies; p++) {
         const u0 = end === "a" ? o.u0 - (p + 1) * ht : ua + p * ht;
-        members.push({ key: `${o.id}-header-${end}${p + 1}`, role: "header", size: headerStock.label, assembly: `${o.headerPlies}-${headerStock.label}`, ply: p + 1, openingId: o.id, lengthMm: r1(o.v1 - o.v0), u0, u1: u0 + ht, v0: o.v0, v1: o.v1, z0: -d, z1: 0, bearsOn: [trimmerName(o, "a"), trimmerName(o, "b")], spanMm: r1(o.v1 - o.v0 + o.trimmerPlies * tt), bearingMm: [0, 0], ends: ["hung", "hung"] });
+        members.push({ key: `${o.id}-header-${end}${p + 1}`, role: "header", size: headerStock.label, assembly: `${o.headerPlies}-${headerStock.label}`, ply: p + 1, openingId: o.id, lengthMm: r1(v1 - v0), u0, u1: u0 + ht, v0, v1, z0: -d, z1: 0, bearsOn: [on(seats[0], "a"), on(seats[1], "b")], spanMm: r1(span), bearingMm, ends: [seats[0] ? "seat" : "hung", seats[1] ? "seat" : "hung"], ...(low || high ? { bearAtMm } : {}) });
       }
     }
   }
@@ -958,7 +1050,7 @@ export function frameFloor(input: FloorFramingInput): FloorFramingResult {
       if (u === null) continue;
       // Beside an angled edge the row stops where a block would reach the rim.
       if (angled.length && edgeRings.some((r) => convexOverlap(r, ringOf({ u0: u - t / 2, u1: u + t / 2, v0: p.v1, v1: q.v0 })))) continue;
-      if (valid.some((o) => u > o.u0 - o.headerPlies * ht && u < o.u1 + o.headerPlies * ht && p.v1 >= o.v0 - EPS && q.v0 <= o.v1 + EPS)) continue;
+      if (valid.some((o) => u > zoneOf(o).a && u < zoneOf(o).b && p.v1 >= cutRange(o).v0 - EPS && q.v0 <= cutRange(o).v1 + EPS)) continue;
       members.push({ key: `${role === "blocking" ? "B" : "X"}${tag}-${i + 1}`, role, size: input.joist.label, lengthMm: r1(gap), u0: u - t / 2, u1: u + t / 2, v0: p.v1, v1: q.v0, z0: -d, z1: 0 });
     }
   };
