@@ -185,8 +185,9 @@ describe("what is refused or reported", () => {
   });
 
   it.each([
-    ["at the edge", { u0: 0.3 * FT, u1: 3 * FT, v0: 4 * FT, v1: 7 * FT }, /rim or band/],
-    ["outside the floor", { u0: 15 * FT, u1: 18 * FT, v0: 4 * FT, v1: 7 * FT }, /not wholly inside/],
+    ["near an edge with no wall listed under it", { u0: 3 * FT, u1: 6 * FT, v0: 0.3 * FT, v1: 3 * FT }, /A rim or band is not counted as carrying it/],
+    ["through the edge", { u0: 15 * FT, u1: 18 * FT, v0: 4 * FT, v1: 7 * FT }, /cuts through the floor's edge at rim1/],
+    ["outside the floor", { u0: 17 * FT, u1: 19 * FT, v0: 4 * FT, v1: 7 * FT }, /not wholly inside/],
     ["across the girder", { u0: 7 * FT, u1: 9 * FT, v0: 4 * FT, v1: 7 * FT }, /crosses girder G1/],
     ["with no size", { u0: 10 * FT, u1: 10 * FT, v0: 4 * FT, v1: 7 * FT }, /no size/],
   ])("an opening %s is refused in words", (_name, box, why) => {

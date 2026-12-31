@@ -46,6 +46,7 @@ import { MASONRY_GROUP } from "./showcase-masonry";
 import { STEEL_FRAMING_GROUP } from "./showcase-steel-framing";
 import { STEEL_DECKS_GROUP } from "./showcase-steel-decks";
 import { NEIGHBOR_OPENINGS_GROUP } from "./showcase-neighbor-openings";
+import { EDGE_OPENINGS_GROUP } from "./showcase-edge-openings";
 import { FEEDBACK_LOG_GROUP } from "./showcase-finding-trace";
 import { WALL_RECESS_GROUP } from "./showcase-wall-recesses";
 import { SHELL_CROSSINGS_GROUP } from "./showcase-shell-crossings";
@@ -146,6 +147,7 @@ export const EXCLUDE_FRAMING_STUDIES = {
     STEEL_FRAMING_GROUP,
     STEEL_DECKS_GROUP,
     NEIGHBOR_OPENINGS_GROUP,
+    EDGE_OPENINGS_GROUP,
     FEEDBACK_LOG_GROUP,
     MASONRY_GROUP,
     FOUNDATION_LAYOUT_GROUP,

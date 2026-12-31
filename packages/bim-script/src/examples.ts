@@ -2980,6 +2980,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["cold-formed steel", "steel floor", "floor opening", "neighboring openings", "aligned openings", "staggered openings", "trimmer", "header", "trimmer crosses opening", "structural.steelFloor", "stair and shaft"],
   },
   {
+    name: "steel-floor-edge-openings",
+    title: "Steel floor openings at the floor's edge",
+    builds: "Cold-formed steel floors with openings against their edges. Where a listed wall lies under the edge, headers run on to bear on it or are left out over it. Without that wall the report names the edge, the room there is and what to change, and an opening through the edge is refused.",
+    topics: ["cold-formed steel", "steel floor", "floor opening", "opening at floor edge", "near edge", "rim track", "band joist", "header on wall", "shaft at exterior wall", "stair at wall", "structural.steelFloor"],
+  },
+  {
     name: "steel-trusses",
     title: "Supplier-designed steel trusses",
     builds: "A gable roof and a floor on cold-formed steel trusses entered from SAMPLE shop drawings, checked for height, spacing, bearing and openings. The loads the project asks for are compared with those the drawings state, and the seat strengths with the supplier's reactions. A drawing that leaves out its snow load is reported as not checked, and a drawing revised for less load as over.",

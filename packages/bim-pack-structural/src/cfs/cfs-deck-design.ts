@@ -618,7 +618,7 @@ function connectionOf(b: Beam, x: CfsDeckSupport, on: Beam | null): CfsConnectio
       if (carrier === "valley_rafter" || carrier === "valley_plate") return "rafter_valley";
       if (facetId) return "rafter_wall";
       return x.end === "seat" ? "seat" : "joist_beam";
-    case "header": return "header_trimmer";
+    case "header": return x.end === "seat" ? "seat" : "header_trimmer";
     case "hip_rafter": return carrier === "ridge_beam" ? "hip_ridge" : "hip_wall";
     case "valley_rafter": return carrier === "ridge_beam" ? "valley_ridge" : "valley_wall";
     case "ridge_beam": return carrier === "ridge_beam" ? "ridge_ridge" : "girder_seat";

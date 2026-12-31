@@ -2288,6 +2288,7 @@ describe("createShowcaseDemoModel", () => {
       "A-1130",
       "A-1140",
       "S-555",
+      "S-556",
       wetAreaSheet,
       wallOpeningSheet,
       regionSheet,
