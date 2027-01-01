@@ -130,6 +130,23 @@ describe("one scope and one count", () => {
     expect(a.findings.map((f) => f.code)).not.toContain("bought-twice");
   });
 
+  it("says so where two lists would both count a connector on a wall no set frames", () => {
+    const away = garage();
+    const near = stated().framing.filter((id) => !away.includes(id));
+    const noted = (r: ReturnType<typeof woodTakeoffOf>) => r.missing.filter((m) => /on framing no set frames/.test(m.why)).length;
+    expect(noted(woodTakeoffOf(house.elements, near))).toBe(0);
+    // Unframe each wall in turn until one of them carries hardware.
+    const count = (r: ReturnType<typeof woodTakeoffOf>) => r.lines.filter((l) => l.group === "connectors").reduce((n, l) => n + l.quantity, 0);
+    const found = stated().framing.some((wall) => {
+      const { [wall]: _gone, ...elements } = house.elements;
+      const [a, b, whole] = [near, away, [...near, ...away]].map((ids) => woodTakeoffOf(elements, ids.filter((id) => id !== wall))) as ReturnType<typeof woodTakeoffOf>[];
+      if (count(a!) + count(b!) <= count(whole!)) return false;
+      expect([noted(a!), noted(b!)]).toEqual([1, 1]);
+      return true;
+    });
+    expect(found).toBe(true);
+  });
+
   it("counts the framing once when a second panel layout or purchase list repeats it", () => {
     const framing = stated().framing;
     const once = woodTakeoffOf(house.elements, framing);
