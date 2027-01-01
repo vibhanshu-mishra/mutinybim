@@ -29,6 +29,7 @@ Each test holds its own inputs, expected values, units and tolerance.
 | Tear-out at a group, and net section | Appendix E | Published (its examples) | `wood-connected-member` | Groups off centre |
 | Eccentric fastener groups | Statics | Hand | `wood-fastener-group` | A published example |
 | Holes and notches in a member | 3.4.3, 4.4.3 | Hand | `wood-cut-section` | Nothing published covers strength beside a hole |
+| Lap splices in tension and a single jointed ply | Statics; 12.3 for each fastener | Hand | `wood-member-splice` | A published splice example; where a joint may go |
 
 ## SDPWS 2021, IRC 2021, ASCE 7 and ACI 318-19
 
@@ -36,6 +37,7 @@ Each test holds its own inputs, expected values, units and tolerance.
 | --- | --- | --- | --- | --- |
 | Force shared between wall lines, torsion, chords | Statics | Hand | `lateral-engine`, `lateral-overhang`, `lateral-closeout` | A published house example |
 | Overturning, and vertical balance through two stories | Statics | Hand; a separate free body | `lateral-equilibrium` | A published example |
+| Diaphragm shear at every section, and chord forces with the lines across it | Statics | Hand; against `struct.diaphragm_shear` on a two-line rectangle | `lateral-sections` | The SDPWS commentary's worked examples |
 | Shear walls and diaphragms: factors, limits, deflection | SDPWS 4.1 to 4.3 | Hand, on synthetic nominal values | `lateral-extensions`, `lateral-stories`, `lateral-sdpws-model` | The SDPWS commentary's worked examples |
 | Wall bracing: factors, credits, limits | IRC R602.10 | Compared with the published code text on 2026-12-26; hand | `wall-bracing`, `bracing-construction`, `bracing-details` | A jurisdiction's amendments |
 | Load combinations | ASCE 7-16 and 7-22, chapter 2 | Hand | `wood-member`, `gravity-continuous` | **The 7-22 combinations, with an official copy** |
