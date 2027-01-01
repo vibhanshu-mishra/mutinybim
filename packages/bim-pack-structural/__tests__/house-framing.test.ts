@@ -128,6 +128,21 @@ it("puts girders under a floor no wall divides, and says what they need", async 
   expect(Math.max(...posts.slice(1).map((p, i) => p - posts[i]!)) / 304.8).toBeLessThanOrEqual(8.01);
 });
 
+it("says which proposed posts stand on nothing in the model, until a footing is under each", async () => {
+  const stock = { floors: { ...FLOORS, girder: GIRDER } };
+  const bare = await propose(await box(false), stock, true);
+  const posted = (items: readonly HouseFramingItem[]) => of(items, "floor:FL").findings.filter((f) => f.code === "post-footing").map((f) => f.message);
+  const set = Object.values(bare.model.elements).find(isFloorFraming)!;
+  const posts = floorFramingOf(bare.model.elements, set, "imperial")!.members.filter((m) => m.role === "post");
+  expect(posts.length).toBeGreaterThan(0);
+  expect(posted(bare.items)).toEqual([expect.stringMatching(new RegExp(`^${posts.length} posts have no footing`))]);
+  // Joists run at 90°, so u is world y and v is world -x. Their feet are at level 1.
+  const footed = (await run(bare.model, (ctx) => {
+    for (const p of posts) building.footing(ctx, { level: "L1", at: { x: units.mm(-(p.v0 + p.v1) / 2), y: units.mm((p.u0 + p.u1) / 2) }, width: inch(24), depth: inch(24), thickness: inch(12) });
+  })).model;
+  expect(posted((await propose(footed, stock)).items)).toEqual([]);
+});
+
 describe("a wall under something not framed yet is never ready as non-bearing", () => {
   const wall = (items: readonly HouseFramingItem[], id: string) => of(items, `wall:${id}`);
   it.each(["floor", "roof"])("finds a narrow unframed %s crossing between sample points", async (kind) => {

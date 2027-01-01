@@ -13,6 +13,8 @@ How `structural.proposeHouseFraming` says which walls bear. The code is in `pack
 
 "Under" means the wall's top is within 600 mm below the floor's top, or the roof's underside at some point along the wall. The check clips the full wall line to each footprint or roof face, so a narrow crossing between the ends counts. Incomplete steel and wood framing both leave support unresolved. That is the depth `transfer-from-model.ts` already uses for a floor.
 
+A girder or ridge post, proposed or already framed, is reported when no footing, wall, beam or column is modeled under its foot, within 50 mm in height. This says only that something is there, not that it carries the post. A floor deck alone doesn't count: nothing says there is blocking under the post. Rejected: adding a footing, which needs the soil and the load.
+
 ## What was compared
 
 `house-framing.test.ts` runs each case on a two-storey box: walls alone, a span no joist can make, one level only, a floor framed first, a beam on two walls, and the same beam on a post. The answers were set by reading the box, not by a second program.
