@@ -329,7 +329,7 @@ function drawingOf(result: WoodTrussFabricationResult): string {
   const minX = Math.min(...points.map((p) => p.x)), maxX = Math.max(...points.map((p) => p.x));
   const minY = Math.min(...points.map((p) => p.y)), maxY = Math.max(...points.map((p) => p.y));
   const font = Math.max(maxX - minX, maxY - minY) / 85;
-  const pad = font * 3, width = maxX - minX + 2 * pad, height = maxY - minY + 2 * pad + font * 3;
+  const pad = font * 3, left = font * 7, width = maxX - minX + left + pad, height = maxY - minY + 2 * pad + font * 9;
   const polygons = shapes.map((s) => `<polygon points="${s.points.map((p) => `${p.x},${p.y}`).join(" ")}" fill="${s.plate ? "none" : "#f4dfb6"}" stroke="${s.plate ? "#28618c" : "#423b30"}" stroke-width="${font / 12}"${s.far ? ' stroke-dasharray="' + font / 2 + ' ' + font / 3 + '"' : ""}/>`).join("");
   const labels = shapes.filter((s) => !s.plate).map((s) => {
     // A fifth of the way along: joints and bracing are usually at halves, thirds and quarters.
@@ -351,11 +351,21 @@ function drawingOf(result: WoodTrussFabricationResult): string {
   });
   const dimY = -minY + font * 1.3;
   const dimension = `<path d="M ${minX} ${dimY - font / 3} v ${font * 2 / 3} m 0 ${-font / 3} H ${maxX} m 0 ${-font / 3} v ${font * 2 / 3}" fill="none" stroke="#172b3a" stroke-width="${font / 12}"/><text x="${(minX + maxX) / 2}" y="${dimY + font}" font-size="${font}" text-anchor="middle">Layout width ${round(maxX - minX)} in</text>`;
+  // Every joint, measured from the leftmost and the lowest one: along the bottom and up the left side.
+  const at = (v: readonly number[]) => [...new Set(v.map(round))].sort((a, b) => a - b);
+  const xs = at(result.layout.joints.map((j) => j.x_in)), ys = at(result.layout.joints.map((j) => j.y_in));
+  const rowY = dimY + font * 2.2, colX = minX - font * 1.5;
+  const x0 = xs[0] ?? 0, x1 = xs.at(-1) ?? 0, y0 = ys[0] ?? 0, y1 = ys.at(-1) ?? 0;
+  const thin = `fill="none" stroke="#172b3a" stroke-width="${font / 12}"`;
+  const along = xs.map((x) => `<path d="M ${x} ${rowY - font / 3} v ${font * 2 / 3}" ${thin}/><text transform="translate(${x + font / 3} ${rowY + font}) rotate(-90)" font-size="${font}" text-anchor="end">${Math.round((x - x0) * 1000) / 1000}</text>`).join("");
+  const up = ys.map((y) => `<path d="M ${colX - font / 3} ${-y} h ${font * 2 / 3}" ${thin}/><text x="${colX - font / 2}" y="${-y + font / 3}" font-size="${font}" text-anchor="end">${Math.round((y - y0) * 1000) / 1000}</text>`).join("");
+  const ordinates = `<g class="joint-x"><path d="M ${x0} ${rowY} H ${x1}" ${thin}/>${along}</g><g class="joint-y"><path d="M ${colX} ${-y0} V ${-y1}" ${thin}/>${up}</g>`;
   const under = [
+    "Joint dimensions, in.: from the leftmost joint along the bottom, and up from the lowest joint at the left",
     `Truss ${result.layout.mark ?? "layout"}, revision ${result.analysis.revision}. Input digest ${result.basisDigest.slice(7, 23)}`,
     ...(braces.length ? ["X: row of bracing the lumber check counts on, put on where the truss stands. See the bracing schedule"] : []),
-  ].map((line, k) => text({ x: minX, y: -(dimY + font * (2.6 + 1.4 * k)) }, line)).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX - pad} ${-maxY - pad} ${width} ${height}" role="img"><title>Truss ${xml(result.layout.mark ?? "layout")} — stated cuts and plates, inches</title><g transform="scale(1,-1)">${polygons}</g><g fill="#172b3a" font-family="sans-serif">${labels}${names}${dimension}${under}</g>${braces.join("")}</svg>`;
+  ].map((line, k) => text({ x: minX, y: -(dimY + font * (8.4 + 1.4 * k)) }, line)).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX - left} ${-maxY - pad} ${width} ${height}" role="img"><title>Truss ${xml(result.layout.mark ?? "layout")} — stated cuts and plates, inches</title><g transform="scale(1,-1)">${polygons}</g><g fill="#172b3a" font-family="sans-serif">${labels}${names}${dimension}${ordinates}${under}</g>${braces.join("")}</svg>`;
 }
 
 /** Export schedules and a planar layout only when the current checks pass. */
