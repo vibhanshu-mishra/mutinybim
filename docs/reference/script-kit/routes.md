@@ -62,6 +62,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`routes.drop`](#routesdrop): The route, then straight down (or up) at its last point to a height above another level; the kernel cuts the riser at each floor.
 - [`routes.setBranchSystem`](#routessetbranchsystem): Puts everything past a takeoff on a system of its own (`set_branch_system`; `takeoff` is what `routes.branch` returned, or the fitting's id), still joined to its trunk: a hot water return drawn as part of the supply gets its own code (HWR), line style and sizing.
 - [`routes.placeHanger`](#routesplacehanger): Puts a hanger with its rods on a straight pipe, duct or conduit: the library clevis that fits a pipe its size, the smallest library strut whose rods clear a conduit, or a named trapeze (18, 24, 36 in.), strut or type of your own.
+- [`routes.checkHanger`](#routescheckhanger): Reads what a placed hanger's clamp, strut and rods go into: `blockers` by name, and `notMeasured` for what stands near and can't be measured.
 - [`routes.setRodLength`](#routessetrodlength): Changes the rods of hangers already placed: a length, or `"to_structure"` to reach the slab, deck or beam above again after it moved.
 - [`routes.connectInto`](#routesconnectinto): Join open ends (part connectors, run segment ends, or open fitting ports) to a run with its fittings and slope.
 - [`routes.legalAngles`](#routeslegalangles): Returns the legal plan headings and discrete elbow turn angles (`allowsAnyAngle`, `turnAnglesDeg`, `planStepsDeg`, `headingsDeg`, `maxTurnDeg`) for any pipe, duct, or conduit run.
@@ -3685,10 +3686,10 @@ export default defineScript({
 
 ## routes.placeHanger
 
-Puts a hanger with its rods on a straight pipe, duct or conduit: the library clevis that fits a pipe its size, the smallest library strut whose rods clear a conduit, or a named trapeze (18, 24, 36 in.), strut or type of your own. A strut of your own lies along x with its top at z 0. Its rods are upright, clear of the run, and as tall as a length instance parameter named `rod_length` (see the conduit-hangers example). `rods` is a length, or `"to_structure"`: up to the slab, deck or beam above (reads.all), and straight through a joist in between. Under a framed wood or cold-formed steel roof, or bare metal deck over one, the rod takes the underside of the modeled framing member over it and is centered on it (anchor flag `on_framing`); between members it refuses. That is geometry only: no anchor, panel point or capacity is checked, and roof trusses and wood floor framing are not read yet. Nothing is hung from bare steel deck (a metal deck, or a roof or floor deck with no concrete on it): a rod under one goes to the joist, beam or girder there, and is refused where there is none; `clear` moves the hanger along to one (see hangers-under-bare-deck). A rod that ends on a joist or beam is put on its centerline by moving the hanger along the run, up to 12 in. (`centered` says how far); `offCenter: true` leaves it where it falls. To keep the rods out of joists, beams, columns, walls and services, add `clear: { within }`: when a rod would go through one, the hanger moves along the run to the nearest clear point, at most `within` (up to 10 ft; 0 moves nothing), and `clearance` says how far, what was in the way and what couldn't be measured. `gap` leaves that much room round each rod. With no clear point it is refused with the reason and nothing is placed. A beam a rod ends under is its support, not in the way, and slabs and ceilings don't count. A clear rod isn't a checked attachment, and nothing is drilled or cut (see the hangers-beside-joists example). The rods are part of the hanger, so they show in 3D, sections and quantities. Refused: a point off the run, a run too steep, a duct with no type, a hanger too small for the run, a type of your own with service connectors or a rod through the run, rods outside the type's range, or nothing above to hang from. Capacity, spacing and anchors aren't checked.
+Puts a hanger with its rods on a straight pipe, duct or conduit: the library clevis that fits a pipe its size, the smallest library strut whose rods clear a conduit, or a named trapeze (18, 24, 36 in.), strut or type of your own. A strut of your own lies along x with its top at z 0. Its rods are upright, clear of the run, and as tall as a length instance parameter named `rod_length` (see the conduit-hangers example). `rods` is a length, or `"to_structure"`: up to the slab, deck or beam above (reads.all), and straight through a joist in between. Under a framed wood or cold-formed steel roof, or bare metal deck over one, the rod takes the underside of the modeled framing member over it and is centered on it (anchor flag `on_framing`); between members it refuses. That is geometry only: no anchor, panel point or capacity is checked, and roof trusses and wood floor framing are not read yet. Nothing is hung from bare steel deck (a metal deck, or a roof or floor deck with no concrete on it): a rod under one goes to the joist, beam or girder there, and is refused where there is none; `clear` moves the hanger along to one (see hangers-under-bare-deck). A rod that ends on a joist or beam is put on its centerline by moving the hanger along the run, up to 12 in. (`centered` says how far); `offCenter: true` leaves it where it falls. To keep the rods out of joists, beams, columns, walls and services, add `clear: { within }`: when a rod would go through one, the hanger moves along the run to the nearest clear point, at most `within` (up to 10 ft; 0 moves nothing), and `clearance` says how far, what was in the way and what couldn't be measured. `gap` leaves that much room round each rod. With no clear point it is refused with the reason and nothing is placed. A beam a rod ends under is its support, not in the way, and slabs and ceilings don't count. A clear rod isn't a checked attachment, and nothing is drilled or cut (see the hangers-beside-joists example). The rods are part of the hanger, so they show in 3D, sections and quantities. Refused: a point off the run, a run too steep, a duct with no type, a hanger too small for the run, a type of your own with service connectors or a rod through the run, rods outside the type's range, or nothing above to hang from. Capacity, spacing and anchors aren't checked. By default only the rods can be kept clear (`clear`); add `clear.body: true` to keep the clamp and strut clear too. `routes.checkHanger(ctx, { id, gap? })` reads a placed hanger and returns `blockers` (names of what its clamp, strut or rods go into, apart from its run and the end of a rod bearing on its support) and `notMeasured`. It moves nothing; default placement is unchanged and doesn't check.
 
 ```ts
-placeHanger(ctx: ScriptContext, spec: { segment: string; at?: Measure; fromEnd?: Measure; type?: string; rods: Measure | "to_structure"; clear?: { within: Measure; gap?: Measure }; offCenter?: boolean; mark?: string; id?: string }): { readonly id: string; readonly typeId: string; readonly rodLengthMm: number; readonly centered?: { readonly requestedAtMm: number; readonly atMm: number; readonly movedMm: number }; readonly clearance?: { readonly requestedAtMm: number; readonly atMm: number; readonly movedMm: number; readonly met: readonly string[]; readonly notMeasured: readonly string[] } }
+placeHanger(ctx: ScriptContext, spec: { segment: string; at?: Measure; fromEnd?: Measure; type?: string; rods: Measure | "to_structure"; clear?: { within: Measure; gap?: Measure; body?: boolean }; offCenter?: boolean; mark?: string; id?: string }): { readonly id: string; readonly typeId: string; readonly rodLengthMm: number; readonly centered?: { readonly requestedAtMm: number; readonly atMm: number; readonly movedMm: number }; readonly clearance?: { readonly requestedAtMm: number; readonly atMm: number; readonly movedMm: number; readonly met: readonly string[]; readonly notMeasured: readonly string[] } }
 ```
 
 Topics: pipe hanger, conduit hanger, custom strut, clear of joists, between joists, rod through joist, rod clash, move hanger, hanger, hanger rod, threaded rod, rod length, clevis, trapeze, strut, support, all-thread
@@ -3732,6 +3733,64 @@ export default defineScript({
 
     ctx.report("Hangers and box", { clevisType: clevises[0]?.typeId, rodsMm: [...clevises, trapeze].map((h) => Math.round(h.rodLengthMm)), box: box.typeId });
     ctx.label("Hung pipe and a conduit pull box");
+  },
+});
+```
+
+</details>
+
+## routes.checkHanger
+
+Reads what a placed hanger's clamp, strut and rods go into: `blockers` by name, and `notMeasured` for what stands near and can't be measured. Its own run and the end of a rod bearing on its support are left out; rods may pass a slab or ceiling. `gap` adds room round the rods. Needs `reads: { all: true }`. Nothing is moved or changed, and no capacity is judged.
+
+```ts
+checkHanger(ctx: ScriptContext, spec: { id: string; gap?: Measure }): { blockers: readonly string[]; notMeasured: readonly string[] }
+```
+
+Topics: hanger interference, hanger clash, clamp inside beam, rod through pipe, hanger obstruction, check hanger
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Run with npm run example -- hangers-beside-joists
+ * Hangs a pipe from a wood floor whose joists cross it. Two of the points asked for are right under a joist, where a rod
+ * to the deck would go through it: each of those hangers moves along the pipe to the nearest clear point, and says so.
+ * `clear.body` keeps the clamp and strut clear too, and `routes.checkHanger` reports what a placed hanger goes into.
+ * No joist is drilled or changed. What the deck, or an anchor in it, can carry isn't checked, nor is hanger spacing.
+ */
+import { building, defineScript, routes, structural, units } from "@permitzip/bim-script";
+
+const { ft } = units;
+const inch = units.in;
+
+export default defineScript({
+  kind: "layout",
+  reads: { all: true },
+  parameters: {},
+  run(ctx) {
+    ctx.note({ publicNote: "Hang a pipe from a joist floor with every rod beside the joists, and report how far each hanger moved." });
+    // Away from anything else, so it also runs on a model that already has a building.
+    const p = (x: number, y: number) => ({ x: ft(2600 + x), y: ft(-900 + y) });
+    const level = building.level(ctx, { name: "Hanger study", elevation: ft(480), buildingStory: false });
+    const above = building.level(ctx, { name: "Hanger study, floor above", elevation: ft(492), buildingStory: false });
+    // 2x10 joists every 2 ft under a 3/4 in. deck, on a wall at each end.
+    const supports = [0.25, 11.75].map((y) => building.wall(ctx, { level, from: p(0, y), to: p(16, y), thickness: inch(6), height: inch(144 - 10) }));
+    const floor = building.floor(ctx, { level: above, points: [p(0, 0), p(16, 0), p(16, 12), p(0, 12)], thickness: inch(0.75) });
+    structural.frameFloor(ctx, { floor, joistSize: "2x10", spacing: ft(2), direction: 90, supports });
+
+    const segment = routes.along(ctx, {
+      level, domain: "pipe", size: routes.pipe(inch(2), "copper"), system: { id: "study-cold", kind: "domestic_cold_water", name: "Cold water (study)" },
+      height: ft(9), points: [p(1, 6), p(15, 6)],
+    }).segment(1);
+
+    // The pipe starts at x 1 ft, so 3 ft and 9 ft along it are under joists, and 6 ft is between two.
+    const hangers = [3, 6, 9].map((x) => routes.placeHanger(ctx, { segment, at: ft(x), rods: "to_structure", clear: { within: inch(6), body: true } }));
+    ctx.report("Hangers", hangers.map(({ id, clearance }) => ({ id, movedMm: clearance?.movedMm, inTheWay: clearance?.met, notMeasured: clearance?.notMeasured })));
+    // What each hanger's clamp, strut and rods go into now: reads only, and moves nothing.
+    ctx.report("Interference", hangers.map(({ id }) => ({ id, ...routes.checkHanger(ctx, { id }) })));
+    ctx.label("Hangers beside joists");
   },
 });
 ```

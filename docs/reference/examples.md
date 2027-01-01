@@ -6265,6 +6265,7 @@ Run it: `npm run example -- hangers-beside-joists`, or paste it to an assistant 
  * Run with npm run example -- hangers-beside-joists
  * Hangs a pipe from a wood floor whose joists cross it. Two of the points asked for are right under a joist, where a rod
  * to the deck would go through it: each of those hangers moves along the pipe to the nearest clear point, and says so.
+ * `clear.body` keeps the clamp and strut clear too, and `routes.checkHanger` reports what a placed hanger goes into.
  * No joist is drilled or changed. What the deck, or an anchor in it, can carry isn't checked, nor is hanger spacing.
  */
 import { building, defineScript, routes, structural, units } from "@permitzip/bim-script";
@@ -6293,8 +6294,10 @@ export default defineScript({
     }).segment(1);
 
     // The pipe starts at x 1 ft, so 3 ft and 9 ft along it are under joists, and 6 ft is between two.
-    const hangers = [3, 6, 9].map((x) => routes.placeHanger(ctx, { segment, at: ft(x), rods: "to_structure", clear: { within: inch(6) } }));
+    const hangers = [3, 6, 9].map((x) => routes.placeHanger(ctx, { segment, at: ft(x), rods: "to_structure", clear: { within: inch(6), body: true } }));
     ctx.report("Hangers", hangers.map(({ id, clearance }) => ({ id, movedMm: clearance?.movedMm, inTheWay: clearance?.met, notMeasured: clearance?.notMeasured })));
+    // What each hanger's clamp, strut and rods go into now: reads only, and moves nothing.
+    ctx.report("Interference", hangers.map(({ id }) => ({ id, ...routes.checkHanger(ctx, { id }) })));
     ctx.label("Hangers beside joists");
   },
 });

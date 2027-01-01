@@ -2,7 +2,7 @@
 import { builtinPartTypes, insertPartOnRun, len3, lengthText, paramValue, ROD_LENGTH_PARAM, segmentAxis, sizeLabel, sub3, supportAnchorPoints, supportRods, drawnWidth, unitSystemOf, type ModelState, type Command, type PartInstance, type PartTypeDefinition, type RunSegment } from "@permitzip/bim-kernel";
 import { measureIn, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
-import { CLEAR_REACH_MM, CLEAR_STEP_MM, metBy, obstaclesIn, rodBoxes, stationsNear, sweptBox, withHanger } from "./hanger-clearance";
+import { CLEAR_REACH_MM, CLEAR_STEP_MM, hangerBlockers, metBy, obstaclesIn, rodBoxes, stationsNear, sweptBox, withHanger, type HangerBlockers } from "./hanger-clearance";
 import type { PlacedPart } from "./kit-building";
 import { assertKnownOptions, knownOptionKeys } from "./option-keys";
 import { partTypeRef } from "./part-type-ref";
@@ -32,7 +32,7 @@ export interface PlaceHangerSpec extends RunStation {
    * is moved along the run to the nearest clear one, never farther than `within` (0 to 10 ft; 0 moves nothing).
    * With none, it is refused and nothing is placed. `gap` is the room to leave round each rod: none by default.
    */
-  readonly clear?: { readonly within: Measure; readonly gap?: Measure };
+  readonly clear?: { readonly within: Measure; readonly gap?: Measure; readonly body?: boolean };
   /**
    * With `"to_structure"`, a rod that ends on a joist or beam is put on its centerline: the hanger moves along the run to
    * get it there. True leaves it wherever on the member it falls.
@@ -92,7 +92,7 @@ export interface PlacedConduitBox {
 }
 
 const HANGER_KEYS = knownOptionKeys<PlaceHangerSpec>({ offCenter: true, segment: true, at: true, fromEnd: true, type: true, rods: true, clear: true, mark: true, id: true });
-const CLEAR_KEYS = knownOptionKeys<NonNullable<PlaceHangerSpec["clear"]>>({ within: true, gap: true });
+const CLEAR_KEYS = knownOptionKeys<NonNullable<PlaceHangerSpec["clear"]>>({ within: true, gap: true, body: true });
 const ROD_KEYS = knownOptionKeys<SetRodLengthSpec>({ hangers: true, rods: true });
 const BOX_KEYS = knownOptionKeys<PlaceConduitBoxSpec>({ segment: true, at: true, fromEnd: true, kind: true, type: true, mark: true, id: true });
 const ROD_LENGTH = ROD_LENGTH_PARAM;
@@ -327,14 +327,33 @@ function clearSpot(model: ModelState, plan: HangerPlan, clear: NonNullable<Place
       const boxes = (gap: number) => rodBoxes(definition, { ...trial.part.values, [ROD_LENGTH]: lengthMm }, trial.base, trial.part.rotationDeg, gap);
       obstacles ??= obstaclesIn(model, sweptBox(boxes(gapMm), 2 * reachMm, max ?? 12_000), seg.id);
       blocked = metBy(boxes(gapMm), obstacles);
+      if (blocked.length === 0 && clear.body === true) {
+        const whole = withHanger(model, plan.at(atMm, lengthMm), partId);
+        if ("refused" in whole) throw new ScriptRunError(`${what}: ${whole.refused}`);
+        blocked = hangerBlockers(whole.model, whole.part, seg.id, gapMm).blockers;
+      }
       if (blocked.length === 0) {
         return { command: plan.at(atMm, lengthMm), rodLengthMm: lengthMm, clearance: { requestedAtMm: requestedMm, atMm, movedMm: atMm - requestedMm, met, notMeasured: obstacles.unread } };
       }
     }
-    if (station === requestedMm) { met = blocked; why = problem || `a rod would go through ${blocked.join(" and ")}`; }
+    if (station === requestedMm) { met = blocked; why = problem || `${clear.body === true ? "the hanger" : "a rod"} would go through ${blocked.join(" and ")}`; }
   }
   const looked = reachMm < CLEAR_STEP_MM ? "clear.within lets it move no farther" : `no point within ${text(reachMm)} along ${seg.id} is clear`;
   throw new ScriptRunError(`${what}: at ${text(requestedMm)} ${why.startsWith(what) ? why.slice(what.length + 2) : why}, and ${looked}. Allow a longer clear.within, or use another hanger or a point of your own. Nothing was placed.`);
+}
+
+/** Reads only: what a placed hanger's clamp, strut and rods go into. */
+export function checkHanger(ctx: ScriptContext, spec: { readonly id: string; readonly gap?: Measure }): HangerBlockers {
+  const what = "routes.checkHanger";
+  assertKnownOptions(spec, knownOptionKeys<typeof spec>({ id: true, gap: true }), what);
+  const gapMm = spec.gap === undefined ? 0 : measureIn(spec.gap, "mm");
+  if (!(gapMm >= 0 && gapMm <= CLEAR_REACH_MM)) throw new ScriptRunError(`${what}: gap must be zero or more.`);
+  return onCompleteWorking(ctx, what, (model) => {
+    const part = model.elements[spec.id];
+    if (part?.kind !== "part") throw new ScriptRunError(`${what}: ${spec.id} isn't a placed part.`);
+    if (!part.supportedRunId) throw new ScriptRunError(`${what}: ${spec.id} isn't declared as the support of a run. Place it with routes.placeHanger.`);
+    return hangerBlockers(model, part, part.supportedRunId, gapMm);
+  });
 }
 
 export function placeHanger(ctx: ScriptContext, spec: PlaceHangerSpec): PlacedHanger {
