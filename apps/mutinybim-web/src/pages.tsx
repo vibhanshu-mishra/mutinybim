@@ -9,7 +9,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { randomUUID } from "node:crypto";
 import { StorageCard, UploadCard, type UploadListing } from "./upload-views";
 import type { Usage } from "./uploads";
-import { assistantAnchor, labels as permissionLabels, groups as permissionGroups, type Choices } from "./assistant-permissions";
+import { assistantAnchor, labels as permissionLabels, groups as permissionGroups, type Choices, type PdfChoice } from "./assistant-permissions";
 import type { PermissionReview } from "./permission-proposals";
 import { cliGrant } from "./cli-grant";
 import { requestedPlanReview, returnedPlanReview } from "./approval-feedback";
@@ -1151,8 +1151,9 @@ export function copyAccessPage(config: WebConfig, user: UserRow, model: ModelRow
 }
 
 export function organizationsPage(config: WebConfig, user: UserRow, directory: Directory, mail: boolean,
-  inventory: Awaited<ReturnType<typeof import("./company-access").companyInventory>> = []): string {
-  return page(<Organizations inventory={inventory} directory={directory} actor={user.id} confirmed={!!user.email_confirmed_at} mail={mail} />, {
+  inventory: Awaited<ReturnType<typeof import("./company-access").companyInventory>> = [],
+  recoveries: readonly import("./company-recovery").CompanyRecovery[] = []): string {
+  return page(<Organizations recoveries={recoveries} inventory={inventory} directory={directory} actor={user.id} confirmed={!!user.email_confirmed_at} mail={mail} />, {
     title: "Organizations", user: frameUser(user), quote: config.quote, scripts: ["/static/confirm.js"],
   });
 }
@@ -1171,6 +1172,7 @@ export interface ShareOptions {
   readonly flash?: Flash;
   readonly offer?: Transfer | null;
   readonly companyCovers?: boolean;
+  readonly companyReleases?: boolean;
   readonly invitations?: readonly Invitation[];
   /** Whether this server emails invitations. Without mail, the inviter copies each link. */
   readonly mail?: boolean;
@@ -1265,7 +1267,7 @@ function OwnershipCard({ panel }: { panel: import("./company-access").AccessPane
         ? panel.canManage ? "You manage access for this company. Current and future members can edit." : "Company owners and admins control sharing. Your access comes from a separate invitation or organization membership."
         : panel.canManage ? "You control access. To move this project to a company, share it with that company for editing first."
           : <>You can {panel.access === "edit" ? "edit" : "view"} this model. {panel.via.length > 0 && <>Shared with {panel.via.join(", ")}. </>}
-            Only {panel.owner} can move it into a company from this page or manage existing shares.</>}</CardDescription>
+            {panel.owner} controls sharing while the model is individually owned.</>}</CardDescription>
       {panel.creator && <CardDescription>Created by {panel.creator}</CardDescription>}
     </CardHeader>
     {!company && panel.canManage && targets.length > 0 && <CardContent className="flex flex-col gap-2">
@@ -1277,6 +1279,74 @@ function OwnershipCard({ panel }: { panel: import("./company-access").AccessPane
         <Button type="submit" variant="outline">Move to {g.name}</Button>
       </ConfirmForm>)}
     </CardContent>}
+  </Card>;
+}
+
+function RecoveryCard({ item }: { item: import("./company-access").AccessPanel["recoveries"][number] }) {
+  const route = `/models/${item.modelId}/company-access`;
+  const transfer = `Move “${item.name}” from ${item.ownerName} to ${item.company} without the creator’s signature?`;
+  const decision = (value: "approve" | "decline" | "cancel", label: string) => (
+    <ConfirmForm action={route} question={value === "approve" ? transfer + " Confirm your authority. This cannot be reversed here." : label + "?"}>
+      <input type="hidden" name="action" value="decideRecovery" />
+      <input type="hidden" name="organization" value={item.organization} />
+      <input type="hidden" name="requestId" value={item.requestId ?? ""} />
+      <input type="hidden" name="decision" value={value} />
+      <Button type="submit" variant={value === "approve" ? "default" : "outline"}>{label}</Button>
+    </ConfirmForm>
+  );
+  return <Card id="recovery" className="[overflow-wrap:anywhere]">
+    <CardHeader>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <CardTitle>Company recovery</CardTitle>
+        <Badge variant="outline">{item.state}</Badge>
+      </div>
+      <CardDescription>{item.company} had edit access when {item.ownerName} created this project.</CardDescription>
+    </CardHeader>
+    <CardContent className="flex flex-col gap-3 text-sm">
+      {item.requestedAt && <div className="flex flex-col gap-1 border-l-2 pl-3">
+        <p>{item.direct ? "Recovered directly by" : "Requested by"} {item.requesterName ?? item.requestedBy} on {item.requestedAt.slice(0, 10)} (UTC)</p>
+        <p><bdi>{item.reason}</bdi></p>
+        {item.decidedAt && <p>Decision by {item.reviewerName ?? item.decidedBy} on {item.decidedAt.slice(0, 10)} (UTC)</p>}
+        {item.state === "pending" && item.expiresAt && <p>Expires {item.expiresAt.slice(0, 16).replace("T", " ")} UTC</p>}
+      </div>}
+      {(item.canRecover || item.canRequest || item.canDecide) && <p>Verify that {item.company} owns this work.
+        The project, history and existing shares stay together. The creator loses individual control and keeps access through membership.</p>}
+      {item.canRecover && item.settingsVersion && <ConfirmForm action={route} className="flex flex-col items-start gap-3"
+        question={`Confirm your authority to transfer “${item.name}” to ${item.company} immediately.${item.canCancel ? " This also withdraws your pending request." : ""} This cannot be undone here.`}>
+        <input type="hidden" name="action" value="recoverCompany" />
+        <input type="hidden" name="organization" value={item.organization} />
+        <input type="hidden" name="ownerId" value={item.ownerId} />
+        <input type="hidden" name="settingsVersion" value={item.settingsVersion} />
+        {item.requestId && <input type="hidden" name="previousRequest" value={item.requestId} />}
+        <p>As an eligible owner, you can transfer this model immediately without another owner’s approval.
+          {item.canCancel && " This withdraws your pending request and records a separate transfer."}</p>
+        <Field>
+          <Label htmlFor="direct-recovery-reason">Why does this project belong to {item.company}?</Label>
+          <Input id="direct-recovery-reason" name="reason" required minLength={10} maxLength={500} />
+          <FieldHint>Use 10–500 characters. Company owners can read the recorded reason.</FieldHint>
+        </Field>
+        <Button type="submit">Recover for {item.company}</Button>
+      </ConfirmForm>}
+      {item.canRequest && <details open={!item.canRecover}>
+        <summary className="cursor-pointer font-medium">Request a second owner’s review</summary>
+        <ConfirmForm action={route} className="mt-3 flex flex-col items-start gap-3"
+          question={`Confirm you have authority to request recovery for ${item.company}. Another owner must approve the transfer.`}>
+          <input type="hidden" name="action" value="requestRecovery" />
+          <input type="hidden" name="organization" value={item.organization} />
+          <input type="hidden" name="ownerId" value={item.ownerId} />
+          <input type="hidden" name="previousRequest" value={item.requestId ?? ""} />
+          <p>Two owners, including the owner who holds the company’s model slots, must confirm within seven days.</p>
+          <Field>
+            <Label htmlFor="recovery-reason">Explain the company’s claim to this work</Label>
+            <Input id="recovery-reason" name="reason" required minLength={10} maxLength={500} />
+            <FieldHint>Use 10–500 characters. Company owners can read the recorded reason.</FieldHint>
+          </Field>
+          <Button type="submit">Request recovery</Button>
+        </ConfirmForm>
+      </details>}
+      {item.canCancel && <><p>Waiting for another owner to review. Ownership has not changed.</p>{decision("cancel", "Cancel request")}</>}
+      {item.canDecide && <div className="flex flex-wrap gap-2">{decision("approve", "Approve recovery")}{decision("decline", "Decline recovery")}</div>}
+    </CardContent>
   </Card>;
 }
 
@@ -1358,6 +1428,7 @@ export function sharePage(config: WebConfig, user: UserRow, model: ModelRow, sha
     <>
       <PageTitle lede={`${intro} Recipients accept on My models after confirming their email. Anyone with access can invite others up to their own access level. ${options.mail ? "This server emails each invitation." : "This server sends no email, so you send each invitation's link yourself."}`}>Share “{model.name}”</PageTitle>
       {panel && <OwnershipCard panel={panel} />}
+      {panel?.recoveries.map(item => <RecoveryCard key={item.organization} item={item} />)}
       {company && !panel.canManage && <OfferCompany panel={panel} />}
       {company && panel.canManage && <CompanyAccess panel={panel} user={user} options={options} model={model} />}
       {!owner && options.mayFork !== undefined && (!company || options.directFork || options.mayFork) && <Card>
@@ -1376,7 +1447,7 @@ export function sharePage(config: WebConfig, user: UserRow, model: ModelRow, sha
         </CardHeader>
         <CardContent><Button asChild variant="outline"><a href={`/models/${model.id}/releases`}>Manage showcase covers</a></Button></CardContent>
       </Card>}
-      {owner && !model.is_template && <Card>
+      {(owner || options.companyReleases) && !model.is_template && <Card>
         <CardHeader><CardTitle>Showcase releases</CardTitle>
           <CardDescription>Freeze a walk and optional drawings. Review it privately before sharing a link or listing it publicly.</CardDescription>
         </CardHeader>
@@ -1839,6 +1910,7 @@ function Code({ children }: { children: ReactNode }) {
 export interface ConnectView {
   readonly savedAssistant?: string;
   readonly choices?: ReadonlyMap<string, Choices>;
+  readonly pdfChoices?: ReadonlyMap<string, ReadonlyMap<string, PdfChoice>>;
   readonly models: readonly ModelRow[];
   readonly keys: readonly AgentKeyRow[];
   readonly assistants: readonly AssistantGrantRow[];
@@ -1966,6 +2038,40 @@ export function permissionReviewPage(config: WebConfig, user: UserRow, review: P
   );
 }
 
+function SharedPdfChoices({ assistant, models, choices }: {
+  assistant: AssistantGrantRow; models: readonly ModelRow[]; choices: ReadonlyMap<string, PdfChoice> | undefined;
+}) {
+  if (!choices || !models.length) return null;
+  const count = models.filter(model => choices.get(model.id)?.enabled).length;
+  return (
+    <details className="w-full border-t border-(--mutiny-border) pt-3 text-sm">
+      <summary className="cursor-pointer font-semibold">Shared PDF uploads · {count ? `Allowed on ${count} of ${models.length} models` : "Ask every time"}</summary>
+      <p className="my-3">
+        Allow this connection to add new PDFs without asking each time. Everyone with model access can read them on all branches.
+        Files use your storage quota. Each choice takes effect immediately and stays on until you revoke it or disconnect.
+        File changes, deletions and model edits keep their existing rules.
+      </p>
+      {models.map(model => {
+        const choice = choices.get(model.id);
+        const allowed = choice?.enabled === true;
+        const label = allowed ? "Revoke PDF permission" : "Allow PDF uploads";
+        return (
+          <ConfirmForm key={model.id} action={`/connect/assistants/${assistant.id}/shared-pdfs`}
+            question={allowed ? `Ask again before adding PDFs to ${model.name}?` :
+              `Allow ${assistant.client_name} to add PDFs to ${model.name} without asking each time? Everyone with access can read them on all branches.`}
+            className="flex flex-wrap items-center gap-2 border-t border-(--mutiny-border) py-2">
+            <input type="hidden" name="model" value={model.id} />
+            <input type="hidden" name="previous" value={choice?.version ?? "initial"} />
+            <input type="hidden" name="action" value={allowed ? "ask" : "allow"} />
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{model.name} <span className="text-(--mutiny-muted)">{model.id}</span></span>
+            <Button type="submit" size="sm" variant="outline" aria-label={`${label} for ${model.name}`}>{label}</Button>
+          </ConfirmForm>
+        );
+      })}
+    </details>
+  );
+}
+
 export function connectPage(config: WebConfig, user: UserRow, view: ConnectView, flash?: Flash): string {
   const { models, keys, assistants, newKey } = view;
   const mcpUrl = `${config.origin}/mcp`;
@@ -2052,6 +2158,7 @@ export function connectPage(config: WebConfig, user: UserRow, view: ConnectView,
                   </Button>
                 </ConfirmForm>
                 <PermissionFields assistant={a} choices={view.choices?.get(a.id)} saved={view.savedAssistant === a.id} />
+                <SharedPdfChoices assistant={a} models={models} choices={view.pdfChoices?.get(a.id)} />
               </li>
             ))}
           </ul>
@@ -2543,13 +2650,8 @@ export function messagePage(config: WebConfig, user: UserRow | null, title: stri
 
 type CoverInfo = Pick<Release, "id" | "link" | "title" | "revision" | "company" | "customCover" | "coverVersion"> & { hasPoster?: boolean };
 
-export function companyCoversPage(config: WebConfig, user: UserRow, model: ModelRow, listings: readonly CoverInfo[]) {
-  const route = `/models/${model.id}/releases`;
-  return page(<>
-    <PageTitle lede="Your role lets you update these public pictures. The walkthrough, drawings and listings stay the same.">
-      Showcase covers for {model.name}
-    </PageTitle>
-    {listings.map(item => <Card key={item.id}>
+function companyCoverCards(route: string, listings: readonly CoverInfo[]) {
+  return listings.map(item => <Card key={item.id}>
       <CardHeader>
         <CardTitle>{item.title}</CardTitle>
         <CardDescription>{item.company} · revision {item.revision}</CardDescription>
@@ -2558,7 +2660,16 @@ export function companyCoversPage(config: WebConfig, user: UserRow, model: Model
         <ShowcaseCover item={item} url={route} covers={[]} />
         <a className="underline" href={`/showcase/${item.link}`} target="_blank" rel="noreferrer">Open public walkthrough ↗</a>
       </CardContent>
-    </Card>)}
+    </Card>);
+}
+
+export function companyCoversPage(config: WebConfig, user: UserRow, model: ModelRow, listings: readonly CoverInfo[]) {
+  const route = `/models/${model.id}/releases`;
+  return page(<>
+    <PageTitle lede="Your role lets you update these public pictures. The walkthrough, drawings and listings stay the same.">
+      Showcase covers for {model.name}
+    </PageTitle>
+    {companyCoverCards(route, listings)}
     <a href={`/models/${model.id}/share`}>Back to sharing</a>
   </>, { title: "Company showcase covers", user: frameUser(user), quote: config.quote, flash: null,
     scripts: ["/static/showcase-cover.js"] });
@@ -2608,8 +2719,10 @@ function ShowcaseCover({ item, url, covers }: { item: CoverInfo; url: string; co
 }
 
 export function releasesPage(config: WebConfig, user: UserRow, model: ModelRow, revision: number,
-  files: readonly ModelFile[], groups: Directory["groups"], items: readonly Release[], covers: readonly ModelFile[] = []): string {
+  files: readonly ModelFile[], groups: Directory["groups"], items: readonly Release[], covers: readonly ModelFile[] = [],
+  companyCovers: readonly CoverInfo[] = []): string {
   const url = `/models/${model.id}/releases`;
+  const requiredCompany = model.owner_id !== user.id ? groups[0]?.id : undefined;
   return page(<>
     <PageTitle lede="Later edits stay private. Withdraw a link to stop new visits. Anyone with a public link can keep a copy.">
       Releases for {model.name}
@@ -2627,8 +2740,8 @@ export function releasesPage(config: WebConfig, user: UserRow, model: ModelRow, 
           <Field><Label htmlFor="description">About this project and company</Label>
             <Textarea id="description" name="description" maxLength={400} /></Field>
           <Field><Label htmlFor="organization">Company credit</Label>
-            <NativeSelect id="organization" name="organization" defaultValue="">
-              <option value="">No company</option>
+            <NativeSelect id="organization" name="organization" defaultValue={requiredCompany ?? ""}>
+              {!requiredCompany && <option value="">No company</option>}
               {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
             </NativeSelect>
             <FieldHint>Only organizations you manage that already have access to this model appear here.</FieldHint>
@@ -2678,7 +2791,8 @@ export function releasesPage(config: WebConfig, user: UserRow, model: ModelRow, 
         </CardContent>
       </Card>;
     })}
+    {companyCovers.length > 0 && <><h2>Company showcase covers</h2>{companyCoverCards(url, companyCovers)}</>}
     <a href={`/models/${model.id}/share`}>Back to sharing</a>
   </>, { title: "Showcase releases", user: frameUser(user), quote: config.quote, flash: null,
-    scripts: items.length ? ["/static/showcase-cover.js"] : [] });
+    scripts: items.length || companyCovers.length ? ["/static/showcase-cover.js"] : [] });
 }

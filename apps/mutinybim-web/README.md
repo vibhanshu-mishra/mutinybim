@@ -717,7 +717,8 @@ Each organization has its own settings. Owners always have full organization acc
 On hosted PostgreSQL, a database operator can designate another owner by
 adding an existing membership to `organization_co_owners` using the exact
 `team_id` and `user_id`. Both owners can configure roles and appoint admins.
-The primary owner remains the contact shown on invitations. This does not
+Either confirmed owner can set the primary owner shown on invitations
+under **Organizations → Organization owners**. Choosing a primary owner does not
 transfer models, change model access, or duplicate the membership. Only a
 database operator can revoke that designation. Deleting the matching row
 restores the underlying role and individual permissions. Removing a membership
@@ -1032,6 +1033,11 @@ PDF markups live on the current branch. In a model script, use
 `markups.listPdf(ctx, { assetRef: id })` to find the same review questions
 by upload ID. Use `markups.addPdf`, `markups.updatePdf` and `markups.removePdf`
 to edit them. Match the content digest and page before overlaying a region.
+
+Choose a tool above the page or press its key: **M** highlight, **R** box,
+**C** revision cloud, **A** arrow, **N** leader and **H** pan. Pull a leader
+from what it points at to a clear spot and type the note, which is printed
+there. Shift-click adds another arrowhead to it.
 
 To organize uploaded files, call `bim_script_reference({topic:"upload-folders"})`.
 The hosted script lists the same uploads and folders as **Files**. Run it
@@ -1386,6 +1392,14 @@ marking the model ready. A failed flush leaves the reservation pending for
 retry. The Windows path does not guarantee directory metadata survives a
 power loss. Use a persistent Linux volume for the hosted server.
 
+Every later save does the same before anybody is told it is saved: it flushes
+the new file, renames it over the old one, then flushes the folder. If only
+the folder's flush fails, the save is tried again until it lands. Where the
+app can't flush that folder at all, an existing model still saves, without that
+last protection. On a slow disk an edit takes longer to show as saved, and an
+assistant's request to confirm an exact revision is refused more often, because
+somebody else's edit is likelier to land first.
+
 An editor tab left open across a deploy keeps running the page it loaded. When
 it reconnects it reads `/dist/build.json`, a digest of the served editor files,
 and if that differs it offers to reload. A deploy that leaves the editor's
@@ -1429,6 +1443,22 @@ only the verified bytes. A missing, changed or incompatible selection stops
 startup. Keep the previous file to roll back by restoring its digest.
 Disable the setting only when the ordinary app can safely run on its own.
 
+Two of the options choose where heavy work runs. Pass either one alone; the
+other still comes from the settings. The start-up log's `scripts` and `renders`
+name what was chosen; an adapter that wraps the app keeps them by passing on
+its `compute`.
+
+- `renderer` makes presentation renders in place of this machine or the
+  [render machine](#render-machine). It is called with the saved revision and
+  the request and returns the file (`PresentationRenderer` in
+  `@permitzip/bim-mcp`). Throw an error whose message says what happened and
+  that nothing was rendered: the person who asked reads those words.
+- `scripts` runs assistants' scripts in place of this machine's sealed box or
+  the [script machine](#script-machine) (`HostedScripts` in
+  `src/script-sandbox.ts`). `sealed: true` is your promise that a script there
+  reaches no network and nothing but its request. The app does not check it.
+  The adapter also keeps each person's turns.
+
 ### Fly.io
 
 `fly.toml` is the deployment at `https://app.mutinybim.com`: one machine, one
@@ -1450,6 +1480,30 @@ Operator commands run as the app's user:
 `fly ssh console --app mutinybim-web --user mutinybim -C "sh -c 'cd /app && HOME=/tmp MUTINYBIM_WEB_DATA=/data MUTINYBIM_WEB_ORIGIN=https://app.mutinybim.com npm run web:reset-password -- person@example.com'"`.
 
 ### Diagnosing web timeouts
+
+While the event-loop watcher is running, look for `[mutinybim-web] latency`.
+Each active operation gets one JSON line per minute and a partial window at
+shutdown. The build is a 12 or 40 character lowercase Git hash when supplied,
+otherwise null. The lines contain no model, account, session or URL values.
+Each entry in `counts` covers times above the preceding bound and up to and
+including the matching `boundsMs` value. The first bucket includes zero. The
+last counts everything over 30 seconds. `maxMs` rounds up. Add the counts for
+the same build, operation and bounds across windows. For a p95 upper bound,
+find the first bucket whose cumulative count reaches 95% of all observations.
+Report overflow as over 30 seconds. Check sample counts before comparing releases.
+
+- `socket upgrade` measures the server's upgrade handler, including refusals.
+  `model message hello` and `model message command` time handler attempts on
+  model and assistant connections, including unsuccessful attempts. They exclude
+  earlier socket queueing, network transfer and browser rendering. They cannot
+  establish whether an edit was saved.
+- `model read wait` covers file stat, queue and initial heap admission.
+  `model file read` includes decoding and any further memory waits. Encode and
+  install times describe completed stages of local snapshot writes. A file
+  install alone does not prove a durable receipt.
+- Compare these with `GET /healthz`, `GET /m`, and the summary, element query
+  and script tool timings. HTTP timings measure local handling. Tool timings
+  end on response close, including early disconnects. Stages can overlap.
 
 For a slow Approvals page, inspect the `Server-Timing` response header on
 `GET /approvals` in the browser's Network panel. `assistant` measures the
@@ -2084,8 +2138,18 @@ async function previewPdf(call, model_id, name, bytes) {
 }
 ```
 
-Show the file name, size, SHA-384 digest and shared destination. On approval,
-pass `preview.apply_with.args` unchanged to `bim_apply_output`. The host checks
+The default is to ask for every upload. On **Connect → Assistants signed in**,
+an owner can expand **Shared PDF uploads** on one connection and choose
+**Allow PDF uploads** for a model they own. Everyone with access to that
+model can read the files on all branches. This covers only new PDF uploads.
+Choose **Revoke PDF permission** there to restore prompting. Switching the
+setting invalidates pending previews. Disconnecting ends the permission.
+Ordinary branch rules never authorize these shared uploads.
+
+Show the file name, size, SHA-384 digest and shared destination. Pass
+`preview.apply_with.args` unchanged to `bim_apply_output`. When
+`preview.standingApproval` is true the host can apply the upload without
+a separate prompt. Otherwise it asks for approval. The host checks
 access again, verifies the stored bytes, then commits the file. Use the resulting
 `assetRef` and `digest` for PDF page evidence. A preview does not edit the model.
 
@@ -2101,11 +2165,13 @@ checks do not certify that a PDF is safe or that its contents are correct.
 
 ## Hosted model creation and sharing
 
-**Company model rollout.** Apply the company models, company personal shares
-and company partner offers migrations in timestamp order before deploying
+**Company model rollout.** Apply the company models, company personal shares,
+company partner offers, company model recovery and company owner settings
+migrations in timestamp order before deploying
 the web server. They leave existing model ownership and grants untouched.
-SQLite installs the tables on open. The company’s primary owner holds the
-model slot. A company binding keeps the creator’s attribution and protects
+SQLite installs the tables on open. The original account in `teams.owner_id`
+holds the company’s storage and model slots. Changing the primary owner
+updates the directory and invitations without moving those resources. A company binding keeps the creator’s attribution and protects
 the company edit grant. Owners and admins manage shares from Organizations
 or Share. Membership alone never authorizes an independent copy.
 
@@ -2116,6 +2182,41 @@ Resolve pending invitations, transfers, delegated access, direct grants to
 the custodian and fork rights first. Independent copies and models with
 fork history stay separate. Package imports and forks retain their existing
 ownership rules.
+
+**Legacy company recovery.** Under Organizations, open **Company recovery**
+or go to Share on an eligible project. Record the basis for company ownership.
+By default, a second owner reviews it in My models and can approve or decline
+within seven days. The requester can cancel. One signer must be the owner
+who holds the company’s model slots.
+Approval preserves the model ID, history and existing shares. The creator
+keeps member access and attribution. Company owners and admins control access.
+Verify the contractual basis before requesting or approving a transfer.
+The audit retains the reason, actor IDs and timestamps even after deletion.
+
+Recovery applies only to projects created before 2027-01-01 03:43:27 UTC
+with a creation receipt and uninterrupted original edit grant to one company.
+The creator and participating owners must have continuous memberships predating the
+project and confirmed addresses on the same work domain. Common personal
+mail providers are excluded. The co-owner designation must already exist
+when the request starts. Prior transfers, fork records, incompatible grants,
+pending invitations or a full company quota can prevent recovery. Later
+shares and privately created projects still require the individual owner.
+
+**Direct recovery.** An operator can enroll a verified company by adding
+its team ID to `organization_owner_recovery_access`. Existing organizations
+start unenrolled. After enrollment, a confirmed owner can enable **Allow
+one eligible owner** under **Organizations → Organization owners**. An owner
+can revert to two-owner review. Admins and delegated managers cannot change
+these settings. Removing enrollment disables direct recovery and invalidates
+previous previews. Settings changes do not transfer projects.
+
+For enrolled companies with the setting enabled, **Share → Company recovery**
+offers a direct transfer with a recorded reason. Either eligible owner can act.
+The eligibility checks above still apply. Direct recovery excludes models
+held by another organization owner, previous declines and other owners’
+pending requests. If the acting owner already requested review, confirmation
+withdraws that exact request and records a separate direct transfer in one
+transaction. Audit records distinguish direct transfers from reviewed ones.
 
 The [model-access guide](../../docs/CONNECT-AN-AGENT.md#create-a-hosted-model-and-manage-company-access) covers creating a model from an empty account, checking company grants and removing a share. The hosted script uses the same creation receipts, quota and organization transactions as My models. It requires a confirmed account and personal approval of each change. The sealed script runner only prepares arguments.
 

@@ -1,3 +1,4 @@
+import { walkDeck, type WalkDeck, type WalkDeckOptions } from "@permitzip/bim-kernel";
 import { bomWorkbookOptionsProblem } from "@permitzip/bim-kernel/formats";
 import { changedComponentFootprints } from "@permitzip/bim-pack-architecture";
 import { withCircuitChamferRadius } from "@permitzip/bim-pack-electrical";
@@ -11,7 +12,7 @@ import { checks, runClashCheck, type RiskReport, type RiskReportSpec } from "./k
 import { readDecisionReach, traceFindings, type CoordinationTraceOptions, type DecisionReachSpec } from "./finding-trace";
 import { asBuiltDifferencesRead, feedbackLogScheduleRead, type AsBuiltDifferencesResult, type AsBuiltDifferencesSpec, type FeedbackLogScheduleResult, type FeedbackLogScheduleSpec } from "./kit-as-built";
 import type { DecisionReach } from "@permitzip/bim-kernel/findings";
-import type { ElementCoordinationTrace } from "@permitzip/bim-kernel";
+import type { ElementCoordinationTrace, MovedRunLabel } from "@permitzip/bim-kernel";
 import {
   compareSubmittalRevisions,
   submittalCoverage,
@@ -566,7 +567,7 @@ import { dimensionTextFields, drafting, type DetailViewSpec, type DimensionTextS
 import { resolveDrawingOwner, resolveSheetElement } from "./sheet-reference";
 import { checkKeynoteConsistency } from "./keynote-consistency";
 import { refuseExtraUnit } from "./length-option";
-import { onCompleteWorking, onUneditedInput, onWorking, onWorkingWithTouched, reviewDelegationLookupOf, sliceOf, withWorkingEdits } from "./working";
+import { onBaselineAndWorking, onCompleteWorking, onWorking, onWorkingWithTouched, reviewDelegationLookupOf, sliceOf, withWorkingEdits } from "./working";
 import { compareOptions, DESIGN_OPTION_SHEET_ID, placeOptionComparisonSpec, type CompareOptionsSpec, type DesignOptionComparison, type PlaceOptionComparisonSpec } from "./kit-design-options";
 import { readDesignOptions } from "@permitzip/bim-pack-thermal";
 import { DESIGN_VALUE_SHEET_ID, designValue, placeDesignValueSpec, type DesignValueLedger, type DesignValueSpec, type PlaceDesignValueSpec } from "./kit-design-value";
@@ -697,7 +698,7 @@ import {
 import { billOfMaterialsSchedule, longLeadTimelineSchedule, runBillOfMaterialsSchedule } from "./kit-bill-of-materials";
 import { ffeScheduleView } from "./kit-ffe";
 import { placeOpeningMark as placeOpeningMarkImpl, resetOpeningTags as resetOpeningTagsImpl, type PlaceOpeningMarkSpec, type ResetOpeningTagsSpec } from "./kit-opening-marks";
-import { moveRunLabel as moveRunLabelImpl, resetRunLabel as resetRunLabelImpl, type MoveRunLabelSpec, type ResetRunLabelSpec } from "./kit-run-labels";
+import { moveRunLabel as moveRunLabelImpl, resetRunLabel as resetRunLabelImpl, runLabelMoves as runLabelMovesImpl, type MoveRunLabelSpec, type ResetRunLabelSpec } from "./kit-run-labels";
 import { spoolInstallSequenceRead, spoolSheets } from "./kit-spools";
 import { assetRegisterSchedule } from "./kit-asset-register";
 import {
@@ -709,7 +710,7 @@ import {
 } from "./kit-commissioning";
 import { recordSetCheck, recordSetPlanRead, verifyRecordSetRead } from "./kit-record-set";
 import { checklistRead, checklistRollupBlock, checklistRollupRead, checklistSchedule } from "./kit-checklists";
-import { installSequenceRead, installSheet, proposeInstallSequenceRead } from "./kit-install-sheet";
+import { installSequenceRead, installSheet, installStepSheets, proposeInstallSequenceRead } from "./kit-install-sheet";
 import { designMetricsChangeOf, designMetricsRead, designMetricsSchedule } from "./kit-design-metrics";
 import { checkedMetricSections, checkedMetricSet, metricsPackageRead, metricsSeriesRead, verifySignedMetricsPackageRead, type DesignValueMetricsExportSpec } from "./kit-metrics-package";
 import { metricsPackageSeriesIntact, type MetricSet, type MetricsPackageSeries, type MetricsSectionRequest } from "@permitzip/bim-kernel";
@@ -5042,6 +5043,12 @@ export interface RetargetedTagReport {
 }
 
 export const documents = {
+  /** One Walk presentation slide, from this working revision. */
+  walkDeck(ctx: ScriptContext, options: WalkDeckOptions = {}): WalkDeck {
+    assertKnownOptions(options, knownOptionKeys<WalkDeckOptions>({ ids: true, section: true, discipline: true, index: true, search: true }), "documents.walkDeck");
+    if (options.index !== undefined && (!Number.isSafeInteger(options.index) || options.index < 0)) throw new ScriptRunError("Choose a slide index of zero or more.");
+    return onCompleteWorking(ctx, "documents.walkDeck", model => walkDeck(model, options));
+  },
   /** The Files page's next issue per sheet. Null when the host does not supply issued sets. */
   issuedAgain(ctx: ScriptContext): readonly IssuedAgainRow[] | null {
     const slice = sliceOf(ctx);
@@ -5912,6 +5919,8 @@ export const documents = {
   installSequence: installSequenceRead,
   /** One new sheet per assembly: the live install sequence block and one 3D picture per step. */
   installSheet,
+  /** One numbered sheet per install step, each with live instructions and a large staged isometric. */
+  installStepSheets,
   /**
    * Live design metrics: gross floor area by use and by level, floors left out and why, element counts by kind and,
    * when you bind one, a cost (your rates per area by use, or a price list you may read). The cost basis is yours
@@ -6798,8 +6807,9 @@ export const documents = {
   },
   /**
    * Moves a label a plan prints on a run by itself, in that view only: the code in the line (`code`, along the pipe)
-   * or the size beside it (`size`). Distances are on paper. The run doesn't move, the label stays its run's when the
-   * drawing is made again, and a code stops at the end of its straight piece. Call it again to replace the move.
+   * or the size beside it (`size`). `aside` moves a code off its line, up the page, or left on a line that runs up it.
+   * Distances are on paper. The run doesn't move, and the label stays its run's when the drawing is made again.
+   * Call it again to replace the move.
    */
   moveRunLabel(ctx: ScriptContext, spec: MoveRunLabelSpec): void {
     moveRunLabelImpl(ctx, spec);
@@ -6818,6 +6828,10 @@ export const documents = {
   /** Prints moved or hidden door and window marks as the plan does by itself: those named, or every one in the view. Returns the openings. */
   resetOpeningTags(ctx: ScriptContext, spec: ResetOpeningTagsSpec): readonly string[] {
     return resetOpeningTagsImpl(ctx, spec);
+  },
+  /** Every run label moved in a plan and whether it prints: `placed`, `nudged` to a clear spot, `outside_crop` or `not_printed`. Needs reads: { all: true }. */
+  runLabelMoves(ctx: ScriptContext, spec: { readonly view: string }): readonly MovedRunLabel[] {
+    return runLabelMovesImpl(ctx, spec);
   },
   /** Sets a view's crop box, fits it to what the view draws (`fit: true`), or sets a custom polygonal crop region (and optionally crop on/off, far clip depth, level datum extensions, or section head/tail/split). */
   setCrop(ctx: ScriptContext, viewRef: string, spec: CropBoxSpec): void {
@@ -11356,8 +11370,8 @@ export const documents = {
    * each affected viewport, schedule, or sheet note.
    */
   impactedSheets(ctx: ScriptContext, elementIds?: readonly string[]): readonly ImpactedSheet[] {
-    return onWorking(ctx, "documents.impactedSheets", (afterModel) => {
-      const beforeModel = onUneditedInput(ctx, "documents.impactedSheets", (m) => m) ?? afterModel;
+    // The authorized baseline survives staged edits. The unedited-input fast path does not.
+    return onBaselineAndWorking(ctx, "documents.impactedSheets", (beforeModel, afterModel) => {
       if (elementIds && elementIds.length > 0) {
         const synthetic = {
           added: [],

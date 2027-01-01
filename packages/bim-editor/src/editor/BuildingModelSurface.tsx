@@ -1,5 +1,7 @@
 'use client'
 
+import { useRoomStudyIntent } from './ventilation/room-study-plan'
+import { THERMAL_LOADS_RAIL_ID } from './ventilation/thermal-rail'
 import { EnergyReportButton } from './ventilation/EnergyReportButton'
 import { ProjectBar, ToolDock, ToolTray } from './ribbon/Studio'
 import { WorkspaceBand, WorkspaceProvider } from './layout/Workspace'
@@ -28,7 +30,7 @@ import { viewAtmosphereFromControls } from './lighting/view-atmosphere-adapter'
 import { FlythroughPreviewOverlay } from './lighting/FlythroughPreviewOverlay'
 import { useRenderExportController } from './lighting/useRenderExportController'
 import { CameraPosePublisher, type ConnectionStatus, type Presence, type SaveState } from '@permitzip/bim-sync'
-import { editAccess } from './edit-access'
+import { editAccess, editAccessMark } from './edit-access'
 import type { ConnectionProblem } from './operator-messages'
 import { SHEET_FIRM_NAME, type SheetTitle } from '../contracts/building-model/sheet-title'
 import { BUTTONS_RIGHT, panButtonOf } from '@permitzip/bim-viewer-3d/pan-buttons'
@@ -313,6 +315,8 @@ import { MeetButton } from './meet/MeetButton'
 import { useGuestLink } from './meet/use-guest-link'
 import { useWalk, useWalking } from './walk/use-walk'
 import { ConstructionCost } from './cost/ConstructionCost'
+import { LinkedEstimateProvider } from './cost/LinkedEstimate'
+import { estimateAccess } from './cost/use-private-estimate'
 import { WalkShell, formatWalkChangeSuggestionText, type WalkAssistantContext, type WalkChangeSuggestion, type WalkSuggestionSubmitResult } from './walk/WalkShell'
 import { pinWalkWallPull, wallPullRefusal } from './wall-change-revision'
 import { place3dView } from './walk/show-view-3d'
@@ -654,6 +658,10 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
   const [spacesOpen, setSpacesOpen] = useState(false)
   /** The add-on rail section and optional request from a view's Properties. */
   const [openRail, setOpenRail] = useState<{ id: string; viewRequest?: RailSectionProps['viewRequest'] } | null>(null)
+  const roomStudy = useRoomStudyIntent(model)
+  useEffect(() => {
+    if (roomStudy) setOpenRail({ id: THERMAL_LOADS_RAIL_ID })
+  }, [roomStudy])
   const [questionFocus, setQuestionFocus] = useState<{ readonly questionId: ElementId } | null>(null)
   const openQuestion = useCallback((questionId: ElementId) => {
     setQuestionFocus({ questionId })
@@ -1478,7 +1486,8 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
   }, [referenceLevels, ownLevelNames])
 
   const status: ConnectionStatus | 'read_only' = config && !config.authority ? 'read_only' : connection
-  const { canEdit, blockedReason } = editAccess({ status, model: model !== null, problem, live: live !== null, requireWriteGrant: hostCapabilities.requireWriteGrant === true, editPaused: sessionChrome.editPaused })
+  const accessInput = { status, model: model !== null, problem, live: live !== null, requireWriteGrant: hostCapabilities.requireWriteGrant === true, editPaused: sessionChrome.editPaused }
+  const { canEdit, blockedReason } = editAccess(accessInput)
 
   // Branches, versions, responsibilities, merges and change orders (round 8b) ride the same model socket.
   const syncChannel = sessionChrome.channel
@@ -3876,6 +3885,19 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
   /** A floor or ceiling plan opened on the open sheet: plan tools take their points through the sheet. */
   const sheetPlan = showDrawing && open.kind === 'sheet' && sheetPlanPointer && sheetPlanPointer.viewId === sheetModelView ? sheetPlanPointer : null
   const sheetOpenedViewType = sheetOpenedView?.kind === 'view' ? sheetOpenedView.viewType : null
+  const derived3d = useMemo<WorkflowServices['derived3d']>(
+    () =>
+      viewer
+        ? {
+            setDerivedParts: (shown) => viewer.setDerivedParts(shown),
+            hideDerived: (kinds) => viewer.hideDerived(kinds),
+            selectDerived: (ids) => viewer.selectDerived(ids),
+            frameDerived: (ids) => viewer.frameDerived(ids),
+            onPick: (listener) => sessionRef.current?.onPartPick(listener) ?? (() => undefined),
+          }
+        : undefined,
+    [viewer],
+  )
   const workflowServices: WorkflowServices = {
     actorName: userName,
     modelCopy: {
@@ -3917,6 +3939,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
     routeAs,
     previewParts: previewProposal,
     ...(live3dOpen && viewer && !scheduleGridOpen ? { view3d: viewer } : {}),
+    ...(live3dOpen && derived3d ? { derived3d } : {}),
     setScalarHeatmap: setViewerScalarHeatmap,
     setLightingPreset: viewLight.setPreset,
     lightingPreset: viewLight.value.preset,
@@ -4556,6 +4579,11 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
     save: sessionRef.current?.syncChannel()?.saveState() ?? save,
     midTool: tool !== 'select' || drawingTool !== 'select' || inPlacePick || clickClaimerRef.current !== null,
   })
+  // Overlap the host-authorized book read with initial sync. Only a live, editable copy can display it.
+  const estimate = sessionChrome.viewOnly || loadError ? 'off' : estimateAccess({
+    status, problem: problem?.kind, canEdit, modelId: model?.modelId, authorityModelId, preparingModel: !live,
+    pageBranch, connectedBranch: onBranch?.branchId ?? null,
+  })
   const headerStatus = (
     <div className="flex shrink-0 items-center gap-2">
       <ConstructionCost
@@ -4563,8 +4591,6 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
         store={modelStore}
         projectId={projectId}
         room={walk.meet.room}
-        branch={canEdit && !sessionChrome.viewOnly && socketLive && authorityModelId && model?.modelId === authorityModelId && !loadError && !problem &&
-          (onBranch?.branchId ?? null) === pageBranch ? pageBranch ?? parseBranchModelId(projectId)?.branchId ?? 'main' : null}
       />
       <MeetButton meet={walk.meet} panelOpen={walk.panelOpen} onTogglePanel={walk.panelOpen ? walk.closePanel : walk.openPanel} />
       {/* Guests keep walking when a meeting ends, so the way to close their link stays in sight. */}
@@ -4705,6 +4731,8 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
     else setPartEditor({ definition: entry.definition })
   }
   const rail = useStableHandlers<SurfaceRailProps>({
+    scanViewer: live3dOpen && !gameWalking && !scheduleGridOpen ? viewer : null,
+    scanScope: JSON.stringify([userId, projectId, authorityModelId, pageBranch]),
     store: modelStore,
     onOpenChecklist: () => setCoordinationOpen(true),
     projectId,
@@ -4758,6 +4786,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
             onOpenSpaces: () => setSpacesOpen(true),
             onOpenView: (id: string) => openItem({ kind: 'view', id }, 'model'),
             onClose: () => setOpenRail(null),
+            ...(authorityModelId && socketLive && !save.pending ? { fieldModelId: authorityModelId } : {}),
             ...(live3dOpen && viewer && !scheduleGridOpen ? { vectorViewer: viewer, scalarViewer: viewer } : {}),
             onOpenModel3d: () => openItem({ kind: 'model', mode: '3d' }),
             projectId,
@@ -4876,9 +4905,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
                 approvals: {
                   main,
                   pending: save.pending > 0,
-                  submit: rule => live.setBranchApprovals(main, rule),
-                  submitReviewRules: rules => live.setBranchReviewRules(main, rules),
-                  submitCoordinationPolicy: policy => live.setCoordinationPolicy(main, policy),
+                  submit: (rule, rules, policy) => live.setBranchApprovals(main, rule, rules, policy),
                 },
               } : {})}
               versions={versionEntries}
@@ -5056,6 +5083,13 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
   })
 
   return (
+    <LinkedEstimateProvider
+      store={modelStore}
+      scope={assistantScope}
+      opening={estimate === 'opening'}
+      branch={authorityModelId && estimate !== 'off'
+        ? pageBranch ?? parseBranchModelId(projectId)?.branchId ?? 'main' : null}
+    >
     <WorkspaceProvider enabled={!!studio}>
     <LayoutPrefsProviderFrom port={host.data.layoutPrefs}>
     <div
@@ -5065,6 +5099,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
       data-testid="building-model-root"
       data-phase={loadError ? 'error' : phase ? 'loading' : 'ready'}
       data-open={open.kind === 'model' ? open.mode : open.kind === 'hub' ? `hub:${open.section}` : `${open.kind}:${open.id}`}
+      data-mutiny-edit-access={editAccessMark({ ...accessInput, canEdit })}
       {...editorIdleAttributes(idleState)}
     >
       <div className={partEditor || shapeEditor ? 'hidden' : 'contents'} inert={!!partEditor || !!shapeEditor}>
@@ -6090,7 +6125,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
             </div>
           )}
           </RoutePinProvider>
-          {phase && !loadError && !showDrawing && !scheduleGridOpen && open.kind !== 'hub' && open.kind !== 'pdf' && !(model !== null && loadingReferenceIds.size > 0) && (
+          {phase && !loadError && canvasVisible && !(model !== null && loadingReferenceIds.size > 0) && (
             <div
               className={
                 presentation === 'standalone'
@@ -6121,7 +6156,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
               </Alert>
             </div>
           )}
-          {!loadError && viewerError && !showDrawing && !scheduleGridOpen && (
+          {!loadError && viewerError && canvasVisible && (
             <div className="absolute inset-x-4 top-4 z-10 max-w-lg" data-testid="viewer-webgl-unavailable">
               <Alert>
                 <AlertTitle>3D view temporarily unavailable (WebGL)</AlertTitle>
@@ -6178,7 +6213,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
               onUseArchitectLevels={() => setLevelRequest('architect')}
             />
           )}
-          <WalkShell walk={walk} album={album} edit={walkEdit} readOnlyModel={!walkEdit ? currentModel : undefined} onAskAssistant={walkEdit ? handleWalkAskAssistant : undefined} onSubmitSuggestion={!walkEdit ? handleWalkSubmitSuggestion : undefined} shown={live3dOpen} units={unitSystem} link={meetLink} invite={invite} assistant={{ projectId: assistantProjectId, modelId: authorityModelId ?? '' }} />
+          <WalkShell deck={{ model: currentModel, subscribe: modelStore.subscribe, selection: selectedIds }} walk={walk} album={album} edit={walkEdit} readOnlyModel={!walkEdit ? currentModel : undefined} onAskAssistant={walkEdit ? handleWalkAskAssistant : undefined} onSubmitSuggestion={!walkEdit ? handleWalkSubmitSuggestion : undefined} shown={live3dOpen} units={unitSystem} link={meetLink} invite={invite} assistant={{ projectId: assistantProjectId, modelId: authorityModelId ?? '' }} />
           {!gameWalking && toolHint && !dragHint && !blocker && (
             <ToolHintBar text={toolHint} tone={toolHint === refusal ? 'warning' : 'info'} style={propertiesOpen ? { right: propertiesWidth + 24 } : undefined} />
           )}
@@ -6357,6 +6392,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
                       overlayHost={sheetDiffHost}
                       rightInsetPx={besidePropertiesRight(propertiesOpen, propertiesWidth)}
                       queue={proposalQueue}
+                      readOnly={canEdit ? false : 'viewer'}
                       model={shown}
                       viewer={viewer}
                       selectedIds={selectedIds}
@@ -7310,6 +7346,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
     </div>
     </LayoutPrefsProviderFrom>
     </WorkspaceProvider>
+    </LinkedEstimateProvider>
   )
 }
 

@@ -5,12 +5,14 @@ import type { ShareRole, UserRow, WebStore } from "./db";
 import { normalizeInviteEmail } from "./model-invitations";
 import { EMAIL_SHAPE } from "./mailer";
 import { isLinkedAlias } from "./linked-alias";
+import { linkedProjectReport } from "./linked-project-report";
+import type { LinkedModelsView } from "./my-models";
 import type { ModelCreator } from "./model-creation";
 import { roleOf } from "./organization-permissions";
 import type { Directory, Organization } from "./organizations";
 import { canRepresent } from "./showcases";
 
-import { accessPanel, companyAction, companyInventory, creationLimit, defaultOwnership, resolveAudience } from "./company-access";
+import { accessPanel, companyAction, companyInventory, ownerSettingsAction, creationLimit, defaultOwnership, resolveAudience } from "./company-access";
 import { ModelAccessRefusal } from "./model-access-refusal";
 export { ModelAccessRefusal };
 
@@ -19,6 +21,7 @@ export type ForkAction = (user: UserRow, model: string, request: ForkRequest,
   apply: boolean, recheck: () => Promise<void>, previousPermission?: string | null) => Promise<Record<string, unknown>>;
 
 interface Host {
+  linkedProjects?: (user: UserRow) => Promise<LinkedModelsView>;
   fork?: ForkAction;
   invite?: (sender: UserRow, modelId: string, name: string, email: string, role: ShareRole) => Promise<string>;
   refreshMember?: (modelId: string, person: string) => Promise<unknown>;
@@ -40,7 +43,7 @@ function audience(group: Organization | undefined, grant: ShareRole | "none") {
 
 /** Use the same creation receipt and organization share transaction as My models.
  * "new" denotes account scope. It never stands for an arbitrary existing model. */
-export function modelAccessActions({ db, creator, modelLimit, refresh, origin, fork, invite, refreshMember }: Host) {
+export function modelAccessActions({ linkedProjects, db, creator, modelLimit, refresh, origin, fork, invite, refreshMember }: Host) {
   return async (user: UserRow, modelId: string, request: ModelAccessRequest,
     apply: boolean, recheck: () => Promise<void>, previousPermission?: string | null): Promise<Record<string, unknown>> => {
     const { action } = request;
@@ -50,6 +53,11 @@ export function modelAccessActions({ db, creator, modelLimit, refresh, origin, f
     const account = await db.userById(user.id);
     if (!account?.email_confirmed_at) throw new ModelAccessRefusal(403, "Confirm your email first.");
 
+    if (action === "linkedProjects") {
+      if (apply || modelId !== "new" || !linkedProjects) throw new ModelAccessRefusal(400, "Read linked projects on new.");
+      return linkedProjectReport(await linkedProjects(account), origin, request);
+    }
+
     async function owned(id: string) {
       if (id === "new" || parseBranchModelId(id) || isLinkedAlias(id)) throw unavailable;
       const access = await db.accessTo(user.id, id);
@@ -57,8 +65,14 @@ export function modelAccessActions({ db, creator, modelLimit, refresh, origin, f
       return access.model;
     }
 
-    if (action === "companyStatus" || action === "adoptCompany" || action === "companyShare" || action === "offerCompany" || action === "personalShare") {
-      return companyAction(db, account, modelId, request, apply, recheck, modelLimit, refresh);
+    if (action === "ownerSettings") {
+      if (modelId !== "new") throw new ModelAccessRefusal(400, 'Use model_id "new" for owner settings.');
+      return ownerSettingsAction(db, account, request, apply, recheck);
+    }
+
+    if (action === "recoverCompany" || action === "recoveryStatus" || action === "requestRecovery" || action === "decideRecovery" ||
+        action === "companyStatus" || action === "adoptCompany" || action === "companyShare" || action === "offerCompany" || action === "personalShare") {
+      return companyAction(db, account, modelId, request, apply, recheck, modelLimit, refresh, previousPermission ?? null);
     }
 
     if (action === "forkRequests") {
@@ -144,13 +158,20 @@ export function modelAccessActions({ db, creator, modelLimit, refresh, origin, f
       const model = modelId === "new" ? null : await owned(modelId);
       const directory = await db.organizations.read(user.id, model?.id);
       const { groups } = directory;
-      const inventory = model ? [] : await companyInventory(db, user.id, directory);
+      const [inventory, recoveries] = await Promise.all([
+        model ? [] : companyInventory(db, user.id, directory),
+        !model && groups.some(g => g.role === "owner") ? db.companyModels.recoveries(user.id) : [],
+      ]);
       const slots = model ? {} : { modelLimit: await modelLimit(user.id, directory), defaultOwner: defaultOwnership(groups),
+        recoveries: recoveries.slice(0, 100), moreRecoveries: recoveries.length > 100,
         companyModels: inventory.slice(0, 100), moreCompanyModels: inventory.length > 100 };
       await recheck();
       return { action, modelId, ...slots, name: model?.name ?? null, moreOrganizations: groups.length > 100,
         organizations: groups.slice(0, 100).map(group => ({
           id: group.id, name: group.name, role: roleOf(group), grant: group.grant ?? "none", canRepresent: canRepresent(group),
+          ...(group.role && group.primaryOwnerId && { primaryOwnerId: group.primaryOwnerId, primaryOwner: group.primaryOwner,
+            ...(group.role === "owner" && { ownerRecovery: group.ownerRecovery, ownerRecoveryAvailable: group.ownerRecoveryAvailable,
+              settingsVersion: group.settingsVersion, owners: group.owners }) }),
         })) };
     }
 

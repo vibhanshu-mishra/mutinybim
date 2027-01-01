@@ -1089,7 +1089,7 @@ test("hosted upload folders filter reads and approve each shared Files change ag
   } finally { await client.close(); await reader.close(); await other.close(); }
 }, 30_000);
 
-test("hosted PDF upload stores the checked bytes once, only after explicit approval for the named shared model", async () => {
+test("hosted PDF uploads require approval by default and respect an owner grant on one connection and model", async () => {
   await app?.close();
   const original = await readFile(path.resolve("packages/bim-script/examples/fixtures/g19-synthetic-drawing.pdf"));
   const digest = "sha384:" + createHash("sha384").update(original).digest("hex");
@@ -1140,7 +1140,7 @@ test("hosted PDF upload stores the checked bytes once, only after explicit appro
   expect(await app.db.share({ modelId: model, userId: viewerId, invitedBy: ownerId, role: "view" })).toBe(true);
   const asked: string[] = [];
   let accept = false;
-  const { access } = await signInAssistant(owner);
+  const { access, clientId } = await signInAssistant(owner);
   const client = await connect(access, "/mcp", message => {
     asked.push(message);
     return accept ? "accept" : "decline";
@@ -1167,12 +1167,18 @@ test("hosted PDF upload stores the checked bytes once, only after explicit appro
     expect(await call(tool, args)).toMatchObject({ status: "refused" });
     expect(reserved).toBe("");
     accept = true;
-    const chunks = { name: "sample.pdf", totalBytes: String(original.length) };
+    const chunks = { name: "sample.pdf", totalBytes: String(original.length), expectedDigest: digest };
     const receiving = await call("bim_run_script", { ...target, values: { ...chunks, part0: values.part0 } });
     expect(receiving).toMatchObject({ status: "receiving", offset: "300" });
     const rest: Record<string, string> = { ...chunks, upload: receiving.upload, offset: receiving.offset };
     encoded.slice(400).match(/.{1,400}/g)?.forEach((part, index) => { rest["part" + index] = part; });
-    const next = (await call("bim_run_script", { ...target, values: rest })).apply_with.args;
+    // A client may open a new transport between any two chunks.
+    const continuation = await connect(access);
+    const finish = async () => {
+      try { return await call("bim_run_script", { ...target, values: rest }, continuation); }
+      finally { await continuation.close(); }
+    };
+    const next = (await finish()).apply_with.args;
     expect(next.values.digest).toBe(digest);
     // Some clients start a fresh MCP transport for every call. Only the original grant may finish a preview.
     const unrelated = jest.fn(() => "accept" as const);
@@ -1205,6 +1211,41 @@ test("hosted PDF upload stores the checked bytes once, only after explicit appro
     expect(objects.get(saved + "/0")).toEqual(Uint8Array.from(original));
     expect(await call(tool, next)).toMatchObject({ status: "refused" });
     expect(count).toBe(1);
+
+    const id = (await app.db.assistantGrantsOf(ownerId)).find(g => g.client_id === clientId)!.id;
+    const pathForChoice = `/connect/assistants/${id}/shared-pdfs`;
+    const settings = async () => (await fetch(base + "/connect", { headers: { cookie: owner } })).text();
+    const permission = { model, action: "allow", previous: "initial" };
+    expect(await settings()).toContain("Everyone with model access can read them on all branches.");
+    expect((await post(pathForChoice, permission, viewer)).status).toBe(403);
+    const readerGrant = (await app.db.assistantGrantsOf(viewerId))[0]!;
+    expect((await post(`/connect/assistants/${readerGrant.id}/shared-pdfs`, permission, viewer)).status).toBe(403);
+    expect((await fetch(base + pathForChoice, {
+      method: "POST", redirect: "manual", headers: { cookie: owner, origin: "https://other.test", "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(permission),
+    })).status).toBe(403);
+    const before = await call("bim_run_script", preview);
+    expect(before.standingApproval).toBeUndefined();
+    expect((await post(pathForChoice, permission, owner)).status).toBe(303);
+    expect((await call(tool, before.apply_with.args)).status).toBe("refused");
+    const active = await settings();
+    const form = active.split(`action="${pathForChoice}"`)[1]?.split("</form>")[0] ?? "";
+    expect(form).toContain("Revoke PDF permission");
+    const previous = /name="previous" value="([0-9a-f-]+)"/.exec(form)?.[1];
+    if (!previous) throw new Error("Missing form version");
+    const enabled = await call("bim_run_script", preview);
+    expect(enabled.standingApproval).toBe(true);
+    expect(JSON.stringify(enabled)).not.toContain(previous);
+    expect(await call(tool, enabled.apply_with.args)).toMatchObject({ status: "saved", standingApproval: true, digest });
+    expect(await call(tool, enabled.apply_with.args)).toMatchObject({ status: "refused" });
+    expect(count).toBe(2);
+    const pending = await call("bim_run_script", preview);
+    expect((await post(pathForChoice, { model, previous, action: "ask" }, owner)).status).toBe(303);
+    expect((await post(pathForChoice, permission, owner)).status).toBe(409);
+    expect(await call(tool, pending.apply_with.args)).toMatchObject({ status: "refused" });
+    expect(asked).toHaveLength(1);
+    expect(count).toBe(2);
+    expect(await settings()).toContain("Allow PDF uploads");
   } finally { await client.close(); await reader.close(); }
 }, 60_000);
 

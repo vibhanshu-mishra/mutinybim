@@ -7,7 +7,9 @@
  *    joist at the drain is checked on what is left of it, and saved. Then a
  *    second pipe goes through the joist: the saved check is out of date and
  *    says so, and its answer counts both holes.
- * 3. Four bolts loaded beside their centre: the force on the worst one.
+ * 3. Four bolts loaded beside their centre: the force on the worst one. Then a
+ *    lap of two ceiling joists that hold the rafters' push, and a chord splice
+ *    with bolts through five plies.
  * 4. A truss analysis. Without the plate maker's values it is incomplete,
  *    whatever the lumber does. Its reactions go to a truss in the model only
  *    because this script asks for that.
@@ -87,6 +89,30 @@ export default defineScript({
       },
     });
     ctx.report("3. Bolts loaded beside their centre", say(bolts));
+    // Two ceiling joists lap over the middle wall and hold the rafters' push as one tie.
+    const nailed = { material: "sawn_or_glulam", thickness_in: 1.5, specific_gravity: 0.5, property_source: SAMPLE };
+    const lap = structural.woodEngineering(ctx, {
+      kind: "member_splice", name: "Ceiling joist lap", revision: "A", level: l1,
+      input: {
+        kind: "lap_tension", fastener: { type: "nail", diameter_in: 0.148, length_in: 3, bending_yield_psi: 90_000, source: SAMPLE }, main: nailed, side: nailed,
+        shear: "single", installation: "face", splitting_prevented: true, service: "dry",
+        fasteners: [0, 3, 6].flatMap((x_in) => [{ x_in, y_in: -1.5 }, { x_in, y_in: 1.5 }]),
+        load_duration_factor: 1.15, load_source: SAMPLE, lap_tension: { tension_lb: 600, piece: { capacity_lb: 3000, source: SAMPLE } },
+      },
+    });
+    ctx.report("3. A lap in tension", say(lap));
+    // Two chord plies pass their pull to three splice plies through the same bolts. Every ply's load is stated, in order.
+    const through = (name: string, load_lb: number) => ({ name, ...nailed, load_to_grain_deg: 0, load_lb });
+    const plies = structural.woodEngineering(ctx, {
+      kind: "multiple_shear", name: "Chord splice, five plies", revision: "A", level: l1,
+      input: {
+        bolt: { diameter_in: 0.75, length_in: 9, bending_yield_psi: 45_000, source: SAMPLE },
+        members: [through("splice A", 1000), through("chord A", -2000), through("splice B", 2000), through("chord B", -2000), through("splice C", 1000)],
+        rows: 2, per_row: 1, layout: { end_distance_in: 5.25, end_loading: "tension", row_spacing_in: 3, loaded_edge_in: 2.125, unloaded_edge_in: 2.125, softwood: true },
+        load_source: SAMPLE, load_duration_factor: 1.15, service: "dry",
+      },
+    });
+    ctx.report("3. Bolts through five plies", say(plies));
 
     // 24 ft at 6/12, 10 psf dead on top and 5 below, 20 psf snow, trusses at 24 in.
     const truss = (plates: readonly object[]) => ({
