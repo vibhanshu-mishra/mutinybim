@@ -55,6 +55,8 @@ export interface FabricatedPiece {
   readonly designWhy: string;
   readonly revision: PieceRevision;
   readonly where: readonly PieceWhere[];
+  /** The mark of the piece that is its other hand: the same cuts with the long points on the opposite sides. */
+  readonly mirrorOf: string | null;
 }
 export interface FabricationFinding { readonly code: string; readonly severity: "error" | "warning" | "info"; readonly message: string; readonly ids: readonly string[] }
 export interface FabricatedTruss { readonly mark: string; readonly supplier: string | null; readonly count: number; readonly spanMm: number; readonly plies: number; readonly parts: readonly string[] }
@@ -144,6 +146,21 @@ function samePiece(a: PieceCuts, b: PieceCuts): boolean {
   return near(a.stickMm, b.stickMm, STEP) && near(a.longMm, b.longMm, STEP) && a.seats.length === b.seats.length && near(a.backing?.dropMm ?? 0, b.backing?.dropMm ?? 0, STEP)
     && a.seats.every((s, i) => { const o = b.seats[i]; return o !== undefined && near(s.atMm, o.atMm, STEP) && near(s.seatMm, o.seatMm, STEP) && near(s.heelMm, o.heelMm, STEP); })
     && a.ends.every((e, i) => { const o = b.ends[i as 0 | 1]; return e.kind === o.kind && near(e.faceDeg, o.faceDeg, 0.1) && near(e.tiltDeg, o.tiltDeg, 0.1) && longSide(e, i === 0) === longSide(o, i === 0); });
+}
+
+/** Each the other's hand: the same lengths, seats and angles, with every tilted end's long point on the opposite side. */
+function mirrored(a: PieceCuts, b: PieceCuts): boolean {
+  let handed = false;
+  const other = (side: "left" | "right" | null) => (side === null ? null : side === "left" ? "right" : "left");
+  const alike = near(a.stickMm, b.stickMm, STEP) && near(a.longMm, b.longMm, STEP) && a.seats.length === b.seats.length && near(a.backing?.dropMm ?? 0, b.backing?.dropMm ?? 0, STEP)
+    && a.seats.every((s, i) => { const o = b.seats[i]; return o !== undefined && near(s.atMm, o.atMm, STEP) && near(s.seatMm, o.seatMm, STEP) && near(s.heelMm, o.heelMm, STEP); })
+    && a.ends.every((e, i) => {
+      const o = b.ends[i as 0 | 1];
+      const side = longSide(e, i === 0);
+      handed ||= side !== null;
+      return e.kind === o.kind && near(e.faceDeg, o.faceDeg, 0.1) && near(e.tiltDeg, o.tiltDeg, 0.1) && longSide(o, i === 0) === other(side);
+    });
+  return alike && handed;
 }
 
 const cache = new WeakMap<Elements, Map<string, WoodFabricationRead | null>>();
@@ -261,7 +278,7 @@ function read(elements: Elements, el: BimElement, units: UnitSystem): WoodFabric
   const drilled = issued?.holes ? new Map(issued.holes) : null;
   const next = highestMarks(issued);
   const ordered = [...groups].sort((a, b) => prefixOf(a.first.p.role).localeCompare(prefixOf(b.first.p.role)) || a.first.p.size.localeCompare(b.first.p.size, "en", { numeric: true }) || b.first.p.cuts.longMm - a.first.p.cuts.longMm || (a.digest < b.digest ? -1 : 1));
-  const pieces = ordered.map((g): FabricatedPiece => {
+  const listed = ordered.map((g): Omit<FabricatedPiece, "mirrorOf"> => {
     const p = g.first.p;
     const had = marks.get(g.digest);
     const prefix = prefixOf(p.role);
@@ -274,6 +291,9 @@ function read(elements: Elements, el: BimElement, units: UnitSystem): WoodFabric
       design: g.design[0], designWhy: g.design[1], revision: !issued ? "not_issued" : !had ? "new" : had.count !== g.where.length ? "changed_count" : holesChanged ? "changed_holes" : "issued", where: g.where,
     };
   });
+  const otherHand = (a: Omit<FabricatedPiece, "mirrorOf">, b: Omit<FabricatedPiece, "mirrorOf">) =>
+    a !== b && a.role === b.role && a.size === b.size && a.assembly === b.assembly && a.wood === b.wood && mirrored(a.cuts, b.cuts);
+  const pieces = listed.map((p): FabricatedPiece => ({ ...p, mirrorOf: listed.find((o) => otherHand(p, o))?.mark ?? null }));
   const gone = (issued?.marks ?? []).filter(([, digest]) => !digests.has(digest)).map(([mark, , count]) => ({ mark, count }));
   const stale = issued !== null && (gone.length > 0 || pieces.some((p) => p.revision !== "issued"));
 

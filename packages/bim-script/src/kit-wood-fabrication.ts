@@ -30,6 +30,8 @@ export interface WoodPieceInfo {
   /** They aren't the ones issued. */
   readonly holesChanged: boolean;
   readonly design: PieceDesign; readonly designWhy: string; readonly revision: PieceRevision; readonly drawn: boolean;
+  /** The mark of its other hand, or null. */
+  readonly mirrorOf: string | null;
   readonly members: readonly { readonly set: string; readonly key: string }[];
   readonly open: readonly string[];
 }
@@ -90,7 +92,7 @@ export const woodFabrication = {
     return {
       id: r.id, complete: r.complete, stale: r.stale, issued: r.issued ? { revision: r.issued.revision, date: r.issued.date } : null,
       pieces: r.pieces.map((p) => ({
-        mark: p.mark, role: p.role, size: p.size, plyOf: p.assembly, count: p.count, cutFromIn: inch(p.cuts.stickMm), longestIn: inch(p.cuts.longMm), ends: [endInfo(p.cuts.ends[0], true), endInfo(p.cuts.ends[1], false)] as const,
+        mark: p.mark, mirrorOf: p.mirrorOf, role: p.role, size: p.size, plyOf: p.assembly, count: p.count, cutFromIn: inch(p.cuts.stickMm), longestIn: inch(p.cuts.longMm), ends: [endInfo(p.cuts.ends[0], true), endInfo(p.cuts.ends[1], false)] as const,
         seats: p.cuts.seats.map((s) => ({ on: s.on, alongIn: inch(s.atMm), seatIn: inch(s.seatMm), heelIn: inch(s.heelMm), leftPlumbIn: inch(s.overPlumbMm), leftSquareIn: inch(s.overSquareMm) })),
         backing: p.cuts.backing ? { deg: p.cuts.backing.deg.map(deg), dropIn: inch(p.cuts.backing.dropMm) } : null,
         wood: p.wood, hardware: p.hardware, joints: p.nailing, services: p.holes.map(({ place: h, ...x }) => ({ ...x, hole: h && { shape: h.shape, fromEnd: h.fromEnd, alongIn: inch(h.alongMm), fromEdge: h.fromEdge, upIn: inch(h.upMm), lengthIn: inch(h.lengthMm), heightIn: inch(h.heightMm), diameterIn: h.diameterMm === null ? null : inch(h.diameterMm) } })), holesChanged: p.holesChanged, design: p.design, designWhy: p.designWhy, revision: p.revision, drawn: drawn.has(p.mark), members: p.where, open: p.cuts.open,

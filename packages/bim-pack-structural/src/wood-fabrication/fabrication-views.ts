@@ -40,7 +40,7 @@ function drawPiece(out: PlanGraphic[], p: FabricatedPiece, at: Vec2, scale: numb
   let down = 0;
   const y = () => at.y - down * scale;
   const text = (t: string, bold = false) => { for (const l of wrap(t, Math.floor(cellMm / LETTER_MM))) { down += LINE_MM; out.push({ form: "text", at: { x: at.x, y: y() }, text: l, heightMm: TEXT_MM, rotationDeg: 0, anchor: "start", ...(bold ? { bold } : {}) }); } };
-  text(`${p.mark}: ${p.count} of ${p.assembly ? `${p.size} (ply of ${p.assembly})` : p.size} ${words(p.role)}`, true);
+  text(`${p.mark}: ${p.count} of ${p.assembly ? `${p.size} (ply of ${p.assembly})` : p.size} ${words(p.role)}${p.mirrorOf ? `, other hand of ${p.mirrorOf}` : ""}`, true);
   down += 2;
   const top = y();
   const put = (q: Vec2): Vec2 => ({ x: at.x + q.x - lo, y: top + q.y });
@@ -132,7 +132,7 @@ export function woodFabricationSheet(model: ModelState, request: CalcSheetBuildR
       { section: "Not covered", note: WOOD_FABRICATION_NOT_COVERED },
     ],
     sections: [
-      { title: "Pieces", headers: ["Mark", "No.", "Size", "For", "Cut from", "Wood", "Design", "Revision"], rows: r.pieces.length ? r.pieces.map((p) => [p.mark, String(p.count), p.size, `${words(p.role)}${p.assembly ? `, ply of ${p.assembly}` : ""}`, lengthText(p.cuts.stickMm, units, { round: "up" }), print(p.wood ?? "NOT STATED"), DESIGN_LABELS[p.design], REVISION_LABELS[p.revision]]) : [["-", "", "", "none", "", "", "", ""]] },
+      { title: "Pieces", headers: ["Mark", "No.", "Size", "For", "Cut from", "Wood", "Design", "Revision"], rows: r.pieces.length ? r.pieces.map((p) => [p.mark, String(p.count), p.size, `${words(p.role)}${p.assembly ? `, ply of ${p.assembly}` : ""}${p.mirrorOf ? `, other hand of ${p.mirrorOf}` : ""}`, lengthText(p.cuts.stickMm, units, { round: "up" }), print(p.wood ?? "NOT STATED"), DESIGN_LABELS[p.design], REVISION_LABELS[p.revision]]) : [["-", "", "", "none", "", "", "", ""]] },
       { title: "Ends not cut square", headers: ["Mark", "First end", "Last end"], rows: cut.length ? cut.map((p) => [p.mark, endWords(p.cuts.ends[0], true), endWords(p.cuts.ends[1], false)]) : [["-", "none", ""]] },
       { title: "Seats", headers: ["Mark", "On", "Along", "Seat", "Heel", "Left over it"], rows: r.pieces.flatMap((p) => p.cuts.seats.map((s) => [p.mark, print(s.on), len(s.atMm), len(s.seatMm), len(s.heelMm), len(s.overSquareMm)])) },
       ...(r.pieces.some((p) => p.cuts.backing) ? [{ title: "Hips: top edge", headers: ["Mark", "Cut"], rows: r.pieces.flatMap((p) => { const b = backingWords(p.cuts, units); return b ? [[p.mark, b]] : []; }) }] : []),
