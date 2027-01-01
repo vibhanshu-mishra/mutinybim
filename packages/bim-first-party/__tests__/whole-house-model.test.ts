@@ -7,7 +7,7 @@
  */
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
 import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, elementsOfKind, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, GRAPH_DETERMINATIONS_FEATURE, KINDS_ADDON_OWNED_FEATURE, PARTS_PACK_VALUES_FEATURE, withUpgradePolicy, type BimElement, type ModelState, type Revision } from "@permitzip/bim-kernel";
-import { fasteningOf, gravityTransferOf, gravityTransferSets, houseSetsOf, lumberOrders, readWoodPurchase, roofFramingOf, wallFramingOf, woodFabricationOf, woodFabrications, woodHouseStatus, woodPanelSets, woodPurchaseOf, woodPurchases, woodPurchaseValues, woodTakeoffOf, type WoodPurchaseInput } from "@permitzip/bim-pack-structural";
+import { fasteningOf, readWoodTruss, WOOD_TRUSS_DATA_PARAM, gravityTransferOf, gravityTransferSets, houseSetsOf, lumberOrders, readWoodPurchase, roofFramingOf, wallFramingOf, woodFabricationOf, woodFabrications, woodHouseStatus, woodPanelSets, woodPurchaseOf, woodPurchases, woodPurchaseValues, woodTakeoffOf, type WoodPurchaseInput } from "@permitzip/bim-pack-structural";
 import { runScript, sliceModel } from "@permitzip/bim-script";
 import example from "../../bim-script/examples/residential-whole-house";
 
@@ -162,6 +162,21 @@ describe("one scope and one count", () => {
     const count = (sets?: string[]) => fasteningOf(house.elements, { framing, fastening: [{ ...row, sets }] }).unstated.find((r) => r.role === "stud")?.members ?? 0;
     expect(count()).toBe(0);
     expect(count(["a different wall"])).toBeGreaterThan(0);
+  });
+
+  it("puts the drawing's revision and date on a truss line, so a new issue is a new line", () => {
+    const issued = (revision: string) => Object.fromEntries(Object.entries(house.elements).map(([id, el]) => {
+      const truss = el.kind === "part_type" ? readWoodTruss(el.definition) : null;
+      if (el.kind !== "part_type" || !truss?.ok) return [id, el];
+      const data = { ...truss.data, supplier: { ...truss.data.supplier, revision, date: "2027-01-01" } };
+      return [id, { ...el, definition: { ...el.definition, typeValues: { ...el.definition.typeValues, [WOOD_TRUSS_DATA_PARAM]: JSON.stringify(data) } } }];
+    }));
+    const trusses = (revision: string) => woodPurchaseOf(issued(revision) as typeof house.elements, list(), "imperial")!.lines.filter((l) => l.group === "trusses");
+    const a = trusses("A");
+    expect(a.length).toBeGreaterThan(0);
+    for (const l of a) expect(l.item).toContain("revision A, dated 2027-01-01");
+    expect(trusses("B").map((l) => l.key)).not.toEqual(a.map((l) => l.key));
+    expect(trusses("B").map((l) => l.buy)).toEqual(a.map((l) => l.buy));
   });
 
   it("tells a truss of another span or ply apart, in either unit system", () => {
