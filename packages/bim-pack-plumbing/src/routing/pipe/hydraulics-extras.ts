@@ -1,11 +1,13 @@
 import {
   connectionTypeOf,
   len3,
+  livePartType,
   paramValue,
   partConnectionTypeName,
   partLabelOf,
   pipeDims,
   resolveConnectors,
+  unlessFormulaFails,
   sub3,
   type BimElement,
   type ElementId,
@@ -209,8 +211,8 @@ export interface PumpCurveEvaluation {
 
 function readPartParam(elements: Elements, part: PartInstance, key: string): unknown {
   if (part.values[key] !== undefined) return part.values[key];
-  const type = elements[part.typeId];
-  if (type?.kind !== "part_type") return undefined;
+  const type = livePartType(elements, part);
+  if (!type) return undefined;
   return paramValue(type.definition, part.values, key);
 }
 
@@ -452,11 +454,11 @@ export function pipeSegmentHeatLossBtuh(seg: RunSegment, tempF: number, ambientT
 
 /** Explicit DHWR recirculation flow (gpm) declared on a part via connector flow, params, or starter connection type (`RP`). */
 export function dhwrPartFlowGpm(elements: Elements, part: PartInstance, connectorId?: string): number | null {
-  const type = elements[part.typeId];
-  if (type?.kind !== "part_type") return null;
+  const type = livePartType(elements, part);
+  if (!type) return null;
   if (connectorId) {
-    const c = resolveConnectors(type.definition, part.values).find((x) => x.id === connectorId);
-    if (c?.flow !== undefined && c.flow > 0) return c.flow;
+    const stated = unlessFormulaFails(() => resolveConnectors(type.definition, part.values, connectorId)[0]?.flow);
+    if (stated === null || (stated !== undefined && stated > 0)) return stated;
   }
   for (const k of ["recirc_gpm", "design_gpm", "flow_gpm", "gpm_fixed"]) {
     const v = finiteNumber(readPartParam(elements, part, k));
@@ -470,8 +472,8 @@ export function dhwrPartFlowGpm(elements: Elements, part: PartInstance, connecto
 }
 
 export function isRecircPumpPart(elements: Elements, part: PartInstance): boolean {
-  const type = elements[part.typeId];
-  if (type?.kind !== "part_type") return false;
+  const type = livePartType(elements, part);
+  if (!type) return false;
   const def = type.definition;
   const role = readPartParam(elements, part, "equipment_role") ?? readPartParam(elements, part, "pump_role");
   if (typeof role === "string" && /recirc|dhwr|circulat/i.test(role)) return true;

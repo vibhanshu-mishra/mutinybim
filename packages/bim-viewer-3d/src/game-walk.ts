@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { DEFAULT_WALKER_BODY, walkerBody, type WalkerAbility, type WalkerBody, type WalkProfile } from "@permitzip/bim-kernel";
+import { DEFAULT_WALKER_BODY, WALK_MAX_PITCH_RAD, walkerBody, type WalkerAbility, type WalkerBody, type WalkProfile } from "@permitzip/bim-kernel";
 import { ColliderSpatialIndex, interactionHit } from "./collider-index";
 import { keptByPlanes } from "./crop-box";
 import { standsAcross, supportAcross } from "./footing";
@@ -39,12 +39,15 @@ export interface GameWalkConfig {
   readonly eyeHeightM: number;
   /** Crouched eye height above finished floor in metres (default 1.15 m). */
   readonly crouchEyeHeightM: number;
-  /** Normal walking speed in metres per second (default 3.2 m/s). */
+  /** Normal walking speed in metres per second (default 1.6 m/s). */
   readonly walkSpeedMps: number;
-  /** Sprinting speed (Shift held) in metres per second (default 9.6 m/s, three times a walk). */
+  /** Sprinting speed (Shift held) in metres per second (default 5.8 m/s). */
   readonly sprintSpeedMps: number;
-  /** Crouched speed in metres per second (default 1.7 m/s). A crouched walker never sprints. */
+  /** Crouched speed in metres per second (default 1 m/s). A crouched walker never sprints. */
   readonly crouchSpeedMps: number;
+  /** In flight, and with Shift held there, metres per second (default 3.2 and 9.6 m/s). */
+  readonly flySpeedMps: number;
+  readonly flyFastSpeedMps: number;
   /** Up and down a ladder, metres per second (default 1.4 m/s). */
   readonly ladderSpeedMps: number;
   /** Leaving the floor in a jump, metres per second (default 3.6 m/s). */
@@ -75,6 +78,8 @@ function configOf(body: WalkerBody): Omit<GameWalkConfig, "lookSensitivity"> {
     walkSpeedMps: body.walkMmPerSec / 1000,
     sprintSpeedMps: body.sprintMmPerSec / 1000,
     crouchSpeedMps: body.crouchMmPerSec / 1000,
+    flySpeedMps: body.flyMmPerSec / 1000,
+    flyFastSpeedMps: body.flyFastMmPerSec / 1000,
     ladderSpeedMps: body.ladderMmPerSec / 1000,
     jumpSpeedMps: body.jumpMmPerSec / 1000,
     gravityMps2: body.gravityMmPerSec2 / 1000,
@@ -85,9 +90,9 @@ function configOf(body: WalkerBody): Omit<GameWalkConfig, "lookSensitivity"> {
   };
 }
 
-/** The controller's settings for the body a view gives its walkers. */
-export function gameWalkConfig(profile: WalkProfile): Partial<GameWalkConfig> {
-  const body = walkerBody(profile);
+/** The controller's settings for the body a view gives its walkers. `playing`: a game is on. */
+export function gameWalkConfig(profile: WalkProfile, playing = false): Partial<GameWalkConfig> {
+  const body = walkerBody(profile, playing);
   return { ...configOf(body), ...(profile.bandsMm ? { resolveHorizontal: bandedHorizontalResolver({ bands: profile.bandsMm, maxStepMm: body.maxStepMm }) } : {}) };
 }
 
@@ -101,7 +106,6 @@ function edgeRate(offset: number, size: number): number {
   return 720 * Math.sign(offset - size / 2) * THREE.MathUtils.clamp(depth, 0, 1);
 }
 
-const MAX_PITCH_RAD = THREE.MathUtils.degToRad(82);
 /** A frame walks at most this long: the same as the viewer's own limit on a frame (`nextFrameDelta`), so at under 4 frames a second people and everything else slow down together. */
 const MAX_STEP_DELTA_SEC = 0.25;
 /** Turning at the screen's edge has no slices to stop in, so a slow frame turns less rather than too far. */
@@ -458,6 +462,8 @@ function slideAtHeights(
 
 /** How much of a line of sight is tested at once. */
 const LOOK_STRETCH_M = 16;
+/** Held down further than this share of the way into a crouch, someone is seen to crouch. */
+const HELD_CROUCH = 0.3;
 /** As far away as a walker can point at something. */
 export const POINT_REACH_M = 200;
 
@@ -472,8 +478,11 @@ export const POINT_REACH_M = 200;
 export class GameWalkController {
   private config: GameWalkConfig;
   private active = false;
+  private navigationPaused = false;
   private pointerLocked = false;
   private crouched = false;
+  /** Something low keeps their head down, though they would stand. */
+  private heldDown = false;
   private readonly sprintKeys = new Set<string>();
   private get sprinting(): boolean {
     return this.sprintKeys.size > 0 && this.config.abilities.sprint;
@@ -567,7 +576,7 @@ export class GameWalkController {
   pose() {
     if (!this.active || !this.camera) return null;
     const { x, z } = this.camera.position;
-    const stance: "air" | "crouch" | undefined = this.airborne ? "air" : this.crouched ? "crouch" : undefined;
+    const stance: "air" | "crouch" | undefined = this.airborne ? "air" : this.crouched || (this.heldDown && this.stoop() > HELD_CROUCH) ? "crouch" : undefined;
     return { x, y: this.footY, z, yaw: Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw)), pitch: this.pitch, eyeHeight: this.currentEyeHeight, ...(stance ? { stance } : {}) };
   }
 
@@ -598,17 +607,39 @@ export class GameWalkController {
     return this.heldKeys.size > 0 || this.freshKeys.size > 0 || this.spaceHeld;
   }
 
+  isFlying(): boolean {
+    return this.flying;
+  }
+
+  /** Recall a saved walk position without snapping a flying walker to the floor or ending the session. */
+  restorePose(pose: NonNullable<ReturnType<GameWalkController["pose"]>>, flying: boolean): boolean {
+    const { camera } = this;
+    if (!this.active || this.navigationPaused || !camera || this.riding || (flying && !this.config.abilities.fly)) return false;
+    this.stopStride(camera);
+    this.placeAt(camera, pose, flying);
+    // The very next use may be another photo, before the next animation frame.
+    this.applyLook(camera);
+    camera.updateMatrixWorld();
+    return true;
+  }
+
   /** Stand exactly where someone else stands, seeing what they see. Walking goes on from there once nobody calls this for a frame. */
   adopt(pose: NonNullable<ReturnType<GameWalkController["pose"]>>): void {
     const { camera } = this;
     if (!this.active || !camera) return;
+    this.placeAt(camera, pose, false);
+    camera.updateMatrixWorld();
+  }
+
+  private placeAt(camera: THREE.PerspectiveCamera, pose: NonNullable<ReturnType<GameWalkController["pose"]>>, flying: boolean): void {
     this.edge.set(0, 0);
     this.stopKeyLook();
-    this.resetAir();
+    this.resetAir(flying);
     this.crouched = pose.stance === "crouch";
+    this.heldDown = false;
     this.velocity.set(0, 0, 0);
     this.yaw = pose.yaw;
-    this.pitch = THREE.MathUtils.clamp(pose.pitch, -MAX_PITCH_RAD, MAX_PITCH_RAD);
+    this.pitch = THREE.MathUtils.clamp(pose.pitch, -WALK_MAX_PITCH_RAD, WALK_MAX_PITCH_RAD);
     this.lookDirty = true;
     this.currentEyeHeight = pose.eyeHeight;
     this.footY = pose.y;
@@ -617,7 +648,7 @@ export class GameWalkController {
     this.groundSettled = false;
     this.carried = true;
     camera.position.set(pose.x, pose.y + pose.eyeHeight, pose.z);
-    camera.updateMatrixWorld();
+    if (flying) this.leaveFloor(camera.position);
   }
 
   /** After `adopt`: whoever was left in the air falls to the floor under them. */
@@ -868,7 +899,7 @@ export class GameWalkController {
   /** Sit down in something that moves: the keys steer it (`steering`), and `carry` puts the eyes where its seat goes. */
   ride(yaw: number): void {
     this.resetAir();
-    this.crouched = false;
+    this.crouched = this.heldDown = false;
     this.velocity.set(0, 0, 0);
     this.sprintPace = 0;
     if (this.camera) this.widenView(this.camera, 0);
@@ -991,21 +1022,25 @@ export class GameWalkController {
     this.resetFromCamera();
   }
 
+  private stopStride(camera: THREE.PerspectiveCamera): void {
+    this.sprintKeys.clear();
+    this.draggingLook = false;
+    this.heldKeys.clear();
+    this.sprintPace = 0;
+    this.widenView(camera, 0);
+    this.eyeSpeed = 0;
+  }
+
   /** Adopt a new pose without releasing pointer lock or restarting the walk session. */
   resetFromCamera(): void {
     const { camera, getColliders } = this;
     if (!this.active || !camera || !getColliders) return;
     this.edge.set(0, 0);
     this.resetAir();
-    this.crouched = false;
-    this.sprintKeys.clear();
-    this.draggingLook = false;
-    this.heldKeys.clear();
+    this.crouched = this.heldDown = false;
+    this.stopStride(camera);
     this.stopKeyLook();
     this.velocity.set(0, 0, 0);
-    this.sprintPace = 0;
-    this.widenView(camera, 0);
-    this.eyeSpeed = 0;
     this.currentEyeHeight = this.config.eyeHeightM;
 
     // Preserve current camera look orientation without jarring snaps
@@ -1013,8 +1048,8 @@ export class GameWalkController {
     this.yaw = Number.isFinite(this.scratchEuler.y) ? this.scratchEuler.y : 0;
     this.pitch = THREE.MathUtils.clamp(
       Number.isFinite(this.scratchEuler.x) ? this.scratchEuler.x : 0,
-      -MAX_PITCH_RAD,
-      MAX_PITCH_RAD,
+      -WALK_MAX_PITCH_RAD,
+      WALK_MAX_PITCH_RAD,
     );
     this.lookDirty = true;
 
@@ -1064,7 +1099,7 @@ export class GameWalkController {
       this.floorAt(this.supportProbe.set(at.x + dx, at.y, at.z + dz), colliders) === null);
   }
 
-  private resetAir(): void {
+  private resetAir(flying = false): void {
     this.freshKeys.clear();
     this.verticalSpeed = 0;
     this.jumpSoon = 0;
@@ -1075,9 +1110,9 @@ export class GameWalkController {
     this.climb = null;
     this.riding = false;
     this.dropLift();
-    if (this.flying) {
-      this.flying = false;
-      this.onFlight?.(false);
+    if (this.flying !== flying) {
+      this.flying = flying;
+      this.onFlight?.(flying);
     }
   }
 
@@ -1186,8 +1221,10 @@ export class GameWalkController {
       }
     } else {
       this.footY += dy;
-      // A jump beyond the edge of a model must not leave the walker falling forever.
-      if (!this.flying && this.footY < this.takeoff.y - MAX_GROUND_DROP_M) {
+      // Once below every collider there is nowhere left to land. Keep the
+      // distance limit for deep models and geometry with unknown bounds.
+      if (!this.flying && !rising && this.footY < this.takeoff.y &&
+          (this.footY < this.takeoff.y - MAX_GROUND_DROP_M || this.spatialIndex.belowModel(this.footY + RAY_EPS))) {
         position.copy(this.takeoff);
         this.jumpSoon = 0;
         this.footY = this.takeoff.y;
@@ -1204,6 +1241,7 @@ export class GameWalkController {
   stop(): void {
     if (!this.active) return;
     this.active = false;
+    this.navigationPaused = false;
     this.resetAir();
     this.onFlight = null;
     this.heldKeys.clear();
@@ -1252,13 +1290,53 @@ export class GameWalkController {
     return this.active;
   }
 
+  /**
+   * Pause or resume first-person navigation without leaving Walk mode or
+   * moving the camera. Pausing releases pointer lock and stops movement/look
+   * input so the user can intentionally select and inspect elements in place.
+   */
+  setNavigationPaused(paused: boolean): void {
+    const next = Boolean(paused) && this.active;
+    if (next === this.navigationPaused) return;
+    this.navigationPaused = next;
+    this.heldKeys.clear();
+    this.freshKeys.clear();
+    this.stopKeyLook();
+    this.sprintKeys.clear();
+    this.draggingLook = false;
+    this.spaceHeld = false;
+    this.jumpSoon = 0;
+    this.edge.set(0, 0);
+    this.velocity.set(0, 0, 0);
+    if (next) {
+      const el = this.domElement;
+      if (
+        typeof document !== "undefined" &&
+        el !== null &&
+        document.pointerLockElement === el &&
+        typeof document.exitPointerLock === "function"
+      ) {
+        try {
+          document.exitPointerLock();
+        } catch {
+          // Ignore in headless/restricted environments
+        }
+      }
+      this.pointerLocked = false;
+    }
+  }
+
+  isNavigationPaused(): boolean {
+    return this.active && this.navigationPaused;
+  }
+
   isPointerLocked(): boolean {
     return this.pointerLocked;
   }
 
   /** Touch controls use the same movement and look paths as keyboard and mouse. */
   holdDirection(key: WalkKey, pressed: boolean): void {
-    if (pressed && this.active) this.heldKeys.add(key);
+    if (pressed && this.active && !this.navigationPaused) this.heldKeys.add(key);
     else this.heldKeys.delete(key);
   }
 
@@ -1270,13 +1348,19 @@ export class GameWalkController {
     return this.crouched;
   }
 
+  private applyLook(camera: THREE.PerspectiveCamera): void {
+    this.scratchEuler.set(this.pitch, this.yaw, 0, "YXZ");
+    camera.quaternion.setFromEuler(this.scratchEuler);
+    this.lookDirty = false;
+  }
+
   /**
    * Advance walkthrough simulation by `deltaSec` seconds: applies yaw/pitch look,
    * WASD velocity with wall-sliding collision, floor/stair snapping, and
    * smooth crouch height interpolation. Returns `true` if the camera changed.
    */
   step(deltaSec: number): boolean {
-    if (!this.active || !this.camera) return false;
+    if (!this.active || this.navigationPaused || !this.camera) return false;
     if (!Number.isFinite(deltaSec) || deltaSec <= 0) return false;
 
     const dt = Math.min(deltaSec, MAX_STEP_DELTA_SEC);
@@ -1287,9 +1371,7 @@ export class GameWalkController {
     this.applyLookDelta(this.edge.x * turning, this.edge.y * turning);
     this.lookByKeys(turning);
     if (this.lookDirty) {
-      this.scratchEuler.set(this.pitch, this.yaw, 0, "YXZ");
-      camera.quaternion.setFromEuler(this.scratchEuler);
-      this.lookDirty = false;
+      this.applyLook(camera);
       moved = true;
     }
     if (this.carried) {
@@ -1349,8 +1431,9 @@ export class GameWalkController {
     const jumping = this.airborne && !this.flying && !this.climb;
     // Nobody finds or loses pace in the air.
     if (!jumping) this.sprintPace = sprinting ? this.sprintPace + (1 - this.sprintPace) * (1 - Math.exp(-dt * SPRINT_RATE)) : 0;
-    const { walkSpeedMps, sprintSpeedMps, crouchSpeedMps } = this.config;
-    const baseSpeed = THREE.MathUtils.lerp(THREE.MathUtils.lerp(walkSpeedMps, sprintSpeedMps, this.sprintPace), crouchSpeedMps, stoop);
+    const { walkSpeedMps, sprintSpeedMps, crouchSpeedMps, flySpeedMps, flyFastSpeedMps } = this.config;
+    const [slow, fast] = this.flying ? [flySpeedMps, flyFastSpeedMps] : [walkSpeedMps, sprintSpeedMps];
+    const baseSpeed = THREE.MathUtils.lerp(THREE.MathUtils.lerp(slow, fast, this.sprintPace), crouchSpeedMps, stoop);
     const speed = baseSpeed * this.speedScale;
     if (this.climb) {
       this.scratchDesiredVel.set(0, 0, 0);
@@ -1420,9 +1503,12 @@ export class GameWalkController {
         if (this.airborne) continue;
         const support = this.hasSupport ? this.floorAt(camera.position, colliders)
           : resolveGroundHeight(camera.position, this.supportY, colliders, this.config.maxStepUpM, this.spatialIndex);
-        if (this.hasSupport && support === null) {
+        // A walk can begin without a slab. The first surface we meet must
+        // still be within step range, even if the ground ray reaches farther.
+        const drop = support !== null && support < this.supportY - this.config.maxStepUpM - RAY_EPS;
+        if (drop || (this.hasSupport && support === null)) {
           this.takeoff.set(oldX, this.supportY, oldZ);
-          if (this.perched(this.takeoff, safeDelta, colliders)) {
+          if (this.hasSupport && this.perched(this.takeoff, safeDelta, colliders)) {
             // No key would move them, so they come off instead of standing there for good.
             this.footY = this.supportY;
             this.airborne = true;
@@ -1487,6 +1573,7 @@ export class GameWalkController {
     const head = this.footY + this.currentEyeHeight + HEAD_CLEARANCE_M;
     const ceiling = rise > 0 ? this.verticalHit(camera.position, head, rise) : undefined;
     this.currentEyeHeight += ceiling ? THREE.MathUtils.clamp(ceiling.point.y - head, 0, rise) : rise;
+    this.heldDown = ceiling !== undefined;
     if (ceiling) this.eyeSpeed = 0;
     if (ceiling || this.crouched || this.eyeSpeed === 0) this.landing = false;
     camera.position.y = this.footY + this.currentEyeHeight;
@@ -1501,8 +1588,8 @@ export class GameWalkController {
 
     // The view opens with the ground actually covered, so running into a wall doesn't open it.
     const covered = Math.hypot(camera.position.x - prevX, camera.position.z - prevZ) / dt;
-    const running = this.reducedMotion?.matches || sprintSpeedMps <= walkSpeedMps ? 0
-      : this.sprintPace * THREE.MathUtils.clamp((covered / this.speedScale - walkSpeedMps) / (sprintSpeedMps - walkSpeedMps), 0, 1);
+    const running = this.reducedMotion?.matches || fast <= slow ? 0
+      : this.sprintPace * THREE.MathUtils.clamp((covered / this.speedScale - slow) / (fast - slow), 0, 1);
     if (running !== this.sprintView) {
       const view = this.sprintView + (running - this.sprintView) * (1 - Math.exp(-dt * SPRINT_VIEW_RATE));
       this.widenView(camera, Math.abs(running - view) < 1e-3 ? running : view);
@@ -1735,7 +1822,7 @@ export class GameWalkController {
     };
     this.yaw += turn("x", KEY_TURN_RADPS * (Number(heldLook.has("left")) - Number(heldLook.has("right"))));
     const tilt = turn("y", KEY_TILT_RADPS * (Number(heldLook.has("up")) - Number(heldLook.has("down"))));
-    this.pitch = THREE.MathUtils.clamp(this.pitch + tilt, -MAX_PITCH_RAD, MAX_PITCH_RAD);
+    this.pitch = THREE.MathUtils.clamp(this.pitch + tilt, -WALK_MAX_PITCH_RAD, WALK_MAX_PITCH_RAD);
     if (heldLook.size === 0 && keyLook.length() < 1e-3) keyLook.set(0, 0);
     this.lookDirty = true;
   }
@@ -1747,8 +1834,8 @@ export class GameWalkController {
     this.yaw -= deltaX * this.config.lookSensitivity;
     this.pitch = THREE.MathUtils.clamp(
       this.pitch - deltaY * this.config.lookSensitivity,
-      -MAX_PITCH_RAD,
-      MAX_PITCH_RAD,
+      -WALK_MAX_PITCH_RAD,
+      WALK_MAX_PITCH_RAD,
     );
     this.lookDirty = true;
   }
@@ -1762,7 +1849,7 @@ export class GameWalkController {
 
     if (typeof window !== "undefined") {
       const onKeyDown = (e: KeyboardEvent) => {
-        if (!this.active) return;
+        if (!this.active || this.navigationPaused) return;
         if (isTyping(e.target)) return;
         if (dialogOwnsWalkKey(e)) return;
 
@@ -1854,7 +1941,7 @@ export class GameWalkController {
       };
 
       const onMouseMove = (e: MouseEvent) => {
-        if (!this.active) return;
+        if (!this.active || this.navigationPaused) return;
         if (this.pointerLocked) {
           this.pointerMoved(e.movementX, e.movementY);
         } else if (this.draggingLook) {
@@ -1893,7 +1980,7 @@ export class GameWalkController {
       const onClick = (e: MouseEvent) => {
         // A finger looks by swiping and has no cursor to lock.
         if ("pointerType" in e && e.pointerType === "touch") return;
-        if (!this.active || this.pointerLocked || dragged || this.config.cursorMode === "visible") return;
+        if (!this.active || this.navigationPaused || this.pointerLocked || dragged || this.config.cursorMode === "visible") return;
         const lockFn = (dom as HTMLElement & { requestPointerLock?: () => Promise<void> | void }).requestPointerLock;
         if (typeof lockFn === "function") {
           try {
@@ -1910,7 +1997,7 @@ export class GameWalkController {
       };
 
       const onMouseDown = (e: MouseEvent) => {
-        if (!this.active || this.pointerLocked) return;
+        if (!this.active || this.navigationPaused || this.pointerLocked) return;
         if (e.button !== 0) return;
         this.edge.set(0, 0);
         dragged = false;
@@ -1936,7 +2023,7 @@ export class GameWalkController {
         lensTimer = setTimeout(settleLens, WHEEL_STREAM_GAP_MS);
       };
       const onWheel = (e: WheelEvent) => {
-        if (!this.active) return;
+        if (!this.active || this.navigationPaused) return;
         e.preventDefault();
         if (e.ctrlKey) {
           magnify(wheelMagnification(e));
@@ -1951,6 +2038,7 @@ export class GameWalkController {
       // Safari reports cumulative pinch scale rather than Ctrl-wheel deltas.
       let gestureScale = 1;
       const onGesture = (e: Event) => {
+        if (!this.active || this.navigationPaused) return;
         e.preventDefault();
         if (e.type === "gesturestart") gestureScale = 1;
         if (e.type === "gestureend") return settleLens();
@@ -1966,12 +2054,12 @@ export class GameWalkController {
       // The movement button can own the primary touch. Steer with the first
       // touch that starts on this canvas, using its implicit touch capture.
       const beginSwipe = (e: PointerEvent) => {
-        if (e.pointerType !== "touch" || steering) return;
+        if (this.navigationPaused || e.pointerType !== "touch" || steering) return;
         pauseHover();
         steering = { id: e.pointerId, x: e.clientX, y: e.clientY };
       };
       const swipe = (e: PointerEvent) => {
-        if (!steering || e.pointerId !== steering.id) return;
+        if (this.navigationPaused || !steering || e.pointerId !== steering.id) return;
         // Touch movementX/Y may be zero even when the finger moves.
         this.applyLookDelta(e.clientX - steering.x, e.clientY - steering.y);
         steering.x = e.clientX;

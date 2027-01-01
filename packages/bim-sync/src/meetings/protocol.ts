@@ -40,6 +40,29 @@ export type MeetingSignal = z.infer<typeof meetingSignalSchema>;
 /** A member is named by their connection, the same id presence uses for their avatar. */
 const member = z.string().min(1).max(200);
 
+// Only the displayed snapshot travels. Limit both row count and magnitude so
+// totals, even in the largest allowed card, remain safe integer minor units.
+const amount = z.int().min(-10000000000000).max(10000000000000);
+export const meetingEstimate = z.strictObject({
+  basis: z.enum(["takeoff", "allowances"]),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  missing: z.int().nonnegative(), warnings: z.int().nonnegative(),
+  rows: z.array(z.strictObject({
+    name: z.string().trim().min(1).max(72).regex(/^[^\p{Cc}]+$/u),
+    material: amount, labor: amount, other: amount, unsplit: amount,
+  })).min(1).max(40),
+});
+export type MeetingEstimate = z.infer<typeof meetingEstimate>;
+const showEstimate = z.object({kind:z.literal("estimate"), estimate:meetingEstimate.nullable()});
+
+/** The host explicitly shows one visible page to the room, including new arrivals. */
+export const meetingSlide = z.strictObject({
+  title: z.string().min(1).max(300), source: z.string().max(500), text: z.string().max(3200),
+  revision: z.int().nonnegative(), number: z.int().positive(), total: z.int().positive(),
+}).refine(page => page.number <= page.total);
+export type MeetingSlide = z.infer<typeof meetingSlide>;
+const showSlide = z.strictObject({ kind: z.literal("deck"), slide: meetingSlide.nullable() });
+
 export const meetingActSchema = z.discriminatedUnion("kind", [
   /** `start`: begin one when none is on. Without it (coming back after a dropped line), an ended meeting stays ended. */
   z.object({ kind: z.literal("join"), start: z.boolean() }),
@@ -49,6 +72,8 @@ export const meetingActSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("chat"), text: z.string().trim().min(1).max(MEETING_CHAT_CHARS) }),
   ...askActSchemas,
   // The host's.
+  showEstimate,
+  showSlide,
   z.object({ kind: z.literal("mute"), id: member }),
   z.object({ kind: z.literal("remove"), id: member }),
   /** Everyone comes to where the host stands. Each browser already has the host's position from presence. */
@@ -95,6 +120,8 @@ const meetingEventSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("signal"), from: member, data: meetingSignalSchema }),
   z.object({ kind: z.literal("chat"), from: member, text: z.string() }),
   ...askEventSchemas,
+  showEstimate,
+  showSlide,
   /** The host turned this person's microphone off. */
   z.object({ kind: z.literal("muted") }),
   z.object({ kind: z.literal("gather"), to: member }),

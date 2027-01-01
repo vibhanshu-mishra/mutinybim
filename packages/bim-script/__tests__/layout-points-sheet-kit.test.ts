@@ -11,8 +11,17 @@ import {
   type Command,
   type ModelState,
 } from "@permitzip/bim-kernel";
-import { exportTo, layoutBasisOf, layoutPointFromSite, readLayoutPointsDxf, readLayoutPointsLandXml } from "@permitzip/bim-kernel/formats";
+import {
+  exportTo,
+  layoutBasisOf,
+  layoutPointFromSite,
+  parseLayoutPointsGeoJson,
+  parseLayoutPointsGsi,
+  readLayoutPointsDxf,
+  readLayoutPointsLandXml,
+} from "@permitzip/bim-kernel/formats";
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
+import { sheetDigester, sheetDigests } from "@permitzip/bim-sheets";
 import { PROTOCOL_FEATURES } from "@permitzip/bim-sync";
 import { defineScript, documents, runScript, searchReference, sliceModel, units, type ScriptOutput } from "../src";
 import layoutPointsSheetExample from "../examples/layout-points-sheet";
@@ -125,6 +134,24 @@ describe("documents.layoutPointsSheet, setLayoutPointName, and multi-format poin
     expect(svg).toContain("EPSG:2283");
     expect(svg).toContain(`REV ${after.revision}`);
 
+    // The footer names the revision it was printed at. Later saves elsewhere must not read as a change to this sheet.
+    const id = report.sheet.sheetId, opts = { projectName: "Layout Test" };
+    const later = (): ModelState => ({ ...after, revision: asRevision(123_456), elements: { ...after.elements } });
+    const printed = sheetDigester(after, [id], opts)(id, buildSheetSceneFor(after, id, opts));
+    expect(sheetDigests(later(), [id], opts)).toEqual([printed]);
+    const footer = buildSheetSceneFor(later(), id, opts).primitives.find((p) => p.kind === "text" && /^Rev\s123456\s/i.test(p.text));
+    expect(footer?.kind === "text" && footer.text).toMatch(/scale\sfactor\s[\d.]+$/i);
+
+    // A save can share its elements with the previous revision. History also draws a
+    // revision-zero copy. Neither cached drawing may supply the next print's footer.
+    const onPaper = (m: ModelState) => buildSheetSceneFor(m, id, opts).primitives
+      .flatMap((p) => p.kind === "text" && /^Rev\s/i.test(p.text) ? [p.text] : []);
+    const shared = { ...after, revision: asRevision(654_321) };
+    expect(onPaper(shared)).toContainEqual(expect.stringMatching(/^Rev\s654321\s/i));
+    const cold = later();
+    expect(sheetDigests(cold, [id], opts)).toEqual([printed]);
+    expect(onPaper(cold)).toContainEqual(expect.stringMatching(/^Rev\s123456\s/i));
+
     // Both DXF and LandXML export requests were staged and write valid round-tripping bytes.
     const dxfReq = output.exports?.find((e) => e.target === "layout-points-dxf");
     const xmlReq = output.exports?.find((e) => e.target === "layout-points-landxml");
@@ -194,8 +221,78 @@ describe("documents.layoutPointsSheet, setLayoutPointName, and multi-format poin
     expect(output.exports?.map((e) => e.target)).toEqual(["layout-points-dxf", "layout-points-landxml"]);
 
     expect(searchReference("export layout points to landxml").map((e) => e.name)).toContain("documents.layoutPoints");
+    expect(searchReference("export layout points to geojson").map((e) => e.name)).toContain("documents.layoutPoints");
+    expect(searchReference("export layout points to leica gsi").map((e) => e.name)).toContain("documents.layoutPoints");
     expect(searchReference("make a layout points sheet").map((e) => e.name)).toContain("documents.layoutPointsSheet");
     expect(searchReference("set stable layout point name").map((e) => e.name)).toContain("documents.setLayoutPointName");
+  });
+
+  it("queues layout-points-geojson and layout-points-gsi via documents.exportModel and refuses invalid options", async () => {
+    const start = sampleBuilding(true);
+    const script = defineScript({
+      kind: "layout",
+      reads: { levels: true, kinds: ["site", "grid", "wall", "opening", "column", "slab"] },
+      parameters: {},
+      run(ctx) {
+        const pts = documents.layoutPoints(ctx, { level: "Level 1", include: ["grid_intersections", "column_center", "sleeves", "floor_sleeve"] });
+        documents.exportModel(ctx, { format: "layout-points-geojson", points: pts, fileName: "L1-layout.geojson", label: "Level 1 layout points (GeoJSON)" });
+        documents.exportModel(ctx, { format: "layout-points-gsi", points: pts, fileName: "L1-layout.gsi", label: "Level 1 layout points (Leica GSI-16)" });
+      },
+    });
+    const { output, after } = await exec(start, script);
+    if (output.kind !== "edits") throw new Error("Expected edits output");
+    expect(output.batches).toEqual([]);
+    const geoReq = output.exports?.find((e) => e.target === "layout-points-geojson");
+    const gsiReq = output.exports?.find((e) => e.target === "layout-points-gsi");
+    expect(geoReq?.points).toHaveLength(8);
+    expect(gsiReq?.points).toHaveLength(8);
+
+    const found = layoutBasisOf(after);
+    if ("problem" in found) throw new Error(found.problem);
+    const geoArt = exportTo("layout-points-geojson", { model: after, project: { id: "p", name: "P" }, timeStamp: "2026-12-31T05:30:00Z", scope: { kind: "model" }, fileName: geoReq!.fileName, options: { points: geoReq!.points } });
+    const gsiArt = exportTo("layout-points-gsi", { model: after, project: { id: "p", name: "P" }, timeStamp: "2026-12-31T05:30:00Z", scope: { kind: "model" }, fileName: gsiReq!.fileName, options: { points: gsiReq!.points } });
+
+    const geoParsed = parseLayoutPointsGeoJson(new TextDecoder().decode(geoArt.bytes));
+    const gsiParsed = parseLayoutPointsGsi(new TextDecoder().decode(gsiArt.bytes));
+    expect(geoParsed.unit).toBe("ftUS");
+    expect(gsiParsed.unitIndicator).toBe("7");
+    expect(geoParsed.rows).toHaveLength(8);
+    expect(gsiParsed.rows).toHaveLength(8);
+    for (const [i, r] of geoParsed.rows.entries()) {
+      const gsiRow = gsiParsed.rows[i]!;
+      expect(gsiRow.name).toBe(r.name);
+      expect(gsiRow.code).toBe(r.code);
+      expect(gsiRow.easting).toBeCloseTo(r.easting, 4);
+      expect(gsiRow.northing).toBeCloseTo(r.northing, 4);
+      expect(gsiRow.elevation).toBeCloseTo(r.elevation, 4);
+      const back = layoutPointFromSite(found.basis, r);
+      const orig = geoReq!.points![i]!;
+      expect(Math.hypot(back.x - orig.x, back.y - orig.y, back.z - orig.z)).toBeLessThan(0.1);
+    }
+
+    // columns is refused on both new formats
+    for (const format of ["layout-points-geojson", "layout-points-gsi"] as const) {
+      const badCols = defineScript({
+        kind: "layout",
+        reads: { levels: true, kinds: ["site", "grid"] },
+        parameters: {},
+        run(ctx) {
+          const pts = documents.layoutPoints(ctx, { level: "Level 1", include: ["grid_intersections"] });
+          documents.exportModel(ctx, { format, points: pts, columns: "easting_northing" });
+        },
+      });
+      await expect(exec(start, badCols)).rejects.toThrow(/columns is for format "layout-points-csv" only/);
+
+      const missingPoints = defineScript({
+        kind: "layout",
+        reads: { levels: true, kinds: ["site", "grid"] },
+        parameters: {},
+        run(ctx) {
+          documents.exportModel(ctx, { format });
+        },
+      });
+      await expect(exec(start, missingPoints)).rejects.toThrow(/needs its points/);
+    }
   });
 
   it("supports custom crop and explicit scale on layoutPointsSheet", async () => {

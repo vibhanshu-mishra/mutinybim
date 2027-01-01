@@ -7,7 +7,7 @@
  */
 import { buildSheetSceneFor, frameForViewport, sheetProof, sheetViewports, titleBlockTextWidthMm, type Primitive } from "@permitzip/bim-kernel";
 import { openScheduleWithFallback } from "@permitzip/bim-kernel/schedules";
-import { createShowcaseDemoModel } from "../src/seed/showcase";
+import { createShowcaseDemoModel, showcaseInUnits } from "../src/seed/showcase";
 
 const PROJECT = "MutinyBIM Showcase";
 type TextPrim = Extract<Primitive, { kind: "text" }>;
@@ -32,12 +32,16 @@ describe("Showcase title blocks fit their slots", () => {
     expect(proof.findings.filter((f) => ["title_block_overflow", "viewport_overhang", "viewport_overlap"].includes(f.kind))).toEqual([]);
   });
 
-  it("keeps the full G-935 quantity change title inside the ANSI B strip at nominal size", () => {
-    const scene = buildSheetSceneFor(model, "sheet-g935-version-change", { projectName: PROJECT });
+  it.each([
+    ["sheet-g860-linked-doors-hidden", "LINKED DOORS HIDDEN BY", "CATEGORY"],
+    ["sheet-g861-mep-runs-hidden", "MEP RUNS HIDDEN BY", "CATEGORY"],
+    ["sheet-g935-version-change", "QUANTITY CHANGE BETWEEN", "ISSUES"],
+  ])("keeps the full %s title inside the ANSI B strip at nominal size", (id, firstLine, secondLine) => {
+    const scene = buildSheetSceneFor(model, id, { projectName: PROJECT });
     const fit = scene.titleBlockFits?.find((f) => f.field === "sheet_title");
     expect(fit).toMatchObject({
       fits: true, nominalSize: 2.8, size: 2.8, widthMm: 64,
-      lines: ["QUANTITY CHANGE BETWEEN", "ISSUES"],
+      lines: [firstLine, secondLine],
     });
     for (const line of fit!.lines) {
       expect(titleBlockTextWidthMm(line, fit!.size, true)).toBeLessThanOrEqual(fit!.widthMm);
@@ -62,6 +66,16 @@ describe("Showcase title blocks fit their slots", () => {
       if (!printed) throw new Error(`${line} not printed`);
       expect(titleBlockTextWidthMm(printed.text, printed.size, true)).toBeLessThanOrEqual(fit.widthMm + 1e-6);
     }
+  });
+
+  it.each(["imperial", "metric"] as const)("keeps all three E-202 panel feeds on the %s sheet", (units) => {
+    const finished = showcaseInUnits(model, units);
+    const scene = buildSheetSceneFor(finished, "sheet-e202", { projectName: PROJECT });
+    const labels = (scene.textBlocks ?? []).flatMap(b => b.layout.lines.map(l => l.pieces.map(p => p.text).join("").replace(/\u00a0/g, " ").trim()));
+    expect(labels).toEqual(expect.arrayContaining(["PANEL HP-1", "PANEL LP-1", "PANEL PWR-P1", "HP-1-7, LP-1-3", "CONSTANT HOT / EM"]));
+    expect(sheetProof(finished, "sheet-e202", { projectName: PROJECT }).counts).toMatchObject({
+      viewport_overhang: 0, viewport_overlap: 0, title_block_overflow: 0,
+    });
   });
 
   it("keeps the full column schedule above the S-301 design basis note", () => {
@@ -131,12 +145,16 @@ describe("Showcase title blocks fit their slots", () => {
       "E-170 sheet_title",
       "G-025 contract_number",
       "G-466 sheet_title",
+      "G-860 sheet_title",
+      "G-861 sheet_title",
       "G-935 sheet_title",
       "G-960 sheet_title",
       "G-970 sheet_title",
       "M-152 sheet_title",
       "M-330 sheet_title",
       "M-710 sheet_title",
+      "M-732 sheet_title",
+      "M-733 sheet_title",
       "P-001 sheet_title",
       "P-105 sheet_title",
       "P-106 sheet_title",

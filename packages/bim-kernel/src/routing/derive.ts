@@ -1,4 +1,5 @@
-import { paramValue, resolveConnectors, resolveDim, type ConnectorRole, type PartConnector } from "../parts";
+import { unlessFormulaFails } from "../part-model/formula";
+import { livePartType, paramValue, resolveConnectors, resolveDim, type ConnectorRole, type PartConnector } from "../parts";
 import { sectionFlowConnectedConnectors } from "../part-model/sections";
 import type { BimElement, ElementId, ModelState, PartInstance } from "../types";
 import { partConnectionTypeLoad } from "../load-points/model";
@@ -21,7 +22,7 @@ type Elements = Record<string, BimElement>;
 
 export interface ConnectorLoad {
   readonly value: number;
-  /** False when a "load" connector has no declared flow, connection-type load, or fallback parameter. */
+  /** False when a "load" connector has no declared flow, connection-type load, or fallback parameter, or the one it has can't be worked out. */
   readonly known: boolean;
   readonly role: ConnectorRole;
 }
@@ -54,6 +55,11 @@ const AIR_SUCTION_SYSTEMS: ReadonlySet<string> = new Set([
   "exhaust_air",
 ]);
 
+/** Services that carry water back to their source: a unit's outward port loads them, and the plant is the port they end at. */
+export function isHydronicReturnKind(systemKind: string): boolean {
+  return RETURN_HYDRONIC_SYSTEMS.has(systemKind);
+}
+
 const INPUT_PORT_RE = /^(primary|input|line|supply|normal|emergency|alternate|in|inlet)$/i;
 const FALLBACK_LOAD_PARAMS: readonly string[] = ["fixture_units", "flow", "gpm"];
 const INPUT_LOAD_PARAM_RE = /^(input_|demand_|load_)/i;
@@ -85,8 +91,8 @@ function isEquipmentInputPort(c: PartConnector): boolean {
  * `"load"` draws from a system, `"passthrough"` continues one system inline.
  */
 export function connectorRoleOf(elements: Readonly<Elements>, part: PartInstance, connectorId: string): ConnectorRole {
-  const type = elements[part.typeId];
-  if (!type || type.kind !== "part_type") return "load";
+  const type = livePartType(elements, part);
+  if (!type) return "load";
   const def = type.definition;
   const c = def.connectors.find((x) => x.id === connectorId);
   if (!c) return "load";
@@ -116,12 +122,12 @@ export function connectorRoleOf(elements: Readonly<Elements>, part: PartInstance
           c.flow !== undefined ||
           partConnectionTypeLoad(elements, part, c.id) !== null ||
           FALLBACK_LOAD_PARAMS.some((k) => {
-            const v = paramValue(def, part.values, k);
+            const v = unlessFormulaFails(() => paramValue(def, part.values, k));
             return typeof v === "number" && Number.isFinite(v) && v > 0;
           }) ||
           [...def.typeParams, ...def.instanceParams].some((p) => {
             if (!INPUT_LOAD_PARAM_RE.test(p.name)) return false;
-            const v = paramValue(def, part.values, p.name);
+            const v = unlessFormulaFails(() => paramValue(def, part.values, p.name));
             return typeof v === "number" && Number.isFinite(v) && v > 0;
           });
         const looksLikeInput =
@@ -131,7 +137,7 @@ export function connectorRoleOf(elements: Readonly<Elements>, part: PartInstance
         return hasDeclaredLoad || looksLikeInput ? "load" : "source";
       }
     }
-    if (RETURN_HYDRONIC_SYSTEMS.has(kind)) {
+    if (isHydronicReturnKind(kind)) {
       if (dir === "out") return "load";
       if (dir === "in") return "source";
     }
@@ -172,8 +178,8 @@ export function isSourceConnector(elements: Readonly<Elements>, part: PartInstan
  * @deprecated Prefer `connectorRoleOf`, `isSourceConnector`, or `isSourceNode`.
  */
 export function isSource(elements: Readonly<Elements>, part: PartInstance): boolean {
-  const type = elements[part.typeId];
-  if (!type || type.kind !== "part_type") return false;
+  const type = livePartType(elements, part);
+  if (!type) return false;
   const conns = type.definition.connectors;
   if (conns.length > 0) return conns.some((c) => connectorRoleOf(elements, part, c.id) === "source");
   const c = type.definition.category;
@@ -184,14 +190,14 @@ export function isSource(elements: Readonly<Elements>, part: PartInstance): bool
 export function connectorLoadOf(elements: Readonly<Elements>, part: PartInstance, connectorId: string): ConnectorLoad {
   const role = connectorRoleOf(elements, part, connectorId);
   if (role !== "load") return { value: 0, known: true, role };
-  const demand = declaredConnectorDemand(elements, part, connectorId);
+  const demand = unlessFormulaFails(() => declaredConnectorDemand(elements, part, connectorId));
   return { value: demand ?? 0, known: demand !== null, role };
 }
 
-/** Look up the demand declared for a connector without inferring its network role. */
+/** Look up the demand declared for a connector without inferring its network role. Throws a `FormulaError` when its formula has no answer: that is neither no demand nor another parameter's. */
 export function declaredConnectorDemand(elements: Readonly<Elements>, part: PartInstance, connectorId: string): number | null {
-  const type = elements[part.typeId];
-  if (!type || type.kind !== "part_type") return null;
+  const type = livePartType(elements, part);
+  if (!type) return null;
   const c = resolveConnectors(type.definition, part.values).find((x) => x.id === connectorId);
   if (c?.flow !== undefined) return c.flow;
   const fromType = partConnectionTypeLoad(elements, part, c?.systemKind ?? null);
@@ -249,8 +255,8 @@ export function rederiveHosted(elements: Readonly<Elements>, f: RunFitting): Run
  * transforms or consumes flow does not pass through implicitly.
  */
 function inlineThrough(elements: Readonly<Elements>, part: PartInstance, connectorId: string): string[] {
-  const type = elements[part.typeId];
-  if (type?.kind !== "part_type") return [];
+  const type = livePartType(elements, part);
+  if (!type) return [];
   const connectors = type.definition.connectors;
   const me = connectors.find((c) => c.id === connectorId);
   if (!me) return [];
@@ -590,8 +596,8 @@ function inlineSupplyInlets(elements: Readonly<Elements>, nodes: readonly Node[]
     if (hash < 0) continue;
     const part = elements[node.slice(0, hash)];
     if (part?.kind !== "part") continue;
-    const type = elements[part.typeId];
-    if (type?.kind !== "part_type") continue;
+    const type = livePartType(elements, part);
+    if (!type) continue;
     const port = type.definition.connectors.find((c) => c.id === node.slice(hash + 1));
     if (port?.systemKind !== kind || port.flowDirection !== "in") continue;
     const through = inlineThrough(elements, part, port.id);
@@ -742,9 +748,9 @@ function readableRunNode(elements: Readonly<Elements>, node: Node, requireLinks 
   if (hash >= 0) {
     const part = elements[node.slice(0, hash)];
     if (part?.kind !== "part") return false;
-    const type = elements[part.typeId];
+    const type = livePartType(elements, part);
     const port = node.slice(hash + 1);
-    return type?.kind === "part_type" && type.definition.connectors.some(c => c.id === port)
+    return type !== undefined && type.definition.connectors.some(c => c.id === port)
       && returnsTo(elements, part.id, port, part.links?.[port], requireLinks);
   }
   const el = elements[node];
@@ -836,8 +842,8 @@ export function parallelSupplyBalance(elements: Readonly<Elements>, tree: Return
     }
     const hash = n.indexOf("#");
     const part = elements[n.slice(0, hash)];
-    const type = part?.kind === "part" ? elements[part.typeId] : null;
-    if (hash < 0 || part?.kind !== "part" || type?.kind !== "part_type" || isCouplerPart(elements, part)) {
+    const type = part?.kind === "part" ? livePartType(elements, part) : undefined;
+    if (hash < 0 || part?.kind !== "part" || !type || isCouplerPart(elements, part)) {
       complete = false;
       continue;
     }
@@ -851,8 +857,8 @@ export function parallelSupplyBalance(elements: Readonly<Elements>, tree: Return
     // resolveDim falls back to zero on an absent parameter. Only an explicit
     // numeric design flow can establish that an outlet is idle.
     const spec = port.flow;
-    const value = spec === undefined || (typeof spec === "object" && "param" in spec && typeof paramValue(type.definition, part.values, spec.param) !== "number")
-      ? null : resolveDim(type.definition, part.values, spec);
+    const value = unlessFormulaFails(() => spec === undefined || (typeof spec === "object" && "param" in spec && typeof paramValue(type.definition, part.values, spec.param) !== "number")
+      ? null : resolveDim(type.definition, part.values, spec));
     const valid = value !== null && Number.isFinite(value) && value >= 0;
     if (role === "source") {
       if (!valid || port.flowDirection === "in" || !part.links?.[id]) declared = false;
@@ -860,7 +866,7 @@ export function parallelSupplyBalance(elements: Readonly<Elements>, tree: Return
     } else {
       // For supply balance, never compare a fallback such as a unit count
       // with an explicitly scheduled volume rate.
-      const load = spec === undefined ? declaredConnectorDemand(elements, part, id) : value;
+      const load = spec === undefined ? unlessFormulaFails(() => declaredConnectorDemand(elements, part, id)) : value;
       if (load === null || !Number.isFinite(load) || load < 0) complete = false;
       else { demand += load; net.set(n, load); }
       if (!valid) declared = false;

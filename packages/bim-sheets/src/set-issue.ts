@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { NOTE_FONT_FACES, NOTE_FONT_FILES, ambiguousSheetReferenceMessage, buildSheetSceneFor, canonicalJson, documentIndex, duplicatePrintedSheetNumberMessage, readModelSnapshot, setOrder, sheetExportFileStem, sheetNumberingScopeOf, sheetReferenceMatches, sheetViewports, type ModelState, type Sheet, type SheetDrawOptions, type SheetRevision, type ViewBackgrounds } from "@permitzip/bim-kernel";
+import { NOTE_FONT_FACES, NOTE_FONT_FILES, ambiguousSheetReferenceMessage, buildSheetSceneFor, canonicalJson, documentIndex, duplicatePrintedSheetNumberMessage, readModelSnapshot, setOrder, sheetExportFileStem, sheetNumberingScopeOf, sheetReferenceMatches, sheetViewports, type ModelState, type Sheet, type SheetDrawOptions, type SheetScene, type SheetRevision, type ViewBackgrounds } from "@permitzip/bim-kernel";
 import { modelPrintOptions, renderSheetPdf, type DocumentUrlResolver, type NoteFontSource, type SheetImageSource } from "./pdf";
 import { mergeSheetPdfs, stampSheetCode, type RenderedSet } from "./set-pdf";
 import { sheetPrintNotes } from "./print-notes";
@@ -117,7 +117,7 @@ export function setDrawOptions(opts: Pick<RenderSetOptions, "projectName" | "pro
 }
 
 /** Render a set from a model state. Throws with a plain reason when a named sheet doesn't exist, is ambiguous, or shares a printed number with another member. */
-export async function renderDrawingSet(model: ModelState, opts: RenderSetOptions): Promise<RenderedDrawingSet> {
+export async function renderDrawingSet(model: ModelState, opts: RenderSetOptions, onScene?: (sheetId: string, scene: SheetScene) => void): Promise<RenderedDrawingSet> {
   const { sheets, missing, ambiguous, duplicateNumber } = resolveSetSheetsChecked(model, opts.sheets);
   if (ambiguous.length > 0) throw new Error(ambiguous.join(" "));
   if (missing.length > 0) throw new Error(`No sheet ${missing.map((m) => `"${m}"`).join(", ")} in this model. List views and sheets first.`);
@@ -135,6 +135,7 @@ export async function renderDrawingSet(model: ModelState, opts: RenderSetOptions
   };
   for (const sheet of sheets) {
     const scene = buildSheetSceneFor(model, sheet.id, setDrawOptions(opts));
+    onScene?.(sheet.id, scene);
     const scope = sheetNumberingScopeOf(sheet);
     const pdfTitle = scope ? `${sheet.number} [${scope}] ${sheet.title}` : `${sheet.number} ${sheet.title}`;
     const rendered = await renderSheetPdf(scene, { title: pdfTitle, modelRevision: model.revision, snapshotSha256: opts.snapshotSha256, renderer: opts.renderer }, opts.noteFonts, opts.images ?? null, printOpts);
@@ -168,6 +169,8 @@ export interface SetIssueManifest {
   readonly issueId: string;
   readonly kind: "drawing_set";
   readonly name: string;
+  /** Issue purpose when non-standard (`"decision"` for Issued for decision, `"record"` for as-built record sets). */
+  readonly purpose?: "standard" | "decision" | "record";
   readonly modelId: string;
   readonly modelRevision: number;
   readonly snapshotSha256: string;
@@ -241,7 +244,13 @@ export { reissueCheck, type BlockedApproval, type ReissueCheck, type SheetApprov
  */
 export async function issueDrawingSet(
   snapshotText: string,
-  { issueId, name, issuedBy, capturedAt, ...drawing }: Omit<RenderSetOptions, "snapshotSha256"> & { readonly issueId: string; readonly name: string; readonly issuedBy: string; readonly capturedAt: string },
+  { issueId, name, issuedBy, capturedAt, purpose, ...drawing }: Omit<RenderSetOptions, "snapshotSha256"> & {
+    readonly issueId: string;
+    readonly name: string;
+    readonly issuedBy: string;
+    readonly capturedAt: string;
+    readonly purpose?: "standard" | "decision" | "record";
+  },
   render: (model: ModelState, opts: RenderSetOptions) => Promise<RenderedDrawingSet> = renderDrawingSet,
 ): Promise<IssuedSetFiles> {
   const captured = readModelSnapshot(snapshotText, "drawing set snapshot");
@@ -261,6 +270,7 @@ export async function issueDrawingSet(
       issueId,
       kind: "drawing_set",
       name,
+      ...(purpose && purpose !== "standard" ? { purpose } : {}),
       modelId: model.modelId,
       modelRevision: model.revision,
       snapshotSha256,

@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-import { documentIndex, PAPER_SIZES, sheetDrawingArea, type TitleBlockType } from "@permitzip/bim-kernel";
+import { documentIndex, isReadonlyArray, PAPER_SIZES, sheetDrawingArea, stagedIsoViewCommands, type TitleBlockType } from "@permitzip/bim-kernel";
 import {
   installPictureGrid,
   INSTALL_SEQUENCE_MAX_STEPS,
   INSTALL_SEQUENCE_SHEET_ID,
   installStepPictures,
+  installStepPageCommands,
+  type InstallStepCorner,
+  type InstallStepPage,
   installSequenceOf,
   installSequenceProblem,
   installSequenceSheetOptions,
+  proposeInstallSequence as kernelProposeInstallSequence,
+  proposeInstallSequenceProblem,
   type InstallSequence,
   type InstallSequenceInput,
+  type InstallSequenceProposal,
   type InstallStepInput,
+  type ProposeInstallSequenceInput,
 } from "@permitzip/bim-kernel/calc-sheets";
 import { ScriptRunError, type ScriptContext } from "./context";
 import { assertKnownOptions, knownOptionKeys } from "./option-keys";
@@ -33,7 +40,10 @@ import { onCompleteWorking, withWorkingEdits } from "./working";
  * quantity can't be read. Nothing proposes or changes the order.
  */
 
-/** What `documents.installSequence` reads: the assembly's name, its members and the steps. */
+/** What `documents.proposeInstallSequence` takes: the assembly's name and its members. */
+export type ProposeInstallSequenceSpec = ProposeInstallSequenceInput;
+
+/** What `documents.installSequence` reads: the assembly's name, its members, the steps and optional checkpoint cutoff day. */
 export type InstallSequenceSpec = InstallSequenceInput;
 
 /** What `documents.installSheet` takes: the sequence and the new sheet. */
@@ -62,15 +72,45 @@ export interface InstallSheetResult {
   readonly unknown: readonly string[];
 }
 
-const SEQUENCE_OPTIONS = knownOptionKeys<InstallSequenceSpec>({ assembly: true, members: true, steps: true });
-const SHEET_OPTIONS = knownOptionKeys<InstallSheetSpec>({ assembly: true, members: true, steps: true, number: true, name: true, pictures: true, titleBlock: true });
+const PROPOSE_OPTIONS = knownOptionKeys<ProposeInstallSequenceSpec>({ assembly: true, members: true });
+const SEQUENCE_OPTIONS = knownOptionKeys<InstallSequenceSpec>({ assembly: true, members: true, steps: true, on: true });
+const SHEET_OPTIONS = knownOptionKeys<InstallSheetSpec>({ assembly: true, members: true, steps: true, on: true, number: true, name: true, pictures: true, titleBlock: true });
 
 function checkedSequence(helper: string, spec: InstallSequenceInput, allowed: ReadonlySet<string>): InstallSequenceInput {
   if (spec === null || typeof spec !== "object" || Array.isArray(spec)) throw new ScriptRunError(`${helper}(ctx, { assembly, members, steps }) takes the assembly and its steps.`);
   assertKnownOptions(spec, allowed, helper);
   const problem = installSequenceProblem(spec);
   if (problem) throw new ScriptRunError(`${helper}: ${problem}.`);
-  return { assembly: spec.assembly, members: spec.members, steps: spec.steps.map((s: InstallStepInput) => ({ title: s.title, elements: s.elements, ...(s.note !== undefined ? { note: s.note } : {}) })) };
+  return {
+    assembly: spec.assembly,
+    members: spec.members,
+    ...(spec.on !== undefined ? { on: spec.on } : {}),
+    steps: spec.steps.map((s: InstallStepInput) => ({
+      title: s.title,
+      elements: s.elements,
+      ...(s.note !== undefined ? { note: s.note } : {}),
+      ...(s.checkpoint !== undefined ? { checkpoint: s.checkpoint } : {}),
+    })),
+  };
+}
+
+/**
+ * `documents.proposeInstallSequence`: propose a deterministic, connection-based
+ * step-by-step install order for an assembly (supports and hosts before units
+ * and main runs, branches and fittings after mains, terminals last) for human
+ * review. Writes nothing and never guesses where disconnected or cyclic items
+ * belong — they are surfaced explicitly in `disconnected` and `ambiguous`.
+ * Needs the whole model (`reads: { all: true }`).
+ */
+export function proposeInstallSequenceRead(ctx: ScriptContext, spec: ProposeInstallSequenceSpec): InstallSequenceProposal {
+  const helper = "documents.proposeInstallSequence";
+  if (spec === null || typeof spec !== "object" || Array.isArray(spec)) {
+    throw new ScriptRunError(`${helper}(ctx, { assembly, members }) takes the assembly name and its member ids.`);
+  }
+  assertKnownOptions(spec, PROPOSE_OPTIONS, helper);
+  const problem = proposeInstallSequenceProblem(spec);
+  if (problem) throw new ScriptRunError(`${helper}: ${problem}.`);
+  return onCompleteWorking(ctx, helper, (model) => kernelProposeInstallSequence(model, spec));
 }
 
 /** `documents.installSequence`: each step's parts list as the model stands, and what doesn't add up. Needs the whole model. */
@@ -137,11 +177,21 @@ export function installSheet(ctx: ScriptContext, spec: InstallSheetSpec): Instal
     const viewportIds: string[] = [];
     if (plan) for (const step of plan.steps) {
       const viewId = ctx.id(`install-step-${step.number}`);
-      ctx.edit({ type: "create_3d_view", viewId, name: step.name, cropBox: plan.cropBox, lookFrom: "south_west", projection: "orthographic", showCropBox: false });
-      ctx.edit({ type: "set_view_properties", viewId, props: { detailLevel: "fine", scale: plan.scale, ...(step.hidden.length > 0 ? { hiddenElementIds: [...step.hidden] } : {}), ...(step.greyed.length > 0 ? { halftoneElementIds: [...step.greyed] } : {}), ...(step.hatched.length > 0 ? { hatchedElementIds: [...step.hatched] } : {}) } });
       const viewportId = ctx.id(`vp-install-step-${step.number}`);
-      const { center } = step;
-      ctx.edit({ type: "place_viewport", viewportId, sheetId, viewId, center, scale: plan.scale });
+      for (const cmd of stagedIsoViewCommands({
+        viewId,
+        viewportId,
+        sheetId,
+        name: step.name,
+        cropBox: plan.cropBox,
+        scale: plan.scale,
+        center: step.center,
+        hiddenElementIds: step.hidden,
+        halftoneElementIds: step.greyed,
+        hatchedElementIds: step.hatched,
+      })) {
+        ctx.edit(cmd);
+      }
       viewIds.push(viewId);
       viewportIds.push(viewportId);
     }
@@ -149,4 +199,75 @@ export function installSheet(ctx: ScriptContext, spec: InstallSheetSpec): Instal
   });
 }
 
-export type { InstallPartLine, InstallSequence, InstallSequenceInput, InstallStep, InstallStepInput, InstallUnreadable } from "@permitzip/bim-kernel/calc-sheets";
+/** Create a numbered native page for each step. One corner can serve the whole guide. */
+export interface InstallStepSheetsSpec extends InstallSequenceInput {
+  readonly numbers: readonly string[];
+  readonly titleBlock?: string;
+  readonly lookFrom?: InstallStepCorner | readonly InstallStepCorner[];
+}
+
+export interface InstallStepSheetsResult {
+  readonly sequence: InstallSequence;
+  readonly pages: readonly InstallStepPage[];
+  readonly scale: number;
+}
+
+const PAGE_OPTIONS = knownOptionKeys<InstallStepSheetsSpec>({ assembly: true, members: true, steps: true, on: true, numbers: true, titleBlock: true, lookFrom: true });
+
+/** One live install block and one large, isolated staged isometric per sheet. */
+export function installStepSheets(ctx: ScriptContext, spec: InstallStepSheetsSpec): InstallStepSheetsResult {
+  const helper = "documents.installStepSheets";
+  const input = checkedSequence(helper, spec, PAGE_OPTIONS);
+  const { numbers, titleBlock = "arch_d_mutinybim", lookFrom = "south_west" } = spec;
+  if (!isReadonlyArray(numbers) || numbers.length !== input.steps.length) throw new ScriptRunError(`${helper}: give one sheet number per step in numbers.`);
+  if (typeof titleBlock !== "string" || !Object.hasOwn(PAPER_SIZES, titleBlock)) throw new ScriptRunError(`${helper}: unknown title block ${titleBlock}.`);
+  if (typeof lookFrom !== "string" && (!isReadonlyArray(lookFrom) || lookFrom.length !== numbers.length)) {
+    throw new ScriptRunError(`${helper}: give one lookFrom corner for all steps or one per step.`);
+  }
+  return withWorkingEdits(ctx, helper, () => {
+    const plan = onCompleteWorking(ctx, helper, (model) => {
+      const taken = new Set(documentIndex(model).sheets.map((s) => s.number.trim().toLowerCase()));
+      const pages = input.steps.map((_, i): InstallStepPage => {
+        const raw = numbers[i];
+        if (typeof raw !== "string" || !raw.trim()) throw new ScriptRunError(`${helper}: give step ${i + 1} a sheet number.`);
+        const number = raw.trim();
+        if (taken.has(number.toLowerCase())) throw new ScriptRunError(`${helper}: sheet ${number} is already in the model or this guide. Choose another number.`);
+        taken.add(number.toLowerCase());
+        const corner = typeof lookFrom === "string" ? lookFrom : lookFrom[i];
+        if (!corner) throw new ScriptRunError(`${helper}: give step ${i + 1} a lookFrom corner.`);
+        return {
+          number, lookFrom: corner,
+          sheetId: ctx.id("install-sheet"), blockId: ctx.id("install-sequence"),
+          viewId: ctx.id(`install-step-${i + 1}`), viewportId: ctx.id(`vp-install-step-${i + 1}`),
+        };
+      });
+      const result = installStepPageCommands(model, input, pages, titleBlock as TitleBlockType);
+      if ("refused" in result) throw new ScriptRunError(`${helper}: ${result.refused}`);
+      return { ...result, pages };
+    });
+    for (const command of plan.commands) ctx.edit(command);
+    return { sequence: plan.sequence, scale: plan.scale, pages: plan.pages };
+  });
+}
+
+export type {
+  InstallStepCorner,
+  InstallStepPage,
+  InstallCheckpointProblem,
+  InstallCheckpointStatus,
+  InstallOrderEdge,
+  InstallOrderEdgeReason,
+  InstallPartLine,
+  InstallSequence,
+  InstallSequenceAmbiguity,
+  InstallSequenceInput,
+  InstallSequenceProposal,
+  InstallStep,
+  InstallStepCheckpoint,
+  InstallStepCheckpointInput,
+  InstallStepInput,
+  InstallUnreadable,
+  ProposeInstallSequenceInput,
+  ProposedInstallStep,
+  ProposedInstallStepRole,
+} from "@permitzip/bim-kernel/calc-sheets";

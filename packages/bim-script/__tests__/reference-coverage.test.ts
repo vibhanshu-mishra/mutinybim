@@ -1,3 +1,4 @@
+import { KIT_NAMESPACES as registered } from "../src/kit-ctx";
 import * as sdk from "../src/index";
 import {
   COMPACT_NAMESPACE_THRESHOLD,
@@ -46,6 +47,13 @@ describe("bim-script reference auto-discovery coverage", () => {
   const entryByName = new Map(KIT_ENTRIES.map((e) => [e.name, e]));
 
   it("discovers every exported kit namespace dynamically (no hardcoded namespace list to drift)", () => {
+    // Guards wrap writable methods, including the callable rendering(ctx)
+    // namespace. Frozen objects (such as structural) have no writable methods.
+    const guardable = Object.entries(sdk).filter(([, value]) => value && !Object.isFrozen(value)
+      && (typeof value === "function" || Object.getPrototypeOf(value) === Object.prototype)
+      && Object.values(value).some(member => typeof member === "function"));
+    expect(Object.keys(registered).sort()).toEqual(guardable.map(([name]) => name).sort());
+    for (const [name, ns] of guardable) expect(registered[name]).toBe(ns);
     expect(Object.keys(KIT_NAMESPACES)).toEqual(
       expect.arrayContaining([
         "units", "parts", "routes", "building", "equipment", "documents",
@@ -99,7 +107,14 @@ describe("bim-script reference auto-discovery coverage", () => {
   it("keeps long descriptions discoverable when a namespace shows a shorter preview", () => {
     const name = "documents.proofSheet";
     const entry = KIT_ENTRIES.find((row) => row.name === name)!;
-    const preview = queryKitNamespace("documents")?.functions.find((row) => row.name === name)?.summary;
+    // The documents namespace paginates once it exceeds the single-page byte cap; walk pages via next_offset.
+    let preview: string | undefined;
+    for (let offset: number | undefined = 0; offset !== undefined; ) {
+      const page = queryKitNamespace("documents", undefined, offset === 0 ? undefined : { offset });
+      preview = page?.functions.find((row) => row.name === name)?.summary;
+      if (preview !== undefined) break;
+      offset = page?.next_offset;
+    }
     expect(preview).toMatch(/[.!?] …$/);
     expect(entry.summary.startsWith(preview!.slice(0, -2))).toBe(true);
     expect(sdk.referenceTopic(name)?.summary).toBe(entry.summary);
