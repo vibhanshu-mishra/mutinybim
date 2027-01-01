@@ -74,7 +74,7 @@ export function anchorPointLines(set: AnchorPointSet): string[] {
       `A${i + 1}  ${p.id}: ` +
       (p.openingDistanceMm === 0 && p.beamId === null
         ? `DO NOT DRILL at opening in ${p.hostSlabId}`
-        : `drill ${formatLengthImperial(p.at.z)} el. into ${p.beamId ? `beam ${p.beamId}` : p.hostSlabId}`) +
+        : `drill ${formatLengthImperial(p.at.z)} el. into ${p.beamId ? `beam ${p.beamId}` : p.framing ? `framing ${p.framing.memberId}` : p.hostSlabId}`) +
       (spec ? `; ${spec}` : "") +
       `; site E ${formatSharedFt(p.site.eastWest)} ft, N ${formatSharedFt(p.site.northSouth)} ft; ` +
       `${formatLengthImperial(p.dropMm)} rod drop; ${formatLengthImperial(p.edgeDistanceMm)} to slab edge; ` +

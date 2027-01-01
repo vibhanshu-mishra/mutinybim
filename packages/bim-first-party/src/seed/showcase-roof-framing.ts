@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { commandSchema, type Command, type ModelState } from "@permitzip/bim-kernel";
+import { commandSchema, levelElevationOf, type Command, type ModelState, type PartTypeDefinition } from "@permitzip/bim-kernel";
 import {
   ndsBasisOf, ndsCodeOfRecord, isRefused, ROOF_FRAMING_CATEGORY, ROOF_FRAMING_CLASS, ROOF_FRAMING_SHEET_ID, roofMemberGeometryOf, roofSettingValues, SAMPLE_SAWN_VALUES, saveWoodDesignCommand,
-  WOOD_DESIGN_SHEET_ID, GRAVITY_TRANSFER_CATEGORY, GRAVITY_TRANSFER_CLASS, GRAVITY_TRANSFER_SHEET_ID, transferSettingValues,
+  WOOD_DESIGN_SHEET_ID, GRAVITY_TRANSFER_CATEGORY, GRAVITY_TRANSFER_CLASS, GRAVITY_TRANSFER_SHEET_ID, planeZ, roofFramingOf, transferSettingValues,
 } from "@permitzip/bim-pack-structural";
 
 /**
@@ -44,6 +44,12 @@ export const ROOF_FRAMING_IDS = {
 /** The members whose design is on the sheet. */
 export const S610_RAFTER = "R5-f0";
 export const S610_RIDGE = "RB1-1p1";
+export const S610_ROD = "s610-rod";
+const ROD: PartTypeDefinition = {
+  familyName: "Hanger rod", typeName: "3/8 in. (S-610 demo)", category: "pipe_accessory", typeParams: [], typeValues: {}, instanceParams: [], connectors: [],
+  geometry: [{ kind: "cylinder", axis: "z", center: [0, 0, 150], radius: 4.8, height: 300 }],
+  symbol: [{ kind: "rect", center: [0, 0], size: [50, 50] }], tagFields: ["mark"], source: { kind: "builtin", libraryVersion: "demo" },
+};
 
 const at = (xIn: number, yIn: number) => ({ x: Math.round(X0 + xIn * IN), y: Math.round(Y0 + yIn * IN) });
 
@@ -159,12 +165,19 @@ export function showcaseRoofFramingSheet(model: ModelState): readonly Command[] 
     return commandSchema.parse(saveWoodDesignCommand({ framingId: ids.framing, openingId: null, memberKey, roof: true, input: { ...loads, ...g.geometry, nds }, savedAt: "2026-12-23", revision: "A" }));
   };
   const show = { groupDisplay: { [ROOF_FRAMING_GROUP]: "show" as const } };
+  // #601: one rod hung under rafter R5-f0, with no slab over the roof. Geometry only: no anchor or capacity is claimed.
+  const rafter = roofFramingOf(model.elements, model.elements[ids.framing]!)?.members.find((m) => m.key === S610_RAFTER);
+  if (!rafter) throw new Error("showcase: S-610 rafter not framed");
+  const mid = { x: (rafter.a.x + rafter.b.x) / 2, y: (rafter.a.y + rafter.b.y) / 2 };
+  const underMm = planeZ(rafter.top, mid) - rafter.dropMm;
+  const rod: Command = { type: "place_part", partId: S610_ROD, typeId: "s610:rod@1", partType: ROD, levelId: "L1", position: mid, offsetMm: Math.round(underMm - levelElevationOf(model.elements, "L1")) - 300, mark: "HR-1" };
   return [
+    rod,
     // The rafter hangs on the ridge beam: a SAMPLE 2 in. hanger seat.
     design(S610_RAFTER, { ...S610_RAFTER_LOADS, bearing_seat_in: 2 }),
     design(S610_RIDGE, S610_RIDGE_LOADS),
     { type: "create_group", groupId: ROOF_FRAMING_GROUP, name: "S-610 Wood Roof Framing", description: "A synthetic gable roof, its eave beam and walls and its derived wood roof framing; shown only on S-610.", defaultVisibility: "hide" },
-    { type: "assign_elements_to_group", groupId: ROOF_FRAMING_GROUP, ids: [ids.roof, ...ids.walls, ids.beam, ...ids.posts, ids.strip, ids.ridgeStrip, ids.northStrip, ids.framing, ids.transfer] },
+    { type: "assign_elements_to_group", groupId: ROOF_FRAMING_GROUP, ids: [ids.roof, ...ids.walls, ids.beam, ...ids.posts, ids.strip, ids.ridgeStrip, ids.northStrip, ids.framing, ids.transfer, S610_ROD] },
     { type: "create_view", viewId: ids.plan, name: "Roof Framing Plan", viewType: "floor_plan", crop: { min: at(-24, -36), max: at(384, 324) }, props: { ...show, discipline: "structure", level: "Level 1", scale: 48, detailLevel: "fine" } },
     {
       // Across the ridge between two rafters' lines: the rafters' seats on the beam and wall, the ridge beam and its middle post.
@@ -199,6 +212,7 @@ export function showcaseRoofFramingSheet(model: ModelState): readonly Command[] 
         { runs: [{ text: "WOOD ROOF FRAMING WORKED OUT FROM THE ROOF", bold: true }] },
         { runs: [{ text: "1. THE FRAMING SET STORES ONLY THE ENGINEER'S INPUTS: 2x8 RAFTERS AT SCHEDULED SPACING, THE SOUTH EAVE BEAM AND NORTH WALL, A 3-2x12 RIDGE BEAM ON 6x6 POSTS AT BOTH GABLES AND TWO BETWEEN, BLOCKING OVER SUPPORTS. NOTHING IS INFERRED." }] },
         { runs: [{ text: "2. RAFTERS, THEIR SEATS AND HEELS, THE RIDGE BEAM'S PIECES AND THE POSTS ARE DERIVED FROM THE ROOF'S PLANES ON EVERY READ. HIPS AND JACKS ARE FRAMED ON HIP ROOFS; A SHED OR FLAT ROOF'S HOLES GET HEADERS, TRIMMERS AND TAILS. A RAFTER END OVER NO SUPPORT, A SUPPORT THAT LEAVES NO SEAT, A VALLEY OR A NON-CONVEX ROOF IS REPORTED, NEVER GUESSED." }] },
+        { runs: [{ text: "HANGER ROD HR-1 HANGS UNDER RAFTER R5. NO SLAB IS OVER THIS ROOF, SO THE ANCHOR READ TAKES THE MODELED RAFTER (#601). GEOMETRY ONLY: NO ANCHOR, FASTENER OR CAPACITY IS CHECKED." }] },
         { runs: [{ text: "3. THE FRAMING IS CHECKED FOR CLASHES WITH STRUCTURE, WALLS AND SERVICES, NOT WITH ITS OWN ROOF, SUPPORTS OR PARTS. CLASHES ARE REPORTED; NOTHING IS CUT OR MOVED." }] },
         { runs: [{ text: "4. R5 AND THE WHOLE THREE-PLY RIDGE BEAM ARE CHECKED WITH struct.wood_roof_member UNDER THE PROJECT'S NDS 2018 CODE OF RECORD: THE MEMBER AS A BEAM ALONG ITS SLOPE, SPAN, SLOPE AND SEAT FROM THE FRAMING, LOADS ON PLAN AND VALUES AS STATED. AXIAL FORCE, RAFTERS ON A RIDGE BOARD, HIPS, JACKS AND TRUSSES ARE NOT DESIGNED; TRUSSES ARE CHECKED FOR FIT ONLY." }] },
         { runs: [{ text: "5. FOR A 6/12 PITCH, THE SLOPE FACTOR IS √(1 + (6/12)²) ≈ 1.118." }] },

@@ -245,15 +245,16 @@ function offCenterBy(model: ModelState, part: PartInstance, along: { readonly x:
   let shift: number | undefined;
   for (const point of supportAnchorPoints(model, { supportIds: [part.id] }).points) {
     const beam = point.beamId === null ? undefined : model.elements[point.beamId];
-    if (beam?.kind !== "beam") continue;
-    const line = beam.placement?.kind === "line" ? beam.placement : beam;
+    const line = point.framing ? { start: point.framing.from, end: point.framing.to } : beam?.kind !== "beam" ? undefined : beam.placement?.kind === "line" ? beam.placement : beam;
+    if (!line) continue;
+    const under = point.framing?.memberId ?? beam?.id;
     const run = { x: line.end.x - line.start.x, y: line.end.y - line.start.y }, length = Math.hypot(run.x, run.y);
     const across = { x: -run.y / length, y: run.x / length };
     const off = (point.at.x - line.start.x) * across.x + (point.at.y - line.start.y) * across.y;
     const rate = (along.x * across.x + along.y * across.y) / Math.hypot(along.x, along.y);
     let need = 0;
     if (Math.abs(off) > CENTERED_MM) {
-      if (Math.abs(rate) < 0.05) return { why: `the run goes alongside ${beam.id}, so moving the hanger can't bring its rod onto the centerline` };
+      if (Math.abs(rate) < 0.05) return { why: `the run goes alongside ${under}, so moving the hanger can't bring its rod onto the centerline` };
       need = -off / rate;
     }
     if (shift !== undefined && Math.abs(need - shift) > CENTERED_MM) return { why: "no one point along the run puts every rod on a centerline" };
