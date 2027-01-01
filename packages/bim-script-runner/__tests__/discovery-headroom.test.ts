@@ -15,7 +15,7 @@ import { DISCOVERY_CAPS } from "@permitzip/bim-script";
 import { buildScriptRunner } from "../src/build";
 import { childEnv, childNodeArgs, SCRIPT_RUNNER_CAPS } from "../src/protocol";
 
-/** The reference and its catalog use about 24 MB. The kernel's commands or one add-on's code would add more than the rest. */
+/** The reference and its catalog use about 29 MB. The kernel's commands or one add-on's code would add more than the rest. */
 const MOST_USED_AT_START_MB = 32;
 
 /** Reports the heap in use when the child says it is ready, before any query. */
