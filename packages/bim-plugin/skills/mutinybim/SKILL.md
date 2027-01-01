@@ -70,7 +70,9 @@ commands, one undo step) or **part types**. The core tools are:
    involving, id_prefix, max_findings, offset }`
    for immediate clash feedback on the previewed edits without saving. A report
    with `next_offset` has more: pass it as `offset` to read on, and start again
-   if the report's `revision` changes between calls.
+   if the report's `revision` changes between calls. For chosen elements pass
+   `ids: ["pipe-1"], involving: true`: `ids` takes the list, and `involving`
+   (true or false) keeps only findings that name one, not others near them.
    `"hard"` is a type, not a severity; "changed" is `scope: "touched"`. Inside
    a script, `checks.clashes(ctx, spec)` and `checks.clashReport(ctx, spec)`
    support the same filters. Tell the person in plain words what the

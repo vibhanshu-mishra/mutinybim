@@ -163,3 +163,32 @@ it("says so when an offset is past the end or no id has the prefix, and refuses 
   expect((await run(NOTHING, { scope: "all", offset: -1 })).message).toBe("Invalid clashes option: offset is how many findings to skip: 0, or the next_offset of the page before; -1 isn't one.");
   expect((await run(script(`return checks.clashReport(ctx, { idPrefix: "" });`))).message).toContain('idPrefix is the start of an element id, e.g. "duct-"; "" isn\'t one.');
 }, 120_000);
+
+it("sends a list given to involving to ids, checks nothing, and runs the pairing it names (#559)", async () => {
+  const words = 'involving is true or false and works with ids; ["duct-03-s1"] isn\'t one. Put element ids in ids: { ids: ["duct-03-s1"], involving: true } keeps only the findings that name one of them. ids alone also gives other findings near them.';
+  const list = await run(NOTHING, { involving: ["duct-03-s1"], only_rules: ["clash-hard"] });
+  expect(list).toEqual({ status: "refused", message: `Invalid clashes option: ${words}`, nothing_changed: true, script_id: expect.any(String) });
+  // Also with ids beside it, whose check would have run without the list.
+  expect(await run(NOTHING, { ids: ["duct-03-s1"], involving: ["pipe-07-s1"] })).toMatchObject({ status: "refused" });
+  expect((await run(script(`return checks.clashes(ctx, { involving: ["duct-03-s1"] }).length;`))).message).toContain(words);
+
+  const other = await Promise.all([{ involving: "duct-03-s1" }, { involving: 1 }, { involving: {} }, { involving: [1] }, { ids: "duct-03-s1", involving: true }].map((o) => run(NOTHING, o)));
+  expect(other.map((a) => [a.status, a.clashes])).toEqual(other.map(() => ["refused", undefined]));
+  expect(other[0]?.message).toContain('{ ids: ["duct-03-s1"], involving: true }');
+  expect(other[3]?.message).toContain('{ ids: ["pipe-1"], involving: true }');
+  expect(other[4]?.message).toBe('Invalid clashes option: ids is a list of element ids, e.g. ids: ["duct-03-s1"]; "duct-03-s1" isn\'t one.');
+
+  // The pairing the words name gives the duct's own findings; ids alone, or with false, gives the ones near it too.
+  const options = { ids: ["duct-03-s1"], only_rules: ["clash-hard"], max_findings: 100 };
+  const [naming, near, off] = await Promise.all([clashesOf({ ...options, involving: true }), clashesOf(options), clashesOf({ ...options, involving: false })]);
+  expect(naming).toMatchObject({ total: GRID_PIPES, ids: { match: "involving", given: 1 } });
+  expect(naming.findings.every((f) => f.elementIds.includes("duct-03-s1"))).toBe(true);
+  expect(near.total).toBeGreaterThan(GRID_PIPES);
+  expect(near.ids).toMatchObject({ match: "near" });
+  expect(off).toEqual(near);
+}, 120_000);
+
+it("says in the tool's own words that involving goes with ids (#559)", async () => {
+  const tool = (await client.listTools()).tools.find((t) => t.name === "bim_run_script");
+  expect(JSON.stringify(tool?.inputSchema)).toContain("ids: [...] (findings near them; add involving: true for only findings that name one)");
+});

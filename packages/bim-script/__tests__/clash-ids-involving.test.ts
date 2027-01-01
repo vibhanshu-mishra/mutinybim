@@ -9,7 +9,7 @@
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
 import { DEFAULT_SETTINGS, asRevision, withUpgradePolicy, type BimElement, type ModelState } from "@permitzip/bim-kernel";
 import { serverProtocol } from "@permitzip/bim-sync";
-import { building, checks, defineScript, routes, runScript, sliceModel, units, type ClashReport, type ScriptContext, type ScriptOutput } from "../src";
+import { building, checks, clashOptionsIssue, defineScript, routes, runScript, sliceModel, units, type ClashReport, type ScriptContext, type ScriptOutput } from "../src";
 
 installFirstPartyAddOns();
 
@@ -163,5 +163,34 @@ describe("checks.clashReport findings: how many and under which key", () => {
       ctx.report("r", { total: r.total, shown: listed.shown });
     });
     expect(report(out, "r")).toEqual({ total: 120, shown: 50 });
+  });
+});
+
+describe("involving given the wrong kind of value (#559)", () => {
+  const ids = Array.from({ length: 40 }, (_, i) => `pipe-${i}`);
+  it("points a list to ids, with the first few of them, and keeps the words short", () => {
+    const words = clashOptionsIssue({ involving: ids }, "tool") ?? "";
+    expect(words).toContain('{ ids: ["pipe-0", "pipe-1", "pipe-2", …], involving: true }');
+    expect(words.length).toBeLessThan(400);
+    expect(clashOptionsIssue({ involving: [] })).toContain('{ ids: ["pipe-1"], involving: true }');
+    expect(clashOptionsIssue({ ids, involving: true })).toBeNull();
+    expect(clashOptionsIssue({ ids, involving: false })).toBeNull();
+    expect(clashOptionsIssue({ involving: true })).toBeNull();
+  });
+
+  it.each([["clashes", (ctx: ScriptContext, spec: object) => checks.clashes(ctx, spec)], ["clashReport", (ctx: ScriptContext, spec: object) => checks.clashReport(ctx, spec)], ["doorClearance", (ctx: ScriptContext, spec: object) => checks.doorClearance(ctx, spec)]] as const)("checks.%s refuses it instead of checking the whole model", async (_name, check) => {
+    await expect(run((ctx) => { const s = draw(ctx); check(ctx, { involving: [s["duct-0"]] }); })).rejects.toThrow(/^involving is true or false and works with ids; \["duct-0-s1"\] isn't one\./);
+    await expect(run((ctx) => { const s = draw(ctx); check(ctx, { ids: s["duct-0"], involving: true }); })).rejects.toThrow(/^ids is a list of element ids, e\.g\. ids: \["duct-0-s1"\];/);
+  });
+
+  it("says when involving: true had no ids to work with, and changes no finding", async () => {
+    const out = await run((ctx) => {
+      draw(ctx);
+      ctx.report("alone", checks.clashReport(ctx, { involving: true, types: [...TYPES] }));
+      ctx.report("none", checks.clashReport(ctx, { types: [...TYPES] }));
+    });
+    const { warning, ...alone } = report<ClashReport & { warning?: string }>(out, "alone");
+    expect(warning).toContain("involving: true works with ids and none were given");
+    expect(alone).toEqual(report(out, "none"));
   });
 });

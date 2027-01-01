@@ -12311,7 +12311,7 @@ export interface ClashCheckSpec {
   readonly level?: string;
   /** Only findings within the scope radius (10 ft) of each id, or that depend on one. Scattered ids never check the span between them. */
   readonly ids?: readonly string[];
-  /** With ids: only findings that name one of the ids (the panel and the duct in its space), not every finding near them. */
+  /** With ids: only findings that name one of the ids (the panel and the duct in its space), not every finding near them. True or false; the ids go in ids: { ids: ["pipe-1"], involving: true }. */
   readonly involving?: boolean;
   /** Only findings that name an element whose id starts with this. */
   readonly idPrefix?: string;
