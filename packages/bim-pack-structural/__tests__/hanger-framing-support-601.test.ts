@@ -23,14 +23,20 @@ const apply = (model: ModelState, cmds: readonly Command[]): ModelState => withU
   return { ...res.model, revision: (m.revision + 1) as Revision };
 }, model));
 
-async function gable(framed: boolean): Promise<ModelState> {
+/** A plan point turned about the origin, in inches. */
+const turn = (deg: number, x: number, y: number) => {
+  const a = (deg * Math.PI) / 180;
+  return { x: inch(x * Math.cos(a) - y * Math.sin(a)), y: inch(x * Math.sin(a) + y * Math.cos(a)) };
+};
+
+async function gable(framed: boolean, deg = 0): Promise<ModelState> {
   const empty: ModelState = { modelId: "m601", revision: 0 as Revision, elements: {}, connections: [], settings: DEFAULT_SETTINGS };
   const script = defineScript({ kind: "layout", parameters: {}, reads: { all: true }, run: (ctx: ScriptContext) => {
     const dv = 7.25 * Math.sqrt(1.25), base = 96 + dv - 2 - 6;
     building.level(ctx, { id: "L1", name: "Level 1", elevation: ft(0) });
-    building.wall(ctx, { id: "wS", level: "L1", from: { x: ft(0), y: inch(2.75) }, to: { x: ft(30), y: inch(2.75) }, thickness: inch(5.5), height: inch(96) });
-    building.wall(ctx, { id: "wN", level: "L1", from: { x: ft(0), y: inch(285.25) }, to: { x: ft(30), y: inch(285.25) }, thickness: inch(5.5), height: inch(96) });
-    building.roof(ctx, { id: "RF", level: "L1", points: [{ x: ft(0), y: ft(-1) }, { x: ft(30), y: ft(-1) }, { x: ft(30), y: ft(25) }, { x: ft(0), y: ft(25) }], form: "gable", slopeDirectionDeg: 90, slopeRise: 0.5, thickness: inch(1), baseOffset: inch(base) });
+    building.wall(ctx, { id: "wS", level: "L1", from: turn(deg, 0, 2.75), to: turn(deg, 360, 2.75), thickness: inch(5.5), height: inch(96) });
+    building.wall(ctx, { id: "wN", level: "L1", from: turn(deg, 0, 285.25), to: turn(deg, 360, 285.25), thickness: inch(5.5), height: inch(96) });
+    building.roof(ctx, { id: "RF", level: "L1", points: [turn(deg, 0, -12), turn(deg, 360, -12), turn(deg, 360, 300), turn(deg, 0, 300)], form: "gable", slopeDirectionDeg: 90 + deg, slopeRise: 0.5, thickness: inch(1), baseOffset: inch(base) });
     if (framed) structural.frameRoof(ctx, { roof: "RF", rafterSize: "2x8", spacing: inch(16), supports: ["wS-1", "wN-1"], id: "RFF", ridge: { kind: "beam", size: "3-2x12", posts: [inch(2.75), ft(15), inch(357.25)], postSize: "6x6", postBase: ft(0) } });
   } });
   const output = await withUpgradePolicy(() => true, () => runScript(script, { slice: sliceModel(empty, script.manifest.reads, [], FEATURES), values: {}, scriptHash: "sha256:m601" }));
@@ -59,6 +65,16 @@ describe("hanger support under a framed wood roof (#601)", () => {
     expect(points[0]).toMatchObject({ hostSlabId: "RF", framing: { setId: "RFF", memberId: rafter.id }, flags: ["on_framing"] });
     const top = rafter.top.z + rafter.top.rise.x * (rafter.a.x - rafter.top.at.x) + rafter.top.rise.y * (y - rafter.top.at.y);
     expect(points[0]!.at.z).toBeCloseTo(top - rafter.dropMm, 0);
+  });
+
+  it("follows a roof turned 30 degrees in plan", async () => {
+    const m = await gable(true, 30);
+    const rafter = roofFramingOf(m.elements, m.elements.RFF!)!.members.filter((x) => x.role === "rafter")[4]!;
+    const mid = { x: (rafter.a.x + rafter.b.x) / 2, y: (rafter.a.y + rafter.b.y) / 2 };
+    expect(Math.abs(rafter.a.x - rafter.b.x)).toBeGreaterThan(500);
+    const { points, unhosted } = hung(m, mid.x, mid.y);
+    expect(unhosted).toEqual([]);
+    expect(points[0]).toMatchObject({ framing: { memberId: rafter.id }, flags: ["on_framing"] });
   });
 
   it("still refuses between two rafters, and where no framing is modeled", async () => {
