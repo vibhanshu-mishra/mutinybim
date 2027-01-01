@@ -61,7 +61,7 @@ const SPACING_TOL_MM = 0.5;
 const RUNS_NOT_CHECKED_NAMED = 10;
 
 /** Why a hole needs a second look before drilling. */
-export type AnchorFlag = "on_beam" | "near_beam" | "slab_edge" | "opening" | "over_embedment";
+export type AnchorFlag = "on_beam" | "on_framing" | "near_beam" | "slab_edge" | "opening" | "over_embedment";
 
 export interface AnchorPointOptions {
   /** Only these parts. Absent: every placed part that declares the run it carries. */
@@ -110,6 +110,8 @@ export interface AnchorPoint {
   readonly hostSlabThicknessMm: number;
   /** The beam the hole lands on, when one is in the way. */
   readonly beamId: string | null;
+  /** Under bare deck: the framing member the rod hangs under, and its centreline. */
+  readonly framing?: { readonly setId: string; readonly memberId: string; readonly from: Vec2; readonly to: Vec2 };
   /** The hole in model coordinates, mm: z is the drill elevation (slab underside or beam bottom). */
   readonly at: { readonly x: number; readonly y: number; readonly z: number };
   /** The same point in the site's shared coordinates, mm. */
@@ -573,6 +575,28 @@ function toWorld(part: PartInstance, local: Vec2): Vec2 {
  */
 export type NoHangingTest = (elements: ModelState["elements"], slab: Slab, onIt: readonly Slab[]) => boolean;
 const noHanging: NoHangingTest[] = [];
+
+/** A framing member a rod can be hung under: its plan centreline, and its top at each end in world mm. */
+export interface HangingMember {
+  /** The framing set it belongs to. */
+  readonly setId: string;
+  /** The roof or floor the set frames. */
+  readonly hostId: string;
+  readonly memberId: string;
+  readonly from: Vec2;
+  readonly to: Vec2;
+  readonly widthMm: number;
+  /** Plumb depth, top to bottom. */
+  readonly dropMm: number;
+  readonly topFromMm: number;
+  readonly topToMm: number;
+}
+/** Framing an add-on models that isn't stored as beams. Read only under a surface nothing is hung from. */
+export type HangingFraming = (model: ModelState) => readonly HangingMember[];
+const hangingFraming: HangingFraming[] = [];
+export function registerHangingFraming(read: HangingFraming): void {
+  if (!hangingFraming.includes(read)) hangingFraming.push(read);
+}
 export function registerNoHangingTest(test: NoHangingTest): void {
   noHanging.push(test);
 }
@@ -621,6 +645,7 @@ export function supportAnchorPoints(model: ModelState, options: AnchorPointOptio
     if (!rings.problem) openings.set(body, rings.holes);
   }
   const beams = beamLines(model);
+  let members: readonly HangingMember[] | undefined;
   const site = siteOf(model);
   const units = unitSystemOf(model);
   const points: AnchorPoint[] = [];
@@ -657,7 +682,44 @@ export function supportAnchorPoints(model: ModelState, options: AnchorPointOptio
         if (under < base - 1) continue;
         if (!host || under < host.under) host = { slab, top, under };
       }
+      /** The lowest framing member over the point whose underside the rod reaches, no higher than `ceilingMm`. */
+      const framingOver = (ceilingMm: number) => {
+        members ??= hangingFraming.flatMap((read) => read(model));
+        let found: { z: number; topMm: number; member: HangingMember } | null = null;
+        for (const m of members) {
+          const dx = m.to.x - m.from.x, dy = m.to.y - m.from.y, len = Math.hypot(dx, dy);
+          if (len === 0) continue;
+          const t = ((p.x - m.from.x) * dx + (p.y - m.from.y) * dy) / (len * len);
+          if (t < 0 || t > 1 || Math.abs((p.x - m.from.x) * dy - (p.y - m.from.y) * dx) / len > m.widthMm / 2) continue;
+          const topMm = m.topFromMm + (m.topToMm - m.topFromMm) * t;
+          const bottom = topMm - m.dropMm;
+          if (topMm > ceilingMm || bottom < base - 1) continue;
+          if (!found || bottom < found.z) found = { z: bottom, topMm, member: m };
+        }
+        return found;
+      };
       if (!host) {
+        // A wood or steel framed roof has no deck slab over its framing: the framing itself is what is overhead.
+        const over = framingOver(Infinity);
+        if (over) {
+          const { member } = over;
+          const at = { x: round(p.x), y: round(p.y), z: round(over.z) };
+          const shared = modelToShared(site, at);
+          const dx = member.to.x - member.from.x, dy = member.to.y - member.from.y;
+          const t = ((p.x - member.from.x) * dx + (p.y - member.from.y) * dy) / (dx * dx + dy * dy);
+          points.push({
+            id, code: "anchor", supportId: part.id, mark: part.mark, runId, source,
+            hostSlabId: member.hostId, hostSlabThicknessMm: 0, beamId: null, framing: { setId: member.setId, memberId: member.memberId, from: member.from, to: member.to }, at,
+            site: { eastWest: round(shared.eastWest), northSouth: round(shared.northSouth), elevation: round(shared.elevation) },
+            dropMm: round(over.z - base),
+            // No slab edge to measure: how far along the member its nearer end is.
+            edgeDistanceMm: round(Math.min(t, 1 - t) * Math.hypot(dx, dy)),
+            beamDistanceMm: null, openingDistanceMm: null,
+            ...(meta.anchorType !== undefined ? { anchorType: meta.anchorType } : {}),
+            flags: ["on_framing"],
+          });
+          return;
+        }
         unhosted.push({ id, supportId: part.id, mark: part.mark, runId, at: { x: round(p.x), y: round(p.y) }, reason: "No slab or deck above this point." });
         return;
       }
@@ -690,11 +752,22 @@ export function supportAnchorPoints(model: ModelState, options: AnchorPointOptio
         }
         if (beamTop >= host.under - 1) beamDistanceMm = Math.min(beamDistanceMm ?? Infinity, Math.max(0, d));
       }
+      let framing: AnchorPoint["framing"];
       if (bare && beamId === null) {
+        const under = framingOver(host.top + 1);
+        if (under) {
+          z = under.z;
+          framing = { setId: under.member.setId, memberId: under.member.memberId, from: under.member.from, to: under.member.to };
+        }
+      }
+      if (bare && beamId === null && framing === undefined) {
         unhosted.push({ id, supportId: part.id, mark: part.mark, runId, at: { x: round(p.x), y: round(p.y) }, reason: `Only bare deck (${host.slab.id}) is over this point, and a rod isn't hung from it. Put the rod under a joist, beam or girder.` });
         return;
       }
-      if (beamId !== null) {
+      if (framing !== undefined) {
+        flags.push("on_framing");
+        beamDistanceMm = null;
+      } else if (beamId !== null) {
         flags.push("on_beam");
         beamDistanceMm = 0;
       } else if (beamDistanceMm !== null && beamDistanceMm < beamZoneMm) flags.push("near_beam");
@@ -710,7 +783,7 @@ export function supportAnchorPoints(model: ModelState, options: AnchorPointOptio
       if (openingDistanceMm !== null && (openingDistanceMm === 0 || openingDistanceMm < edgeZoneMm)) flags.push("opening");
       const hostSlabThicknessMm = r3(host.top - host.under);
       let embedmentWarning: string | undefined;
-      if (meta.embedmentMm !== undefined && beamId === null) {
+      if (meta.embedmentMm !== undefined && beamId === null && framing === undefined) {
         const remaining = hostSlabThicknessMm - meta.embedmentMm;
         if (meta.embedmentMm >= hostSlabThicknessMm) {
           flags.push("over_embedment");
@@ -724,7 +797,7 @@ export function supportAnchorPoints(model: ModelState, options: AnchorPointOptio
       const shared = modelToShared(site, at);
       points.push({
         id, code: "anchor", supportId: part.id, mark: part.mark, runId, source,
-        hostSlabId: host.slab.id, hostSlabThicknessMm, beamId, at,
+        hostSlabId: host.slab.id, hostSlabThicknessMm, beamId, at, ...(framing ? { framing } : {}),
         site: { eastWest: round(shared.eastWest), northSouth: round(shared.northSouth), elevation: round(shared.elevation) },
         dropMm: round(z - base),
         edgeDistanceMm: round(edgeDistanceMm),

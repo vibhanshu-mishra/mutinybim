@@ -12778,7 +12778,7 @@ export interface AnchorPointsOptions {
   readonly maxEndDistance?: Measure;
 }
 /** Why a hole needs a second look before drilling. */
-export type AnchorFlag = "on_beam" | "near_beam" | "slab_edge" | "opening" | "over_embedment";
+export type AnchorFlag = "on_beam" | "on_framing" | "near_beam" | "slab_edge" | "opening" | "over_embedment";
 /** One hole for a support's rod: model mm (z is the drill elevation), modeled slab thickness, optional anchorType/embedment from the support or its type (omitted when unstated), and site coordinates, mm. Distances are plan mm; null when there is no beam or opening to measure to. */
 export interface AnchorPoint {
   readonly id: string;
