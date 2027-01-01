@@ -218,3 +218,14 @@ describe("engineered floor members", () => {
     expect(bad.success ? "" : bad.error.issues.map((x) => x.path.join(".")).sort()).toEqual(["repetitive_member", "southern_pine", "volume_factor"]);
   });
 });
+
+it("reports the slip of bolts at the stated load, shared between shear planes, and none for nails", () => {
+  const slipOf = (o: Record<string, unknown>) => runWoodConnection({ ...WOOD_CONNECTION_EXAMPLE, ...o }).values.find((v) => v.key === "slip")?.value;
+  const bolt = { ...WOOD_CONNECTION_EXAMPLE.fastener, type: "bolt" as const, diameter_in: 0.5, length_in: 8 };
+  const layout = { end_distance_in: 7, end_loading: "tension" as const, spacing_in_row_in: 4, loaded_edge_in: 2, unloaded_edge_in: 2, softwood: true };
+  const two = { fastener: bolt, per_row: 2, layout, lateral_lb: 1000, main: { ...WOOD_CONNECTION_EXAMPLE.main, e_psi: 1_600_000, gross_area_in2: 19.25 }, side: { ...WOOD_CONNECTION_EXAMPLE.side, e_psi: 1_600_000, gross_area_in2: 8.25 } };
+  // 500 lb a bolt over 180,000 × 0.5^1.5 = 63,640 lb/in.
+  expect(slipOf(two)).toBeCloseTo(0.0079, 4);
+  expect(slipOf({ ...two, shear: "double" })).toBeCloseTo(0.0039, 4);
+  expect(slipOf({})).toBeUndefined();
+});
