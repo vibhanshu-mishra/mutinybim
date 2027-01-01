@@ -190,6 +190,9 @@ export function woodTakeoffOf(elements: Elements, framing: readonly string[], un
   const elsewhere = new Set(others.flatMap((el) => [el.id, ...(isWallFraming(el) ? [readFramingSettings(el).wallId ?? ""] : isFloorFraming(el) ? [] : readRoofSettings(el).settings.trusses)]).filter((x) => x && !house.has(x) && !placedTrusses.has(x)));
   const here = (p: { readonly host: string }) => !elsewhere.has(p.host);
   const spotOf = (p: { readonly kind: string; readonly id: string; readonly at: { readonly x: number; readonly y: number }; readonly z: number }) => `${p.kind}|${p.id}|${Math.round(p.at.x)}|${Math.round(p.at.y)}|${Math.round(p.z)}`;
+  // Framing nothing here or elsewhere frames: every list with this connector set counts what stands on it.
+  let unframed = 0;
+  const framedHere = (host: string) => house.has(host) || placedTrusses.has(host);
   const anchored = new Map<string, string>();
   // Two sets can hold the same joist end or chord, to check it another way: one piece of hardware goes there.
   const placed = new Map<string, { readonly set: string; readonly model: string }>();
@@ -207,6 +210,7 @@ export function woodTakeoffOf(elements: Elements, framing: readonly string[], un
         return !had;
       });
       if (fresh.length === 0) continue;
+      if (others.length) unframed += fresh.filter((p) => !framedHere(p.host)).length;
       const k = [c.product.maker, c.product.model].filter(Boolean).join(" ");
       const p = products.get(k) ?? { n: 0, from: new Set<string>(), what: c.product.origin === "manufacturer" ? c.product.source : `engineer-defined: ${c.product.source}` };
       p.n += fresh.length; p.from.add(id); products.set(k, p);
@@ -236,6 +240,7 @@ export function woodTakeoffOf(elements: Elements, framing: readonly string[], un
       lines.push({ group: "anchors", item: `${i.anchors.diameter_in} in. anchor, embedded ${i.anchors.embedment_in} in.`, unit: "ea", quantity: each * groups, from: [id], basis: a.connection === null ? `${a.id}: as stated for its sill` : `${a.id}: ${each} at each of ${plural(groups, "place")}` });
     }
   }
+  if (unframed) missing.push({ group: "connectors", why: `${plural(unframed, "connector")} counted here ${unframed === 1 ? "stands" : "stand"} on framing no set frames. Any other list taking the same connector set counts ${unframed === 1 ? "it" : "them"} too: buy ${unframed === 1 ? "it" : "them"} once.` });
   for (const [k, p] of products) lines.push({ group: "connectors", item: k, unit: "ea", quantity: p.n, from: [...p.from], basis: p.what });
   if (connected.length === 0) missing.push({ group: "connectors", why: "No connector set lists this framing, so no hanger, strap, tie or hold-down is counted." });
   if (anchors === 0) missing.push({ group: "anchors", why: "No anchorage is stated on a connector set, so no anchor bolt is counted." });
