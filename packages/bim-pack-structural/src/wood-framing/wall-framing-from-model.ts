@@ -6,6 +6,9 @@ import { isWallFraming, readFramingSettings, type ReadFramingSettings } from "./
 import { cfsWallFramingIndex } from "../cfs/cfs-wall-settings";
 import { framingSetsByWall, otherWallMaterial } from "../wall-material";
 
+/** One wall another meets, as the kernel's join solve finds it. */
+type LineMeeting = NonNullable<ReturnType<typeof lineMeetingsOf>>["onFace"][number];
+
 /**
  * A framing set read against the model it sits in: its wall, the wall's
  * openings, what the wall meets at each end and on its faces, and the
@@ -106,6 +109,34 @@ function wallOf(elements: Elements, id: string | null): (BimElement & { kind: "w
   return w?.kind === "wall" ? (w as BimElement & { kind: "wall" }) : null;
 }
 
+/** How far a plan point is from the line of another wall. */
+const offLine = (p: Vec2, w: BimElement & { kind: "wall" }, d: { readonly x: number; readonly y: number }): number => Math.abs((p.x - w.start.x) * d.y - (p.y - w.start.y) * d.x);
+/** Slack on a corner drawn face to face. */
+const FACE_CORNER_MM = 13;
+
+/**
+ * A corner drawn face to face: at an end that meets nothing by its line, another wall stops square on this one's face,
+ * its far face flush with this end. This wall runs through it, as it would where the two lines met at a point.
+ */
+function faceCorners(elements: Elements, wall: BimElement & { kind: "wall" }): { start?: LineMeeting; end?: LineMeeting } {
+  const meetings = lineMeetingsOf(elements, wall.id);
+  const me = dirOf(wall);
+  const out: { start?: LineMeeting; end?: LineMeeting } = {};
+  if (!me) return out;
+  for (const which of ["start", "end"] as const) {
+    if ((meetings?.atEnds ?? []).some((m) => m.end === which)) continue;
+    const end = wall[which];
+    const found = (meetings?.onFace ?? []).find((f) => {
+      const other = wallOf(elements, f.otherId);
+      const od = other ? dirOf(other) : null;
+      if (!other || !od || f.otherEnd === null || Math.abs(me.x * od.x + me.y * od.y) > PERPENDICULAR_COS) return false;
+      return Math.abs(offLine(end, other, od) - other.thickness / 2) <= FACE_CORNER_MM;
+    });
+    if (found) out[which] = found;
+  }
+  return out;
+}
+
 /** What each end of `wall` meets, and the tees on its faces, from the kernel's join solve. Steel wall framing reads the same joins. */
 export function joinsOf(elements: Elements, wall: BimElement & { kind: "wall" }): { start: FramingEnd; end: FramingEnd; tees: FramingTee[]; met: string[] } {
   const meetings = lineMeetingsOf(elements, wall.id);
@@ -113,7 +144,14 @@ export function joinsOf(elements: Elements, wall: BimElement & { kind: "wall" })
   const ends: Record<"start" | "end", FramingEnd> = { start: { kind: "free" }, end: { kind: "free" } };
   const me = dirOf(wall);
   if (!me) return { ...ends, tees: [], met };
+  const corners = faceCorners(elements, wall);
   for (const which of ["start", "end"] as const) {
+    const corner = corners[which];
+    if (corner) {
+      const depth = framedDepth(elements, corner.otherId);
+      ends[which] = { kind: "through", otherId: corner.otherId, extendMm: 0, lapGapMm: depth ?? 0 };
+      continue;
+    }
     const at = (meetings?.atEnds ?? []).filter((m) => m.end === which);
     if (at.length === 0) continue;
     if (at.length > 1) {
@@ -134,8 +172,9 @@ export function joinsOf(elements: Elements, wall: BimElement & { kind: "wall" })
     }
     const otherDepth = framedDepth(elements, other.id);
     if (m.otherEnd === null) {
-      // This end stops on the other wall's face (a tee): butt into it.
-      ends[which] = { kind: "butt", otherId: other.id, trimMm: (otherDepth ?? other.thickness) / 2, lapMm: otherDepth ?? 0, otherFramed: otherDepth !== null };
+      // This end stops on the other wall's face (a tee): butt into it. Drawn to the face it is already clear of part of it.
+      const trimMm = Math.max(0, (otherDepth ?? other.thickness) / 2 - offLine(wall[which], other, od));
+      ends[which] = { kind: "butt", otherId: other.id, trimMm, lapMm: otherDepth ?? 0, otherFramed: otherDepth !== null };
       continue;
     }
     if (otherDepth === null) {
@@ -149,14 +188,15 @@ export function joinsOf(elements: Elements, wall: BimElement & { kind: "wall" })
     if (wall.id < other.id) ends[which] = { kind: "through", otherId: other.id, extendMm: otherDepth / 2, lapGapMm: otherDepth };
     else ends[which] = { kind: "butt", otherId: other.id, trimMm: otherDepth / 2, lapMm: otherDepth, otherFramed: true };
   }
-  // A butt end's upper top plate laps over the through wall: trimmed by half the through wall's depth, it runs on by the whole depth.
+  // A butt end's upper top plate laps over a through wall framed in wood, by that wall's whole depth.
   for (const which of ["start", "end"] as const) {
     const e = ends[which];
-    if (e.kind === "butt" && e.otherFramed) ends[which] = { ...e, lapMm: isSteel(elements, e.otherId) ? 0 : e.trimMm * 2 };
+    if (e.kind === "butt" && e.otherFramed && isSteel(elements, e.otherId)) ends[which] = { ...e, lapMm: 0 };
     else if (e.kind === "through" && isSteel(elements, e.otherId)) ends[which] = { ...e, lapGapMm: 0 };
   }
   const tees: FramingTee[] = [];
   for (const f of meetings?.onFace ?? []) {
+    if ([corners.start, corners.end].some((c) => c?.otherId === f.otherId && c.otherEnd === f.otherEnd)) continue;
     const other = wallOf(elements, f.otherId);
     if (!other) continue;
     const p = f.otherEnd === "start" ? other.start : other.end;
@@ -180,6 +220,11 @@ export function sidesOf(elements: Elements, wall: BimElement & { kind: "wall" })
     return (wall.end.x - wall.start.x) * (far.y - wall.start.y) - (wall.end.y - wall.start.y) * (far.x - wall.start.x) < 0 ? -1 : 1;
   };
   const ends = Object.fromEntries((met?.atEnds ?? []).map((m) => [m.end, side(m.otherId, m.otherEnd)])) as { start?: 1 | -1; end?: 1 | -1 };
+  const corners = faceCorners(elements, wall);
+  for (const which of ["start", "end"] as const) {
+    const corner = corners[which];
+    if (corner) ends[which] = side(corner.otherId, corner.otherEnd);
+  }
   return { ...ends, tees: Object.fromEntries((met?.onFace ?? []).map((m) => [m.otherId, side(m.otherId, m.otherEnd)])) };
 }
 

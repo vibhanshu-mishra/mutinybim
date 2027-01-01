@@ -170,3 +170,25 @@ it("refuses a spec that states nothing, and options it does not know", async () 
   expect(await refuse({ roofs: { rafterSize: "2x8", spacing: inch(16), ridge: { kind: "beam", size: "3-2x12" } } })).toMatch(/a ridge beam stands on posts/);
   expect(await refuse({ walls: { ...WALLS, others: "maybe" } })).toMatch(/"bearing" or "non_bearing"/);
 });
+
+it("frames corners drawn face to face, with no gap and no short lap", async () => {
+  const drawn = (await run(empty(), (ctx) => {
+    building.level(ctx, { id: "L1", name: "Level 1", elevation: ft(0) });
+    const w = (id: string, from: [number, number], to: [number, number]) => building.wall(ctx, { id, level: "L1", from: { x: inch(from[0]), y: inch(from[1]) }, to: { x: inch(to[0]), y: inch(to[1]) }, thickness: inch(5.5), height: inch(110) });
+    // The long walls run to the outside corners; the short ones stop on their faces.
+    w("s", [0, 2.75], [240, 2.75]); w("n", [0, 141.25], [240, 141.25]); w("w", [2.75, 5.5], [2.75, 138.5]); w("e", [237.25, 5.5], [237.25, 138.5]);
+  })).model;
+  const { items, model } = await propose(drawn, { walls: WALLS }, true);
+  expect(items.map((i) => i.action)).toEqual(["frame", "frame", "frame", "frame"]);
+  expect(items.flatMap((i) => i.findings).filter((f) => /too near its end/.test(f.message))).toEqual([]);
+  const plates = (id: string, role: string, axis: "x" | "y") => {
+    const set = Object.values(model.elements).find((e) => isWallFraming(e) && readFramingSettings(e).wallId === id)!;
+    return wallFramingOf(model.elements, set, "imperial")!.members.filter((m) => m.role === role)
+      .map((m) => [Math.min(...m.outline.map((p) => p[axis])), Math.max(...m.outline.map((p) => p[axis]))].map((v) => +(v / 25.4).toFixed(2))).sort((a, b) => a[0]! - b[0]!);
+  };
+  // The butting wall's bottom plate fills face to face, and its upper top plate laps to the outside.
+  expect(plates("w-1", "bottom_plate", "y")).toEqual([[5.5, 138.5]]);
+  expect(plates("w-1", "top_plate", "y")).toEqual([[0, 144], [5.5, 138.5]]);
+  // The through wall leaves that lap its room: the upper plate stops 5.5 in. short at each end.
+  expect(plates("s-1", "top_plate", "x")).toEqual([[0, 240], [5.5, 234.5]]);
+});
