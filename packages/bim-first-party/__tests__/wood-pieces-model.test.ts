@@ -62,6 +62,14 @@ describe("the pieces", () => {
     expect(jacks.length % 2).toBe(0);
     for (const j of jacks) expect(j.count % 2).toBe(0);
   });
+  it("names each handed jack's other hand, both ways, and none for a square piece", () => {
+    const pieces = list(house).pieces;
+    const handed = pieces.filter((p) => p.mirrorOf !== null);
+    expect(handed.length).toBeGreaterThan(1);
+    for (const p of handed) expect(pieces.find((o) => o.mark === p.mirrorOf)?.mirrorOf).toBe(p.mark);
+    for (const p of pieces) if (p.cuts.ends.every((e) => e.tiltDeg < 0.05)) expect(p.mirrorOf).toBeNull();
+  });
+
   it("draws what a square cut doesn't finish, or the roles asked for", () => {
     expect(new Set(drawnPieces(list(house)).map((p) => p.role))).toEqual(new Set(["rafter", "jack_rafter", "hip_rafter"]));
     const sets = list(house).settings!.framing;
