@@ -10,6 +10,7 @@ import { forkUpdates, type ForkUpdate } from "./fork-permissions";
 import { mainDrawing } from "./model-file-store";
 import { renderCover } from "./showcase-render";
 import { drawing, Showcases } from "./showcases";
+import { publishingCompany } from "./showcase-authority";
 import { ReleaseRefusal, showcaseActions } from "./showcase-actions";
 import { showcaseRequestSchema } from "@permitzip/bim-script";
 import { Bookings, BookingError } from "./bookings";
@@ -29,7 +30,6 @@ import { gzip } from "node:zlib";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -63,7 +63,7 @@ import {
   type PortableExportTargets,
   type PortableRevisionReadOutcome,
 } from "./portable-package";
-import { CHILD_SHARES, childMemory, createDefaultThermalAnalysisRunner, RenderJobError, renderServiceRenderer, resolveThermalWorkerEnv, scriptMachineRunner, TOOL_FAMILIES, type PresentationRenderer, type RenderServiceClientOptions, type ScriptMachineClientOptions } from "@permitzip/bim-mcp";
+import { createDefaultThermalAnalysisRunner, resolveThermalWorkerEnv, TOOL_FAMILIES, type PresentationRenderer } from "@permitzip/bim-mcp";
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
 import {
   AnalyticalDesignDaySolver,
@@ -73,8 +73,9 @@ import {
   preflightEpJson,
 } from "@permitzip/bim-pack-thermal";
 import { previewPart } from "@permitzip/bim-script-runner";
-import { LocalScriptRunner } from "@permitzip/bim-script-runner/local";
 import { presenceSender, principalForAgentKey, readClientMessage, type ClientMessage, type ConnectionPrincipal, type HubConnection } from "@permitzip/bim-sync";
+import { configuredRoomStudy, roomStudyRequest } from "../../../packages/bim-editor/demo/room-study";
+import { releasedRoomField } from "../../../packages/bim-editor/demo/room-field-store";
 import { createEditorDemo, type EditorDemo } from "../../../packages/bim-editor/demo/server";
 import { PlanCutFailure } from "./ifc-plan-backgrounds";
 import { VIEW_ONLY_PROPOSE_REFUSAL, WebProposals, webProposalPreviewSchema, webProposalStartSchema, webProposalStopSchema, type WebLinkedReader } from "./ifc-proposals";
@@ -87,11 +88,12 @@ import { PermissionProposals } from "./permission-proposals";
 import { assistantAnchor, AssistantPermissions, eligibleAssistant } from "./assistant-permissions";
 import { approveAuthorize, checkAuthorize, errorRedirect, verifyAccessToken, type AssistantAuthOptions } from "./assistant-auth";
 import { modelAccessRequestSchema } from "@permitzip/bim-script";
-import { accessPanel, companyAction, companyInventory, creationLimit, resolveAudience } from "./company-access";
+import { accessPanel, companyAction, companyInventory, ownerSettingsAction, creationLimit, resolveAudience } from "./company-access";
 import { modelAccessActions, ModelAccessRefusal, type ForkAction } from "./model-access-actions";
 import { createAssistantTools, type AttachModel, type ModelEndpoint } from "./assistant-tools";
 import { accountModelLimit, localScriptHost, meetingRelayAnswer, reservationLimit, type OAuthProviderConfig, type WebConfig } from "./config";
-import { DEFAULT_RUNNER_DIR, localScripts, ScriptSandbox, scriptMachineIssue, scriptMachineScripts, scriptsOff, sealedScripts, type HostedScripts } from "./script-sandbox";
+import { computeProviders, type ComputeProviders } from "./compute-providers";
+import type { HostedScripts } from "./script-sandbox";
 import { isColorScheme, isMainReviewMarker, openDb, type Db, type ModelAccess, type ModelRow, type UserRow } from "./db";
 import { withoutInternalNotesOnWire } from "./internal-note-wire";
 import { NotePublication } from "./note-publication";
@@ -230,8 +232,10 @@ export interface AppOptions<Models extends WebModels = ModelStore> {
   readonly applyAnswerMs?: number;
   /** On a restart, how long tool calls about to end may still answer for themselves (tests shorten it). */
   readonly restartGraceMs?: number;
-  /** Where assistants' scripts run (tests pass a runner on this computer); default from the config. */
+  /** Where assistants' scripts run; default from the config (`compute-providers.ts`). The app never closes one it was given. */
   readonly scripts?: HostedScripts;
+  /** Who makes presentation renders; default from the config. */
+  readonly renderer?: PresentationRenderer;
   /** The key linked-host passes are kept under (tests); default MUTINYBIM_WEB_LINK_KEY. null: linked hosts off. */
   readonly calendar?: import("./booking-google").CalendarProvider | null;
   readonly linkKeys?: LinkKeys | null;
@@ -241,73 +245,12 @@ export interface AppOptions<Models extends WebModels = ModelStore> {
   readonly ifcProposalReader?: WebLinkedReader;
 }
 
-/**
- * Who makes presentation renders: the render machine when one is configured,
- * else (undefined) a render job on this machine, as before. A render machine
- * that can't be reached refuses the render in words unless the operator chose
- * MUTINYBIM_WEB_RENDER_FALLBACK=local: rendering here instead would load the
- * shared machine the render machine exists to spare, and hide the outage.
- */
-export function renderMachineFor(
-  config: Pick<WebConfig, "render">,
-  log: (line: string) => void = (line) => console.warn(`[mutinybim-web] ${line}`),
-  /** Tests shorten how long a stopped render machine is waited for. */
-  client: Pick<RenderServiceClientOptions, "wakeMs"> = {},
-): PresentationRenderer | undefined {
-  const chosen = config.render;
-  if (!chosen) return undefined;
-  if ("issue" in chosen) {
-    log(chosen.issue);
-    return async () => {
-      throw new RenderJobError(chosen.issue);
-    };
-  }
-  return renderServiceRenderer({ ...client, url: chosen.url, secret: chosen.secret, fallback: chosen.fallback, ...(chosen.build ? { build: chosen.build } : {}), log });
-}
-
-/**
- * Sealed scripts on the script machine when one is configured, else
- * (undefined) in this machine's box, as before. A script machine that can't
- * be reached refuses the script in words unless the operator chose
- * MUTINYBIM_WEB_SCRIPT_FALLBACK=local: running here instead would load the
- * shared machine the script machine exists to spare, and hide the outage.
- */
-export function scriptMachineFor(
-  config: Pick<WebConfig, "scriptMachine" | "scripts">,
-  /** This machine's own box: used only for MUTINYBIM_WEB_SCRIPT_FALLBACK=local. */
-  local: () => Pick<ScriptSandbox, "runHere">,
-  log: (line: string) => void = (line) => console.warn(`[mutinybim-web] ${line}`),
-  /** Tests shorten how long a stopped script machine is waited for. */
-  client: Pick<ScriptMachineClientOptions, "wakeMs"> = {},
-): HostedScripts | undefined {
-  const chosen = config.scriptMachine;
-  if (!chosen || (config.scripts?.mode ?? "sealed") !== "sealed") return undefined;
-  if ("issue" in chosen) {
-    log(chosen.issue);
-    return scriptMachineIssue(chosen.issue);
-  }
-  const box = chosen.fallback === "local" ? local() : null;
-  const machine = scriptMachineRunner({ ...client, url: chosen.url, secret: chosen.secret, fallback: chosen.fallback, ...(box ? { local: { run: (request) => box.runHere(request) } } : {}), ...(chosen.build ? { build: chosen.build } : {}), log });
-  return scriptMachineScripts(machine, { ...(config.scripts?.maxRunning ? { maxRunning: config.scripts.maxRunning } : {}) });
-}
-
-/** The scripts setting as a runner: the sealed box (default; on the script machine when one is set), off, or this computer's own runner (loopback servers only). */
-function scriptsFor(config: WebConfig): { readonly scripts: HostedScripts; readonly dispose?: () => void } {
-  const chosen = config.scripts ?? { mode: "sealed" };
-  if (chosen.mode === "off") return { scripts: scriptsOff("Scripts are off on this server. Turn on a tool family with bim_enable_pack and use its tools, or run the script with the open-source kit on your own computer and send its output to bim_apply_output.") };
-  if (chosen.mode === "local") {
-    console.warn("[mutinybim-web] scripts run in plain local processes (MUTINYBIM_WEB_SCRIPTS=local): for one person's own computer only");
-    const runner = new LocalScriptRunner({ repoRoot: path.resolve(APP_DIR, "../..") });
-    return { scripts: localScripts(runner), dispose: () => runner.dispose() };
-  }
-  const box = () => new ScriptSandbox({ runnerDir: chosen.runnerDir ?? DEFAULT_RUNNER_DIR, workDir: path.join(os.tmpdir(), "mutinybim-script-requests"), holdMemory: () => childMemory.take(CHILD_SHARES.script), ...(chosen.maxRunning ? { maxRunning: chosen.maxRunning } : {}) });
-  return { scripts: scriptMachineFor(config, box) ?? sealedScripts(box()) };
-}
-
 export interface App<Models extends WebModels = ModelStore> {
   readonly server: Server;
   readonly db: Db;
   readonly models: Models;
+  /** Where scripts and renders run, for the start-up log. Absent from an app a host adapter wrapped without it. */
+  readonly compute?: ComputeProviders["where"];
   listen(): Promise<void>;
   /** Waits for work the app finished after replying, such as sending email. */
   settled(): Promise<void>;
@@ -556,6 +499,7 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
   const reviews = options.reviews;
   let closing: Promise<void> | undefined;
   // Closing a transport cannot cancel work already admitted to the backend.
+  const roomStudy = configuredRoomStudy();
   const inFlight = new Set<Promise<unknown>>();
   function track(work: Promise<unknown>): void {
     inFlight.add(work);
@@ -1065,7 +1009,8 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
       console.error("[mutinybim-web] fork origins unavailable");
       return new Map<string, ForkUpdate>();
     }) : new Map<string, ForkUpdate>();
-    return { status, body: modelsPage(config, user, { models: own, shared, companies, directory, upstream, forkRequests: [...(requests ?? []), ...incoming],
+    return { status, body: modelsPage(config, user, { models: own, shared, companies, directory, upstream,
+      recoveries: directory.groups.some(g => g.role === "owner") ? await db.companyModels.recoveries(user.id) : [], forkRequests: [...(requests ?? []), ...incoming],
       forkable: new Map(permissions?.filter(pin => pin.recipientId === user.id).map(pin => [pin.modelId, pin.revision])), flash: flash ?? notice, linked, pending, inbox, invitations, usage, offer, large, start, templatesAvailable: !!templates, importAvailable: Boolean(creator.importPackage) }) };
   }
 
@@ -1354,7 +1299,8 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
   async function shareView(user: UserRow, model: ModelRow, options: { email?: string; flash?: Flash; link?: { readonly email: string; readonly url: string } } = {}, access?: ModelAccess): Promise<string> {
     const panel = model.is_template ? undefined : await accessPanel(db, user, model.id);
     if (model.owner_id !== user.id) {
-      const companyCovers = (await releaseActions.companyPage(user, model.id)).length > 0;
+      const companyReleases = !model.is_template && access === "edit" && !!await publishingCompany(db, user.id, model.id, access);
+      const companyCovers = !companyReleases && (await releaseActions.companyPage(user, model.id)).length > 0;
       const permissions = await listForks(user.id);
       const pin = permissions?.find(item => item.recipientId === user.id && item.modelId === model.id);
       const requests = permissions && !model.is_template ? await forkRequestsFor(db, user.id) : null;
@@ -1365,7 +1311,7 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
       const current = await reachableModel(user, model.id);
       if (panel?.canManage && !(await db.companyModels.read(user.id, model.id))?.canManage) throw new Refusal(404, NOT_YOURS);
       if (current.model.owner_id !== model.owner_id || current.access !== access) throw new Refusal(404, NOT_YOURS);
-      return sharePage(config, user, model, [], { ...options, access, panel, invitations, forkOptions: managed, companyCovers,
+      return sharePage(config, user, model, [], { ...options, access, panel, invitations, forkOptions: managed, companyCovers, companyReleases,
         ...(direct && { directFork: { ...direct, revision } }),
         mayFork: permissions ? !!pin && pin.revision === revision : undefined, mail: mailer !== null });
     }
@@ -2615,13 +2561,29 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
     if (user && pathname === "/organizations") {
       if (method === "GET") {
         const directory = await db.organizations.read(user.id, undefined, true);
-        return html(res, 200, organizationsPage(config, user, directory, !!mailer, await companyInventory(db, user.id, directory)));
+        const [inventory, recoveries] = await Promise.all([
+          companyInventory(db, user.id, directory),
+          directory.groups.some(g => g.role === "owner") ? db.companyModels.recoveries(user.id) : [],
+        ]);
+        return html(res, 200, organizationsPage(config, user, directory, !!mailer, inventory, recoveries));
       }
       if (method === "POST") {
         const form = await readForm(req);
         const action = form.get("action");
         const team = form.get("team") ?? "";
         const id = form.get("id") ?? "";
+        if (action === "ownerSettings") {
+          const mode = form.get("ownerRecovery");
+          const parsed = modelAccessRequestSchema.safeParse({ ...Object.fromEntries(form),
+            ownerRecovery: mode === "true" ? true : mode === "false" ? false : null });
+          if (!parsed.success || parsed.data.action !== "ownerSettings") {
+            throw new Refusal(400, "Check the primary owner and recovery policy in Organizations.");
+          }
+          await ownerSettingsAction(db, user, parsed.data, true, async () => {
+            if ((await sessionUser(req))?.id !== user.id) throw new Refusal(404, NOT_YOURS);
+          });
+          return redirect(res, `/organizations#org-${parsed.data.organization}`);
+        }
         let change: OrganizationChange;
         if (action === "create") {
           const name = oneLine(form.get("name") ?? "", 81);
@@ -3062,14 +3024,16 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
     if (user && method === "POST" && companyRoute?.[1]) {
       if (!user.email_confirmed_at) throw new Refusal(403, "Confirm your email to manage this model.");
       const fields = Object.fromEntries(await readForm(req));
+      const previousRequest = fields.action === "requestRecovery" ? fields.previousRequest || null : null;
+      if (fields.action === "requestRecovery") delete fields.previousRequest;
       const input = modelAccessRequestSchema.safeParse(fields.action === "offerCompany" && ["true", "false"].includes(fields.active ?? "")
         ? { ...fields, active: fields.active === "true" } : fields);
       if (!input.success || (input.data.action !== "offerCompany" && input.data.action !== "companyShare" && input.data.action !== "adoptCompany" &&
-          input.data.action !== "personalShare")) throw new Refusal(400, "Reopen Share and check the requested change.");
+          input.data.action !== "recoverCompany" && input.data.action !== "requestRecovery" && input.data.action !== "decideRecovery" && input.data.action !== "personalShare")) throw new Refusal(400, "Reopen Share and check the requested change.");
       const model = companyRoute[1];
       await companyAction(db, user, model, input.data, true, async () => {
         if ((await sessionUser(req))?.id !== user.id) throw new Refusal(404, NOT_YOURS);
-      }, modelLimit, id => refreshOrganizationAccess(undefined, id));
+      }, modelLimit, id => refreshOrganizationAccess(undefined, id), previousRequest);
       return redirect(res, `/models/${model}/share`);
     }
     const requestRoute = pathname.match(/^\/models\/([a-z0-9-]+)\/fork-request$/);
@@ -3165,7 +3129,7 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
       proposals?.stopForModel(model.id);
       guestLinks.modelGone(model.id);
       bookings.forget(model.id,user.id);
-      showcases.forget(model.id, user.id);
+      showcases.forgetModel(model.id);
       // Before the model's own file is set aside: this never throws, so the files go even if that fails.
       await fileStore.removeStored(model.id, stored);
       await freeContent(model.id);
@@ -3298,13 +3262,13 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
       const modelId = releaseRoute[1];
       if (method === "GET") {
         const access = await db.accessTo(user.id, modelId);
-        if (access && access.access !== "owner") {
+        if (access && access.access !== "owner" && !await publishingCompany(db, user.id, modelId, access.access)) {
           const listings = await releaseActions.companyPage(user, modelId);
           if (!listings.length) throw new Refusal(403, "No public company covers available to manage on this model.");
           return html(res, 200, companyCoversPage(config, user, access.model, listings));
         }
-        const { model, revision, files, groups, items, covers } = await releaseActions.options(user, modelId);
-        return html(res, 200, releasesPage(config, user, model, revision, files, groups, items, covers));
+        const { model, revision, files, groups, items, covers, companyCovers } = await releaseActions.options(user, modelId);
+        return html(res, 200, releasesPage(config, user, model, revision, files, groups, items, covers, companyCovers));
       }
       if (req.headers.origin !== config.origin) throw new Refusal(403, "Open releases in this app.");
       const form = await readForm(req);
@@ -3312,8 +3276,8 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
       const id = form.get("id");
       const stale = new Refusal(409, "The snapshot or access changed. Reload releases and check again.");
       if (action === "discard") {
-        await releaseActions.owner(user, modelId);
-        const item = showcases.mine(modelId, user.id).find(r => r.id === id);
+        const { mine } = await releaseActions.authority(user, modelId);
+        const item = mine().find(r => r.id === id);
         if (!item || !showcases.discard(item)) throw stale;
       } else {
         const request = showcaseRequestSchema.safeParse(action === "save" ? {
@@ -3768,6 +3732,20 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
       if (!focus) return redirect(res, "/connect#assistant-permissions");
       const receipt = digest(focus + assistantPermissions.read(user.id, focus).version);
       return redirect(res, "/connect?saved=" + receipt + "#" + assistantAnchor(focus));
+    }
+    const pdfChoice = pathname.match(/^\/connect\/assistants\/([0-9a-f-]{36})\/shared-pdfs$/);
+    if (user && method === "POST" && pdfChoice?.[1] && uploads?.savePdf) {
+      if (!sameOrigin(req) || req.headers.origin !== config.origin) throw new Refusal(403, "Open Connect in Mutiny BIM.");
+      const form = await readForm(req);
+      const model = form.get("model"), previous = form.get("previous"), action = form.get("action");
+      if (!model || !/^[a-z0-9-]+$/.test(model) || !previous || (action !== "allow" && action !== "ask") ||
+          ["model", "previous", "action"].some(key => form.getAll(key).length !== 1)) throw new Refusal(400, "Choose one model on Connect.");
+      const grant = (await db.assistantGrantsOf(user.id)).find(a => a.id === pdfChoice[1] && eligibleAssistant(a));
+      if (!grant || (await db.modelById(model))?.owner_id !== user.id) throw new Refusal(403, "Choose your own model and a current connection.");
+      if (!assistantPermissions.savePdfChoice(user.id, grant.id, model, previous, action === "allow")) {
+        throw new Refusal(409, "This permission changed. Reload Connect before trying again.");
+      }
+      return redirect(res, "/connect#" + assistantAnchor(grant.id));
     }
     const permissionRoute = pathname.match(/^\/connect\/assistants\/([0-9a-f-]{36})\/permissions$/);
     if (user && method === "POST" && permissionRoute?.[1]) {
@@ -4298,8 +4276,39 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
       return json(res, 200, { projectNumber: "", references: [], authority: branch ? { url: syncUrl, modelId: `${model.id}~${branch}`, mainModelId: model.id, branchId: branch } : { url: syncUrl, modelId: model.id } });
     }
 
+    if (pathname === "/api/thermal/room-study") {
+      res.setHeader("cache-control","private, no-store");
+      const token = sessionToken(req);
+      if (!user || !token) return json(res,401,{error:"Sign in to review this study."});
+      if (!roomStudy) return json(res,404,{error:"The host has not enabled room studies."});
+      if (!roomStudyRequest(req,config.origin)) return json(res,403,{error:"Use a secure editor session."});
+      const copyId = url.searchParams.get("model");
+      if (!copyId) return json(res,400,{error:"Choose a model copy."});
+      const baseId = parseBranchModelId(copyId)?.baseModelId ?? copyId;
+      const sessionHash = digest(token);
+      const personId = user.id;
+      const authorize = async () => {
+        const active = await db.userBySession(sessionHash);
+        if (active?.id!==personId) return null;
+        const {model,access} = await reachableModel(active,baseId);
+        return access!=="view" && (await models.copyAdmission(model.id,copyId,personId,true))?.canWrite ? model.id : null;
+      };
+      if (!await authorize()) return json(res,403,{error:"Editing access to this model copy is required."});
+      let body: unknown;
+      try { body = JSON.parse(await readBody(req,4096)); } catch { return json(res,400,{error:"Check the study request."}); }
+      const current = async () => {
+        const id = await authorize();
+        if (!id) return null;
+        const head = await models.headFor(id,copyId);
+        return await authorize()===id ? head : null;
+      };
+      const reply = await roomStudy.dispatch({owner:sessionHash,copyId,current},body,req.headers["x-mutiny-room-operator"]);
+      return json(res,reply.code,reply.body);
+    }
+
+
     // Authenticated thermal simulation, ASHRAE 90.1/183 envelope summary, and EnergyPlus 26.1 epJSON export.
-    if (pathname === "/api/thermal/run" || pathname === "/api/thermal/envelope" || pathname === "/api/thermal/epjson") {
+    if (pathname === "/api/thermal/room-field" || pathname === "/api/thermal/run" || pathname === "/api/thermal/envelope" || pathname === "/api/thermal/epjson") {
       if (!user) return json(res, 401, { error: "You are signed out. Log in again." });
       const rawModelId = (url.searchParams.get("model") ?? "").trim();
       if (!rawModelId) return json(res, 400, { error: "Pass ?model=<model id>." });
@@ -4308,6 +4317,11 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
       if (!await models.copyAdmission(model.id, rawModelId, user.id, access !== "view")) return json(res, 404, { error: "No such branch on this model." });
       const head = await models.headFor(model.id, rawModelId);
       if (!head) return json(res, 404, { error: "No such branch on this model." });
+
+      if (method === "GET" && pathname === "/api/thermal/room-field") {
+        const field = await releasedRoomField(head,rawModelId);
+        return send(res, field ? 200 : 204, "application/json", field ?? "", { "cache-control":"private, no-store" });
+      }
 
       if (method === "POST" && pathname === "/api/thermal/run") {
         const compiled = compileModelToEpJson(head);
@@ -4504,6 +4518,7 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
     }));
   });
 
+  server.on("close", () => roomStudy?.close());
   type ConnectionAuth =
     | { readonly kind: "session"; readonly sessionId: string; readonly tokenHash: string }
     | { readonly kind: "agentKey"; readonly keyId: string; readonly keyHash: string }
@@ -4937,8 +4952,8 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
   const attach: AttachModel = (person, actorId, modelFromUrl, endpoint, savedSnapshotReceipts) =>
     messagesNamed(attachConnection(person, actorId, modelFromUrl, endpoint, savedSnapshotReceipts, { kind: "assistant" }));
 
-  const { scripts: hostedScripts, dispose: disposeScripts } = options.scripts ? { scripts: options.scripts, dispose: undefined } : scriptsFor(config);
-  const renderer = renderMachineFor(config);
+  const compute = computeProviders(config, options);
+  const { scripts: hostedScripts, renderer } = compute;
   const thermalAnalysisRunner = createDefaultThermalAnalysisRunner({
     resolveWorker: () => resolveThermalWorkerEnv(process.env),
     fetchImpl: createThermalWorkerFetch(),
@@ -4958,6 +4973,7 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
     stageCover: releaseActions.stageCover,
     ...(importLandDeps ? { reconciliation: hostedReconciliation(models, db, user => proposalStarts.allow(user)) } : {}),
     modelAccess: modelAccessActions({
+      linkedProjects: user => linkedModelsView(user, true),
       fork: forkAction,
       refreshMember: refreshMemberAccess,
       async invite(sender, modelId, name, email, role) {
@@ -4976,7 +4992,7 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
     ...(renderer ? { renderer } : {}),
     ...(ifc ? { ifcPlans: ifc.plans, ifcSurfaces: ifc.surfaces, ifcRegistrationEmpty: ifc.registrationEmpty, ifcRevisions: ifc.revisions } : {}),
     ...(uploads?.folders ? { uploadFolders: { uploads, allow: (user: string) => folderChanges.allow(user) } } : {}),
-    ...(uploads?.savePdf ? { pdfUpload: { save: uploads.savePdf, allow: (user: string) => fileUploads.allow(user) } } : {}),
+    ...(uploads?.savePdf ? { pdfUpload: { save: uploads.savePdf, standing: assistantPermissions.standingPdf, allow: (user: string) => fileUploads.allow(user) } } : {}),
     ...(ifc ? { ifcPlacement: { references: ifc, allow: (user: string) => fileUploads.allow(user) } } : {}),
     ...(ifc && uploads ? {
       ...(ifc.changeOutcome && ifc.conversionStatus ? {
@@ -5003,6 +5019,7 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
     const choices = new Map(assistants.filter(eligibleAssistant).map(a => [a.id, assistantPermissions.read(user.id, a.id)]));
     const savedAssistant = receipt && [...choices].find(([id, choice]) => digest(id + choice.version) === receipt)?.[0];
     return connectPage(config, user, { models: ownModels, keys, assistants, newKey, linkedLabels, choices,
+      ...(uploads?.savePdf && { pdfChoices: new Map([...choices.keys()].map(id => [id, assistantPermissions.pdfChoices(user.id, id)])) }),
       ...(savedAssistant && { savedAssistant }) }, flash);
   }
 
@@ -5126,7 +5143,7 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
       bookings.close();
       assistantPermissions.close();
       showcases.close();
-      disposeScripts?.();
+      compute.dispose?.();
       await closeStorage(db, storage);
     }
   }
@@ -5135,6 +5152,7 @@ function buildApp(config: WebConfig, options: AppOptions<WebModels>, db: Db, sto
     server,
     db,
     models,
+    compute: compute.where,
     listen: () =>
       new Promise((resolve, reject) => {
         server.once("error", reject);

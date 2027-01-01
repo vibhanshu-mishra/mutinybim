@@ -36,7 +36,7 @@ import {
   type QuantityDeltaEvidence,
   type ReaderParty,
   branchReviewRulesOf,
-  normalizeBranchReviewPatterns,
+  normalizeBranchReviewPatterns, branchReviewRulesEdit,
   sameBranchReviewRules,
   type BranchReviewRules,
 } from "@permitzip/bim-kernel";
@@ -83,9 +83,17 @@ const directShare = {
   grantId: modelAccessIdSchema,
 };
 const forkRecipient = { ...directShare, revision: forkRevision };
+const recoveryAttestation = {
+  organization: z.uuid(),
+  ownerId: modelAccessIdSchema,
+  // Zod counts code points. Use string.length for the editor’s UTF-16 upper bound.
+  reason: z.string().regex(/^[^\p{Cc}\u2028\u2029]*$/u, "Use a single line without control characters.")
+    .trim().min(10).refine(text => text.length <= 500, "Keep the reason within the 500-character input limit."),
+};
 /** Values for host.model-access. Ownership and current membership are checked by the host. */
 export const modelAccessRequestSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),
+  z.strictObject({ action: z.literal("linkedProjects"), projectId: z.string().min(1).max(256).optional(), page: z.int().min(1).max(1000000).optional() }),
   z.strictObject({ action: z.literal("inbox") }),
   z.strictObject({ action: z.literal("forkRequests") }),
   z.strictObject({ action: z.literal("outgoing") }),
@@ -125,6 +133,27 @@ export const modelAccessRequestSchema = z.discriminatedUnion("action", [
       "To share a personal model, supply both organization and grant. To choose a company owner, set ownership to company."),
   z.strictObject({ action: z.literal("share"), ...organizationShare }),
   z.strictObject({ action: z.literal("companyStatus") }),
+  z.strictObject({ action: z.literal("recoveryStatus") }),
+  z.strictObject({
+    action: z.literal("ownerSettings"),
+    organization: z.uuid(),
+    primaryOwnerId: modelAccessIdSchema,
+    ownerRecovery: z.boolean(),
+    previousVersion: z.uuid(),
+  }),
+  z.strictObject({ action: z.literal("requestRecovery"), ...recoveryAttestation }),
+  z.strictObject({
+    action: z.literal("recoverCompany"),
+    ...recoveryAttestation,
+    settingsVersion: z.uuid(),
+    previousRequest: z.uuid().optional(),
+  }),
+  z.strictObject({
+    action: z.literal("decideRecovery"),
+    organization: z.uuid(),
+    requestId: z.uuid(),
+    decision: z.enum(["approve", "decline", "cancel"]),
+  }),
   z.strictObject({ action: z.literal("adoptCompany"), organization: z.uuid() }),
   z.strictObject({ action: z.literal("offerCompany"), organization: z.uuid(), grantId: modelAccessIdSchema, active: z.boolean() }),
   z.strictObject({ action: z.literal("companyShare"), ...organizationShare }),
@@ -137,6 +166,15 @@ export const modelAccessRequestSchema = z.discriminatedUnion("action", [
 ]);
 
 export type ModelAccessRequest = z.infer<typeof modelAccessRequestSchema>;
+
+/** The sandbox and hosted endpoint must agree whether an action targets an account or a model. */
+export function modelAccessScope(action: ModelAccessRequest["action"]): "account" | "main" | "either" {
+  if (action === "status") return "either";
+  if (action === "linkedProjects" || action === "create" || action === "ownerSettings" || action === "inbox" ||
+      action === "answerInvite" || action === "forkRequests") return "account";
+  return "main";
+}
+
 export interface ModelAccessCall {
   readonly model_id: string;
   readonly script: typeof modelAccessScriptRef;
@@ -184,10 +222,12 @@ export interface BranchReviewRulesSpec {
    * Completely independent of `branches.setApprovals` and never approves or
    * lands a merge.
    */
-  readonly autoSubmitBranches: readonly string[];
+  readonly autoSubmitBranches?: readonly string[];
+  /** Names for unattended creation and reconciliation. [] asks, null follows branch work. */
+  readonly autoCreateBranches?: readonly string[] | null;
 }
 
-const REVIEW_RULES_OPTIONS = knownOptionKeys<BranchReviewRulesSpec>({ autoSubmitBranches: true });
+const REVIEW_RULES_OPTIONS = knownOptionKeys<BranchReviewRulesSpec>({ autoSubmitBranches: true, autoCreateBranches: true });
 
 export interface BranchUndoSpec {
   /** One of your own saved revisions; default: your newest one that isn't an undo and still stands. */
@@ -195,6 +235,8 @@ export interface BranchUndoSpec {
 }
 
 export interface BranchCreateSpec {
+  /** Require a personal confirmation for this branch, even under an automatic creation rule. */
+  readonly confirm?: boolean;
   readonly name: string;
   /** The branch to start from (#1339): `"main"`, or a branch's id or exact name. Absent: the thread's current branch (Main when on Main). */
   readonly from?: string;
@@ -202,7 +244,7 @@ export interface BranchCreateSpec {
   readonly fromRevision?: number;
 }
 
-const CREATE_OPTIONS = knownOptionKeys<BranchCreateSpec>({ name: true, from: true, fromRevision: true });
+const CREATE_OPTIONS = knownOptionKeys<BranchCreateSpec>({ name: true, from: true, fromRevision: true, confirm: true });
 
 export interface BranchRebaseSpec {
   /**
@@ -605,14 +647,11 @@ export const branches = {
       throw new ScriptBuildError(`branches.modelAccess: invalid ${issue?.path.join(".") || "request"}. ${issue?.message}`);
     }
     const values = result.data;
-    if (values.action === "create" && modelId !== "new") {
-      throw new ScriptBuildError('Use model id "new" to create a model.');
+    const scope = modelAccessScope(values.action);
+    if (scope === "account" && modelId !== "new") {
+      throw new ScriptBuildError('Use model id "new" for linked projects, creation, invitations, replies, owner settings and the fork request inbox.');
     }
-    const inbox = values.action === "inbox" || values.action === "answerInvite" || values.action === "forkRequests";
-    if (inbox && modelId !== "new") {
-      throw new ScriptBuildError('Use model id "new" for invitations, replies and the fork request inbox.');
-    }
-    if (!modelAccessIdSchema.safeParse(modelId).success || (modelId === "new" && !inbox && values.action !== "status" && values.action !== "create")) {
+    if (!modelAccessIdSchema.safeParse(modelId).success || (modelId === "new" && scope === "main")) {
       throw new ScriptBuildError('Supply the Main model id from bim_model_summary({ model_id: "list" }).');
     }
     return { model_id: modelId, script: { ...modelAccessScriptRef }, values };
@@ -949,6 +988,9 @@ export const branches = {
   create(ctx: ScriptContext, spec: BranchCreateSpec): void {
     const name = validateBranchText(spec?.name, "Branch name", 80);
     assertKnownOptions(spec, CREATE_OPTIONS, "branches.create");
+    if (spec.confirm !== undefined && typeof spec.confirm !== "boolean") {
+      throw new ScriptBuildError("branches.create: confirm must be true or false.");
+    }
     const from = spec.from !== undefined ? validateBranchText(spec.from, "from", 80) : undefined;
     if (spec.fromRevision !== undefined) {
       if (typeof spec.fromRevision !== "number" || !Number.isInteger(spec.fromRevision) || spec.fromRevision < 0) {
@@ -958,6 +1000,7 @@ export const branches = {
     recordBranchAction(ctx, "branches.create", {
       action: "create",
       name,
+      ...(spec.confirm && { confirm: true }),
       ...(from !== undefined ? { from } : {}),
       ...(spec.fromRevision !== undefined ? { fromRevision: spec.fromRevision } : {}),
     });
@@ -1158,6 +1201,7 @@ export const branches = {
   },
 
   /**
+   * autoCreateBranches overrides unattended creation and reconciliation from current Main.
    * The independent branch review submission rule in force (#4417), read on
    * Main: `autoSubmitBranches` lists the source branch names or glob patterns
    * (`*`, `?`) allowed to submit and update merge reviews automatically without
@@ -1180,27 +1224,25 @@ export const branches = {
    */
   setReviewRules(ctx: ScriptContext, spec: BranchReviewRulesSpec): void {
     if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
-      throw new ScriptBuildError("branches.setReviewRules requires { autoSubmitBranches: [...] }.");
+      throw new ScriptBuildError("branches.setReviewRules requires autoCreateBranches or autoSubmitBranches.");
     }
     assertKnownOptions(spec, REVIEW_RULES_OPTIONS, "branches.setReviewRules");
-    if (!isReadonlyArray(spec.autoSubmitBranches)) {
+    if ((spec.autoSubmitBranches === undefined && spec.autoCreateBranches === undefined) || (spec.autoSubmitBranches !== undefined && !isReadonlyArray(spec.autoSubmitBranches))) {
       throw new ScriptBuildError("branches.setReviewRules: autoSubmitBranches must be an array of branch names or patterns.");
     }
     if (workingSlice(ctx, "branches.setReviewRules")?.branch) {
       throw new ScriptBuildError('branches.setReviewRules: the rule is set on Main. Run this script with branch: "main".');
     }
-    const checked = normalizeBranchReviewPatterns(spec.autoSubmitBranches);
+    const current = branches.reviewRules(ctx);
+    const checked = normalizeBranchReviewPatterns(spec.autoSubmitBranches ?? current.autoSubmitBranches);
     if (!checked.ok) {
       throw new ScriptBuildError(`branches.setReviewRules: ${checked.message}`);
     }
-    const current = branches.reviewRules(ctx);
-    const next: BranchReviewRules = { autoSubmitBranches: checked.patterns };
-    if (sameBranchReviewRules(current, next)) return;
-    ctx.edit({
-      type: "set_branch_review_rules",
-      autoSubmitBranches: [...next.autoSubmitBranches],
-      expected: [...current.autoSubmitBranches],
-    });
+    const create = spec.autoCreateBranches === undefined ? current.autoCreateBranches : spec.autoCreateBranches;
+    const parsed = normalizeBranchReviewPatterns(create ?? []);
+    if (!parsed.ok) throw new ScriptBuildError("branches.setReviewRules: invalid creation patterns. " + parsed.message);
+    const next: BranchReviewRules = { autoSubmitBranches: checked.patterns, ...(create && { autoCreateBranches: parsed.patterns }) };
+    if (!sameBranchReviewRules(current, next)) ctx.edit(branchReviewRulesEdit(current, next));
   },
 
   /** Reopen the original closed branch from Main, preserving its base and history. */
@@ -1360,7 +1402,8 @@ export const branches = {
    * Records an explicit dependency and design assumption on a model element
    * (and optional specific fields such as `["values.weight"]`) (#2793). When
    * that element changes on another branch or Main, the host emits a structured
-   * change notice with previous and new values.
+   * change notice with previous and new values. Update an existing dependency
+   * on the branch that recorded it, where the accepted values are read.
    */
   dependOn(ctx: ScriptContext, spec: BranchDependOnSpec): void {
     assertKnownOptions(spec, DEPEND_ON_OPTIONS, "branches.dependOn");

@@ -14,6 +14,7 @@ import type { LinkedModelRow, ModelCreation, ModelRow, SharedModelRow, UserRow }
 import type { Directory } from "./organizations";
 import { NewModelAudience, OrganizationInvites } from "./organization-views";
 import { EarlyAccessInvite, type EarlyAccessProvider } from "./early-access";
+import { linkedConnectPath } from "./linked-project-report";
 import type { LinkedView } from "./linked-hosts";
 import type { LargeModelFile } from "./model-file-size";
 import type { ForkUpdate } from "./fork-permissions";
@@ -39,6 +40,7 @@ export interface MyModels {
   readonly directory?: Directory;
   readonly models: readonly ModelRow[];
   readonly shared: readonly SharedModelRow[];
+  readonly recoveries?: readonly import("./company-recovery").CompanyRecovery[];
   readonly forkRequests?: readonly import("./fork-permissions").ForkRequest[];
   readonly forkable?: ReadonlyMap<string, number>;
   readonly upstream?: ReadonlyMap<string, ForkUpdate>;
@@ -500,7 +502,7 @@ function LinkedSection({ view }: { view: LinkedView }) {
   const { provider, state, rows } = view;
   const host = providerName(provider);
   const label = provider.models.label;
-  const start = `/auth/${provider.id}/models/start?return_to=%2Fmodels`;
+  const start = linkedConnectPath(provider.id);
   const line = (words: string, href: string, action: string, status = true) => (
     <div className="flex flex-wrap items-center gap-3 border-y border-(--mutiny-border) py-2 text-sm" {...(status ? { role: "status" } : {})}>
       <p className="min-w-0 flex-1">{words}</p>
@@ -560,6 +562,10 @@ export function modelsPage(config: WebConfig, user: UserRow, view: MyModels): st
   const waiting = new Set(view.forkRequests?.filter(r => r.recipientId !== user.id && r.state === "pending").map(r => r.modelId));
   const mine = new Map(view.forkRequests?.filter(r => r.recipientId === user.id).map(r => [r.modelId, r]));
   const notices: ReactNode[] = [
+    ...(view.recoveries ?? []).filter(r => r.canDecide).map(r =>
+      <NoticeRow key={"recovery-" + r.modelId} role="status" title={<>Company recovery requested for “{r.name}”</>}>
+        <a href={`/models/${r.modelId}/share#recovery`}>Review recovery</a> before transferring ownership to {r.company}.
+      </NoticeRow>),
     ...listed.map(row => row.m).filter(m => waiting.has(m.id)).map(m =>
       <NoticeRow key={"fork-" + m.id} role="status" title={<>Fork requested for “{m.name}”</>}>
         <a href={`/models/${m.id}/share`}>Review fork requests</a> to see who wants a copy and which revision they requested.

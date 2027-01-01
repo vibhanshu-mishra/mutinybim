@@ -13,11 +13,14 @@ import { framedSurfaceOf } from "../wood-roof/framed-surface";
 import { planeZ, type RoofPlane } from "../wood-roof/roof-framing-members";
 import { isRoofFraming, readRoofSettings } from "../wood-roof/roof-framing-settings";
 import {
-  addForces, byCase, NO_FORCE, scaleForces, solveTransfer, TRANSFER_CASES,
+  addForces, byCase, simpleEndReaction, NO_FORCE, scaleForces, solveTransfer, takesPatterns, TRANSFER_CASES,
   type AddedLoad, type AppliedLoad, type BelowResolver, type CaseForces, type PostNode, type SpanNode, type Target, type TrussNode, type TransferCase, type TransferEdge, type TransferNode, type TransferResult, type TransferVia, type WallNode,
 } from "./transfer-engine";
+import { patternedSupports } from "./transfer-patterns";
 import { framingSetsByWall } from "../wall-material";
 import { wallFramingOf } from "../wood-framing/wall-framing-from-model";
+import { cfsWallFramingIndex, readCfsWallSettings } from "../cfs/cfs-wall-settings";
+import { ownWeightId, steelOnPath } from "./steel-on-path";
 import { trussCasesDiffer, trussNodeOf } from "./truss-reactions";
 import { GRAVITY_TRANSFER_CLASS, isGravityTransfer, readTransferSettings, type GravityTransferSettings, type StatedAreaLoad } from "./transfer-settings";
 
@@ -115,6 +118,8 @@ export interface TransferPath {
   /** The members with another load on them, spread over their own area. */
   readonly loaded: (own: (n: SpanNode) => CaseForces) => readonly SpanNode[];
   readonly solve: (own: (n: SpanNode) => CaseForces, applied?: readonly AppliedLoad[]) => TransferResult;
+  /** What carries a load that leaves a wall or post at a point. */
+  readonly below: BelowResolver;
   /** Everything read so far to answer; it grows as `solve` reaches more. */
   readonly dependsOn: ReadonlySet<string>;
 }
@@ -126,6 +131,8 @@ export interface GravityTransferRead {
   readonly loads: readonly TransferLoad[];
   readonly framing: readonly { readonly id: string; readonly kind: "floor" | "roof"; readonly levelId: string | null; readonly members: number; readonly carried: boolean }[];
   readonly result: TransferResult;
+  /** The same path with live load left off wherever that makes a support's load heavier, for sizing what is pushed. It doesn't balance. The same object as `result` where no member is continuous or cantilevered. */
+  readonly heaviest: TransferResult;
   /** The spanning members and posts the path was worked out from, for what connects to their ends. */
   readonly nodes: readonly (SpanNode | PostNode)[];
   readonly edges: readonly VerifiedEdge[];
@@ -181,7 +188,7 @@ function inStrip(poly: readonly Vec2[], d: Vec2, n: Vec2, s0: number, s1: number
 }
 
 /** A local post and a missing end are framing facts, even if a model element shares the label. */
-type EndSupport = "bearing" | "hung" | "post" | "missing";
+export type EndSupport = "bearing" | "hung" | "post" | "missing";
 
 /** A spanning member of a framing set, its plies as one. */
 interface Group {
@@ -191,6 +198,7 @@ interface Group {
   readonly set: "floor" | "roof";
   readonly role: string;
   readonly keys: readonly string[];
+  readonly beam?: string;
   readonly bearsOn: readonly [string, string];
   readonly openingId?: string;
   readonly girderId?: string;
@@ -212,11 +220,15 @@ interface Group {
 
 const FLOOR_AREA_ROLES = new Set(["joist", "tail_joist", "trimmer"]);
 const ROOF_AREA_ROLES = new Set(["rafter", "jack_rafter", "tail_rafter", "trimmer"]);
+/** Members that gather a roof's load toward the ridge's end. */
+const HIP_ROLES = new Set(["hip_rafter", "valley_rafter"]);
 const CONCENTRATED_ROLES = new Set(["girder", "header", "ridge_beam", "hip_rafter", "valley_rafter", "purlin"]);
 
-interface Ply {
+export interface Ply {
   readonly id: string;
   readonly key: string;
+  /** The member it is a ply of, where its key says only which ply. */
+  readonly beam?: string;
   readonly role: string;
   readonly bearsOn: readonly [string, string];
   readonly openingId?: string;
@@ -262,7 +274,7 @@ function groupPlies(setId: string, set: "floor" | "roof", plies: readonly Ply[])
       const c1 = run.reduce((s, p) => ({ x: s.x + p.p1.x / run.length, y: s.y + p.p1.y / run.length }), { x: 0, y: 0 });
       const width = run.reduce((s, p) => s + p.width, 0);
       out.push({
-        id: lead.id, label: run.length > 1 ? `${lead.key} (${lead.assembly ?? `${run.length} plies`})` : lead.key, setId, set, role: lead.role, keys: run.map((p) => p.key), bearsOn: lead.bearsOn,
+        id: lead.id, label: run.length > 1 ? `${lead.key} (${lead.assembly ?? `${run.length} plies`})` : lead.key, setId, set, role: lead.role, keys: run.map((p) => p.key), ...(lead.beam ? { beam: lead.beam } : {}), bearsOn: lead.bearsOn,
         ...(lead.openingId ? { openingId: lead.openingId } : {}), ...(lead.girderId ? { girderId: lead.girderId } : {}), ...(lead.facetId ? { facetId: lead.facetId } : {}),
         p0: c0, p1: c1, widthMm: width, footprints: run.map((p) => p.outline), baseZ: Math.min(...run.map((p) => p.baseZ)), topZ: Math.max(...run.map((p) => p.topZ)), ends: lead.ends, ...(lead.bearAtMm ? { bearAtMm: lead.bearAtMm } : {}),
         ...(lead.between ? { between: lead.between } : {}), ...(lead.overhang ? { overhang: lead.overhang } : {}), ...(lead.top ? { top: lead.top } : {}),
@@ -466,7 +478,7 @@ function readTransfer(elements: Elements, el: BimElement, units: UnitSystem): Gr
   const posts: PostNode[] = [];
   const trusses: TrussNode[] = [];
   const trussSets: { readonly id: string; readonly fits: readonly RoofTrussFit[] }[] = [];
-  const ridgeBoards = new Map<string, readonly PlacedRoofMember[]>();
+  const ridgeBoards = new Map<string, readonly Pick<PlacedRoofMember, "key" | "a" | "b">[]>();
   const outlines = new Map<string, { readonly outline: readonly Vec2[]; readonly holes: readonly (readonly Vec2[])[]; readonly areas?: ReadonlyMap<string, RoofLoadedArea> }>();
   const dependsOn = new Set<string>();
   const others = gravityTransferSets(elements).filter((t) => t.id !== el.id);
@@ -485,6 +497,7 @@ function readTransfer(elements: Elements, el: BimElement, units: UnitSystem): Gr
     const twice = others.filter((o) => readTransferSettings(o).settings.framing.includes(id));
     if (twice.length) findings.push({ code: "duplicate-load", severity: "error", ids: [el.id, id, ...twice.map((t) => t.id)], message: `Framing set ${id} is also carried by gravity transfer ${twice.map((t) => t.id).join(", ")}: its loads would be counted twice. Carry it in one transfer only.` });
     const levelZ = set ? (levelOf(elements, set)?.elevationMm ?? 0) : 0;
+    const steel = set ? steelOnPath(elements, set, units) : null;
     if (set && isFloorFraming(set)) {
       const read = floorFramingOf(elements, set, units);
       if (!read) continue;
@@ -566,6 +579,43 @@ function readTransfer(elements: Elements, el: BimElement, units: UnitSystem): Gr
       }
       if (read.members.some((m) => m.role === "ridge_board")) findings.push({ code: "ridge-board-ties", severity: "warning", ids: [el.id, id], message: `Roof framing ${id} has a ridge board: each rafter's load is put on its lower support, which holds only if ties (ceiling joists or rafter ties) take the thrust. ${read.members.some((m) => m.role === "rafter_tie") ? "It has rafter ties: structural.designRafterTies gives their force." : "None are framed here."} The ties are not checked here.` });
       framing.push({ id, kind: slopedFloors.has(id) ? "floor" : "roof", levelId: levelOf(elements, set)?.id ?? null, members: read.members.length, carried: true });
+    } else if (set && steel) {
+      for (const dep of steel.dependsOn) dependsOn.add(dep);
+      const level = levelOf(elements, set)?.id ?? null;
+      const uncarried = (members = 0) => framing.push({ id, kind: steel.kind, levelId: level, members, carried: false });
+      const named = steel.kind === "floor" ? "floor" : "roof";
+      if (steel.duplicateOf) {
+        findings.push({ code: "duplicate-load", severity: "warning", ids: [el.id, id, steel.duplicateOf], message: `Steel framing ${id} duplicates ${steel.duplicateOf} on the same ${named} and frames nothing: it carries no load here. Carry ${steel.duplicateOf} instead.` });
+        uncarried();
+        continue;
+      }
+      if (!steel.complete) findings.push({ code: "framing-incomplete", severity: "warning", ids: [el.id, id], message: `Steel framing ${id} is incomplete, so the part it could not frame carries no load here and neither does the path. ${steel.why ?? "Fix the framing's own findings first."}` });
+      if (steel.trusses.length) {
+        for (const t of steel.trusses) dependsOn.add(t.partId);
+        trussSets.push({ id, fits: steel.trusses });
+        framing.push({ id, kind: steel.kind, levelId: level, members: steel.trusses.length, carried: true });
+        continue;
+      }
+      const host = steel.hostId ? elements[steel.hostId] : undefined;
+      const outline = host?.kind === "slab" && steel.kind === "floor" ? host.outline : host ? (framedSurfaceOf(host)?.footprint(host, elements) ?? []) : [];
+      const holes = host ? planHostHoles(elements, host) : [];
+      const ringsProblem = holes.length > 0 && outline.length >= 3 ? areaRingsProblem(outline, holes) : null;
+      if (ringsProblem || !steel.members) {
+        if (ringsProblem) findings.push({ code: "roof-openings", severity: "error", ids: [el.id, id], message: `The openings in ${steel.hostId} can't give a net area (${ringsProblem}), so steel framing ${id} carries no load here: the path is incomplete. Make each opening separate and inside the ${named}.` });
+        uncarried();
+        continue;
+      }
+      const planes = steel.planes.length ? new Map(steel.planes.map((a) => [a.facetId, a])) : undefined;
+      for (const a of steel.planes) { const h = elements[a.hostId]; if (h && !facetHoles.has(a.hostId)) facetHoles.set(a.hostId, planHostHoles(elements, h)); }
+      outlines.set(id, { outline, holes, ...(planes ? { areas: planes } : {}) });
+      listedSupports.set(id, new Set(steel.supports));
+      groups.push(...groupPlies(id, steel.kind, steel.plies));
+      posts.push(...steel.posts);
+      if (steel.ridgeBoards.length) {
+        ridgeBoards.set(id, steel.ridgeBoards);
+        findings.push({ code: "ridge-board-ties", severity: "warning", ids: [el.id, id], message: `Roof framing ${id} is on ties: each rafter's load is put on its low wall, which holds only if the ties take the thrust. The roof's own checks give each tie's force.` });
+      }
+      framing.push({ id, kind: steel.kind, levelId: level, members: steel.members, carried: true });
     } else {
       findings.push({ code: "not-framing", severity: "error", ids: [el.id, id], message: `${id} is not a floor or roof framing set in the model, so it carries nothing. Remove it from the transfer, or frame it first.` });
     }
@@ -587,7 +637,7 @@ function readTransfer(elements: Elements, el: BimElement, units: UnitSystem): Gr
   const postsBySet = new Map<string, PostNode[]>();
   for (const p of posts) (postsBySet.get(p.setId) ?? postsBySet.set(p.setId, []).get(p.setId) as PostNode[]).push(p);
   const nameMatches = (g: Group, name: string): boolean =>
-    g.keys.some((k) => k === name || k.startsWith(`${name}:`) || (k.startsWith(name) && /^[0-9-]/.test(k.slice(name.length)))) ||
+    g.beam === name || g.keys.some((k) => k === name || k.startsWith(`${name}:`) || (k.startsWith(name) && /^[0-9-]/.test(k.slice(name.length)))) ||
     (name === `H-${g.openingId ?? "\u0000"}` && g.role === "header") || (g.role === "girder" && g.girderId === name) || (g.role === name && name === "ridge_beam");
   // Distance to the piece itself, not its line: collinear pieces of one girder or ridge are told apart by where they are.
   const distToGroup = (g: Group, p: Vec2) => {
@@ -654,7 +704,50 @@ function readTransfer(elements: Elements, el: BimElement, units: UnitSystem): Gr
   // A remote model element can take a reaction only when explicitly listed.
   const modelSupport = (setId: string, id: string) => listedSupports.get(setId)?.has(id) ? elements[id] : undefined;
 
-  const targetOf = (g: Group, end: 0 | 1, at: Vec2): { target: Target; via: TransferVia; centre: [Vec2, Vec2] | null; allToA?: boolean } => {
+  // The braces the engineer states under hips and valleys on a ridge board.
+  const braced = new Set<number>();
+  type End = { target: Target; via: TransferVia; centre: [Vec2, Vec2] | null; allToA?: boolean; seat?: { at: Vec2; z: number } };
+  const braceUnder = (g: Group, at: Vec2): End | null => {
+    if (!HIP_ROLES.has(g.role) || !settings.hipBraces.length) return null;
+    // A roof-specific entry and an unqualified one can both name this same joint.
+    // Never let their order decide which support receives the reaction.
+    const matches = settings.hipBraces.filter((b, i) => {
+      if (b.hip !== g.label || (b.framing ?? g.setId) !== g.setId) return false;
+      braced.add(i);
+      return true;
+    });
+    const [b] = matches;
+    if (!b) return null;
+    const missing = (why: string): End => ({ target: { kind: "missing", why }, via: "post", centre: null });
+    if (matches.length > 1) return missing(`More than one brace is stated under ${g.label} in ${g.setId}. Specify a single support for this joint`);
+    if (!b.framing && groups.some(o => o.setId !== g.setId && o.label === g.label && HIP_ROLES.has(o.role))) {
+      return missing(`${g.label} occurs in more than one roof. State the framing set for its brace`);
+    }
+    const support = elements[b.on];
+    dependsOn.add(b.on);
+    if (support && !modeled.compatible(g.setId, b.on)) return missing(`${b.on} is in another structure or phase`);
+    const wall = support?.kind === "wall" ? wallNode(b.on) : null;
+    let seat: End["seat"];
+    if (wall) {
+      const p = onSegment(wall.a, wall.b, at);
+      if (p.length <= 0 || p.s < -PLAN_SLACK_MM || p.s > p.length + PLAN_SLACK_MM) return missing(`the brace under ${g.label} would land past the end of wall ${b.on}`);
+      const t = Math.min(1, Math.max(0, p.s / p.length));
+      seat = { at: { x: wall.a.x + t * (wall.b.x - wall.a.x), y: wall.a.y + t * (wall.b.y - wall.a.y) }, z: wall.topZ };
+    } else if (support?.kind === "beam" || support?.kind === "column") {
+      const loc = modeled.bearingAt(b.on, at);
+      if (!loc) return missing(`check the placement and size of ${b.on} under ${g.label}`);
+      seat = loc;
+    } else return missing(`its brace stands on ${b.on}, which is not a straight wall, a beam or a column in the model`);
+    const over = Math.hypot(seat.at.x - at.x, seat.at.y - at.y);
+    const drop = g.topZ - seat.z;
+    if (!(drop > 0)) return missing(`${b.on} is not below the top of ${g.label}. Check the brace heights`);
+    // The angle is a coordination flag. R802.4.5 covers purlin braces, not a hip brace design.
+    if (over > PLAN_SLACK_MM) findings.push({ code: "hip-brace-leans", severity: over > drop ? "error" : "warning", ids: [b.on, g.id], message: `The brace under ${g.label} stands on ${b.on}, ${len(over)} to the side of the hip's top. Its horizontal thrust is not carried here.${over > drop ? " It lies flatter than 45 degrees." : ""} Stand it under the ridge, or design it for the push.` });
+    if (over > drop) return missing(`verify the steepness and lateral restraint of the brace under ${g.label}`);
+    return { target: wall ? { kind: "node", id: b.on } : modeled.target(b.on), via: "post", centre: null, seat };
+  };
+
+  const targetOf = (g: Group, end: 0 | 1, at: Vec2): End => {
     const name = g.bearsOn[end];
     const support = g.ends[end];
     const via: TransferVia = support === "hung" ? "hung" : "bearing";
@@ -683,6 +776,8 @@ function readTransfer(elements: Elements, el: BimElement, units: UnitSystem): Gr
     const best = cands[0];
     const board = best ? undefined : ridgeBoards.get(g.setId)?.find((m) => m.key === name);
     // A ridge board carries nothing: the two rafters lean on each other through it.
+    const brace = board && end === 1 ? braceUnder(g, at) : null;
+    if (brace) return brace;
     if (board) return { target: { kind: "node", id: `${g.setId}~${name}` }, via: "ridge_board", centre: [board.a, board.b], allToA: true };
     if (!best) return { target: { kind: "missing", why: `it names ${name}, which is not a member of ${g.setId}` }, via, centre: null };
     return { target: { kind: "node", id: best.c.id }, via, centre: [best.c.p0, best.c.p1] };
@@ -838,6 +933,7 @@ function readTransfer(elements: Elements, el: BimElement, units: UnitSystem): Gr
     }
     spans.push({
       kind: "span", id: g.id, label: g.label, setId: g.setId, role: g.role, a, b, baseZ: g.baseZ, topZ: g.topZ,
+      ...(t1.seat ? { seats: [{ at: a, z: g.baseZ }, t1.seat] as const } : {}),
       supports: [t0.target, ridgeBoard ? t0.target : t1.target], vias: [t0.via, t1.via], ownLoad: own, ownAt, loadIds: TRANSFER_CASES.some((k) => own[k] !== 0) ? loadIds(family) : [],
       ...(ridgeBoard ? { allToA: true } : {}), ...(CONCENTRATED_ROLES.has(g.role) ? { concentrated: true } : {}),
       keys: g.keys, widthMm: g.widthMm, ...(loaded ? { loaded } : {}), ...(pieces.length ? { ownPieces: pieces } : {}),
@@ -1000,6 +1096,34 @@ function readTransfer(elements: Elements, el: BimElement, units: UnitSystem): Gr
     });
   }
 
+  // A steel wall designed from this path states its own weight with its other loads: it goes down from there once.
+  const weights: { readonly wall: string; readonly psf: number; readonly source: string }[] = [];
+  for (const [wallId, framed] of cfsWallFramingIndex(elements)) {
+    const set = elements[framed.setIds[0] ?? ""];
+    const down = set ? readCfsWallSettings(set).settings.design?.takedown : undefined;
+    const wall = elements[wallId];
+    if (!set || down?.path !== el.id || !down.ownWeight || wall?.kind !== "wall") continue;
+    dependsOn.add(set.id);
+    const node = wallNode(wallId);
+    if (!node) continue;
+    weights.push({ wall: wallId, psf: down.ownWeight.psf, source: down.ownWeight.source });
+    const again = settings.added.filter((l) => l.on === wallId && l.case === "dead" && l.plf !== undefined && !l.not_own_weight);
+    if (again.length) findings.push({ code: "wall-weight-twice", severity: "error", ids: [el.id, wallId], message: `Wall ${wallId} states its own weight, and dead load ${again.map((l) => l.id).join(", ")} runs along it too, so its weight may be in twice. Take it out, or say that it is something else (notOwnWeight).` });
+    const length = Math.hypot(node.b.x - node.a.x, node.b.y - node.a.y);
+    const clear = openingsOf(elements, wall).map((o) => ({ u0: o.centerMm - o.widthMm / 2, u1: o.centerMm + o.widthMm / 2, heightMm: o.heightMm }));
+    const cuts = [...new Set([0, length, ...clear.flatMap((o) => [o.u0, o.u1]).filter((u) => u > 0 && u < length)])].sort((x, y) => x - y);
+    cuts.slice(1).forEach((hi, i) => {
+      const lo = cuts[i] as number;
+      const n = Math.max(1, Math.ceil((hi - lo) / ADDED_LOAD_STEP_MM));
+      const open = clear.find((o) => (lo + hi) / 2 > o.u0 && (lo + hi) / 2 < o.u1);
+      const dead = (down.ownWeight?.psf ?? 0) * PSF * Math.max(0, node.topZ - node.baseZ - (open?.heightMm ?? 0)) * ((hi - lo) / n);
+      for (let k = 0; dead > 0 && k < n; k++) {
+        const s = (lo + ((k + 0.5) * (hi - lo)) / n) / length;
+        added.push({ id: ownWeightId(wallId), label: `own weight of wall ${wallId}`, at: { x: node.a.x + (node.b.x - node.a.x) * s, y: node.a.y + (node.b.y - node.a.y) * s }, z: node.topZ, target: { kind: "node", id: wallId }, load: { ...NO_FORCE, dead }, concentrated: false });
+      }
+    });
+  }
+
   // A girder that ends in a framed pocket: its underside against the pocket's bearing.
   for (const s of spans) s.supports.forEach((t, end) => {
     const wall = t.kind === "node" ? wallNodes.get(t.id) : undefined;
@@ -1015,17 +1139,45 @@ function readTransfer(elements: Elements, el: BimElement, units: UnitSystem): Gr
   const members = modeled.drain();
   const member = (id: string) => modeled.drain().get(id);
   const nodes: TransferNode[] = [...spans, ...posts, ...trusses, ...members.values()];
-  const result = solveTransfer({ nodes, added, foundations: foundationLabels, handoffs: handoffLabels, below, member, wall: (id) => wallNode(id) }, { force, length: len });
+  const graph = { nodes, added, foundations: foundationLabels, handoffs: handoffLabels, below, member, wall: (id: string) => wallNode(id) };
+  const result = solveTransfer(graph, { force, length: len });
 
   for (const n of members.values()) {
     if (n.kind === "span") spans.push(n);
     else posts.push(n);
   }
 
+  settings.hipBraces.forEach((b, i) => { if (!braced.has(i)) findings.push({ code: "hip-brace-unused", severity: "error", ids: [el.id], message: `A brace is stated under ${b.hip}${b.framing ? ` of ${b.framing}` : ""}, which is not a hip or valley that ends on a ridge board in this transfer: it holds nothing. Change it or take it out.` }); });
+  // The same simple-span reactions a brace would take. Never combine different design cases.
+  const hips = new Map(spans.filter(n => HIP_ROLES.has(n.role)).map(n => [n.id, n]));
+  const unsupported = new Map<string, { label: string; reactions: string }[]>();
+  for (const s of result.spans) {
+    const hip = hips.get(s.id);
+    if (!hip || s.spanMm <= 1) continue;
+    if (!hip.allToA) {
+      if (hip.seats && TRANSFER_CASES.some(c => s.reactionB[c] < -1)) findings.push({
+        code: "hip-brace-uplift", severity: "warning", ids: [el.id, s.setId],
+        message: `The brace under ${s.label} takes uplift. Verify tension resistance at both ends before relying on this load path.`,
+      });
+      continue;
+    }
+    const top = s.pointLoads.reduce((sum, p) => addForces(sum, simpleEndReaction(p.load, p.station, s.spanMm)), simpleEndReaction(s.applied, hip.ownAt, s.spanMm));
+    const reactions = TRANSFER_CASES.filter(c => Math.abs(top[c]) > 1).map(c => `${force(Math.abs(top[c]))} ${c.replace("_", " ")}${top[c] < 0 ? " (uplift)" : ""}`).join(", ");
+    const rows = unsupported.get(s.setId) ?? [];
+    rows.push({ label: s.label, reactions: reactions || "no significant reaction in the stated cases" });
+    unsupported.set(s.setId, rows);
+  }
+  for (const [set, rows] of unsupported) {
+    findings.push({ code: "hip-on-ridge-board", severity: "warning", ids: [el.id, set], message: `${rows.map(x => x.label).join(", ")} in ${set} end on a ridge board with nothing stated under their tops, so all their load is put on their low ends here. That needs the corners tied against the push. Held up at the top instead, each would bring there: ${rows.map(x => `${x.label} ${x.reactions}`).join("; ")}. Under IRC R802.4.3, verify the brace to a bearing partition or the design for that load. State hipBraces, use a ridge beam on posts, or design the corner.` });
+  }
+  // Solving discovers additional carrying beams below walls and posts.
+  // Include these in the pattern check, reusing the same resolver.
+  const heaviest = takesPatterns(spans) ? solveTransfer(graph, { force, length: len }, true) : result;
+
   // Reuse geometry, never the original gravity forces, for an independent load case.
   // Supplier reactions arrive through the stated bearings below exactly once.
   const path: TransferPath = {
-    areas, dependsOn, wall: (id) => wallNode(id), addedUplift: added.filter((a) => a.load.wind_up !== 0),
+    areas, dependsOn, below, wall: (id) => wallNode(id), addedUplift: added.filter((a) => a.load.wind_up !== 0),
     loaded(own) {
       return spans.map((n): SpanNode => {
         const ownLoad = n.role === "carrying_beam" ? NO_FORCE : own(n);
@@ -1054,7 +1206,7 @@ function readTransfer(elements: Elements, el: BimElement, units: UnitSystem): Gr
     // Older reviews lack this evidence. Only paths with terminals need it.
     ...(terminals.length ? [terminals] : []),
   ]));
-  const loadSig = digest(JSON.stringify([...loads, ...settings.added, ...floorFacets, ...trussSets.flatMap((t) => t.fits.map((x) => [x.partId, x.data.supplier, x.data.source, x.data.bearings.map((b) => b.cases)]))]));
+  const loadSig = digest(JSON.stringify([...loads, ...settings.added, ...weights, ...floorFacets, ...trussSets.flatMap((t) => t.fits.map((x) => [x.partId, x.data.supplier, x.data.source, x.data.bearings.map((b) => b.cases)]))]));
   const supportSig = digest(JSON.stringify([...new Set(result.edges.map((e) => `${e.from}>${e.to}`))].sort()));
   const rv = settings.review;
   const changed = rv ? ([["geometry", rv.geometry !== geometry], ["loads", rv.loads !== loadSig], ["supports", rv.supports !== supportSig]] as const).filter(([, c]) => c).map(([k]) => k) : [];
@@ -1066,10 +1218,12 @@ function readTransfer(elements: Elements, el: BimElement, units: UnitSystem): Gr
   if (state === "current") for (const v of settings.verified) if (v !== "*" && !result.edges.some((e) => e.to === v)) findings.push({ code: "verified-not-on-path", severity: "warning", ids: [el.id, v], message: `The review verifies the bearing on ${v}, which the path no longer reaches. Review the path again.` });
 
   for (const f of result.findings) findings.push({ code: f.code, severity: f.severity, message: f.message, ids: [el.id, ...f.ids], ...(f.at ? { at: f.at } : {}), ...(f.z !== undefined ? { z: f.z } : {}) });
+  const patterned = patternedSupports(result, heaviest);
+  if (patterned.length) findings.push({ code: "pattern-load", severity: "info", ids: [el.id], message: `${patterned.length} support${patterned.length === 1 ? " carries" : "s carry"} more with live load left off another span of the members on ${patterned.length === 1 ? "it" : "them"} than with every span loaded: ${patterned.slice(0, 4).map((p) => p.label).join(", ")}${patterned.length > 4 ? ` and ${patterned.length - 4} more` : ""}. Members, connectors and footings designed from this path use the heavier load.` });
   const rank = (s: TransferReaderFinding["severity"]) => (s === "error" ? 0 : s === "warning" ? 1 : 2);
   findings.sort((a, b) => rank(a.severity) - rank(b.severity));
   return {
-    id: el.id, settings, loads, framing, result, nodes: [...spans, ...posts], path, edges, findings,
+    id: el.id, settings, loads, framing, result, heaviest, nodes: [...spans, ...posts], path, edges, findings,
     signatures: { geometry, loads: loadSig, supports: supportSig },
     review: { state, changed, by: rv?.by ?? null, date: rv?.date ?? null, source: rv?.source ?? null },
     complete: !findings.some((f) => f.severity === "error" || f.code === "framing-incomplete"),
@@ -1088,7 +1242,7 @@ export function gravityTransferPlacement(elements: Elements, framingIds: readonl
   const framing = framingIds.map((id) => elements[id]).filter((el): el is BimElement => !!el);
   const first = framing[0];
   if (!first) return null;
-  const supports = framing.flatMap((f) => (isFloorFraming(f) ? readFloorSettings(f).settings.supports : isRoofFraming(f) ? readRoofSettings(f).settings.supports : []));
+  const supports = framing.flatMap((f) => (isFloorFraming(f) ? readFloorSettings(f).settings.supports : isRoofFraming(f) ? readRoofSettings(f).settings.supports : (steelOnPath(elements, f)?.supports ?? [])));
   let lowest: { readonly id: string; readonly elevationMm: number } | null = null;
   for (const el of [...framing, ...supports.map((id) => elements[id]).filter((x): x is BimElement => !!x)]) {
     const level = levelOf(elements, el);

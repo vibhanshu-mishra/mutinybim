@@ -19,6 +19,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`documents.commissioningSummary`](#documentscommissioningsummary): Commissioning progress summary grouped by system: rolls up covered equipment and applicable checklist steps by each connected run system (mep_system) and served-from supply link (service_link), plus an explicit "Unassigned" bucket for equipment linked to no system (never drops unlinked units).
 - [`documents.commissioningChecklistBlock`](#documentscommissioningchecklistblock): A live commissioning checklist for a sheet (Showcase M-710).
 - [`documents.commissioningSummaryBlock`](#documentscommissioningsummaryblock): A live commissioning summary by system for a sheet (Showcase M-713).
+- [`documents.installStepSheets`](#documentsinstallstepsheets): Create one sheet per step for a reviewed assembly (Showcase M-732 to M-734).
 - [`documents.proposeInstallSequence`](#documentsproposeinstallsequence): Propose a deterministic, connection-based step-by-step install order for an assembly (supports and hosts before primary units and main runs, branches and fittings after mains, terminals last) for human review.
 - [`documents.installSequence`](#documentsinstallsequence): Read an assembly's install sequence against the model.
 - [`documents.installSheet`](#documentsinstallsheet): One new sheet per assembly (Showcase M-730): the install sequence as a live block (each step's title, instruction, optional live inspection checkpoint status from #2286, and parts list with quantities, then CHECK rows for unknown, unassigned, repeated, missing, unreadable and broken checkpoint links) and, unless pictures: false, one isometric per step showing the assembly once that step is done: what earlier steps put in is greyed (halftone), the step's own elements are in ink and hatched (`hatchedElementIds`, so they read on a black and white print) and later steps are hidden.
@@ -66,11 +67,12 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`documents.planView`](#documentsplanview): With no `crop`, a level’s first plan fits its visible work and nearby grid lines, columns and stairs passing through it.
 - [`documents.floorPlans`](#documentsfloorplans): Makes a floor plan for each floor that has something to draw and no floor plan yet, as the IFC import's "Make a floor plan for each floor" does.
 - [`documents.planPicks`](#documentsplanpicks): Lists the authored elements a saved floor or reflected ceiling plan's drawing can pick at a model point, best first, using its crop and visibility.
-- [`documents.moveRunLabel`](#documentsmoverunlabel): Moves a label a plan prints on a run by itself, in that view and its sheets only. `code` moves the letters in the line ("CW") along the pipe, toward its end or, negative, its start: every one on the run, or the one `which` counts from the start. `size` moves the size beside the line right and up from its usual first spot.
+- [`documents.moveRunLabel`](#documentsmoverunlabel): Moves a label a plan prints on a run by itself, in that view and its sheets only. `code` moves the letters in the line ("CW") along the pipe, toward its end or, negative, its start: every one on the run, or the one `which` counts from the start. `aside` takes the letters off the pipe, square to it: positive toward the top of the letters as they read.
 - [`documents.resetRunLabel`](#documentsresetrunlabel): Puts moved run labels back where the plan prints them by itself: one run's, or every one in the view without `run`.
 - [`documents.elementInk`](#documentselementink): Says whether a view draws one element in ink or grey, and which rule decides: `full_ink` or `halftone_elements` (the view names the element in `fullInkElements` or `halftoneElements`), `group_or_phase`, `install_status`, `category`, `discipline`, `default` (nothing greys it) or `hidden` with a null tone.
 - [`documents.placeOpeningMark`](#documentsplaceopeningmark): Moves or hides the mark a plan prints on a door or window by itself ("101"), in that view and its sheets only. `right` and `up` are paper distances from its usual spot, negative for left and down; `stagger` moves each further opening in the list that much further up. `hidden: true` leaves the mark off and `false` prints it again: the door still draws and keeps its stored mark for schedules.
 - [`documents.resetOpeningTags`](#documentsresetopeningtags): Prints moved or hidden door and window marks as the plan does by itself: those named, or every one in the view without `openings`.
+- [`documents.runLabelMoves`](#documentsrunlabelmoves): Every run label moved in a plan (`documents.moveRunLabel`), and whether it prints there. `placed`: where it was put. `nudged`: the nearest spot that is clear, or that fits inside the crop. `outside_crop`: it doesn't print, because it was put outside the view's crop, or its whole run is outside the crop (moving a label doesn't bring in a run the view doesn't show). `not_printed`: this view prints no such label, because the run or its codes are hidden, the run is too short for a code in its line, or it has fewer codes. `which` counts codes from the run's start.
 - [`documents.setView`](#documentssetview): `hide: ["walls", "equipment"]` replaces the categories a view hides and `hideElements` its single elements; `[]` shows them again. `documents.viewSettings` reads them back under their stored names, `hiddenCategories` and `hiddenElementIds`.
 - [`documents.hideLinkedElements`](#documentshidelinkedelements): Hides linked IFC elements in one view, one by one, by GlobalId: an old rooftop unit modelled as an IfcBuildingElementProxy goes, while the trees, trim and gutters of that same category still draw.
 - [`documents.showLinkedElements`](#documentsshowlinkedelements): Shows linked IFC elements a view hides one by one (`documents.hideLinkedElements`) again: name them in `globalIds`, or leave it out to show every one of that link.
@@ -225,6 +227,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`documents.extractProjectTemplate`](#documentsextractprojecttemplate): Read a workspace's retained template only, rechecking its receipt.
 - [`documents.reviewAudienceIssue`](#documentsreviewaudienceissue): Preview stated issue-audience checks on supplied observations.
 - [`documents.reviewExternalPlot`](#documentsreviewexternalplot): Check supplied paper dimensions, title-block observations and the measured interval between labelled scale controls.
+- [`documents.walkDeck`](#documentswalkdeck): Read one Walk presentation slide from this revision with reads: { all: true }.
 - [`documents.designValue`](#documentsdesignvalue): A design value report, read-only: for each design decision you pick, what it changed.
 - [`documents.placeDesignValue`](#documentsplacedesignvalue): Puts the design value report on a sheet as a live calculation block: up to four decisions are stored on the block (each at most 400 characters as JSON, so use selectors such as `where: { classId }`), with optional EN 15978 A1–A3 `carbon` factor source (`carbon1..N`), and opt-in `energyPrice` and/or `maintenance` rates (both refused without `showAmounts: true`; label made-up rates in sheet notes).
 - [`documents.placeOptionComparison`](#documentsplaceoptioncomparison): Puts design options side by side on a sheet as a live calculation block: up to four `ScenarioOverlay` options are stored on the block (each at most 400 characters as JSON, so use selectors such as `where: { classId }`), and each time the sheet is drawn the comparison runs on the model as it stands.
@@ -282,7 +285,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`documents.applyStarterRuleTable`](#documentsapplystarterruletable): Resolve a firm's reviewed Starter Rule Table (`StarterRuleTableItem`) with optional caller overrides, stage a Storybook determination pinning `libraryTemplateRef` (`id`, `revision`, `contentHash`), and optionally stamp `set_element_basis` onto target `elementIds` (per-field via `elementKeyMap`, or record-level) as one atomic previewable edit.
 - [`documents.addCodeReference`](#documentsaddcodereference): Record a model-linked project Code Reference / Study (`rule`) in your own words (never third-party code text), anchored to elements/spaces and linked to Storybook decisions or RFIs.
 - [`documents.audienceWithheld`](#documentsaudiencewithheld): Before sharing, issuing or exporting, counts the private notes a reader would not see: every legacy `privateNote` and every other firm's `privateNotes`, across all record kinds.
-- [`documents.impactedSheets`](#documentsimpactedsheets): Lists every drawing sheet impacted by the script's staged edits (or a specific list of element ids), with paper-space highlight boxes (mm) for affected viewports, schedules, and sheet notes.
+- [`documents.impactedSheets`](#documentsimpactedsheets): Compare the authorized model at the start of the script with the staged edits.
 - [`documents.codeReferences`](#documentscodereferences): List project Code References / Studies from both local `rule` records and any bound external `kernel.requirements_source` code library snapshots, optionally filtered by discipline or element id.
 - [`documents.scheduleFields`](#documentsschedulefields): Lists registered schedule classes (`mep.system`, `mep.pipe`, `mep.riser`, `mep.pipe_accessory`, `mep.load_point`) with populated `fields` (incl. `stack.level_range`, `stack.wsfu`, `stack.dfu`, `stack.vented_dfu`) and `relationships` (incl. `vents_stacks` / `vented_by` from vent stacks, 904.5 vent headers and VTRs to the drainage stacks they serve).
 - [`documents.autoTag`](#documentsautotag): Tag every untagged element of `categories` (`duct`, `pipe`, `air_terminal`, `equipment`, `fixture`, `part`, `room`, `space`, `opening`, and members tagged by mark: `beam`, `column`, `wall`, `slab`, `footing`) in a view as movable `DrawingItem` tags placed clear of linework, section cuts and other tags, and on a plan clear of the words the plan prints on its own (an equipment mark, a panel's NEC 110.26 working space name, a member's or a run's size, a room name, a grid bubble): a tag that would sit on them moves to the next clear spot, and with a leader (`leaders` "always" or "when_away") further off on its leader; one with nowhere clear to go stays and lists the words in `crossing`.
@@ -2134,6 +2137,66 @@ export default defineScript({
 
 </details>
 
+## documents.installStepSheets
+
+Create one sheet per step for a reviewed assembly (Showcase M-732 to M-734). Pass assembly, members, steps and optional on as for documents.installSequence, plus numbers in step order (one unused sheet number each). Each page has its own live instruction, parts and checkpoint, assembly-wide CHECK and one large 3D view. Earlier parts are grey, current parts hatched. Later parts and nearby objects are hidden at creation. Recheck the crop and hidden list after adding or moving objects. lookFrom accepts one isometric corner or one per step (south_west by default, south_east, north_east, north_west). Use ARCH D (default), ANSI B (11 x 17), ISO A3 or larger. Needs reads: { all: true }.
+
+```ts
+installStepSheets(ctx: ScriptContext, spec: InstallStepSheetsSpec): InstallStepSheetsResult
+```
+
+Topics: one sheet per step, one page per step, installation guide, install steps, assembly instructions, large isometric, staged assembly, step pages, installStepSheets, M-732
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/** Run with npm run example -- step-pages. Three full-page views of a display stand. */
+import { building, defineScript, documents, equipment, parts, units } from "@permitzip/bim-script";
+
+const { mm } = units;
+export default defineScript({
+  kind: "layout",
+  reads: { all: true },
+  parameters: {},
+  notes: { publicNote: "Worked example of one sheet per installation step, with a different viewing corner on the last page." },
+  run(ctx) {
+    const level = ctx.model.levels().find((l) => l.name === "Level 1")?.id ?? building.level(ctx, { name: "Level 1", elevation: mm(0) });
+    const panel = (name: string, length: number, height: number) => {
+      const p = parts.part(name, { category: "generic", type: "Display stand" });
+      p.box({ length: mm(length), width: mm(600), height: mm(height) });
+      return p.build();
+    };
+    ctx.edit({ type: "save_part_types", types: [
+      { typeId: "example.stand.shelf", definition: panel("Shelf", 1800, 50) },
+      { typeId: "example.stand.upright", definition: panel("Upright", 50, 900) },
+    ] });
+    const put = (type: string, x: number, z: number, mark: string) => equipment.place(ctx, {
+      level, type: "example.stand." + type, at: { x: mm(750000 + x), y: mm(600000) }, height: mm(z), mark,
+    }).id;
+    const base = put("shelf", 0, 0, "B1");
+    const pair = [put("upright", -875, 50, "U1"), put("upright", 875, 50, "U2")];
+    const top = put("shelf", 0, 950, "T1");
+    const guide = documents.installStepSheets(ctx, {
+      assembly: "Display stand",
+      members: [base, ...pair, top],
+      titleBlock: "ansi_b_mutinybim",
+      numbers: ["G-861", "G-862", "G-863"],
+      lookFrom: ["south_east", "south_east", "north_east"],
+      steps: [
+        { title: "Set the base", elements: [base], note: "Place B1 with the slots facing up." },
+        { title: "Seat the uprights", elements: pair, note: "Fit U1 at the left and U2 at the right. Check both ends are flush.", checkpoint: { label: "Both uprights seated" } },
+        { title: "Fit the top", elements: [top], note: "Lower T1 over the two uprights. Check the rear edge from the opposite side." },
+      ],
+    });
+    ctx.report("Pages", guide.pages);
+    ctx.label("Display stand guide G-861 to G-863");
+  },
+});
+```
+
+</details>
+
 ## documents.proposeInstallSequence
 
 Propose a deterministic, connection-based step-by-step install order for an assembly (supports and hosts before primary units and main runs, branches and fittings after mains, terminals last) for human review. Writes nothing and never applies automatically (reviewRequired is always true). Disconnected members are listed in disconnected without guessing; dependency cycles are broken by element id and surfaced in ambiguous; missing ids are listed in missing. Returns draft (an InstallSequenceSpec ready to review, edit and pass to documents.installSequence or documents.installSheet). Needs reads: { all: true }.
@@ -2151,7 +2214,7 @@ Topics: install sheet, install sequence, propose install sequence, install order
 /**
  * A step-by-step install sheet for one assembly (#2288, Showcase M-730).
  *
- * The script places a rooftop unit on its curb with a supply duct dropping
+ * The script places a rooftop unit on its curb with 20 clips, a supply duct dropping
  * out of it, a disconnect beside it and a condensate trap, then:
  *
  * 1. Calls `documents.proposeInstallSequence` to propose a deterministic
@@ -2205,6 +2268,7 @@ export default defineScript({
       types: [
         { typeId: "example.install.rtu", definition: unitType.build() },
         { typeId: "example.install.curb", definition: box("Roof curb", "14 in insulated", "generic", 94, 54, 14).build() },
+        { typeId: "example.install.clip", definition: box("Curb clip", "2 in", "generic", 2, 1, 3).build() },
         { typeId: "example.install.disconnect", definition: box("Disconnect switch", "30 A non-fused", "electrical_equipment", 6, 10, 14).build() },
         { typeId: "example.install.trap", definition: box("Condensate trap", "3/4 in", "pipe_accessory", 8, 4, 6).build() },
       ],
@@ -2222,7 +2286,13 @@ export default defineScript({
     const duct = [1, 2].map((n) => supply.segment(n)).filter((id) => ctx.model.find(id) !== undefined);
     const elbow = ctx.model.find(`${supply.prefix}-f1`) !== undefined ? [`${supply.prefix}-f1`] : [];
 
-    const members = [curb.id, unit.id, ...duct, ...elbow, disconnect.id, trap.id];
+    // Ten clips per long edge. Pass the generated ids together even when a
+    // step lists more than 400 characters. The sheet packs them automatically.
+    const clips = Array.from({ length: 20 }, (_, i) => equipment.place(ctx, {
+      level, type: "example.install.clip", mark: `CL-${i + 1}`, height: ft(14),
+      at: at(10 + (i % 10 - 4.5) * 0.75, 8 + (i < 10 ? -27.5 : 27.5) / 12),
+    }).id);
+    const members = [curb.id, ...clips, unit.id, ...duct, ...elbow, disconnect.id, trap.id];
 
     // 1. Starter proposal from connections for human review (writes nothing; disconnected items stay unassigned).
     const proposal = documents.proposeInstallSequence(ctx, { assembly: "RTU-1", members });
@@ -2233,9 +2303,9 @@ export default defineScript({
       filter: { classes: ["mep.mechanical_equipment"] },
       items: ["Curb level and flashed", "Gasket seated", "Duct joints sealed"],
     });
-    // Record the curb installed and inspected so step 1 reads "inspected" while step 2 reads "open".
-    schedule.setInstallStatus(ctx, [curb.id], { status: "installed", on: "2026-12-10", by: "Crew A" });
-    schedule.setInstallStatus(ctx, [curb.id], { status: "inspected", on: "2026-12-11", by: "QA-1" });
+    // Record the curb and clips installed and inspected so step 1 reads "inspected" while step 2 reads "open".
+    schedule.setInstallStatus(ctx, [curb.id, ...clips], { status: "installed", on: "2026-12-10", by: "Crew A" });
+    schedule.setInstallStatus(ctx, [curb.id, ...clips], { status: "inspected", on: "2026-12-11", by: "QA-1" });
 
     // 3. Human-reviewed sequence with linked inspection checkpoints.
     const sequence = {
@@ -2244,8 +2314,8 @@ export default defineScript({
       steps: [
         {
           title: "Set and fix the curb",
-          elements: [curb.id],
-          note: "Level the curb and fix it to the deck at each corner.",
+          elements: [curb.id, ...clips],
+          note: "Level the curb and fit ten clips along each long edge.",
           checkpoint: { label: "Curb level & flashing sign-off" },
         },
         {
@@ -2314,7 +2384,7 @@ Topics: install sheet, install sequence, installation steps, assembly, erection 
 /**
  * A step-by-step install sheet for one assembly (#2288, Showcase M-730).
  *
- * The script places a rooftop unit on its curb with a supply duct dropping
+ * The script places a rooftop unit on its curb with 20 clips, a supply duct dropping
  * out of it, a disconnect beside it and a condensate trap, then:
  *
  * 1. Calls `documents.proposeInstallSequence` to propose a deterministic
@@ -2368,6 +2438,7 @@ export default defineScript({
       types: [
         { typeId: "example.install.rtu", definition: unitType.build() },
         { typeId: "example.install.curb", definition: box("Roof curb", "14 in insulated", "generic", 94, 54, 14).build() },
+        { typeId: "example.install.clip", definition: box("Curb clip", "2 in", "generic", 2, 1, 3).build() },
         { typeId: "example.install.disconnect", definition: box("Disconnect switch", "30 A non-fused", "electrical_equipment", 6, 10, 14).build() },
         { typeId: "example.install.trap", definition: box("Condensate trap", "3/4 in", "pipe_accessory", 8, 4, 6).build() },
       ],
@@ -2385,7 +2456,13 @@ export default defineScript({
     const duct = [1, 2].map((n) => supply.segment(n)).filter((id) => ctx.model.find(id) !== undefined);
     const elbow = ctx.model.find(`${supply.prefix}-f1`) !== undefined ? [`${supply.prefix}-f1`] : [];
 
-    const members = [curb.id, unit.id, ...duct, ...elbow, disconnect.id, trap.id];
+    // Ten clips per long edge. Pass the generated ids together even when a
+    // step lists more than 400 characters. The sheet packs them automatically.
+    const clips = Array.from({ length: 20 }, (_, i) => equipment.place(ctx, {
+      level, type: "example.install.clip", mark: `CL-${i + 1}`, height: ft(14),
+      at: at(10 + (i % 10 - 4.5) * 0.75, 8 + (i < 10 ? -27.5 : 27.5) / 12),
+    }).id);
+    const members = [curb.id, ...clips, unit.id, ...duct, ...elbow, disconnect.id, trap.id];
 
     // 1. Starter proposal from connections for human review (writes nothing; disconnected items stay unassigned).
     const proposal = documents.proposeInstallSequence(ctx, { assembly: "RTU-1", members });
@@ -2396,9 +2473,9 @@ export default defineScript({
       filter: { classes: ["mep.mechanical_equipment"] },
       items: ["Curb level and flashed", "Gasket seated", "Duct joints sealed"],
     });
-    // Record the curb installed and inspected so step 1 reads "inspected" while step 2 reads "open".
-    schedule.setInstallStatus(ctx, [curb.id], { status: "installed", on: "2026-12-10", by: "Crew A" });
-    schedule.setInstallStatus(ctx, [curb.id], { status: "inspected", on: "2026-12-11", by: "QA-1" });
+    // Record the curb and clips installed and inspected so step 1 reads "inspected" while step 2 reads "open".
+    schedule.setInstallStatus(ctx, [curb.id, ...clips], { status: "installed", on: "2026-12-10", by: "Crew A" });
+    schedule.setInstallStatus(ctx, [curb.id, ...clips], { status: "inspected", on: "2026-12-11", by: "QA-1" });
 
     // 3. Human-reviewed sequence with linked inspection checkpoints.
     const sequence = {
@@ -2407,8 +2484,8 @@ export default defineScript({
       steps: [
         {
           title: "Set and fix the curb",
-          elements: [curb.id],
-          note: "Level the curb and fix it to the deck at each corner.",
+          elements: [curb.id, ...clips],
+          note: "Level the curb and fit ten clips along each long edge.",
           checkpoint: { label: "Curb level & flashing sign-off" },
         },
         {
@@ -2462,13 +2539,13 @@ export default defineScript({
 
 ## documents.installSheet
 
-One new sheet per assembly (Showcase M-730): the install sequence as a live block (each step's title, instruction, optional live inspection checkpoint status from #2286, and parts list with quantities, then CHECK rows for unknown, unassigned, repeated, missing, unreadable and broken checkpoint links) and, unless pictures: false, one isometric per step showing the assembly once that step is done: what earlier steps put in is greyed (halftone), the step's own elements are in ink and hatched (`hatchedElementIds`, so they read on a black and white print) and later steps are hidden. The block stores the steps only and reads the model each time the sheet draws or prints, so an edit, inspection status update, or undo changes the print. A sheet number already in the model is refused, never overwritten. Needs reads: { all: true }.
+One new sheet per assembly (Showcase M-730): the install sequence as a live block (each step's title, instruction, optional live inspection checkpoint status from #2286, and parts list with quantities, then CHECK rows for unknown, unassigned, repeated, missing, unreadable and broken checkpoint links) and, unless pictures: false, one isometric per step showing the assembly once that step is done: what earlier steps put in is greyed (halftone), the step's own elements are in ink and hatched (`hatchedElementIds`, so they read on a black and white print) and later steps are hidden. Pass full member and step element arrays. Each list holds up to 3,200 characters after trimming ids, removing duplicates and counting commas. The block stores the steps only and reads the model each time the sheet draws or prints, so an edit, inspection status update, or undo changes the print. A sheet number already in the model is refused, never overwritten. Needs reads: { all: true }.
 
 ```ts
 installSheet(ctx: ScriptContext, spec: InstallSheetSpec): InstallSheetResult
 ```
 
-Topics: install sheet, install sequence, assembly, installation steps, staged view, greyed, earlier steps greyed, halftone, hatched, current step hatched, black and white, parts list, live block, sheet, M-730, crew, prefab, checkpoint, inspection
+Topics: install sheet, install sequence, assembly, large assembly, assembly members, installation steps, staged view, greyed, earlier steps greyed, halftone, hatched, current step hatched, black and white, parts list, live block, sheet, M-730, crew, prefab, checkpoint, inspection
 
 <details><summary>Example script</summary>
 
@@ -2477,7 +2554,7 @@ Topics: install sheet, install sequence, assembly, installation steps, staged vi
 /**
  * A step-by-step install sheet for one assembly (#2288, Showcase M-730).
  *
- * The script places a rooftop unit on its curb with a supply duct dropping
+ * The script places a rooftop unit on its curb with 20 clips, a supply duct dropping
  * out of it, a disconnect beside it and a condensate trap, then:
  *
  * 1. Calls `documents.proposeInstallSequence` to propose a deterministic
@@ -2531,6 +2608,7 @@ export default defineScript({
       types: [
         { typeId: "example.install.rtu", definition: unitType.build() },
         { typeId: "example.install.curb", definition: box("Roof curb", "14 in insulated", "generic", 94, 54, 14).build() },
+        { typeId: "example.install.clip", definition: box("Curb clip", "2 in", "generic", 2, 1, 3).build() },
         { typeId: "example.install.disconnect", definition: box("Disconnect switch", "30 A non-fused", "electrical_equipment", 6, 10, 14).build() },
         { typeId: "example.install.trap", definition: box("Condensate trap", "3/4 in", "pipe_accessory", 8, 4, 6).build() },
       ],
@@ -2548,7 +2626,13 @@ export default defineScript({
     const duct = [1, 2].map((n) => supply.segment(n)).filter((id) => ctx.model.find(id) !== undefined);
     const elbow = ctx.model.find(`${supply.prefix}-f1`) !== undefined ? [`${supply.prefix}-f1`] : [];
 
-    const members = [curb.id, unit.id, ...duct, ...elbow, disconnect.id, trap.id];
+    // Ten clips per long edge. Pass the generated ids together even when a
+    // step lists more than 400 characters. The sheet packs them automatically.
+    const clips = Array.from({ length: 20 }, (_, i) => equipment.place(ctx, {
+      level, type: "example.install.clip", mark: `CL-${i + 1}`, height: ft(14),
+      at: at(10 + (i % 10 - 4.5) * 0.75, 8 + (i < 10 ? -27.5 : 27.5) / 12),
+    }).id);
+    const members = [curb.id, ...clips, unit.id, ...duct, ...elbow, disconnect.id, trap.id];
 
     // 1. Starter proposal from connections for human review (writes nothing; disconnected items stay unassigned).
     const proposal = documents.proposeInstallSequence(ctx, { assembly: "RTU-1", members });
@@ -2559,9 +2643,9 @@ export default defineScript({
       filter: { classes: ["mep.mechanical_equipment"] },
       items: ["Curb level and flashed", "Gasket seated", "Duct joints sealed"],
     });
-    // Record the curb installed and inspected so step 1 reads "inspected" while step 2 reads "open".
-    schedule.setInstallStatus(ctx, [curb.id], { status: "installed", on: "2026-12-10", by: "Crew A" });
-    schedule.setInstallStatus(ctx, [curb.id], { status: "inspected", on: "2026-12-11", by: "QA-1" });
+    // Record the curb and clips installed and inspected so step 1 reads "inspected" while step 2 reads "open".
+    schedule.setInstallStatus(ctx, [curb.id, ...clips], { status: "installed", on: "2026-12-10", by: "Crew A" });
+    schedule.setInstallStatus(ctx, [curb.id, ...clips], { status: "inspected", on: "2026-12-11", by: "QA-1" });
 
     // 3. Human-reviewed sequence with linked inspection checkpoints.
     const sequence = {
@@ -2570,8 +2654,8 @@ export default defineScript({
       steps: [
         {
           title: "Set and fix the curb",
-          elements: [curb.id],
-          note: "Level the curb and fix it to the deck at each corner.",
+          elements: [curb.id, ...clips],
+          note: "Level the curb and fit ten clips along each long edge.",
           checkpoint: { label: "Curb level & flashing sign-off" },
         },
         {
@@ -4814,13 +4898,13 @@ export default defineScript({
 
 ## documents.moveRunLabel
 
-Moves a label a plan prints on a run by itself, in that view and its sheets only. `code` moves the letters in the line ("CW") along the pipe, toward its end or, negative, its start: every one on the run, or the one `which` counts from the start. `size` moves the size beside the line right and up from its usual first spot. Distances are on paper. The run doesn't move, the label stays its run's when the drawing is made again, and a code stops at the end of its straight piece. Calling it again replaces the move. Refused: a run that isn't there, a fitting, or a view that prints no run labels. `documents.resetRunLabel` puts it back.
+Moves a label a plan prints on a run by itself, in that view and its sheets only. `code` moves the letters in the line ("CW") along the pipe, toward its end or, negative, its start: every one on the run, or the one `which` counts from the start. `aside` takes the letters off the pipe, square to it: positive toward the top of the letters as they read. The line is then drawn whole, `code` slides them past the pipe's end too, and a pipe too short for a code in its line prints one there. `aside: 0` puts them back in the line. `size` moves the size beside the line right and up from its usual first spot. Distances are on paper. The run doesn't move and the label stays its run's when the drawing is made again. A moved label always prints unless it is outside the view's crop: a code in its line slides to the nearest clear spot when something is in the way, and prints over it when there is none. `documents.runLabelMoves` says which. Calling it again replaces that move. Refused: a run that isn't there, a fitting, or a view that prints no run labels. `documents.resetRunLabel` puts it back.
 
 ```ts
-moveRunLabel(ctx: ScriptContext, spec: { view: string; run: string; code?: Measure; which?: number; size?: { right?: Measure; up?: Measure } }): void
+moveRunLabel(ctx: ScriptContext, spec: { view: string; run: string; code?: Measure; aside?: Measure; which?: number; size?: { right?: Measure; up?: Measure } }): void
 ```
 
-Topics: move label, pipe label, inline label, line code, label overlap, overlapping label, CW label, size label, runLabelMoves
+Topics: move label, pipe label, inline label, line code, label overlap, overlapping label, CW label, size label, runLabelMoves, label off the pipe, label beside pipe, label disappears, short pipe label
 
 <details><summary>Example script</summary>
 
@@ -5111,6 +5195,63 @@ export default defineScript({
 
     ctx.report("Marks", { doors: doors.length, asPrinted, staggered });
     ctx.label("Door and window marks, staggered on one plan");
+  },
+});
+```
+
+</details>
+
+## documents.runLabelMoves
+
+Every run label moved in a plan (`documents.moveRunLabel`), and whether it prints there. `placed`: where it was put. `nudged`: the nearest spot that is clear, or that fits inside the crop. `outside_crop`: it doesn't print, because it was put outside the view's crop, or its whole run is outside the crop (moving a label doesn't bring in a run the view doesn't show). `not_printed`: this view prints no such label, because the run or its codes are hidden, the run is too short for a code in its line, or it has fewer codes. `which` counts codes from the run's start. Print Proof reports `outside_crop` on a sheet as moved_label_off_view. Read-only. Needs reads: { all: true }.
+
+```ts
+runLabelMoves(ctx: ScriptContext, spec: { view: string }): readonly MovedRunLabel[]
+```
+
+Topics: moved label, label disappeared, label missing, outside crop, pipe label, runLabelMoves
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Run with npm run example -- pipe-label-off-line
+ * Codes ("CW") print in their pipe's line. Where pipes run close together, move one off its line, above or below.
+ * It moves on that plan only, and `documents.resetRunLabel` puts it back.
+ */
+import { building, defineScript, documents, routes, units } from "@permitzip/bim-script";
+
+const { ft, mm } = units;
+const inch = units.in;
+
+export default defineScript({
+  kind: "layout",
+  reads: { all: true },
+  parameters: { off: { type: "number", label: "Off the pipe, mm on paper", default: 5, min: 1, max: 30 } },
+  run(ctx, { off }) {
+    ctx.note({ publicNote: "Draw three close water pipes and move their codes off the lines on one of two plans." });
+    const level = building.level(ctx, { name: "Pipe label study", elevation: ft(470), buildingStory: false });
+    const p = (x: number, y: number) => ({ x: ft(x), y: ft(y) });
+    const pipe = (id: string, kind: string, y: number, length: number) =>
+      routes.along(ctx, { level, domain: "pipe", size: routes.pipe(inch(1), "copper"), system: { id: `label-${id}`, kind, name: `${id.toUpperCase()} (label study)` }, height: ft(9), points: [p(0, y), p(length, y)] }).segment(1);
+    const cold = pipe("cw", "domestic_cold_water", 0, 12);
+    const hot = pipe("hw", "domestic_hot_water", 0.33, 12);
+    const back = pipe("hwr", "domestic_hot_water_return", 0.66, 2);
+
+    const crop = { from: p(-2, -4), to: p(14, 5) };
+    const plan = documents.planView(ctx, { level, name: "Labels moved off the pipes", scale: 48, discipline: "plumbing" });
+    const usual = documents.planView(ctx, { level, name: "Labels as they print", scale: 48, discipline: "plumbing" });
+    for (const view of [plan, usual]) documents.setCrop(ctx, view, crop);
+
+    // Below the cold pipe and above the hot one. `code` slides one along its pipe as well.
+    documents.moveRunLabel(ctx, { view: plan, run: cold, aside: mm(-off) });
+    documents.moveRunLabel(ctx, { view: plan, run: hot, aside: mm(off), code: mm(8) });
+    // Too short for a code in its line, so it prints none until one is put beside it.
+    documents.moveRunLabel(ctx, { view: plan, run: back, aside: mm(off) });
+
+    ctx.report("Moved labels", { moved: documents.runLabelMoves(ctx, { view: plan }), usual: documents.runLabelMoves(ctx, { view: usual }).length });
+    ctx.label("Pipe codes beside their pipes");
   },
 });
 ```
@@ -10157,7 +10298,7 @@ export default defineScript({
 
 ## documents.proofSheet
 
-Print Proof: check one sheet against the model that printed it. Needs reads: { all: true } (bim_check_output warns before the run when the reads are partial). `printHash` is a sha384 of the native drawing as it prints. It leaves out reference-model backgrounds, stored picture bytes and the finished PDF. Reports review notes that cover printed text when no clear spot was found, labels that collide (estimated text boxes), solid horizontal sheet lines crossing at least 1 mm of a schedule word (collision), omitted automatic marks (part_mark_omitted, at the part), space labels printed outside their outline, printed values that disagree with the model (each schedule value is read in its own row and column, so two rows printing each other's values are both reported, with the row and its elements), lengths a metric model prints in feet and inches, title block values too long for their slot even wrapped and shrunk to 1.8 mm text (title_block_overflow; a value that wrapped or shrank to fit is fine), sheet notes, detail notes inside fitting frames, keynote lists, tables and blocks that print across a border or into the title block (note_overhang), viewports that run past the drawing area (viewport_overhang, the same rule as the warning an edit gets), viewports whose printed frames overlap (viewport_overlap; a schedule's frame includes its totals and footer notes), and shaded 3D views with too many surfaces passing through each other to put in order (faces_unordered: some may print over nearer ones). Use kinds to select details before maxFindings limits the list. Counts and totalFindings stay complete. Read-only.
+Print Proof: check one sheet against the model that printed it. Needs reads: { all: true } (bim_check_output warns before the run when the reads are partial). `printHash` is a sha384 of the native drawing as it prints. It leaves out reference-model backgrounds, stored picture bytes and the finished PDF. Reports review notes that cover printed text when no clear spot was found, labels that collide (estimated text boxes), solid horizontal sheet lines crossing at least 1 mm of a schedule word (collision), omitted automatic marks (part_mark_omitted, at the part), space labels printed outside their outline, printed values that disagree with the model (each schedule value is read in its own row and column, so two rows printing each other's values are both reported, with the row and its elements), lengths a metric model prints in feet and inches, title block values too long for their slot even wrapped and shrunk to 1.8 mm text (title_block_overflow; a value that wrapped or shrank to fit is fine), sheet notes, detail notes inside fitting frames, keynote lists, tables and blocks that print across a border or into the title block (note_overhang), viewports that run past the drawing area (viewport_overhang, the same rule as the warning an edit gets), run labels moved outside their view's crop, which don't print (moved_label_off_view), viewports whose printed frames overlap (viewport_overlap; a schedule's frame includes its totals and footer notes), and shaded 3D views with too many surfaces passing through each other to put in order (faces_unordered: some may print over nearer ones). Use kinds to select details before maxFindings limits the list. Counts and totalFindings stay complete. Read-only.
 
 ```ts
 proofSheet(ctx: ScriptContext, sheet: string, spec?: { projectName?: string; labelsOnly?: boolean; kinds?: readonly SheetProofKind[]; maxFindings?: number }): ProofSheetReport
@@ -11187,6 +11328,43 @@ export default defineScript({
       ],
     });
     ctx.report("Review supplied measurements only", { correct, shrink });
+  },
+});
+```
+
+</details>
+
+## documents.walkDeck
+
+Read one Walk presentation slide from this revision with reads: { all: true }. Use ids for a view or selection, discipline for a trade, section for decisions, reports or parts, search for a title, source or ID. Advance index from zero to total minus one. Storybook uses recorded publicNote only. Reports render live sheet blocks. Check incomplete before presenting. Use ctx.decisions.record for new design intent.
+
+```ts
+walkDeck(ctx: ScriptContext, options?: WalkDeckOptions): WalkDeck
+```
+
+Topics: walk deck, walkthrough, meeting slides, design intent, presentation, equipment slides, present calculations
+
+Search phrases: walk deck, present design decisions, walkthrough presentation, meeting slides, presentation deck, design intent slides, equipment slides, present calculations
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+import { defineScript, documents } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { all: true },
+  parameters: {},
+  run(ctx) {
+    const id = ctx.decisions.record({
+      subject: { kind: "model" }, key: "walk.intent.entry", title: "Arrival sequence",
+      value: "Courtyard", reasoning: "Keep the street entrance clear.",
+      publicNote: "Visitors enter through the courtyard to keep the street entrance clear.",
+      decidedBy: "Design team", confidence: "high",
+    });
+    const deck = documents.walkDeck(ctx, { ids: [id] });
+    ctx.report("Walk presentation", { revision: deck.revision, slide: deck.slide?.text ?? "No public note" });
   },
 });
 ```
@@ -13905,13 +14083,13 @@ export default defineScript({
 
 ## documents.impactedSheets
 
-Lists every drawing sheet impacted by the script's staged edits (or a specific list of element ids), with paper-space highlight boxes (mm) for affected viewports, schedules, and sheet notes.
+Compare the authorized model at the start of the script with the staged edits. Lists new, changed and removed sheets with reasons and paper-space highlight boxes (mm) for affected viewports, schedules and sheet notes. Pass element ids to check those records as modified instead. Use reads: { all: true } to cover the entire drawing set.
 
 ```ts
 impactedSheets(ctx: ScriptContext, elementIds?: readonly string[]): readonly { readonly sheetId: string; readonly number: string; readonly name: string; readonly discipline: string; readonly changedElementIds: readonly string[]; readonly reasons: readonly string[]; readonly highlights: readonly { readonly elementId: string; readonly status: "added" | "modified" | "removed"; readonly label: string; readonly min: { readonly x: number; readonly y: number }; readonly max: { readonly x: number; readonly y: number }; readonly viewportId?: string }[] }[]
 ```
 
-Topics: sheets, impact, diff, redline, review, viewport, schedule
+Topics: sheets, impact, diff, redline, review, viewport, schedule, changed sheets, staged changes, new sheets, affected drawings
 
 <details><summary>Example script</summary>
 
@@ -13919,11 +14097,12 @@ Topics: sheets, impact, diff, redline, review, viewport, schedule
 import { defineScript, units, routes, parts, building, equipment, documents, markups, drafting, checks, electrical, plumbing, mechanical, civil, rendering, branches } from "@permitzip/bim-script";
 export default defineScript({
   kind: "layout",
-  reads: { kinds: ["sheet", "viewport", "part"] },
+  reads: { all: true },
   parameters: {},
   run(ctx) {
-    const sheets = documents.impactedSheets(ctx, ["dc-crah-1"]);
-    ctx.report("Impacted sheets", sheets.map((s) => s.number));
+    const id = documents.sheet(ctx, { number: "G-062", name: "Layout review" });
+    const sheets = documents.impactedSheets(ctx);
+    ctx.report("New sheet", sheets.find((s) => s.sheetId === id)?.reasons);
   },
 });
 ```

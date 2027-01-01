@@ -128,7 +128,7 @@ import { isAnnotationShape, styledItemPlan, type StyledItemPlan } from "./graphi
 import type { RoomLabelFormat, SheetRevision } from "../documents";
 import type { RunFitting, RunPoint } from "../routing/types";
 import { paddedLabelBox, PageExtent, resolvePartPlan } from "./part-outline";
-import { PartLabelIndex, autoPartMark, drawPartClearancesBatch, drawPartSymbol, drawRiseDropSymbol, drawRunFitting, drawRunSegment, drawsCentreline, isSingleLineRun, partPlanOutline, type BatchedClearanceZone, type PartLabelBox, type RiseDropSymbolOptions, type TextDrawStyle, type UnresolvedPartMark } from "./runs";
+import { type HandPlacedLabels, type MovedLabelSpot, PartLabelIndex, autoPartMark, drawPartClearancesBatch, drawPartSymbol, drawRiseDropSymbol, drawRunFitting, drawRunSegment, drawsCentreline, isSingleLineRun, partPlanOutline, type BatchedClearanceZone, type PartLabelBox, type RiseDropSymbolOptions, type TextDrawStyle, type UnresolvedPartMark } from "./runs";
 import { boxAround, boxCorners, halfInModel, pageAxes, pageBoxInWindow, pageCornersInModel, pageIsSquare, UNTURNED, type PageAxes } from "./page-axes";
 import { partClearances } from "../spatial";
 import { clearanceLabel, type PlacedClearance } from "../part-model/clearance";
@@ -493,16 +493,27 @@ function textFits(p: Painter, at: Vec2, text: string, size: number, anchor: "sta
 
 const around = (c: Vec2, hx: number, hy: number): Rect => ({ min: { x: c.x - hx, y: c.y - hy }, max: { x: c.x + hx, y: c.y + hy } });
 
+/** How far to move a box on the page, in the model, to bring it whole into the window: nothing when it is already in. */
+function shiftIntoWindow(p: Painter, box: Rect): Vec2 {
+  const { min, max } = boxAround(pageCornersInModel(p.page, box));
+  const shift = (lo: number, hi: number, from: number, to: number) => (lo < from ? from - lo + 0.01 : hi > to ? to - hi - 0.01 : 0);
+  return { x: shift(min.x, max.x, p.noteMin.x, p.noteMax.x), y: shift(min.y, max.y, p.noteMin.y, p.noteMax.y) };
+}
+
 /** Keep the entire line break, including the air around the lettering, clear of junctions. */
 function inlineCodeBox(p: Painter, at: Vec2, size: number, modelAngleDeg: number, gapMm: number, snug: boolean): PartLabelBox | undefined {
+  const box = codeBox(p, at, size, modelAngleDeg, gapMm, snug);
+  return pageBoxFits(p, box) ? { ...box, words: true } : undefined;
+}
+
+function codeBox(p: Painter, at: Vec2, size: number, modelAngleDeg: number, gapMm: number, snug: boolean): Rect {
   const halfW = (gapMm * p.scale) / 2;
   // The centered mask covers capitals and descenders, plus its vertical margins.
   const { above, below } = textMaskReach(size);
   const halfH = (snug ? size + above + below : size) * p.scale / 2;
   const pad = snug ? 0 : p.scale * 0.8;
   const onPage = halfInModel(pageAxes(modelAngleDeg + p.page.turnDeg), halfW, halfH);
-  const box = around(p.page.to(at), onPage.x + pad, onPage.y + pad);
-  return pageBoxFits(p, box) ? { ...box, words: true } : undefined;
+  return around(p.page.to(at), onPage.x + pad, onPage.y + pad);
 }
 
 /** Printed labels and interactive hits must make the same choices, regardless of run order. */
@@ -511,9 +522,9 @@ function planRunLabels(p: Painter, taken: PartLabelIndex, runLines: Pick<PartLab
   const boxes: PartLabelBox[] = [];
   const sizes: ((codes: PartLabelIndex) => void)[] = [];
   return {
-    reserve(seg: LabelRun, at: Vec2, _text: string, size: number, angle: number, gapMm: number, snug: boolean): boolean {
+    reserve(seg: LabelRun, at: Vec2, _text: string, size: number, angle: number, gapMm: number, snug: boolean, force = false): boolean {
       const box = inlineCodeBox(p, at, size, angle, gapMm, snug);
-      if (!box || codes.overlaps(box) || taken.overlaps(box) || runLines.overlaps(box, seg.id)) return false;
+      if (!box || (!force && (codes.overlaps(box) || taken.overlaps(box) || runLines.overlaps(box, seg.id)))) return false;
       const offset = layout.offsets.get(seg.id);
       const point = offset ? sub(at, offset) : at;
       const dx = seg.end.x - seg.start.x, dy = seg.end.y - seg.start.y;
@@ -524,6 +535,37 @@ function planRunLabels(p: Painter, taken: PartLabelIndex, runLines: Pick<PartLab
       boxes.push(box);
       codes.add(box);
       return true;
+    },
+    /** The labels a person moved, which print over what is there. `print` puts a code beside its line on the drawing. */
+    byHand(print?: (at: Vec2, text: string, size: number, angle: number) => void, placed?: HandPlacedLabels["placed"]): HandPlacedLabels {
+      return {
+        inCrop: (at) => inside(p, at),
+        up: (u) => {
+          const d = p.page.to(u);
+          // Lettering reads left to right, or bottom to top where the pipe is upright on the page.
+          const forward = d.x > 1e-6 || (Math.abs(d.x) <= 1e-6 && d.y > 0) ? 1 : -1;
+          return p.page.from({ x: -d.y * forward, y: d.x * forward });
+        },
+        codeBeside(at, text, size, angle, gapMm) {
+          if (!inside(p, at)) return null;
+          const spot = add(at, shiftIntoWindow(p, codeBox(p, at, size, angle, gapMm, true)));
+          const box = inlineCodeBox(p, spot, size, angle, gapMm, true);
+          if (!box) return null;
+          boxes.push(box);
+          codes.add(box);
+          print?.(spot, text, size, angle);
+          return spot;
+        },
+        sizeSpot(at, text, size) {
+          if (textFits(p, at, text, size, "middle")) return at;
+          if (!inside(p, at)) return null;
+          const w = (text.length * size * TEXT_WIDTH_PER_CHAR * p.scale) / 2;
+          const { x, y } = p.page.to(at);
+          const spot = add(at, shiftIntoWindow(p, { min: { x: x - w, y }, max: { x: x + w, y: y + size * p.scale } }));
+          return textFits(p, spot, text, size, "middle") ? spot : null;
+        },
+        ...(placed ? { placed } : {}),
+      };
     },
     defer(place: (codes: PartLabelIndex) => void) { sizes.push(place); },
     finish() {
@@ -1659,7 +1701,8 @@ function drawPlan(
   // crossing breaks are applied uniformly on paper-space single-line primitives in `drawViewBody`).
   const runLayout = computeViewRunLayout(model, view, frame, display, shownAs, candidates, ceiling, floor, reached);
   p.runLayout = runLayout;
-  const runLines = planLineObstacles(model, view, p, frame, display, shownAs, candidates, runLayout);
+  const riserFittingVisible = planRiserFittingVisibility(model, view, shownAs, reached, outsideRange, aboveCut);
+  const runLines = planLineObstacles(model, view, p, frame, display, shownAs, candidates, runLayout, riserFittingVisible);
   p.codeCenters = new Map();
   const labels = planRunLabels(p, takenPartBoxes, runLines, runLayout, p.codeCenters);
   const runOffsets = runLayout.offsets;
@@ -1930,17 +1973,20 @@ function drawPlan(
         const showCodes = view.props?.showLineCodes !== false;
         const lineCode = showCodes ? runLineCode(model.elements, el) : undefined;
         const frameRot = frame.rotationDeg ?? 0;
+        const printCode = (at: Vec2, text: string, size: number, rotationDeg: number): void => {
+          let paperDeg = rotationDeg + frameRot;
+          while (paperDeg > 90) paperDeg -= 180;
+          while (paperDeg <= -90) paperDeg += 180;
+          if (body) {
+            pendingInline.push({ at, text, size, tone, paperDeg, owner: el.id });
+          } else {
+            p.prims.push({ kind: "text", at: p.toPaper(at), text, size, anchor: "middle", vAlign: "middle", mask: true, ...(tone !== "ink" ? { tone } : {}), ...(paperDeg ? { rotate: -paperDeg } : {}) });
+          }
+        };
         const inlineText = lineCode
-          ? (at: Vec2, text: string, size: number, rotationDeg: number, gapMm: number, snug: boolean): boolean => {
-              if (!labels.reserve(el, at, text, size, rotationDeg, gapMm, snug)) return false;
-              let paperDeg = rotationDeg + frameRot;
-              while (paperDeg > 90) paperDeg -= 180;
-              while (paperDeg <= -90) paperDeg += 180;
-              if (body) {
-                pendingInline.push({ at, text, size, tone, paperDeg, owner: el.id });
-              } else {
-                p.prims.push({ kind: "text", at: p.toPaper(at), text, size, anchor: "middle", vAlign: "middle", mask: true, ...(tone !== "ink" ? { tone } : {}), ...(paperDeg ? { rotate: -paperDeg } : {}) });
-              }
+          ? (at: Vec2, text: string, size: number, rotationDeg: number, gapMm: number, snug: boolean, force?: boolean): boolean => {
+              if (!labels.reserve(el, at, text, size, rotationDeg, gapMm, snug, force)) return false;
+              printCode(at, text, size, rotationDeg);
               return true;
             }
           : undefined;
@@ -1965,6 +2011,7 @@ function drawPlan(
           singleLinePen: el.domain === "duct" ? "wide" : "medium",
           clipBounds: { min: p.min, max: p.max },
           fittingHidden: f => hiddenById(view.props, f.id),
+          riserFittingVisible,
           fittingIsSingleLine,
           riseSymbol,
           circle: (c, r, pen) => circleIn(p, c, r, projectionPen(pen), tone),
@@ -1972,7 +2019,7 @@ function drawPlan(
           ...(endOffs?.start ? { startDisplayOffset: endOffs.start } : {}),
           ...(endOffs?.end ? { endDisplayOffset: endOffs.end } : {}),
           ...(runLabelText ? { labelText: runLabelText } : {}),
-          ...(view.props?.runLabelMoves?.[el.id] ? { labelMove: view.props.runLabelMoves[el.id] } : {}),
+          ...(view.props?.runLabelMoves?.[el.id] ? { labelMove: view.props.runLabelMoves[el.id], handPlaced: labels.byHand(printCode) } : {}),
           showInsulation: !runInsulationHidden(view),
           deferLabel: labels.defer,
           ...(roomNames ? { roomNames } : {}),
@@ -2762,11 +2809,12 @@ interface LabelCover {
   coveringRuns(): PartLabelIndex | undefined;
 }
 
-const labelCovers = new WeakMap<ModelState["elements"], WeakMap<ViewElement, LabelCover>>();
+// A model keeps its views alive, so hold at most eight plans' obstacles. The one worked out first goes first.
+const labelCovers = new WeakMap<ModelState["elements"], Map<ViewElement, LabelCover>>();
 
 function labelCoverIn(model: ModelState, view: ViewElement, listed?: PlanLists): LabelCover {
   let byView = labelCovers.get(model.elements);
-  if (!byView) labelCovers.set(model.elements, (byView = new WeakMap()));
+  if (!byView) labelCovers.set(model.elements, (byView = new Map<ViewElement, LabelCover>()));
   const cached = byView.get(view);
   if (cached) return cached;
 
@@ -2908,6 +2956,8 @@ function labelCoverIn(model: ModelState, view: ViewElement, listed?: PlanLists):
       return boxes;
     },
   };
+  const oldest = byView.keys().next();
+  if (byView.size >= 8 && !oldest.done) byView.delete(oldest.value);
   byView.set(view, cover);
   return cover;
 }
@@ -5320,10 +5370,9 @@ function sheetReads(model: ModelState, sheetId: string, includeMarkups: boolean)
     if (view.viewType === "schedule") {
       const layout = view.props?.scheduleV2?.presentation;
       const formKind = view.props?.formSchedule?.kind ?? (layout?.kind === "form" ? layout.form?.kind ?? layout.template : undefined);
-      if (formKind && formScheduleRow(formKind)?.requiresWholeModel) {
-        anything = true;
-        wholeSnapshot = true;
-      }
+      const form = formKind ? formScheduleRow(formKind) : null;
+      if (form?.requiresWholeModel) anything = true;
+      if (form?.requiresWholeModel || form?.readsRevision) wholeSnapshot = true;
       schedules.add(view.id);
       for (const section of index.placementsByView.get(view.id) ?? []) {
         owned.add(section.id);
@@ -5505,7 +5554,7 @@ interface SheetBaseCacheEntry {
   /** Which imported shapes were loaded when it was drawn: a file can arrive with no change to the model. */
   readonly importedBodies: string;
   readonly dependsOn: SheetRule;
-  /** A receipt can change even on a revision-only update. Do not retain the model. */
+  /** A form can change even on a revision-only update. Do not retain the model. */
   readonly wholeSnapshot: WeakSet<ModelState> | undefined;
   readonly scene: SheetScene;
 }
@@ -5930,6 +5979,16 @@ function buildSheetBaseSceneInScope(
     perSheet.delete(oldest.value);
   }
   return scene;
+}
+
+/** Can a print reuse this scene for its history after clearing the selected
+ * revision tables? A sheet list, for example, can read another sheet.
+ * As for carrying a drawing across an edit, check both versions of each
+ * changed record. A missing or decorated cache entry means draw again. */
+export function unaffectedBySheetRevisions(model: ModelState, sheetId: string, scene: SheetScene, cleared: ModelState, changed: readonly string[]): boolean {
+  const entry = sheetBaseCache.get(model.elements)?.get(sheetId)?.find(e => e.scene === scene);
+  return !!entry && withModelStatePacks(model, () => changed.every(id =>
+    !entry.dependsOn(id, model.elements[id], model.elements) && !entry.dependsOn(id, cleared.elements[id], cleared.elements)));
 }
 
 /** The sheet as drawn and printed: border, viewports at scale with titles, sheet notes and linework, title block, plus optional review markups. */
@@ -6443,9 +6502,21 @@ export function planTagRunOffset(model: ModelState, rawView: ViewElement, id: st
 
 /** Build only at the first mark fit test. Scene and picker consume the same
  * clipped, trimmed paths as the renderer, including stack and fitting shifts. */
+/** Look up only the linked ends of a vertical run. Other levels have already
+ * passed the height test on their own floor in otherLevelReach. */
+function planRiserFittingVisibility(
+  model: ModelState, view: ViewElement, shownAs: DisplayResolver, reached: ReadonlyMap<string, number>,
+  outsideRange: ReturnType<typeof planHeightRangeExcludes>, aboveCut: ReturnType<typeof planCutLeavesOut>,
+): (f: RunFitting) => boolean {
+  const levels = viewLevelNames(model, view.props?.level, view.props?.levelElevationMm);
+  return f => (reached.has(f.id) || ((!levels || levels.has(partitionOf(f).level)) && !outsideRange?.(f)))
+    && !aboveCut?.(f) && !leftOutOfDisciplineView(view, f, model.elements) && !hidden(model, view, f) && shownAs(f).visible;
+}
+
 function planLineObstacles(
   model: ModelState, view: ViewElement, p: Painter, frame: ViewFrame, display: Display,
   shownAs: DisplayResolver, candidates: readonly BimElement[], layout: StackedRunLayout,
+  riserFittingVisible: (f: RunFitting) => boolean,
 ): Pick<PartLabelIndex, "overlaps"> {
   let index: PartLabelIndex | undefined;
   // A lone run needs no index of its own strokes. Add that first host only
@@ -6513,6 +6584,7 @@ function planLineObstacles(
         ...(ends?.start ? { startDisplayOffset: ends.start } : {}),
         ...(ends?.end ? { endDisplayOffset: ends.end } : {}),
         fittingHidden: f => hiddenById(view.props, f.id),
+        riserFittingVisible,
         fittingIsSingleLine: (f) => {
           const style = elementLook(model, view, f);
           return isSingleLineRun(f.domain, f.ports[0]?.size ?? el.size, style.detailLevel ?? display.detail, style.singleLineBelowMm);
@@ -6695,14 +6767,57 @@ registerPlanCenters((model, rawView) => {
   return centers;
 });
 
-function planLabelHits(model: ModelState, rawView: ViewElement, frame: ViewFrame, toPaperOverride?: (q: Vec2) => Vec2, centersOnly?: InlineCenters): AutoPartMarkHit[] {
+/** A run label moved in a view, and what became of it there. */
+export interface MovedRunLabel {
+  readonly runId: string;
+  readonly label: "code" | "size";
+  /** Which code, counting from the run's start (1 is the first). Absent for a size, and for a run that prints no code. */
+  readonly which?: number;
+  /**
+   * `placed`: where it was put. `nudged`: the nearest spot that is clear and inside the crop. `outside_crop`: it doesn't
+   * print, because it was put outside the view's crop. `not_printed`: the view prints no such label (its run or its
+   * codes are hidden here, the run is too short, or it has fewer codes).
+   */
+  readonly result: MovedLabelSpot | "not_printed";
+}
+
+/** Every run label a person moved in this plan, and whether it prints there (`ViewProps.runLabelMoves`). `frame`: how a sheet shows it. */
+export function movedRunLabels(model: ModelState, rawView: ViewElement, frame?: ViewFrame): readonly MovedRunLabel[] {
+  const view = resolveViewElement(model.elements, rawView);
+  const moves = view.props?.runLabelMoves;
+  if (!moves || Object.keys(moves).length === 0 || (view.viewType !== "floor_plan" && view.viewType !== "ceiling_plan")) return [];
+  const seen = new Map<string, Map<number | "size", MovedLabelSpot>>();
+  const at = frame ?? turnedFrame({ x: 0, y: 0 }, viewCropAndWindow(model, view).window, viewScale(view), viewRotationDeg(siteOf(model), view));
+  planLabelHits(model, rawView, at, undefined, undefined, (runId, which, spot) => {
+    const run = seen.get(runId) ?? new Map<number | "size", MovedLabelSpot>();
+    run.set(which, spot);
+    seen.set(runId, run);
+  });
+  const out: MovedRunLabel[] = [];
+  for (const [runId, move] of Object.entries(moves)) {
+    // One kept from a run deleted since has nothing to say.
+    if (model.elements[runId]?.kind !== "run_segment") continue;
+    const run = seen.get(runId);
+    const codes = [...(run?.entries() ?? [])].filter((e): e is [number, MovedLabelSpot] => e[0] !== "size").sort((a, b) => a[0] - b[0]);
+    for (const [i, result] of codes) out.push({ runId, label: "code", which: i + 1, result });
+    const named = Object.keys({ ...move.code, ...move.aside });
+    for (const key of named) {
+      if (key === "all" ? codes.length > 0 : codes.some(([i]) => i === Number(key))) continue;
+      out.push({ runId, label: "code", ...(key === "all" ? {} : { which: Number(key) + 1 }), result: "not_printed" });
+    }
+    if (move.size) out.push({ runId, label: "size", result: run?.get("size") ?? "not_printed" });
+  }
+  return out;
+}
+
+function planLabelHits(model: ModelState, rawView: ViewElement, frame: ViewFrame, toPaperOverride?: (q: Vec2) => Vec2, centersOnly?: InlineCenters, moved?: (runId: string, which: number | "size", spot: MovedLabelSpot) => void): AutoPartMarkHit[] {
   const view = resolveViewElement(model.elements, rawView);
   if (view.viewType !== "floor_plan" && view.viewType !== "ceiling_plan") return [];
   const runsLabeled = !centersOnly && runLabelsShown(view);
   const marksShown = !centersOnly && partMarksShown(view);
   const marked = partMarkedIn(model, view);
   const spacesShown = spaceLabelsShown(view) && categoryLook(view, "rooms").visible;
-  const needCandidates = runsLabeled || marksShown || !!centersOnly || (spacesShown && elementsOfKind(model.elements, "room").length > 0);
+  const needCandidates = runsLabeled || marksShown || !!centersOnly || !!moved || (spacesShown && elementsOfKind(model.elements, "room").length > 0);
   if (!needCandidates && !spacesShown) return [];
   const ceilingView = view.viewType === "ceiling_plan";
   const taggedHere = new Set((documentIndex(model).itemsByOwner.get(view.id) ?? []).flatMap((i) => (i.tag && !i.deleted ? [i.tag.elementId] : [])));
@@ -6737,7 +6852,8 @@ function planLabelHits(model: ModelState, rawView: ViewElement, frame: ViewFrame
     markParts.push({ el, planSymbol: look.planSymbol, detail: look.detailLevel ?? display.detail });
   });
   const runLayout = computeViewRunLayout(model, view, frame, display, shownAs, candidates, ceilingView, floor, reached);
-  const runLines = planLineObstacles(model, view, p, frame, display, shownAs, candidates, runLayout);
+  const riserFittingVisible = planRiserFittingVisibility(model, view, shownAs, reached, outsideRange, aboveCut);
+  const runLines = planLineObstacles(model, view, p, frame, display, shownAs, candidates, runLayout, riserFittingVisible);
   const runOffsets = runLayout.offsets;
   const callouts = stackedCallouts(model, p, view, runLayout.groups);
   const showCodes = view.props?.showLineCodes !== false;
@@ -6767,7 +6883,7 @@ function planLabelHits(model: ModelState, rawView: ViewElement, frame: ViewFrame
   };
   // 1. Run labels FIRST (matches `drawView`'s exact `taken` order: runs populate `takenPartBoxes` before `flushParts()`).
   const roomNames = runsLabeled ? labelCoverIn(model, view).names() : undefined;
-  if (runsLabeled || (showCodes && (markParts.length > 0 || centersOnly))) {
+  if (runsLabeled || (showCodes && (markParts.length > 0 || centersOnly || moved))) {
     const labels = planRunLabels(p, taken, runLines, runLayout, centersOnly ?? new Map());
     for (const el of candidates) {
       if (el.kind !== "run_segment" || leftOutOfDisciplineView(view, el, model.elements)) continue;
@@ -6791,6 +6907,7 @@ function planLabelHits(model: ModelState, rawView: ViewElement, frame: ViewFrame
           detail: effectiveDetail,
           singleLineBelowMm: look.singleLineBelowMm,
           fittingHidden: f => hiddenById(view.props, f.id),
+          riserFittingVisible,
           ...(code ? { lineCode: code, inlineText: labels.reserve.bind(null, el) } : {}),
           fittingIsSingleLine: (f) => {
             const style = elementLook(model, view, f);
@@ -6801,7 +6918,7 @@ function planLabelHits(model: ModelState, rawView: ViewElement, frame: ViewFrame
           ...(endOffs?.start ? { startDisplayOffset: endOffs.start } : {}),
           ...(endOffs?.end ? { endDisplayOffset: endOffs.end } : {}),
           ...(runLabelText ? { labelText: runLabelText } : {}),
-          ...(view.props?.runLabelMoves?.[el.id] ? { labelMove: view.props.runLabelMoves[el.id] } : {}),
+          ...(view.props?.runLabelMoves?.[el.id] ? { labelMove: view.props.runLabelMoves[el.id], handPlaced: labels.byHand(undefined, moved && ((which, spot) => moved(el.id, which, spot))) } : {}),
           takenBoxes: taken,
           ...(roomNames ? { roomNames } : {}),
           clipBounds: { min: p.min, max: p.max },

@@ -160,7 +160,7 @@ Air and hydronic networks served by equipment; ventilation and pressurization.
 | Occupant density tables | 1 |
 | Occupant diversity | 1 |
 | Outdoor-air readers | 1 |
-| Pack reads | 17 |
+| Pack reads | 18 |
 | Parameter sets | 7 |
 | Pressure targets | 1 |
 | Route constraints | 3 |
@@ -188,9 +188,9 @@ Fire protection and its two disciplines, fire alarm and fire suppression, each w
 | --- | --- |
 | Built-in part types | 3 |
 | Disciplines | 3 |
-| Form schedules | 3 |
+| Form schedules | 5 |
 | Linked model categories in plans | 1 |
-| Pack reads | 4 |
+| Pack reads | 6 |
 | Service inline codes | 2 |
 | Services | 2 |
 
@@ -206,7 +206,7 @@ Grids, walls, doors, windows, openings, floors, ceilings, roofs, columns and sta
 | Assembly rating kinds | 3 |
 | Bodies by class | 6 |
 | Built-in part types | 4 |
-| Calculation sheets | 22 |
+| Calculation sheets | 23 |
 | Commands | 1 |
 | Derived-zone rules | 1 |
 | Element classes | 20 |
@@ -241,30 +241,31 @@ Steel and precast concrete beams, columns and pad footings, wide-flange and prec
 | What it contributes | Items |
 | --- | --- |
 | Add-on library rows | 21 |
-| Block dependencies | 29 |
+| Block dependencies | 30 |
 | Bodies by class | 26 |
 | Built-in graphic styles | 7 |
 | Built-in part types | 83 |
-| Calculation sheets | 48 |
-| Calculations | 65 |
+| Calculation sheets | 70 |
+| Calculations | 88 |
 | Catalog record types | 1 |
-| Commands | 6 |
+| Commands | 9 |
 | Derived-zone rules | 1 |
 | Detailed part models | 83 |
 | Element classes | 54 |
 | Element completion on drawing | 1 |
-| Element kinds | 3 |
+| Element kinds | 5 |
+| Export formats | 2 |
 | Field providers | 4 |
 | Field resolvers | 4 |
 | Graphics profiles | 1 |
 | IFC relationships | 1 |
 | Linked model categories in plans | 1 |
 | Linked model elements as reference geometry | 2 |
-| Lint rules | 60 |
+| Lint rules | 61 |
 | Materials | 12 |
 | Measure rules | 9 |
 | Network adapters | 1 |
-| Pack reads | 3 |
+| Pack reads | 7 |
 | Parameter sets | 1 |
 | Parametric detail components | 17 |
 | Part behaviours | 1 |

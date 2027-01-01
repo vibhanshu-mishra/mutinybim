@@ -4,7 +4,7 @@ import test from "node:test";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { currentCase, localStudy, terminalReview } from "./room-review.mjs";
+import { currentCase, load, localStudy, terminalReview } from "./room-review.mjs";
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(),"room-review-test-"));
@@ -20,6 +20,19 @@ function fixture(t) {
   save();
   return {file,plan,data,save};
 }
+
+test("private observation file errors expose neither raw data nor paths",t => {
+  const {file} = fixture(t);
+  writeFileSync(file,'{"airK":private-temperature}');
+  for (const path of [file,file+".private-room"]) {
+    assert.throws(()=>load(path,2_000_000),e=>{
+      assert.equal(e.message,"Check the local room input file, size and JSON format.");
+      assert.equal(e.cause,undefined);
+      assert.equal(e.path,undefined);
+      return true;
+    });
+  }
+});
 
 test("read the host's current binding again and refuse a changed model or zone",t => {
   const {file,data,save} = fixture(t);
@@ -91,6 +104,16 @@ test("only the protected opening schedule can supply pressure and effective area
   save();
   assert.deepEqual(currentCase(file).openings,data.openings);
   data.openings[0].schedule[0].approved=true;
+  save();
+  assert.throws(()=>currentCase(file));
+});
+
+test("the protected model-terminal binding accepts only approved size and temperature fields",t=>{
+  const {file,data,save}=fixture(t);
+  data.modelTerminals=[{id:"s",clearSizeM:[0.2,0.3],temperatureK:292},{id:"r",clearSizeM:[0.25,0.25]}];
+  save();
+  assert.deepEqual(currentCase(file).modelTerminals,data.modelTerminals);
+  data.modelTerminals[0].patch="zMax";
   save();
   assert.throws(()=>currentCase(file));
 });
