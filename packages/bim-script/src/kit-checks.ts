@@ -389,7 +389,13 @@ const SCOPE_MEANS: Readonly<Record<ClashScope, string>> = {
 };
 
 const alias = <T extends string>(words: Readonly<Record<string, T>>, key: string) => Object.hasOwn(words, key) ? words[key] : undefined;
-const listed = (xs: readonly string[]) => xs.map((x) => `"${x}"`).join(", ");
+const listed = (xs: readonly string[]) => xs.map((x) => JSON.stringify(x)).join(", ");
+const isIdList = (v: unknown): v is readonly string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+/** A given value, cut short: a list of ids can be hundreds long. */
+const shortJson = (v: unknown): string => {
+  const text = JSON.stringify(v) ?? String(v);
+  return text.length > 80 ? `${text.slice(0, 80)}…` : text;
+};
 
 /**
  * Why a clash check's `scope`, `minSeverity`, `types` or `detail` isn't one it
@@ -399,7 +405,7 @@ const listed = (xs: readonly string[]) => xs.map((x) => `"${x}"`).join(", ");
  * "tool" spells the fields as `bim_run_script`'s `clashes` option does
  * (`min_severity`); "script" as `checks.clashes` does (`minSeverity`).
  */
-export function clashOptionsIssue(spec: { readonly scope?: unknown; readonly minSeverity?: unknown; readonly types?: unknown; readonly detail?: unknown; readonly offset?: unknown; readonly idPrefix?: unknown; readonly stage?: unknown }, keys: "tool" | "script" = "script"): string | null {
+export function clashOptionsIssue(spec: { readonly scope?: unknown; readonly minSeverity?: unknown; readonly types?: unknown; readonly detail?: unknown; readonly offset?: unknown; readonly idPrefix?: unknown; readonly stage?: unknown; readonly ids?: unknown; readonly involving?: unknown }, keys: "tool" | "script" = "script"): string | null {
   const sev = keys === "tool" ? "min_severity" : "minSeverity";
   const problems: string[] = [];
   const word = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : "");
@@ -438,6 +444,16 @@ export function clashOptionsIssue(spec: { readonly scope?: unknown; readonly min
   }
   if (spec.idPrefix !== undefined && !(typeof spec.idPrefix === "string" && spec.idPrefix.length > 0)) {
     problems.push(`${keys === "tool" ? "id_prefix" : "idPrefix"} is the start of an element id, e.g. "duct-"; ${JSON.stringify(spec.idPrefix)} isn't one.`);
+  }
+  if (spec.ids !== undefined && !isIdList(spec.ids)) {
+    const one = typeof spec.ids === "string" && spec.ids.length > 0 ? [spec.ids] : ["pipe-1"];
+    problems.push(`ids is a list of element ids, e.g. ids: [${listed(one)}]; ${shortJson(spec.ids)} isn't one.`);
+  }
+  if (spec.involving !== undefined && typeof spec.involving !== "boolean") {
+    // The list belongs in `ids`: say it with the ids that were given.
+    const named = typeof spec.involving === "string" && spec.involving.length > 0 ? [spec.involving] : isIdList(spec.involving) ? spec.involving : [];
+    const example = named.length > 0 ? `[${listed(named.slice(0, 3))}${named.length > 3 ? ", …" : ""}]` : '["pipe-1"]';
+    problems.push(`involving is true or false and works with ids; ${shortJson(spec.involving)} isn't one. Put element ids in ids: { ids: ${example}, involving: true } keeps only the findings that name one of them. ids alone also gives other findings near them.`);
   }
   if (spec.stage !== undefined) {
     const stageErr = lintStageProblem(spec.stage);
@@ -508,7 +524,8 @@ export interface ClashCheckSpec {
   readonly ids?: readonly string[];
   /**
    * With `ids`: keep only the findings that name one of them as an element (the panel and the duct
-   * in its dedicated space), not every finding near them. Default false.
+   * in its dedicated space), not every finding near them. Default false. True or false: the ids
+   * themselves go in `ids`, as in `{ ids: ["pipe-1"], involving: true }`.
    */
   readonly involving?: boolean;
   /** Only findings that name an element whose id starts with this, e.g. "m209-". The whole scope is still checked, so it narrows the list and its totals, not the time. */
@@ -1734,6 +1751,7 @@ function clashSummary(
   const failed = notCheckedWords(all);
   const turnedOff = clashRulesTurnedOff(model, options);
   const givenIds = options.ids && options.ids.length > 0 ? [...new Set(options.ids)] : null;
+  const unpaired = options.involving && !givenIds ? "involving: true works with ids and none were given, so it narrowed nothing: these are all the findings the other options keep." : undefined;
   const namedScope = scope === "touched" && givenIds
     ? "The supplied ids replace the edited elements for this check. Omit ids to check the edited elements."
     : undefined;
@@ -1743,7 +1761,7 @@ function clashSummary(
   const notChecked = [...(junctions ? [junctions] : []), ...rulesNotChecked(model, options, scoped, unavailable), ...(assumedBodies ? [assumedBodies] : [])];
   const notRun = namedNotRun(options, unavailable);
   const ruleParamBasis = clashRuleParamBasis(model, options);
-  const warnings = [failed, unreadLinksWords(unread), incompleteLinks, warning, namedScope, capped, reachCut, past, unmatched].filter(Boolean);
+  const warnings = [failed, unreadLinksWords(unread), incompleteLinks, warning, namedScope, capped, reachCut, past, unmatched, unpaired].filter(Boolean);
   const report = {
     ...(turnedOff.length > 0 ? { turned_off: turnedOff } : {}),
     ...(notRun.length > 0 ? { not_run: notRun } : {}),
