@@ -56745,6 +56745,8 @@ export default defineScript({
 
     const clearance = inch(0.5);
     const show = (host: string) => structural.serviceContacts(ctx, { hosts: [host], clearance }).contacts.map((c) => `${c.class}: ${c.role} ${c.size}. ${c.why}${c.missing ? ` Missing: ${c.missing}.` : ""}`);
+    // The trade's clearance round each pipe: holes are judged at the size drilled.
+    structural.holeClearance(ctx, sawn, inch(0.25));
     ctx.report("4. 2x10 joists", [...new Set(show(sawn))]);
     ctx.report("4. I-joists, no hole rule stated", [...new Set(show(engineered))]);
     structural.holeRules(ctx, engineered, [{ members: [JOIST], shape: "round", max: inch(6), fromSupport: inch(12), spacing: inch(8), flange: inch(1.5), source: "SAMPLE hole chart; copy your maker's", revision: "A" }]);

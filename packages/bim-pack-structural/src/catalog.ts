@@ -11,7 +11,7 @@ import { CFS_TRUSS_DATA_PARAM, WOOD_TRUSS_DATA_PARAM } from "./wood-truss-part";
 import { PRECAST_SECTIONS } from "./sections-precast";
 import { SECTION_DEFINITION_KEY, SECTION_DEFINITION_MAX_LENGTH } from "./sections-stated";
 import { framingPartParameters, WALL_FRAMING_CLASS, wallFramingParameters } from "./wood-framing/wall-framing-settings";
-import { holeRuleParameters } from "./framing-cuts/hole-rules";
+import { holeClearanceParameters, holeRuleParameters } from "./framing-cuts/hole-rules";
 import { FLOOR_FRAMING_CLASS, floorFramingParameters, floorPartParameters } from "./wood-floor/floor-framing-settings";
 import { ROOF_FRAMING_CLASS, roofFramingParameters, roofPartParameters } from "./wood-roof/roof-framing-settings";
 import { GRAVITY_TRANSFER_CLASS, gravityTransferParameters } from "./gravity-transfer/transfer-settings";
@@ -240,6 +240,7 @@ export const STRUCT_PARAMETER_SET: PackParameterSet = {
     ...floorFramingParameters(),
     ...floorPartParameters(FRAMING_PART_CLASS_ID),
     ...holeRuleParameters(),
+    ...holeClearanceParameters(),
     ...roofFramingParameters(),
     ...roofPartParameters(FRAMING_PART_CLASS_ID),
     ...gravityTransferParameters(),

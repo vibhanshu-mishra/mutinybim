@@ -56,6 +56,22 @@ export const HOLE_RULES: JsonField<readonly HoleRule[]> = {
 };
 export const holeRuleParameters = (): PackParameterSet["parameters"] => jsonParameters([HOLE_RULES], { classId: FLOOR_FRAMING_CLASS, group: "Holes in engineered wood", pset: "MutinyBIM_FramingHoles" }).map((p) => ({ ...p, classes: CLASSES }));
 
+/**
+ * The clear space the trade wants round a run in a hole, as stated on the framing set. The hole that is judged and drawn
+ * is the run's outside size and this on every side. No allowance is built in.
+ */
+export const HOLE_CLEARANCE_KEY = "struct.framing_hole_clearance_mm";
+export const HOLE_CLEARANCE_MAX_MM = 100;
+export const holeClearanceParameters = (): PackParameterSet["parameters"] => [
+  { key: HOLE_CLEARANCE_KEY, label: "Clearance round a run in a hole", classes: CLASSES, valueType: "quantity", kind: "length", unit: "mm", group: "Holes in framing", description: "Space on every side of a pipe, duct or cable, as the trade states it. Holes are judged and drawn at the run's outside size and this. Blank: at the run's own size.", ifc: { pset: "MutinyBIM_FramingHoles", property: "HoleClearance" } },
+];
+/** Null: none stated. NaN: one is stored and can't be used. */
+export function readHoleClearance(el: BimElement): number | null {
+  const v = el.kind === "component" ? el.values?.[HOLE_CLEARANCE_KEY] : undefined;
+  if (v === undefined || v === null || v === "") return null;
+  return typeof v === "number" && v >= 0 && v <= HOLE_CLEARANCE_MAX_MM ? v : Number.NaN;
+}
+
 export function readHoleRules(el: BimElement): { readonly rules: readonly HoleRule[]; readonly problems: readonly string[] } {
   const problems: string[] = [];
   return { rules: readJson(el, HOLE_RULES, problems) ?? [], problems };

@@ -1140,6 +1140,13 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
     example: kitExampleSource("wood-service-coordination"),
   },
   {
+    name: "structural.holeClearance",
+    summary: "State the clear space the trade wants round a pipe, duct or cable in a hole, on a wood wall, floor or roof framing set. Holes in its members are then judged and listed at the run's outside size and this on every side, so what is checked is what is drilled. No allowance is built in: with none stated, a hole is the run's own size. Null clears it.",
+    topics: ["structural", "wood", "framing", "coordination", "hole", "drill", "bore", "clearance", "penetration", "pipe", "duct", "conduit"],
+    signature: "holeClearance(ctx: ScriptContext, framing: string, clearance: Measure | null): void",
+    example: kitExampleSource("wood-service-coordination"),
+  },
+  {
     name: "structural.catalogHoleRules",
     summary: "The hole table of a wood product catalog's record, as the rows structural.holeRules and structural.serviceContacts take. Give the values copied by structural.woodProductValues, the labels the framing gives the member, its depth and span, and an I-joist's flange depth. Distances the maker measures from the center of a support, or to the center of a hole, are kept from the face and to the edge, on the safe side. A row's span limit goes with it, and so does the record it is from: once that record changes, no hole passes on the row until it is copied again. A row limited to a place in words is left out, and notes says so. Refused when the record has no table or is stale.",
     topics: ["structural", "wood", "hole", "I-joist", "LVL", "web hole", "hole table", "hole chart", "manufacturer", "catalog", "services", "penetration", "coordination"],

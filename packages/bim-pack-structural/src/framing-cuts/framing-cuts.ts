@@ -11,7 +11,7 @@ import { isWallFraming } from "../wood-framing/wall-framing-settings";
 import { parseCfsDesignation } from "../cfs/cfs-section";
 import { CUT_EPS_IN, cutClause, cutsTooClose, judgeCut, SHIELD_EDGE_IN, type CutMember, type CutMemberKind, type CutStatus, type MemberCut } from "./cutting-rules";
 import { holeRowStale } from "./hole-rules-from-catalog";
-import { holeRuleCatalogs, iJoistOutline, judgeEngineered, readHoleRules, type EngineeredMember, type HoleRule } from "./hole-rules";
+import { holeRuleCatalogs, iJoistOutline, HOLE_CLEARANCE_MAX_MM, judgeEngineered, readHoleClearance, readHoleRules, type EngineeredMember, type HoleRule } from "./hole-rules";
 
 /**
  * What the services cut out of a wood framing set: each pipe, duct, conduit,
@@ -21,7 +21,8 @@ import { holeRuleCatalogs, iJoistOutline, judgeEngineered, readHoleRules, type E
  *
  * A run that only touches a member, or passes between two, cuts nothing. One
  * that crosses it makes a hole or a notch as big as the run itself (its
- * outside size, insulation included), so a real hole is a little bigger. One
+ * outside size, insulation included, and the clearance the framing states round
+ * it, where it states one: with none a real hole is a little bigger). One
  * that runs along inside a member, or down through its depth, is no hole at
  * all: that is always a clash, and so is a box or a fixture standing in one.
  *
@@ -386,6 +387,7 @@ export function framingCutsOf(elements: Elements, set: BimElement, units: UnitSy
   // The clauses' own inches, or the model's millimetres.
   const say = units === "imperial" ? undefined : (inches: number) => words(inches * IN);
   const stated = options.holeRules ? { rules: options.holeRules, problems: [] } : readHoleRules(set);
+  const clearance = readHoleClearance(set);
   const staleRows = new Map<string, string>();
   for (const r of stated.rules) { const why = r.from && holeRowStale(elements, r.from); if (why) for (const label of r.members) staleRows.set(label, why); }
   const org = organizationOf({ elements, connections: [] });
@@ -405,7 +407,10 @@ export function framingCutsOf(elements: Elements, set: BimElement, units: UnitSy
       // Inside an I-joist's box and clear of its flanges and web: it lies in the recess, and takes no wood.
       const real = memberSolids(box, stated.rules);
       if (real.length > 1 && !body.pieces().some((p) => real.some((r) => penetration(p, r) > CONTACT_MM))) return;
-      all.push({ body, box, hit });
+      // A hole is bored bigger than the run: by the clearance the framing states, on every side.
+      const drilled = clearance && body.line && (hit.cut.shape === "bore" || hit.cut.shape === "notch") && (hit.shape === "bore" || hit.shape === "notch")
+        ? cutOf(box, { ...body.line, w: body.line.w + 2 * clearance, h: body.line.h + 2 * clearance }) : null;
+      all.push({ body, box, hit: drilled ?? hit });
     });
   }
   // Check spacing within each member, independent of the services' systems.
@@ -437,6 +442,7 @@ export function framingCutsOf(elements: Elements, set: BimElement, units: UnitSy
         member: box.key, role: box.role, size: box.size, shape: hit.shape, cutMm: (cut.to - cut.from) * IN, edgeMm: Math.max(0, Math.min(cut.from, member.depthIn - cut.to)) * IN, depthMm: box.depth, at: hit.at, inMember: cut, axes: { along: box.l, across: box.d },
         shieldPlate: false, ...(body.approximation ? { approximation: body.approximation } : {}),
       };
+      if (Number.isNaN(clearance) && (hit.shape === "bore" || hit.shape === "notch")) return { ...base, status: "insufficient", clause: "", why: "the clearance stated for its holes can't be used, so the hole to drill isn't known", missing: `a clearance from 0 to ${words(HOLE_CLEARANCE_MAX_MM)}` };
       if (hit.shape === "stands_in") return { ...base, status: "over", clause: "", why: "it stands inside the member" };
       if (hit.shape === "lengthwise") {
         const deep = cut.alongTo - cut.alongFrom < cut.to - cut.from + 1;
