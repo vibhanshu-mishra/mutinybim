@@ -6,7 +6,7 @@
  */
 import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, KINDS_ADDON_OWNED_FEATURE, PARTS_PACK_VALUES_FEATURE, withUpgradePolicy, type Command, type LinkedSurfaceSource, type ModelState, type Revision } from "@permitzip/bim-kernel";
 import { woodTrussLayout, woodTrussPartType } from "@permitzip/bim-pack-structural";
-import { building, defineScript, routes, runScript, sliceModel, structural, units, type NetworkRouteSuggestions, type ScriptContext, type ServiceRouteSuggestions } from "@permitzip/bim-script";
+import { building, defineScript, equipment, parts, routes, runScript, sliceModel, structural, units, type NetworkRouteSuggestions, type ScriptContext, type ServiceRouteSuggestions } from "@permitzip/bim-script";
 import { measureIn } from "@permitzip/bim-units";
 import { installFirstPartyAddOns } from "../src";
 import { linkedPipe } from "./fixtures/linked-pipe";
@@ -152,6 +152,22 @@ it.each(["with_points", "against_points"] as const)("a drain goes round another 
   if (old?.kind !== "run_segment") throw new Error("no drain");
   for (const was of [old.start, old.end]) expect(Math.min(...ends.map((e) => Math.hypot(e.x - was.x, e.y - was.y, e.z - was.z)))).toBeLessThan(1);
   expect(after.elements[ids.riser!]).toEqual(m.elements[ids.riser!]);
+}, 90_000);
+
+it("a drain that starts on a fixture's fitting can be taken another way", async () => {
+  const m = await run(house, (ctx) => {
+    const sink = parts.part("Sample sink", { category: "plumbing_fixture", type: "1½ in. trap" });
+    sink.box({ length: inch(18), width: inch(18), height: inch(8) });
+    sink.connector("bottom", { id: "waste", label: "Waste", domain: "pipe", systemKind: "sanitary", shape: "round", diameter: inch(1.5), flow: 2, flowDirection: "out" });
+    ctx.edit({ type: "save_part_types", label: "Sample sink", types: [{ typeId: "test.sink", definition: sink.build() }] });
+    const placed = equipment.place(ctx, { level: ids.l1!, type: "test.sink", at: { x: inch(72), y: ft(1) }, height: ft(7.75), mark: "S-1" });
+    routes.along(ctx, { level: ids.l1!, domain: "pipe", size: routes.pipe(inch(1.5), "pvc"), system: drainSystem, from: placed.connector("waste"), height: inch(70), slope: slope(0.5), points: [{ x: inch(72), y: ft(1) }, { x: inch(72), y: ft(11) }] });
+    ids.riser = lay(ctx, "riser", routes.pipe(inch(1), "copper"), 3.5, 40, { points: [{ x: inch(72), y: ft(3.5), height: inch(40) }, { x: inch(72), y: ft(3.5), height: inch(96) }] });
+  });
+  const level = Object.values(m.elements).find((e) => e.kind === "run_segment" && e.systemId === "s-dr" && Math.abs(e.start.y - e.end.y) > 1000)!;
+  const got = await suggest(m, level.id);
+  expect({ s: got.status, why: got.message }).toMatchObject({ s: "found" });
+  await run(m, (ctx) => { structural.useServiceRoute(ctx, got, got.suggestions[0]!); });
 }, 90_000);
 
 it("through a truss: the open web, never a member of it", async () => {
