@@ -166,7 +166,7 @@ export function showcaseRoofFramingSheet(model: ModelState): readonly Command[] 
   };
   const show = { groupDisplay: { [ROOF_FRAMING_GROUP]: "show" as const } };
   // #601: one rod hung under rafter R5-f0, with no slab over the roof. Geometry only: no anchor or capacity is claimed.
-  const rafter = roofFramingOf(model.elements, model.elements[ids.framing]!)?.members.find((m) => m.key === S610_RAFTER);
+  const rafter = roofFramingOf(model.elements, framing)?.members.find((m) => m.key === S610_RAFTER);
   if (!rafter) throw new Error("showcase: S-610 rafter not framed");
   const mid = { x: (rafter.a.x + rafter.b.x) / 2, y: (rafter.a.y + rafter.b.y) / 2 };
   const underMm = planeZ(rafter.top, mid) - rafter.dropMm;

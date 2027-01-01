@@ -9,8 +9,8 @@ import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
 import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, KINDS_ADDON_OWNED_FEATURE, PARTS_PACK_VALUES_FEATURE, supportAnchorPoints, withUpgradePolicy, type Command, type ModelState, type PartTypeDefinition, type Revision } from "@permitzip/bim-kernel";
 import { building, defineScript, routes, runScript, sliceModel, structural, units, type ScriptContext } from "@permitzip/bim-script";
 import { serverProtocol } from "@permitzip/bim-sync";
-import { cfsDeckOf, roofFramingOf } from "../src";
-import { roof as steelRoof } from "./fixtures/steel-deck";
+import { cfsDeckOf, roofFramingOf } from "@permitzip/bim-pack-structural";
+import { roof as steelRoof } from "../../bim-pack-structural/__tests__/fixtures/steel-deck";
 
 installFirstPartyAddOns();
 const FEATURES: string[] = [ELEMENTS_CREATE_FEATURE, ELEMENTS_CORE_FEATURE, GEOMETRY_SOLID_PROGRAM_2_FEATURE, PARTS_PACK_VALUES_FEATURE, KINDS_ADDON_OWNED_FEATURE, "kinds:addon_shapes", "parts:unit_codes", "parts:long_text_values"];
