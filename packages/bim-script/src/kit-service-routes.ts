@@ -124,7 +124,8 @@ export function commandsFor(model: ModelState, run: Run, points: readonly P[], i
     { type: "delete_elements", ids: [run.id], policy: "disconnect" },
     {
       type: "route_run", idPrefix, levelId: run.levelId, domain: run.domain, size: run.size, system: { id: system.id, kind: system.systemKind, name: system.name }, insulation: run.insulation ?? null,
-      elevationMm: points[0]?.z ?? 0, points: between.map((p) => ({ x: p.x, y: p.y, ...(slope === null ? { elevationMm: p.z } : {}) })), ...(from ? { from } : {}), ...(to ? { to } : {}),
+      // A sloped drain takes the height of the fitting it starts on: the run's own end can differ from that port's.
+      ...(from && slope !== null ? {} : { elevationMm: points[0]?.z ?? 0 }), points: between.map((p) => ({ x: p.x, y: p.y, ...(slope === null ? { elevationMm: p.z } : {}) })), ...(from ? { from } : {}), ...(to ? { to } : {}),
       ...(isPumpedSegment(run) ? { pumped: true } : {}),
       ...(slope !== null ? { slopeInPerFt: Math.abs(slope), ...(falls ? { flow: slope > 0 ? "with_points" as const : "against_points" as const } : {}) } : {}),
     } as Command,
