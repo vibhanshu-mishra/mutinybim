@@ -85,6 +85,7 @@ export function showcaseHangerClearance(): readonly Command[] {
         { runs: [{ text: "HANGERS BESIDE JOISTS", bold: true }] },
         { runs: [{ text: "Both hangers were asked for right under a joist, where a rod to the deck would go through it. Each stands at the nearest clear point along the pipe instead, 25 mm away." }] },
         { runs: [{ text: "In a script: routes.placeHanger with clear: { within: units.in(6) }. It reports how far each one moved and what was in the way, and refuses when no point is clear. Example: hangers-beside-joists." }] },
+        { runs: [{ text: "routes.checkHanger reports what a placed hanger's clamp, strut or rods go into, and what can't be measured. It moves nothing. clear: { body: true } keeps the whole hanger clear, not only the rods." }] },
         { runs: [{ text: "Right: under bare metal roof deck nothing is hung from the deck. The rod goes to the beam, on its centerline." }] },
         { runs: [{ text: "Not checked: what the deck or an anchor in it can carry, or hanger spacing. No joist is drilled or changed." }] },
       ],

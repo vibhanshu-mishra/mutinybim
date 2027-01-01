@@ -79,7 +79,7 @@ import {
 import { measure, measureIn, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
 import { levelOf } from "./levels";
-import { placeHanger as placeHangerImpl, setRodLength as setRodLengthImpl, type PlacedHanger, type PlaceHangerSpec, type SetRodLengthSpec } from "./kit-run-parts";
+import { checkHanger as checkHangerImpl, placeHanger as placeHangerImpl, setRodLength as setRodLengthImpl, type PlacedHanger, type PlaceHangerSpec, type SetRodLengthSpec } from "./kit-run-parts";
 export type { PlacedHanger, PlaceHangerSpec, RunStation, SetRodLengthSpec } from "./kit-run-parts";
 import { runReachability, type ReachableFromOptions, type RunReachability } from "./kit-reachability";
 import { reviewRouteProposals, useRouteProposal, type RouteProposalResult, type RouteProposalReview, type RouteReviewSpec } from "./kit-route-proposals";
@@ -855,6 +855,9 @@ export const routes = {
    * riser, a hanger too small for the run, a rod length outside the type's limits, nothing above to reach.
    * It places geometry. Load, spacing, rod size and anchors aren't checked.
    */
+  checkHanger(ctx: ScriptContext, spec: Parameters<typeof checkHangerImpl>[1]): ReturnType<typeof checkHangerImpl> {
+    return checkHangerImpl(ctx, spec);
+  },
   placeHanger(ctx: ScriptContext, spec: PlaceHangerSpec): PlacedHanger {
     return placeHangerImpl(ctx, spec);
   },

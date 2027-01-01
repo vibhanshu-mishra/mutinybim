@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { activeClassRegistry, executeCommand, partBaseMm, supportRods, type Command, type ModelState, type PartInstance, type PartTypeDefinition } from "@permitzip/bim-kernel";
-import { aabbOverlap, bodiesNear, boxConvex, growAabb, measurePair, type Aabb, type Convex, type NearbyBody } from "@permitzip/bim-lint";
+import { activeClassRegistry, executeCommand, modelLevels, partBaseMm, supportAnchorPoints, supportRods, type Command, type ModelState, type PartInstance, type PartTypeDefinition } from "@permitzip/bim-kernel";
+import { aabbOverlap, bodiesNear, elementShape, boxConvex, growAabb, measurePair, type Aabb, type Convex, type NearbyBody } from "@permitzip/bim-lint";
 
 /**
  * Whether a hanger's rods stand clear of what is modeled round them, and the nearest place along the run where they do.
@@ -44,17 +44,19 @@ const boxOf = (shape: Convex): Aabb => {
   return { min, max };
 };
 
+/** Floor framing is named by its id alone, so its class says what it is. */
+function nameOf(model: ModelState, body: NearbyBody): string {
+  const el = model.elements[body.id];
+  const classId = el && "classId" in el && typeof el.classId === "string" ? el.classId : "";
+  const label = classId && body.name === body.id ? activeClassRegistry().getClass(classId)?.label : undefined;
+  return label ? `${label} (${body.id})` : body.name;
+}
+
 /** Every body the rods could meet within `box`, read once. The run they carry isn't one. */
 export function obstaclesIn(model: ModelState, box: Aabb, runId: string): Obstacles {
   const { bodies, unread } = bodiesNear(model, box, new Set([runId]));
   const passed = (id: string) => PASSED.has(model.elements[id]?.kind ?? "");
-  /** Floor framing is named by its id alone, so its class says what it is. */
-  const named = (b: NearbyBody): NearbyBody => {
-    const el = model.elements[b.id];
-    const classId = el && "classId" in el && typeof el.classId === "string" ? el.classId : "";
-    const label = classId && b.name === b.id ? activeClassRegistry().getClass(classId)?.label : undefined;
-    return label ? { ...b, name: `${label} (${b.id})` } : b;
-  };
+  const named = (b: NearbyBody): NearbyBody => ({ ...b, name: nameOf(model, b) });
   return {
     near: bodies.filter((b) => !passed(b.id)).map(named).map((body) => ({ body, pieces: body.pieces.map((shape) => ({ box: boxOf(shape), shape })).filter((p) => aabbOverlap(p.box, box)) })),
     unread: unread.filter((u) => !passed(u.id)).map((u) => u.name),
@@ -92,3 +94,41 @@ export const sweptBox = (rods: readonly Aabb[], reachMm: number, upMm: number): 
   const wide = growAabb({ min, max }, reachMm);
   return { min: { ...wide.min, z: min.z - reachMm * 0.11 }, max: { ...wide.max, z: Math.max(max.z, min.z + upMm) + reachMm * 0.11 } };
 };
+
+/** What a hanger goes into, and what stands near and can't be measured. */
+export interface HangerBlockers {
+  readonly blockers: readonly string[];
+  readonly notMeasured: readonly string[];
+}
+
+/** The ids of what a hanger's rods end on or in, which they may bear into a little. */
+const supportsOf = (model: ModelState, partId: string): ReadonlySet<string> => new Set(
+  supportAnchorPoints(model, { supportIds: [partId] }).points.flatMap((p) => [p.hostSlabId, p.beamId, p.framing?.memberId, p.framing?.setId].filter((id): id is string => typeof id === "string")),
+);
+
+/**
+ * Every solid of a placed hanger against what is modeled round it: clamp, strut and rods, each at least `gapMm` clear in plan
+ * for the rods. The run it carries isn't in its way, and neither is the end of a rod bearing on its support. Rods pass a slab
+ * or ceiling as `metBy` does; the clamp and strut don't.
+ */
+export function hangerBlockers(model: ModelState, part: PartInstance, runId: string, gapMm: number): HangerBlockers {
+  const type = model.elements[part.typeId];
+  const heights = new Map(modelLevels(model).map((l) => [l.name, l.elevationMm]));
+  const own = elementShape(model.elements, part, (name) => heights.get(name) ?? null);
+  if (!own || type?.kind !== "part_type") return { blockers: [], notMeasured: ["the hanger itself"] };
+  const rods = rodBoxes(type.definition, part.values, { ...part.position, z: partBaseMm(model, part) }, part.rotationDeg, gapMm);
+  const inRod = (box: Aabb) => rods.some((r) => box.min.x >= r.min.x - CONTACT_MM && box.max.x <= r.max.x + CONTACT_MM && box.min.y >= r.min.y - CONTACT_MM && box.max.y <= r.max.y + CONTACT_MM);
+  const fittings = own.pieces().filter((shape) => !inRod(boxOf(shape)));
+  const skip = new Set([runId, part.id]);
+  const box = growAabb(own.box, gapMm);
+  const { bodies, unread } = bodiesNear(model, box, skip);
+  const supports = supportsOf(model, part.id);
+  const passed = (id: string) => PASSED.has(model.elements[id]?.kind ?? "");
+  const met = bodies.filter((body) => {
+    // A rod's end may sit a radius deep in a sloped support: its underside isn't level across the rod.
+    const allowed = supports.has(body.id) ? Math.max(...rods.map((r) => (r.max.x - r.min.x) / 2), CONTACT_MM) : 0;
+    const into = (solid: Convex, by: number) => body.pieces.some((piece) => { const found = measurePair([solid], [piece], 0); return found.kind === "overlap" && found.depthMm > by; });
+    return (!passed(body.id) && rods.some((rod) => into(boxConvex(rod), allowed))) || fittings.some((solid) => into(solid, CONTACT_MM));
+  });
+  return { blockers: met.map((b) => nameOf(model, b)), notMeasured: unread.map((u) => u.name) };
+}
