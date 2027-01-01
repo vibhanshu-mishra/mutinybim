@@ -164,3 +164,18 @@ describe("wood truss fabrication handoff", () => {
     expect(errors({ ...s, stock: { longest_in: 400, source: "SAMPLE" } })).toMatch(/does not match/);
   });
 });
+
+it("dimensions every joint on the drawing from the leftmost and lowest joint", () => {
+  const out = woodTrussFabricationCsv(WOOD_TRUSS_FABRICATION_EXAMPLE);
+  if ("refused" in out) throw new Error(out.refused);
+  const joints = WOOD_TRUSS_FABRICATION_EXAMPLE.analysis.joints;
+  const group = (axis: "x" | "y") => [...out.drawingSvg.split(`class="joint-${axis}">`)[1]!.split("</g>")[0]!.matchAll(/>([\d.]+)<\/text>/g)].map((m) => Number(m[1]));
+  for (const axis of ["x", "y"] as const) {
+    const values = joints.map((j) => j[`${axis}_in`]);
+    const least = Math.min(...values);
+    const want = [...new Set(values.map((v) => Math.round((v - least) * 1000) / 1000))].sort((a, b) => a - b);
+    expect(want.length).toBeGreaterThan(1);
+    expect(group(axis)).toHaveLength(want.length);
+    group(axis).forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 2));
+  }
+});
