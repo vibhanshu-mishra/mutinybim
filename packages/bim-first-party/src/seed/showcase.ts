@@ -587,6 +587,7 @@ import { showcaseHorizontalBranchRuns, showcaseHorizontalBranchSheet } from "./s
 import { EQUIPMENT_CONNECTORS_SYSTEM, showcaseEquipmentConnectorRuns, showcaseEquipmentConnectorSheet } from "./showcase-equipment-connectors";
 import { showcaseStackTieInRuns, showcaseStackTieInSheet, STACK_TIE_INS_SYSTEM } from "./showcase-stack-tie-ins";
 import { DRAIN_DIRECTION_SYSTEM, showcaseDrainDirectionFix, showcaseDrainDirectionRuns, showcaseDrainDirectionSheet } from "./showcase-drain-direction";
+import { showcaseRiserFloorsRuns, showcaseRiserFloorsSheet } from "./showcase-riser-floors";
 import { showcaseHideCategories } from "./showcase-hide-categories";
 import { UPWARD_OUTLETS_SYSTEM, showcaseUpwardOutletRuns, showcaseUpwardOutletSheet } from "./showcase-upward-outlets";
 import { showcaseEquipmentBelowSlab } from "./showcase-equipment-below-slab";
@@ -10345,6 +10346,8 @@ function buildShowcase(modelId: string): ModelState {
   m = runCmds(m, showcaseDrainDirectionRuns());
   m = runCmds(m, showcaseDrainDirectionFix());
   m = runCmds(m, showcaseDrainDirectionSheet(m));
+  m = runCmds(m, showcaseRiserFloorsRuns(m));
+  m = runCmds(m, showcaseRiserFloorsSheet(m));
   // P-160 (#406): outlets that face up, each to its own riser or header.
   m = runCmds(m, showcaseUpwardOutletRuns());
   m = runCmds(m, showcaseUpwardOutletSheet(m));
