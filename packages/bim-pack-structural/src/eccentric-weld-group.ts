@@ -39,7 +39,7 @@ export type WeldElectrode = (typeof WELD_ELECTRODES)[number];
 export const WELD_DESIGN_METHODS = ["LRFD", "ASD"] as const;
 export type WeldDesignMethod = (typeof WELD_DESIGN_METHODS)[number];
 
-export type EccentricWeldStatus = "pass" | "fail";
+export type EccentricWeldStatus = "pass" | "fail" | "incomplete";
 export type BaseMetalGoverningState = "shear_yielding" | "shear_rupture";
 
 export const ELECTRODE_FEXX_KSI: Readonly<Record<WeldElectrode, number>> = {
@@ -155,6 +155,22 @@ export const eccentricWeldGroupInputSchema = z
           message: "Do not provide kl_in when supplying explicit segments",
         });
       }
+      // The same metal counted twice would read as twice the weld.
+      const segments = i.segments ?? [];
+      segments.forEach((a, ai) => {
+        const dx = a.x2_in - a.x1_in;
+        const dy = a.y2_in - a.y1_in;
+        const len = Math.hypot(dx, dy);
+        if (segments.slice(0, ai).some((o) => {
+          const off = (x: number, y: number) => Math.abs(dx * (y - a.y1_in) - dy * (x - a.x1_in)) / len;
+          if (off(o.x1_in, o.y1_in) > 0.01 || off(o.x2_in, o.y2_in) > 0.01) return false;
+          const along = (x: number, y: number) => (dx * (x - a.x1_in) + dy * (y - a.y1_in)) / len;
+          const t = [along(o.x1_in, o.y1_in), along(o.x2_in, o.y2_in)];
+          return Math.min(len, Math.max(...t)) - Math.max(0, Math.min(...t)) > 0.01;
+        })) {
+          ctx.addIssue({ code: "custom", path: ["segments", ai], message: "This weld line lies along an earlier one. Give each length of weld once." });
+        }
+      });
       return;
     }
 
@@ -224,6 +240,8 @@ export interface EccentricWeldBaseMetalResult {
 
 export interface EccentricWeldGroupResult {
   readonly status: EccentricWeldStatus;
+  /** Why a group within its capacity is not a pass. */
+  readonly unverified: readonly string[];
   readonly failedChecks: readonly string[];
   readonly shape: WeldGroupShape;
   readonly shapeLabel: string;
@@ -906,7 +924,10 @@ export function eccentricWeldGroup(i: EccentricWeldGroupParsed): EccentricWeldGr
   if (baseMetal && !baseMetal.maxWeldSizeOk) failedChecks.push("max_weld_size_j2_2b");
   if (baseMetal && !baseMetal.shearOk) failedChecks.push("base_metal_shear_j4_2");
 
-  const status: EccentricWeldStatus = failedChecks.length === 0 ? "pass" : "fail";
+  const unverified: string[] = [];
+  if (!baseMetal) unverified.push("Base metal (Table J2.4, §J2.2b, §J4.2) was not checked: give base_metal.");
+  if (solverResidual >= 1e-6) unverified.push("The instantaneous center solver did not converge.");
+  const status: EccentricWeldStatus = failedChecks.length > 0 ? "fail" : unverified.length > 0 ? "incomplete" : "pass";
 
   const finiteNums = [
     weldSizeIn,
@@ -975,6 +996,7 @@ export function eccentricWeldGroup(i: EccentricWeldGroupParsed): EccentricWeldGr
 
   return {
     status,
+    unverified,
     failedChecks,
     shape,
     shapeLabel,
@@ -1166,6 +1188,9 @@ export function runEccentricWeldGroup(i: EccentricWeldGroupParsed): Output {
       message: "Base metal thickness and grade were not supplied: AISC Table J2.4 minimum weld size, §J2.2b maximum weld size, and §J4.2 base metal shear rupture/yielding were not checked.",
       cite: [CITE_TABLE_J2_4, CITE_J2_2B, CITE_J4_2],
     });
+  }
+  if (r.status === "incomplete") {
+    issues.push({ severity: "warning", message: `INCOMPLETE: ${r.unverified.join(" ")}`, cite: [CITE_J4_2] });
   }
   if (r.solverResidual >= 1e-6) {
     issues.push({

@@ -209,7 +209,7 @@ describe("struct.eccentric_weld_group AISC Manual Part 8 ICR & Elastic physics",
     expect(box.solverResidual).toBeLessThan(1e-6);
     expect(box.icrToElasticRatio).toBeGreaterThan(1.0);
     expect(box.c1Electrode).toBeCloseTo(90 / 70, 6);
-    expect(box.status).toBe("pass");
+    expect(box.status).toBe("incomplete");
   });
 
   it("scales LRFD vs ASD by exact factor ratio (phi * Omega = 0.75 * 2.00 = 1.50)", () => {
@@ -350,4 +350,19 @@ it("checks even the shortest return against four weld leg sizes", () => {
   }));
   expect(solve(1.249).failedChecks).toContain("min_length_j2_2b");
   expect(solve(1.25).failedChecks).not.toContain("min_length_j2_2b");
+});
+
+describe("struct.eccentric_weld_group does not pass what it has not checked", () => {
+  const base = { weld_size_sixteenths: 5, electrode: "E70XX" as const, pu_kips: 10, eccentricity_x_in: 6 };
+  const line = { x1_in: 0, y1_in: 0, x2_in: 0, y2_in: 12 };
+
+  it("refuses the same length of weld given twice", () => {
+    for (const again of [line, { x1_in: 0, y1_in: 6, x2_in: 0, y2_in: 18 }]) {
+      expect(eccentricWeldGroupInputSchema.safeParse({ ...base, segments: [line, again] }).success).toBe(false);
+    }
+    // Lines that meet end to end, or run side by side, are different welds.
+    for (const other of [{ x1_in: 0, y1_in: 12, x2_in: 0, y2_in: 18 }, { x1_in: 3, y1_in: 0, x2_in: 3, y2_in: 12 }]) {
+      expect(eccentricWeldGroupInputSchema.safeParse({ ...base, segments: [line, other] }).success).toBe(true);
+    }
+  });
 });

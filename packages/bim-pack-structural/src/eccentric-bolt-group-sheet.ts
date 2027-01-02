@@ -278,7 +278,7 @@ export function eccentricBoltGroupSheetSpec(request: CalcSheetBuildRequest): Cal
       fmt(r.cIcr, 4),
       `${fmt(r.groupAvailIcrKips, 2)} kip`,
       fmt(r.utilizationIcr, 3),
-      r.passesIcr ? "PASS" : "FAIL",
+      r.passesIcr ? (r.status === "INCOMPLETE" ? "INCOMPLETE" : "PASS") : "FAIL",
     ],
     [
       "Elastic Vector Method",

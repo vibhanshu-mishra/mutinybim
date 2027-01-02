@@ -362,3 +362,17 @@ it("limits both long-slot bearing and tearout even when deformation is not consi
   expect(r.rnBearingKips).toBe(45);
   expect(r.rnTearoutKips).toBe(30);
 });
+
+describe("struct.eccentric_bolt_group does not pass what it has not checked", () => {
+  const base = { grid: { rows: 4, cols: 1, pitch_in: 3 }, bolt_diameter_in: 0.75, bolt_grade: "A325-N" as const, eccentricity_x_in: 6, pu_kips: 10 };
+  const status = (extra: Record<string, unknown>) =>
+    eccentricBoltGroup(eccentricBoltGroupInputSchema.parse({ ...base, ...extra })).status;
+
+  it("is INCOMPLETE until plate bearing and both tearouts are checked", () => {
+    const plate = { t_in: 0.5, fu_ksi: 58 };
+    expect(status({})).toBe("INCOMPLETE");
+    expect(status({ plate_bearing: { ...plate, lc_edge_in: 1.1 } })).toBe("INCOMPLETE");
+    expect(status({ plate_bearing: { ...plate, lc_edge_in: 1.1, lc_spacing_in: 2.2 } })).toBe("PASS");
+    expect(status({ pu_kips: 500 })).toBe("FAIL");
+  });
+});

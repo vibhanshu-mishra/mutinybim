@@ -224,7 +224,7 @@ export function eccentricWeldGroupSheetSpec(request: CalcSheetBuildRequest): Cal
       `C_icr = ${fmt(r.cIcr, 4)}, Rn = ${fmt(r.rnIcrKips, 2)} kip`,
       `${availSym} = ${fmt(r.phiRnIcrKips, 2)} kip (${r.designMethod})`,
       fmt(r.utilization, 3),
-      r.weldCapacityOk ? "PASS" : "FAIL",
+      r.weldCapacityOk ? (r.status === "incomplete" ? "INCOMPLETE" : "PASS") : "FAIL",
     ],
     [
       "Elastic Vector Baseline (no dir. inc.)",
@@ -238,7 +238,7 @@ export function eccentricWeldGroupSheetSpec(request: CalcSheetBuildRequest): Cal
       `Provided D = ${r.weldSizeSixteenths}/16 in`,
       `Required D_req = ${r.dReqSixteenths}/16 in (exact ${fmt(r.dReqExactSixteenths, 2)})`,
       `${r.weldSizeSixteenths}/${r.dReqSixteenths || 1}`,
-      r.weldCapacityOk ? "PASS" : "FAIL",
+      r.weldCapacityOk ? (r.status === "incomplete" ? "INCOMPLETE" : "PASS") : "FAIL",
     ],
   ];
 
