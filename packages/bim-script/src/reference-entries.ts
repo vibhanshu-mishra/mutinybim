@@ -7865,8 +7865,8 @@ export default defineScript({
     if (!sw) throw new Error("No single-pole wall switch");
     const wall = building.wall(ctx, { level: "L1", from: { x: units.ft(0), y: units.ft(0) }, to: { x: units.ft(10), y: units.ft(0) }, thickness: units.in(6), height: units.ft(9) });
     equipment.place(ctx, { level: "L1", type: sw.id, onWall: { wall, along: units.ft(3), side: 1 }, height: units.in(48), mark: "S-1" });`),
-    topics: ["starter library", "part types", "built-in parts", "catalogue", "panelboard", "receptacle type", "WC-FT", "WC-FT-PRIV", "private water closet", "public water closet", "flush tank water closet", "IPC Table 709.1"],
-    searchPhrases: ["switch", "switches", "wall switch", "wall switches", "place wall switches", "lighting control", "lighting controls", "native switches", "single pole switch", "fixture catalog", "fixture catalogue", "plumbing fixture", "water closet", "private water closet", "public water closet", "WC-FT-PRIV", "Kohler K-3999"],
+    topics: ["starter library", "part types", "built-in parts", "catalogue", "panelboard", "receptacle type", "WC-FT", "WC-FT-PRIV", "private water closet", "public water closet", "flush tank water closet", "IPC Table 709.1", "switchboard distribution section", "switchgear section", "feeder ports"],
+    searchPhrases: ["switchgear distribution section", "second feeder on a switchboard", "switch", "switches", "wall switch", "wall switches", "place wall switches", "lighting control", "lighting controls", "native switches", "single pole switch", "fixture catalog", "fixture catalogue", "plumbing fixture", "water closet", "private water closet", "public water closet", "WC-FT-PRIV", "Kohler K-3999"],
   },
   {
     name: "parts.addConnectors",
