@@ -4480,6 +4480,11 @@ export interface AciAnchorBoltResult {
   readonly vCbgKip: number;
   readonly phiBreakoutShear: number;
   readonly phiVCbgKip: number;
+  readonly vCbgParallelKip: number;
+  readonly phiVCbgParallelKip: number;
+  readonly shearBreakoutDirection: "perpendicular" | "parallel";
+  readonly shearPeakFactor: number;
+  readonly unverified: readonly string[];
   readonly kCp: number;
   readonly nCpgKip: number;
   readonly vCpgKip: number;

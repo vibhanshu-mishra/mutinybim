@@ -687,7 +687,15 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
         : 1.0;
   const psiHV = i.h_a_in < 1.5 * cA1ShearEffIn ? Math.sqrt((1.5 * cA1ShearEffIn) / i.h_a_in) : 1.0;
 
-  const vCbgKip = (aVcIn2 / aVcoIn2) * psiEcV * psiEdV * psiCV * psiHV * vBKip;
+  let vCbgKip = (aVcIn2 / aVcoIn2) * psiEcV * psiEdV * psiCV * psiHV * vBKip;
+  // 17.5.1.3.1: front anchors further apart than 3ca1 are not a group, so the
+  // one with the least edge limits each equal share.
+  if (i.ny > 1 && sy > 3 * cA1ShearEffIn) {
+    const own = Math.min(nearY, sy);
+    const areaOne = (Math.min(own, 1.5 * cA1ShearEffIn) + 1.5 * cA1ShearEffIn) * vHeightZ;
+    const psiEdOne = own < 1.5 * cA1ShearEffIn ? 0.7 + (0.3 * own) / (1.5 * cA1ShearEffIn) : 1.0;
+    vCbgKip = Math.min(vCbgKip, i.ny * Math.min(areaOne / aVcoIn2, 1) * psiEcV * psiEdOne * psiCV * psiHV * vBKip);
+  }
   const phiVCbgKip = phiBreakoutShear * seismicConcreteFactor * vCbgKip;
 
   // §17.7.2.1(c), (d): the same shear runs along the ±y side edges. Take all of

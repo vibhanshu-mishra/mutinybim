@@ -22,6 +22,14 @@ describe("anchor bolt check does not pass what it has not verified", () => {
     expect(r.status).toBe("FAIL");
   });
 
+  it("does not group front anchors further apart than 3 c_a1", () => {
+    // c = 4, V_b 4554 lb: the 1.5 in end anchor
+    // has A_Vc = (1.5 + 6) x 6 = 45 of 72 and psi_ed = 0.775: 2 x 0.70 x 0.625 x 0.775 x 4554 = 3.09 kip.
+    const r = solve({ ...single, ny: 2, sy_in: 30, c_a1_in: 4, c_a2_in: 24, c_a2_neg_in: 1.5, v_ua_kip: 4 });
+    expect(r.phiVCbgKip).toBeCloseTo(3.09, 2);
+    expect(r.status).toBe("FAIL");
+  });
+
   it("accepts a stud's rounded gross area", () => {
     expect(aciAnchorBoltInputSchema.safeParse({ ...single, a_se_n_in2: 0.4418 }).success).toBe(true);
   });
