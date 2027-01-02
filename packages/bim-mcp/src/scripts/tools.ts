@@ -6,7 +6,7 @@ import { createHash, hash, randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { asRevision, withTypeInstances, DEFAULT_COORDINATION_POLICY, DEFAULT_SETTINGS, DISCARD_ON_MAIN, branchApprovalsOf, MAX_EDIT_BATCH_STEPS, assistantSelectionContextSchema, branchAcceptsEdits, commandSchema, parseBranchModelId, modelSetupHostPacks, canonicalJson, checkAssistantSelection, draftElements, elementCount, elementLevel, elementValues, executeCommand, gatedRecordFeatures, HOST_VOID_POINT, hostedIds, inInterest, isDeterminationRecord, orphanedMarkups, markupOwnerWarning, elementsOfKind, partitionOf, recordsOfKinds, renameLevelReferences, slabCutKinds, summarizeMergeConflicts, surfaceBoundPlacement, withUpgradePolicy, type AssistantSelectionContext, type BimElement, type BranchBase, type BranchRef, type Command, type LinkedSurfaceSource, type MergeConflict, type ModelState, type ScanCloud, MAIN_LINE_ID, partWithoutPictures, picturesLeftWords, timedWork, branchModelId, allowsBranchCreation, branchNameMatchesReviewRules, branchReviewRulesWords, branchReviewRulesOf } from "@permitzip/bim-kernel";
-import { renderNeedsLinked3d } from "./render-images";
+import { matchedToRequests, renderNeedsLinked3d } from "./render-images";
 import { contentHashOf, makeItem, MAX_SCRIPT_SOURCE_CHARS, scriptItemSchema, scriptReadsSchema, type PartTypeItem, type ScriptItem, type ScriptReads } from "@permitzip/bim-library";
 import { installedFirstPartyPacks, activePackSet, PackSet, withModelStatePacks, withPackSet } from "@permitzip/bim-kernel/packs";
 import {
@@ -4665,6 +4665,7 @@ export function registerBimScriptTools(server: McpServer, rawHelpers: ScriptTool
           ? { modelId: run.head.modelId, revisions: resolved.script.reads.linkedRevisions, verify: run.verifyLinks } : undefined;
         let renderedImages: readonly ScriptRenderedImage[] = [];
         let renderNote: string | undefined;
+        const renderFailures = new Map<number, string>();
         let exportedFiles: readonly ScriptExportedFile[] = [];
         let exportNote: string | undefined;
         let renderRunId: string | undefined;
@@ -4737,12 +4738,19 @@ export function registerBimScriptTools(server: McpServer, rawHelpers: ScriptTool
                 ...(pinnedSheet ? { pinnedSheet } : {}),
                 signal: extra.signal,
                 onNote: (words) => { renderNote = [renderNote, words].filter(Boolean).join(" "); },
+                onFailed: (request, why) => { renderFailures.set(request, why); },
               });
+              renderedImages = matchedToRequests(renderRequests, renderedImages);
+              // Whatever the host is, a picture that isn't there is said to be missing.
+              const made = new Set(renderedImages.map((im) => im.request));
+              renderRequests.forEach((_, i) => { if (!made.has(i) && !renderFailures.has(i)) renderFailures.set(i, "the renderer returned no picture of it and gave no reason. Run the script again."); });
               if (renderedImages.some(im => im.pdfPlaceholderCount)) {
                 renderNote = [renderNote, "PNGs with pdf_placeholder_count show placed PDF pages as labeled frames. Open the sheet in the editor or inspect the exported PDF to check the page content."].filter(Boolean).join(" ");
               }
             } catch (err) {
-              renderNote = `Sheet/view image rendering failed: ${err instanceof Error ? err.message : String(err)}`;
+              const why = err instanceof Error ? err.message : String(err);
+              renderNote = `Sheet/view image rendering failed: ${why}`;
+              renderRequests.forEach((_, i) => { if (!renderFailures.has(i)) renderFailures.set(i, why); });
             }
           } else {
             renderNote = "This host has no image renderer configured for ctx.render requests.";
@@ -4876,6 +4884,7 @@ export function registerBimScriptTools(server: McpServer, rawHelpers: ScriptTool
               ? {
                   rendered_images: renderedImages.map((im, i) => ({
                     index: i + 1,
+                    ...(im.request !== undefined ? { request: im.request + 1 } : {}),
                     label: im.label,
                     kind: im.kind,
                     target_id: im.targetId,
@@ -4889,6 +4898,14 @@ export function registerBimScriptTools(server: McpServer, rawHelpers: ScriptTool
                     region_mm: im.regionMm,
                     ...(im.pdfPlaceholderCount ? { pdf_placeholder_count: im.pdfPlaceholderCount } : {}),
                   })),
+                }
+              : {}),
+            ...(renderFailures.size > 0
+              ? {
+                  render_failures: [...renderFailures].sort(([a], [b]) => a - b).flatMap(([i, error]) => {
+                    const r = renderRequests[i];
+                    return r ? [{ request: i + 1, label: r.label, kind: r.kind, target_id: r.targetId, error }] : [];
+                  }),
                 }
               : {}),
             ...(renderNote ? { render_note: renderNote } : {}),
@@ -5066,7 +5083,9 @@ export function registerBimScriptTools(server: McpServer, rawHelpers: ScriptTool
             parts.push(`Exported ${exportedFiles.length} file${exportedFiles.length === 1 ? "" : "s"} (${names}).`);
           }
           if (renderedImages.length > 0) {
-            parts.push(`Rendered ${renderedImages.length} image${renderedImages.length === 1 ? "" : "s"} (attached below).`);
+            parts.push(renderedImages.length < renderRequests.length
+              ? `Rendered ${renderedImages.length} of the ${renderRequests.length} images asked for (attached below); render_failures says why for the rest.`
+              : `Rendered ${renderedImages.length} image${renderedImages.length === 1 ? "" : "s"} (attached below).`);
           }
           if (analysisResults.length > 0) {
             const completed = analysisResults.filter((r) => r.status === "completed").length;
