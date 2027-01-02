@@ -93,7 +93,7 @@ export const wrongSpacesValues = (): Record<string, string> => {
       { kind: "chase", id: "V1", level: "L1", outline: stated(16, 2, 18, 4), rating: { text: "1 hour", source: SYN }, source: SYN },
     ],
     assemblies: [{
-      id: "SYN-SHAFT", kind: "shaft", covers: [at], design: "SYNTHETIC 000", document: "synthetic listing, not a real one", standard: "UL 263", hours: 1, permits: { host: "floor", constructions: ["2x10 joists"] }, built: { construction: "2x10 joists" },
+      id: "SYN-SHAFT", kind: "shaft", covers: [at], design: "SYNTHETIC 000", document: "synthetic listing, not a real one", standard: "UL 263", hours: 1, permits: { host: "floor", constructions: ["2x10 joists"], joints: ["taped joints"], finish: ["primed"] }, built: { construction: "2x10 joists", joints: "taped joints", finish: "primed" },
       limits: "synthetic limits", expires: "2026-06-30", matched: { text: "synthetic comparison", source: SYN, on: "2026-03-02" }, source: SYN,
     }],
   });

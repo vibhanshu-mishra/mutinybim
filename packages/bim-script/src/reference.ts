@@ -7621,11 +7621,11 @@ export interface ListedAssembly {
   readonly permits: {
     readonly host: "wall" | "floor" | "wall_or_floor"; readonly constructions?: readonly string[]; readonly hostThicknessMinIn?: number;
     readonly penetrant?: { readonly what: string; readonly maxIn: number; readonly minIn?: number; readonly materials?: readonly string[] };
-    readonly annularIn?: { readonly min: number; readonly max: number }; readonly insulationIn?: { readonly min: number; readonly max: number }; readonly sleeve?: "required" | "not_permitted" | "either";
+    readonly annularIn?: { readonly min: number; readonly max: number }; readonly insulationIn?: { readonly min: number; readonly max: number }; readonly joints?: readonly string[]; readonly fasteners?: readonly string[]; readonly finish?: readonly string[]; readonly sleeve?: "required" | "not_permitted" | "either";
   };
   readonly limits: string; readonly builtAnnularIn?: number;
   /** What stands in the building where the model doesn't say. */
-  readonly built?: { readonly construction?: string; readonly material?: string; readonly sizeIn?: number; readonly insulationIn?: number; readonly sleeve?: boolean };
+  readonly built?: { readonly construction?: string; readonly material?: string; readonly sizeIn?: number; readonly insulationIn?: number; readonly sleeve?: boolean; readonly joints?: string; readonly fasteners?: string; readonly finish?: string };
   readonly expires?: string;
   /** Who compared it. Change the listing and this must be stated anew, or it reads as out of date. */
   readonly matched?: { readonly text: string; readonly source: string; readonly on?: string };
