@@ -38,6 +38,7 @@ const SPEC_KEYS = knownOptionKeys<SteelMomentConnectionSpec>({
   column_section: true,
   fy_beam_ksi: true,
   fy_column_ksi: true,
+  flange_plate_thickness_in: true,
   e_ksi: true,
   column_location: true,
   beam_side: true,
