@@ -43,7 +43,7 @@ interface PartPlan { readonly typeKey: string; readonly typeName: string; readon
 export function roofPartPlan(m: PlacedRoofMember, levelMm: number): PartPlan {
   const w = r1(m.widthMm);
   const mat = STRUCTURAL_MATERIAL.framingLumber;
-  if (m.role === "post") {
+  if (m.role === "post" || m.role === "gablet_stud") {
     const d = r1(m.depthMm);
     const h = r1((m.zTop ?? 0) - (m.zBottom ?? 0));
     return {

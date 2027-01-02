@@ -159,6 +159,29 @@ describe("a Dutch hip", () => {
   });
 });
 
+describe("studs in a Dutch hip's gablet", () => {
+  const base = 96 + dv(0.5) - 2;
+  it("stands them on the break beam up to the gablet's rafters, and only when stated", async () => {
+    const breaks = { size: "2-2x10", posts: [ft(0), ft(6), ft(12)], postSize: "4x4", postBase: ft(0) };
+    const framed = (studs?: { size: string; spacing: ReturnType<typeof inch> }) => house({
+      shape: { form: "dutch_hip", directionDeg: 90, rise: 0.5, gabletIn: ft(6) }, baseIn: base,
+      framing: { hipSize: "2x10", ridge: { kind: "beam", size: "3-2x12", posts: [inch(3), ft(14), inch(28 * 12 - 3)], postSize: "6x6", postBase: ft(0) }, breaks: { ...breaks, ...(studs ? { studs } : {}) } },
+    });
+    expect(read(await framed()).members.filter((x) => x.role === "gablet_stud")).toEqual([]);
+    const m = await framed({ size: "2x4", spacing: inch(16) });
+    expect(errors(m)).toEqual([]);
+    const studs = read(m).members.filter((x) => x.role === "gablet_stud");
+    // A gablet over each end, both framed alike.
+    const of = (n: number) => studs.filter((x) => x.key.startsWith(`GS${n}-`)).map((x) => Math.round(x.lengthMm));
+    expect(of(1).length).toBeGreaterThan(2);
+    expect(of(2)).toEqual(of(1));
+    // Each stands on the beam's top and is longest toward the ridge.
+    expect(new Set(studs.map((x) => Math.round(x.zBottom!))).size).toBe(1);
+    expect(Math.max(...of(1))).toBeGreaterThan(of(1)[0]!);
+    expect(studs.every((x) => x.zTop! - x.zBottom! <= x.lengthMm + 0.1)).toBe(true);
+  });
+});
+
 describe("a hip with its own pitch on each edge", () => {
   it("covers a five-sided outline and frames hips that aren't at 45 degrees", async () => {
     const points = [[0, 0], [30, 0], [36, 12], [30, 24], [0, 24]] as const;

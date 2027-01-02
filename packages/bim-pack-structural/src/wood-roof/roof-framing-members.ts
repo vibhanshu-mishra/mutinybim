@@ -49,6 +49,8 @@ import type { FloorStock } from "../wood-floor/floor-framing-members";
  *   planes' rafters are cut plumb there and sit on a listed wall under the
  *   line, or on a purlin beam laid along it (BK1), on walls and posts. An end
  *   plane that stops under a gablet (a Dutch hip) is carried the same way.
+ *   Where stated, studs stand on that beam up to the gablet's rafters (GS1-2),
+ *   cut to the long point of the slope.
  * - A flat plane has no uphill, so its joists run the way the engineer states.
  * - Blocking only where the engineer asks for it: between rafters over each
  *   wall they bear on.
@@ -57,7 +59,7 @@ import type { FloorStock } from "../wood-floor/floor-framing-members";
  * (`R7-f0`, `J3-f2`, `H1`, `RB1-2`), never from list order.
  */
 
-export type RoofRole = "rafter" | "jack_rafter" | "tail_rafter" | "trimmer" | "header" | "hip_rafter" | "valley_rafter" | "valley_plate" | "purlin" | "rafter_tie" | "collar_tie" | "ridge_board" | "ridge_beam" | "post" | "blocking";
+export type RoofRole = "rafter" | "jack_rafter" | "tail_rafter" | "trimmer" | "header" | "hip_rafter" | "valley_rafter" | "valley_plate" | "purlin" | "rafter_tie" | "collar_tie" | "gablet_stud" | "ridge_board" | "ridge_beam" | "post" | "blocking";
 export type RoofStock = FloorStock;
 
 /** A plane: `z` at `at`, rising by `rise` (mm per mm, x and y) across plan. */
@@ -131,6 +133,8 @@ export interface RoofBreakInput {
   readonly postsBy?: Readonly<Record<string, readonly number[]>>;
   readonly post: RoofStock | null;
   readonly postBaseZ: number | null;
+  /** Studs in a gablet's face, standing on its break beam at these centres. */
+  readonly studs?: { readonly stock: RoofStock; readonly spacingMm: number } | null;
 }
 
 export interface RoofRafterOverride {
@@ -481,6 +485,41 @@ export function frameRoof(input: RoofFramingInput): RoofFramingResult {
       const [a, b] = [pt(e.a), pt(e.b)];
       purlins.push({ id, on: on.map((f) => f.id), isBreak: true, name: "Purlin beam", pu: { facetId: "", upMm: 0, stock, postsAt: postsBy?.[id] ?? postsAt, post, postBaseZ }, a, b, z, footprint: [sub(a, n), sub(b, n), add(b, n), add(a, n)] });
     });
+  }
+
+  // Studs in a gablet's face: a break only the end plane meets, with the side planes rising past its corners.
+  const studs = input.breaks?.studs;
+  if (studs) {
+    const faces = purlins.filter((p) => p.isBreak && p.on.length === 1);
+    if (!faces.length) findings.push(finding("no-gablet", "warning", "Gablet studs are stated, and this roof has no gablet: none are framed."));
+    for (const beam of faces) {
+      const sides = facets.filter((g) => !beam.on.includes(g.id));
+      const L = len(sub(beam.b, beam.a));
+      const dir = unit(sub(beam.b, beam.a));
+      const alongX = Math.abs(dir.x) >= Math.abs(dir.y);
+      const half = studs.stock.widthMm / 2;
+      /** The underside of the gablet's rafters over a point of the beam. */
+      const under = (d: number): number | null => {
+        const p = add(beam.a, mul(dir, d));
+        const zs = sides.filter((g) => within(g.outline, p, -NEAR)).map((g) => planeZ(g.plane, p) - input.rafter.depthMm * Math.sqrt(1 + g.slope * g.slope));
+        return zs.length ? Math.min(...zs) : null;
+      };
+      let n = 0;
+      for (let d = studs.spacingMm; d < L - half; d += studs.spacingMm) {
+        const ends = [under(d - half), under(d + half)];
+        if (ends.some((z) => z === null)) continue;
+        const [lo, hi] = [Math.min(...(ends as number[])), Math.max(...(ends as number[]))];
+        const height = r1(lo - beam.z);
+        // Too short to stand as a stud: less than its own thickness.
+        if (!(height >= studs.stock.widthMm)) continue;
+        const c = pt(add(beam.a, mul(dir, d)));
+        members.push({
+          key: `GS${beam.id.slice(2)}-${++n}`, role: "gablet_stud", size: studs.stock.label, a: c, b: c,
+          widthMm: alongX ? studs.stock.widthMm : studs.stock.depthMm, depthMm: alongX ? studs.stock.depthMm : studs.stock.widthMm,
+          top: { at: c, z: lo, rise: { x: 0, y: 0 } }, dropMm: height, lengthMm: r1(hi - beam.z), slope: 0, zBottom: r1(beam.z), zTop: r1(lo),
+        });
+      }
+    }
   }
 
   /** A sloped piece in a facet from u0 to u1 at t: its member, with bearings found later. */
@@ -1094,7 +1133,7 @@ export function roofSchedule(members: readonly RoofMember[]): RoofScheduleRow[] 
     const row = map.get(k);
     map.set(k, { role: m.role, size: m.size, count: (row?.count ?? 0) + 1, totalLengthMm: r1((row?.totalLengthMm ?? 0) + m.lengthMm) });
   }
-  const order: RoofRole[] = ["rafter", "jack_rafter", "tail_rafter", "trimmer", "header", "hip_rafter", "valley_rafter", "valley_plate", "ridge_board", "ridge_beam", "purlin", "rafter_tie", "collar_tie", "post", "blocking"];
+  const order: RoofRole[] = ["rafter", "jack_rafter", "tail_rafter", "trimmer", "header", "hip_rafter", "valley_rafter", "valley_plate", "ridge_board", "ridge_beam", "purlin", "rafter_tie", "collar_tie", "gablet_stud", "post", "blocking"];
   return [...map.values()].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || (a.size < b.size ? -1 : 1));
 }
 
