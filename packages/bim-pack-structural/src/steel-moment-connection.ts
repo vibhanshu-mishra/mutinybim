@@ -91,10 +91,12 @@ export const steelMomentConnectionInputSchema = z
     beam_section: z.string().trim().min(2, "Give a rolled W-shape beam section (e.g. W18X50)").max(40),
     /** Rolled W-shape column designation (e.g. "W14X132", "W14X61"). */
     column_section: z.string().trim().min(2, "Give a rolled W-shape column section (e.g. W14X132)").max(40),
-    /** Beam steel specified minimum yield stress Fyb, ksi (default 50 ksi). */
-    fy_beam_ksi: z.number().finite().positive().max(120).default(50),
-    /** Column steel specified minimum yield stress Fyc, ksi (default 50 ksi). */
-    fy_column_ksi: z.number().finite().positive().max(120).default(50),
+    /** Beam steel specified minimum yield stress Fyb, ksi. */
+    fy_beam_ksi: z.number().finite().positive().max(120),
+    /** Column steel specified minimum yield stress Fyc, ksi. */
+    fy_column_ksi: z.number().finite().positive().max(120),
+    /** Thickness of the flange plate that delivers the flange force, in. Lever arm d + tp; leave out for a directly welded flange. */
+    flange_plate_thickness_in: z.number().finite().positive().max(6).optional(),
     /** Steel modulus of elasticity E, ksi (default 29,000 ksi per AISC 360-22). */
     e_ksi: z.number().finite().min(25000).max(35000).default(29000),
     /** Exterior or interior column location. */
@@ -107,8 +109,8 @@ export const steelMomentConnectionInputSchema = z
     distance_to_end_in: z.number().finite().min(0).max(500).optional(),
     /** Column story height H between inflection points for column shear Vc = Sum(Mu) / H, ft. */
     story_height_ft: z.number().finite().positive().max(200),
-    /** Factored column axial compression Pr = Pu_col, kip (default 0). Used in J10.6 axial reduction. */
-    pu_column_kip: z.number().finite().min(0).max(1e6).default(0),
+    /** Factored column axial compression Pr = Pu_col, kip (state 0 if none). Used in J10.6 axial reduction. */
+    pu_column_kip: z.number().finite().min(0).max(1e6),
     /** Primary beam factored moment Mu1 at column face, kip-ft. Required unless use_beam_plastic_moment is true. */
     mu_kip_ft: z.number().finite().positive().max(1e6).optional(),
     /** Opposing beam factored moment Mu2 for two-sided connections, kip-ft (defaults to Mu1 when two_sided and omitted). */
@@ -237,6 +239,8 @@ export interface SteelMomentConnectionResult {
   readonly eKsi: number;
   readonly storyHeightFt: number;
   readonly puColumnKip: number;
+  readonly flangeForceLeverArmIn: number;
+  readonly flangePlateThicknessIn: number | null;
   readonly columnPyKip: number;
   readonly axialRatioPrOverPc: number;
   readonly momentBasis: string;
@@ -272,11 +276,14 @@ export function steelMomentConnection(i: ParsedInput): SteelMomentConnectionResu
   const E = i.e_ksi;
   const Fyb = i.fy_beam_ksi;
   const Fyc = i.fy_column_ksi;
-  const leverArmIn = beam.d - beam.tf;
+  // A flange plate acts at its own mid-thickness, outside the flange.
+  const plateIn = i.flange_plate_thickness_in;
+  const leverArmIn = plateIn === undefined ? beam.d - beam.tf : beam.d + plateIn;
+  const deliveringIn = plateIn ?? beam.tf;
   const hc = column.d - 2 * column.kdes;
   if (!(leverArmIn > 0 && hc > 0)) throw new CalcRangeError();
 
-  const lb = i.bearing_length_in ?? (beam.tf + 2 * (i.weld_leg_in ?? 0));
+  const lb = i.bearing_length_in ?? (deliveringIn + 2 * (i.weld_leg_in ?? 0));
 
   // Beam moments and flange forces
   const beamMpKipFt = (Fyb * beam.Zx) / 12;
@@ -408,7 +415,7 @@ export function steelMomentConnection(i: ParsedInput): SteelMomentConnectionResu
   const slendernessLimit = 0.56 * Math.sqrt(E / fyst);
   const requiredStiffArea = continuityRequired ? governingStiffDeficit / (0.9 * fyst) : 0;
   const minContinuityThickness = continuityRequired
-    ? Math.max(beam.tf / 2, bs / 16, bs / slendernessLimit, requiredStiffArea / (2 * contactWidthIn))
+    ? Math.max(deliveringIn / 2, bs / 16, bs / slendernessLimit, requiredStiffArea / (2 * contactWidthIn))
     : 0;
 
   const providedCpT = i.continuity_plate_thickness_in ?? null;
@@ -450,7 +457,7 @@ export function steelMomentConnection(i: ParsedInput): SteelMomentConnectionResu
   }
 
   // Effective capacities after verified plates (if continuity plate fails slenderness/min-thickness, do not credit it as passing!)
-  const cpCredited = providedCpT !== null && cpSlendernessOk === true && providedCpT >= Math.max(beam.tf / 2, bs / 16) - 1e-9 ? cpAddedCap : 0;
+  const cpCredited = providedCpT !== null && cpSlendernessOk === true && providedCpT >= Math.max(deliveringIn / 2, bs / 16) - 1e-9 ? cpAddedCap : 0;
   const mkCheck = (
     id: MomentConnectionLimitCheck["id"],
     name: string,
@@ -628,6 +635,8 @@ export function steelMomentConnection(i: ParsedInput): SteelMomentConnectionResu
     eKsi: E,
     storyHeightFt: i.story_height_ft,
     puColumnKip: i.pu_column_kip,
+    flangeForceLeverArmIn: leverArmIn,
+    flangePlateThicknessIn: plateIn ?? null,
     columnPyKip,
     axialRatioPrOverPc: axialRatio,
     momentBasis,

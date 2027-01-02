@@ -18,6 +18,8 @@ import {
   STEEL_MOMENT_CONNECTION_SHEET,
   STEEL_W_SHAPES,
   lookupSteelWShape,
+  steelMomentConnection,
+  steelMomentConnectionInputSchema,
   steelMomentConnectionInputsFromOptions,
   steelMomentConnectionSheetSpec,
   type SteelMomentConnectionInput,
@@ -27,7 +29,8 @@ import {
 const SET = PackSet.create([...installedFirstPartyPacks()]);
 
 const run = (inputs: Record<string, unknown>) =>
-  runPackCalc(SET, { calc: STEEL_MOMENT_CONNECTION_CALC_ID, inputs });
+  // The yield strengths and column load these cases assume.
+  runPackCalc(SET, { calc: STEEL_MOMENT_CONNECTION_CALC_ID, inputs: { fy_beam_ksi: 50, fy_column_ksi: 50, pu_column_kip: 0, ...inputs } });
 
 const BASE: SteelMomentConnectionInput = {
   beam_section: "W18X50",
@@ -261,6 +264,8 @@ describe("struct.steel_moment_connection live calculation sheet block", () => {
         mark: "MC-2 (Stiffened)",
         beam_section: "W24X76",
         column_section: "W14X61",
+        fy_beam_ksi: 50,
+        fy_column_ksi: 50,
         story_height_ft: 14,
         pu_column_kip: 450,
         mu_kip_ft: 550,
@@ -328,4 +333,23 @@ it("requires a complete project catalogue even when split across sheet options",
   expect(steelMomentConnectionInputsFromOptions(options)).toEqual({ inputs: { catalogue } });
   expect(steelMomentConnectionInputsFromOptions({ ...options, catalogue: "{}" })).toHaveProperty("refused");
   expect(steelMomentConnectionInputsFromOptions({ ...options, catalogue_1: undefined })).toHaveProperty("refused");
+});
+
+describe("struct.steel_moment_connection inputs it no longer assumes", () => {
+  const base = { beam_section: "W18X50", column_section: "W14X132", fy_beam_ksi: 50, fy_column_ksi: 50, story_height_ft: 14, pu_column_kip: 250, mu_kip_ft: 280 };
+
+  it("asks for both yield strengths and the column load", () => {
+    for (const key of ["fy_beam_ksi", "fy_column_ksi", "pu_column_kip"] as const) {
+      expect(steelMomentConnectionInputSchema.safeParse({ ...base, [key]: undefined }).success).toBe(false);
+    }
+  });
+
+  it("puts a flange plate's force at d + tp and sizes the stiffener from the plate", () => {
+    const welded = steelMomentConnection(steelMomentConnectionInputSchema.parse(base));
+    const plated = steelMomentConnection(steelMomentConnectionInputSchema.parse({ ...base, flange_plate_thickness_in: 0.75 }));
+    // W18X50: d = 18.0, tf = 0.570.
+    expect(welded.flangeForceKip).toBeCloseTo((12 * 280) / (18 - 0.57), 2);
+    expect(plated.flangeForceKip).toBeCloseTo((12 * 280) / 18.75, 2);
+    expect(plated.bearingLengthIn).toBe(0.75);
+  });
 });

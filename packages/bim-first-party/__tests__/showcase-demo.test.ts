@@ -2381,6 +2381,7 @@ describe("createShowcaseDemoModel", () => {
       "S-707",
       "S-706",
       "S-708",
+      "S-709",
       sweepPrecisionSheet,
       "A-1195",
       "A-1196",
@@ -3917,6 +3918,12 @@ describe("createShowcaseDemoModel", () => {
         const printed = sceneToSvg(scene).replace(/\u00a0/g, " ");
         expect(printed.toUpperCase()).toContain("GUSSET BRACE CHECK");
         expect(scene.textBlocks?.some((block) => block.itemId === "note-s708-gusset-shear-lag")).toBe(true);
+      } else if (sh.number === "S-709") {
+        // Moment flange plate (showcase-moment-flange-plate.test.ts).
+        expect(scene.primitives.length).toBeGreaterThan(100);
+        const printed = sceneToSvg(scene).replace(/\u00a0/g, " ");
+        expect(printed.toUpperCase()).toContain("FLANGE PLATE MOMENT CHECK");
+        expect(scene.textBlocks?.some((block) => block.itemId === "note-s709-moment-flange-plate")).toBe(true);
       } else if (sh.number === "S-705") {
         // A live concrete beam torsion block with a thin flange, and its note (showcase-rc-beam-torsion.test.ts).
         expect(scene.primitives.length).toBeGreaterThan(100);

@@ -4995,10 +4995,10 @@ export interface SteelMomentConnectionWShape {
 export interface SteelMomentConnectionSpec {
   readonly catalogue?: unknown; readonly continuity_clip_in?: number;
   readonly mark?: string; readonly beam_section: string; readonly column_section: string;
-  readonly fy_beam_ksi?: number; readonly fy_column_ksi?: number; readonly e_ksi?: number;
+  readonly fy_beam_ksi: number; readonly fy_column_ksi: number; readonly flange_plate_thickness_in?: number; readonly e_ksi?: number;
   readonly column_location?: "interior" | "exterior"; readonly beam_side?: "one_sided" | "two_sided";
   readonly at_column_top?: boolean; readonly distance_to_end_in?: number; readonly story_height_ft: number;
-  readonly pu_column_kip?: number; readonly mu_kip_ft?: number; readonly mu2_kip_ft?: number;
+  readonly pu_column_kip: number; readonly mu_kip_ft?: number; readonly mu2_kip_ft?: number;
   readonly use_beam_plastic_moment?: boolean; readonly ry?: number;
   readonly weld_leg_in?: number; readonly bearing_length_in?: number; readonly panel_zone_inelastic?: boolean;
   readonly continuity_plate_thickness_in?: number; readonly continuity_plate_fy_ksi?: number;
@@ -5030,7 +5030,7 @@ export interface SteelMomentConnectionResult {
   readonly columnLocation: "interior" | "exterior"; readonly beamSide: "one_sided" | "two_sided";
   readonly atColumnTop: boolean; readonly distanceToEndIn: number | null; readonly bearingLengthIn: number; readonly clearWebHeightHcIn: number;
   readonly fyBeamKsi: number; readonly fyColumnKsi: number; readonly eKsi: number; readonly storyHeightFt: number;
-  readonly puColumnKip: number; readonly columnPyKip: number; readonly axialRatioPrOverPc: number;
+  readonly puColumnKip: number; readonly flangeForceLeverArmIn: number; readonly flangePlateThicknessIn: number | null; readonly columnPyKip: number; readonly axialRatioPrOverPc: number;
   readonly momentBasis: string; readonly mu1KipFt: number; readonly mu2KipFt: number; readonly beamPhiMpKipFt: number; readonly beamFlexuralDcr: number;
   readonly flangeForce1Kip: number; readonly flangeForce2Kip: number; readonly flangeForceKip: number;
   readonly columnShearKip: number; readonly panelZoneShearKip: number; readonly panelZoneInelastic: boolean;

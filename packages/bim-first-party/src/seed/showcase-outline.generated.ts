@@ -598,6 +598,7 @@ export const SHOWCASE_OUTLINE_ROWS: {
     ["S-707","ANCHOR EDGE SHEAR"],
     ["S-706","SHEAR TAB SIX BOLTS"],
     ["S-708","GUSSET BRACE SHEAR LAG"],
+    ["S-709","MOMENT FLANGE PLATE"],
   ],
   pins: [],
 };
