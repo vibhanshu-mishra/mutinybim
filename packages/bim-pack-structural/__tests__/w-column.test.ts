@@ -300,7 +300,7 @@ it("uses the built-up flange limit for a deep welded column and refuses inconsis
 it("uses the same verified project catalogue in the moment joint calculation", () => {
   const props = { A: 26.5, d: 14, bf: 14.5, tw: 0.44, tf: 0.71, kdes: 1.31,
     Ix: 999, Sx: 143, Zx: 157 };
-  const input = { beam_section: "W14X90", column_section: "W14X90", story_height_ft: 14, mu_kip_ft: 100 };
+  const input = { beam_section: "W14X90", column_section: "W14X90", story_height_ft: 14, mu_kip_ft: 100, fy_beam_ksi: 50, fy_column_ksi: 50, pu_column_kip: 0 };
   const check = (kdes: boolean) => runPackCalc(SET, { calc: "struct.steel_moment_connection", inputs: {
     ...input, catalogue: makeCatalogueTable("W14X90", kdes ? props : { A: 26.5, d: 14 }),
   }});
