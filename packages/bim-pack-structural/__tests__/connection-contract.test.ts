@@ -69,3 +69,15 @@ describe("connection calc contract: demand record", () => {
     }
   });
 });
+
+describe("connection calc contract: review findings", () => {
+  it("warns when the gusset's compression is left out, and not when it is 0", () => {
+    const issues = (extra: object) => runSteelTensionGusset(steelTensionGussetInputSchema.parse({ ...gusset, ...extra })).issues.filter((i) => i.message.includes("pu_comp_kip"));
+    expect(issues({})).toMatchObject([{ severity: "warning" }]);
+    expect(issues({ pu_comp_kip: 0 })).toMatchObject([{ severity: "info" }]);
+  });
+
+  it("takes a one-letter combination", () => {
+    expect(steelTensionGussetInputSchema.safeParse({ ...gusset, ...record, demand_combination: "D" }).success).toBe(true);
+  });
+});

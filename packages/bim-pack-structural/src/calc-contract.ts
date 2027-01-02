@@ -22,7 +22,7 @@ export function calcStatus(of: { readonly failed: boolean; readonly outsideLimit
   return of.incomplete ? "INCOMPLETE" : "PASS";
 }
 
-const line = z.string().trim().min(2).max(200);
+const line = z.string().trim().min(1).max(200);
 
 /** Spread into a calc's input object. Flat, so a sheet block can hold them. */
 export const demandRecordShape = {
@@ -79,7 +79,7 @@ export function demandRecordOutput(i: DemandRecordInput): { readonly values: Cal
 /** The record as a block's table; nothing when it was not given. */
 export function demandRecordSections(i: DemandRecordInput): Array<{ readonly title: string; readonly headers: readonly string[]; readonly rows: ReadonlyArray<readonly string[]> }> {
   if (i.demand_basis === undefined) return [];
-  const cell = (v: string) => printableCalcText(v).replace(/\|/g, "/");
+  const cell = (v: string) => printableCalcText(v).replace(/\|/g, "/").replace(/\s+/g, " ");
   const rows = [["Basis", i.demand_basis.toUpperCase()], ["Load combination", cell(i.demand_combination ?? "")], ["Source", cell(i.demand_source ?? "")]];
   if (i.demand_element_id !== undefined) rows.push(["Model element", cell(i.demand_element_id)]);
   return [{ title: "Demand record", headers: ["Item", "Value"], rows }];
