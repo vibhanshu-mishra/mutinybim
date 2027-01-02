@@ -52,6 +52,8 @@ export const listedAssembly = z.strictObject({
     /** Insulation on the penetrant. 0 to 0 when it was listed bare. */
     insulationIn: range.optional(),
     sleeve: z.enum(["required", "not_permitted", "either"]).optional(),
+    /** The joint treatment, fasteners and finish it was tested with, in the listing's words, where it gives them. */
+    joints: z.array(word).min(1).max(8).optional(), fasteners: z.array(word).min(1).max(8).optional(), finish: z.array(word).min(1).max(8).optional(),
   }),
   limits: z.string().trim().min(3).max(240),
   /** The gap left in this building, inches, where the listing limits it. */
@@ -59,6 +61,7 @@ export const listedAssembly = z.strictObject({
   /** What stands in this building, where the listing limits it and the model doesn't say. */
   built: z.strictObject({
     construction: word.optional(), material: word.optional(), sizeIn: inches.optional(), insulationIn: inches.optional(), sleeve: z.boolean().optional(),
+    joints: word.optional(), fasteners: word.optional(), finish: word.optional(),
   }).optional(),
   /** The last day the listing is good for, where it gives one. */
   expires: isoDay.optional(),
@@ -72,7 +75,9 @@ export type ListedAssembly = z.infer<typeof listedAssembly>;
 export function listingDigest(a: ListedAssembly): string {
   const p = a.permits;
   const r = (x: { readonly min: number; readonly max: number } | undefined) => (x ? [x.min, x.max] : null);
-  return inputDigest([a.kind, a.design, a.document, a.standard, a.hours, a.tHours ?? null, p.host, p.constructions ?? null, p.hostThicknessMinIn ?? null, p.penetrant ? [p.penetrant.what, p.penetrant.minIn ?? null, p.penetrant.maxIn, p.penetrant.materials ?? null] : null, r(p.annularIn), r(p.insulationIn), p.sleeve ?? null, a.limits, a.expires ?? null]);
+  return inputDigest([a.kind, a.design, a.document, a.standard, a.hours, a.tHours ?? null, p.host, p.constructions ?? null, p.hostThicknessMinIn ?? null, p.penetrant ? [p.penetrant.what, p.penetrant.minIn ?? null, p.penetrant.maxIn, p.penetrant.materials ?? null] : null, r(p.annularIn), r(p.insulationIn), p.sleeve ?? null, a.limits, a.expires ?? null,
+    // Added only where stated, so a comparison made before they existed stays current.
+    ...(p.joints || p.fasteners || p.finish ? [[p.joints ?? null, p.fasteners ?? null, p.finish ?? null]] : [])]);
 }
 /**
  * The listings as they are stored: a new comparison takes the digest of its
@@ -146,6 +151,13 @@ export function assemblyProblems(a: ListedAssembly, need: AssemblyNeed): string[
   if (p.hostThicknessMinIn !== undefined) {
     if (need.hostThicknessIn === undefined) out.push(`it takes a ${need.host} of ${across(p.hostThicknessMinIn)} or more, and this one's thickness isn't read`);
     else if (need.hostThicknessIn < p.hostThicknessMinIn - 0.02) out.push(`it takes a ${need.host} of ${across(p.hostThicknessMinIn)} or more, and this one is ${across(need.hostThicknessIn)}`);
+  }
+  // Joints, fasteners and finish: compared where the listing gives them.
+  for (const [key, words] of [["joints", "joint treatment is"], ["fasteners", "fasteners are"], ["finish", "finish is"]] as const) {
+    const listed = p[key], is = built?.[key];
+    if (!listed) continue;
+    if (is === undefined) out.push(`its ${words} listed and what is built is not stated`);
+    else if (!listed.some((w) => same(w, is))) out.push(`its ${words} listed as ${listed.join(" or ")}, not ${is}`);
   }
   if (need.kind === "penetration") {
     // What the model draws, then what is stated where it can't say. Both, and they disagree: neither is a match.

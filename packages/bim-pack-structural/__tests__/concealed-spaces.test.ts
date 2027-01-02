@@ -62,6 +62,10 @@ describe("the geometry", () => {
     const shaft = { kind: "shaft", host: "floor", rating: "1 hour", sizeIn: null } as const;
     expect(assemblyProblems(listed, shaft)).toEqual([]);
     expect(assemblyProblems(listed, { ...shaft, rating: "2 hour" })).toEqual([expect.stringMatching(/listed for 1 h and 2 h is asked for/)]);
+    // Joints, fasteners and finish are held to the listing where it gives them.
+    const detailed = again({ ...listed, permits: { ...listed.permits, joints: ["taped and finished"], fasteners: ["type S screws at 8 in."] } });
+    expect(assemblyProblems(detailed, shaft)).toEqual([expect.stringMatching(/joint treatment is listed and what is built is not stated/), expect.stringMatching(/fasteners are listed and what is built is not stated/)]);
+    expect(assemblyProblems({ ...detailed, built: { ...detailed.built, joints: "Taped and finished", fasteners: "drywall nails" } }, shaft)).toEqual([expect.stringMatching(/listed as type S screws at 8 in\., not drywall nails/)]);
     expect(assemblyProblems(again({ ...listed, standard: "UL 1479" }), shaft)).toEqual([expect.stringMatching(/tests firestops/)]);
     const { matched: _, ...unread } = listed;
     expect(assemblyProblems(unread, shaft)).toEqual([expect.stringMatching(/nobody is stated to have compared/)]);
