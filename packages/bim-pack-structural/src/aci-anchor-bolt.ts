@@ -3,6 +3,7 @@ import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
 import {
   anchorFuta,
+  breakoutShear,
   effectiveEmbedment,
   eccentricityFactor,
   HEF_LIMIT_IN,
@@ -122,7 +123,7 @@ const CITE_HEAVY_HEX = astm("ASME B18.2.2", "heavy hex nut/head bearing area", "
 
 /** Said on every run: scope boundaries and verification reminder. */
 export const ACI_ANCHOR_BOLT_SCOPE_NOTE =
-  "Cast-in-place headed anchor bolts/studs per ACI 318-19 Chapter 17 (US customary units). Member thickness, anchorage zone splitting reinforcement, base plate bending/bearing, weld design, attachment ductility/overstrength qualification (§17.10.5.3/§17.10.6.3), and post-installed adhesive/expansion anchors are outside this calc.";
+  "Cast-in-place headed anchor bolts/studs per ACI 318-19 Chapter 17 (US customary units). Member thickness, anchorage zone splitting reinforcement, base plate bending/bearing, weld design, attachment ductility/overstrength qualification (§17.10.5.3/§17.10.6.3), and post-installed adhesive/expansion anchors are outside this calc. Shear is taken toward +x, and breakout is also checked parallel to the ±y side edges; other shear directions and torsion are not checked. Edge distance and cover are screened only against the least cover of 3/4 in: check the exposure cover of §20.5.1.3 and, for torqued anchors, the 6 d_a spacing and edge distance of §17.9.2.";
 
 export const ANCHOR_STEEL_GRADES = Object.freeze({
   "F1554-36": { label: "ASTM F1554 Gr. 36", f_ya_ksi: 36, f_uta_ksi: 58, ductile: true, standard: "ASTM F1554 Grade 36" },
@@ -151,6 +152,9 @@ export const UNC_THREADS_PER_INCH: readonly { readonly da: number; readonly labe
   { da: 2.25, label: "2-1/4", tpi: 4.5 },
   { da: 2.5, label: "2-1/2", tpi: 4 },
 ]);
+
+/** Least specified cover in ACI 318-19 Table 20.5.1.3.1 for cast-in-place concrete, in. */
+const LEAST_COVER_IN = 0.75;
 
 /** ASME B1.1 UNC tensile stress area A_se (in²) for a standard bolt diameter, or null if non-standard. */
 export function uncTensileStressArea(daIn: number): { readonly areaIn2: number; readonly tpi: number; readonly label: string } | null {
@@ -188,7 +192,7 @@ export const aciAnchorBoltInputSchema = z
     f_uta_ksi: z.number().finite().min(30).max(250).optional(),
     /** Specified yield strength of anchor steel f_ya, ksi (required if steel_grade omitted). */
     f_ya_ksi: z.number().finite().min(20).max(200).optional(),
-    /** Whether anchor steel qualifies as a ductile steel element per ACI 318-19 §2.3 (default true). */
+    /** Whether anchor steel qualifies as a ductile steel element per ACI 318-19 §2.3 (default: the preset's; false for custom steel). */
     ductile: z.boolean().optional(),
     /** Concrete compressive strength f'c, psi (sqrt(f'c) capped at 100 psi per §17.3.1 when f'c > 10,000 psi). */
     fc_psi: z.number().finite().min(2_500).max(20_000),
@@ -232,10 +236,10 @@ export const aciAnchorBoltInputSchema = z
     grout_pad: z.boolean().default(false),
     /** Seismic Design Category C-F flag (default false; applies §17.10.5.4 0.75 factor to concrete limit states when true). */
     seismic: z.boolean().default(false),
-    /** Factored tension demand on anchor group N_ua, kip (>= 0, default 0). */
-    n_ua_kip: z.number().finite().min(0).max(10_000).default(0),
-    /** Factored shear demand on anchor group V_ua, kip (>= 0, default 0). */
-    v_ua_kip: z.number().finite().min(0).max(10_000).default(0),
+    /** Factored tension demand on anchor group N_ua, kip. State it, 0 if none: a missing demand is never PASS. */
+    n_ua_kip: z.number().finite().min(0).max(10_000).optional(),
+    /** Factored shear demand on anchor group V_ua, kip. State it, 0 if none: a missing demand is never PASS. */
+    v_ua_kip: z.number().finite().min(0).max(10_000).optional(),
   })
   .strict()
   .superRefine((i, ctx) => {
@@ -303,6 +307,27 @@ export const aciAnchorBoltInputSchema = z
         path: ["a_se_n_in2"],
         message: `Non-standard diameter d_a_in = ${i.d_a_in} in is not in the ASME B1.1 UNC table; supply explicit a_se_n_in2.`,
       });
+    }
+    const refuse = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+    const preset = i.steel_grade ? ANCHOR_STEEL_GRADES[i.steel_grade] : null;
+    if (preset && i.f_uta_ksi !== undefined && i.f_uta_ksi > preset.f_uta_ksi) refuse("f_uta_ksi", `f_uta_ksi exceeds the ${preset.label} value of ${preset.f_uta_ksi} ksi. Omit steel_grade to use other steel.`);
+    if (preset && i.f_ya_ksi !== undefined && i.f_ya_ksi > preset.f_ya_ksi) refuse("f_ya_ksi", `f_ya_ksi exceeds the ${preset.label} value of ${preset.f_ya_ksi} ksi. Omit steel_grade to use other steel.`);
+    const fya = i.f_ya_ksi ?? preset?.f_ya_ksi;
+    const futa = i.f_uta_ksi ?? preset?.f_uta_ksi;
+    if (fya !== undefined && futa !== undefined && fya > futa) refuse("f_ya_ksi", `f_ya (${fya} ksi) cannot exceed f_uta (${futa} ksi).`);
+    if (i.steel_grade === "A193-B7" && i.d_a_in > 2.5) refuse("d_a_in", "The A193-B7 preset applies to d_a <= 2.5 in. Supply the strengths instead.");
+    const grossIn2 = (Math.PI * i.d_a_in ** 2) / 4;
+    for (const key of ["a_se_n_in2", "a_se_v_in2"] as const) {
+      const area = i[key];
+      if (area !== undefined && area > grossIn2 * 1.005) refuse(key, `${key} (${area} in²) exceeds the gross area of a ${i.d_a_in} in anchor.`);
+    }
+    for (const key of ["c_a1_in", "c_a2_in", "c_a1_neg_in", "c_a2_neg_in"] as const) {
+      const edge = i[key];
+      if (edge !== undefined && edge <= i.d_a_in / 2) refuse(key, `${key} (${edge} in) puts the anchor outside the concrete.`);
+    }
+    for (const key of ["sx_in", "sy_in"] as const) {
+      const spacing = i[key];
+      if (spacing !== undefined && spacing <= i.d_a_in) refuse(key, `${key} (${spacing} in) overlaps ${i.d_a_in} in anchors.`);
     }
     if (i.e_nx_in > 0 && i.nx === 1) {
       ctx.addIssue({
@@ -410,6 +435,12 @@ export interface AciAnchorBoltResult {
   readonly psiCV: number;
   readonly psiHV: number;
   readonly vCbgKip: number;
+  /** Breakout under the same shear parallel to the weaker ±y side edge, §17.7.2.1(c). */
+  readonly vCbgParallelKip: number;
+  readonly phiVCbgParallelKip: number;
+  readonly shearBreakoutDirection: "perpendicular" | "parallel";
+  /** Peak over average anchor shear under e'_V. */
+  readonly shearPeakFactor: number;
   readonly phiBreakoutShear: number;
   readonly phiVCbgKip: number;
   readonly kCp: number;
@@ -433,6 +464,8 @@ export interface AciAnchorBoltResult {
   readonly peakTensionKip: number;
   readonly peakFactor: number;
   readonly partialContact: boolean;
+  /** Why the status is not PASS although no strength is exceeded. */
+  readonly unverified: readonly string[];
 }
 
 /** Pure ACI 318-19 Chapter 17 arithmetic for cast-in-place headed anchor bolts/studs (US customary units). */
@@ -443,7 +476,9 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
   if (fYaKsi === undefined || fUtaInputKsi === undefined) {
     throw new CalcRangeError();
   }
-  const ductile = i.ductile ?? grade?.ductile ?? true;
+  const ductile = i.ductile ?? grade?.ductile ?? false;
+  const nUaKip = i.n_ua_kip ?? 0;
+  const vUaKip = i.v_ua_kip ?? 0;
   const fUtaEffKsi = anchorFuta(fUtaInputKsi * 1000, fYaKsi * 1000) / 1000;
   const fUtaCapped = fUtaEffKsi < fUtaInputKsi - 1e-9;
 
@@ -500,8 +535,8 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
   const peakX = i.nx > 1 ? 6 * i.e_nx_in / ((i.nx + 1) * sx) : 0;
   const peakY = i.ny > 1 ? 6 * i.e_ny_in / ((i.ny + 1) * sy) : 0;
   const peakFactor = 1 + peakX + peakY;
-  const peakTensionKip = (i.n_ua_kip / anchorCount) * peakFactor;
-  const partialContact = i.n_ua_kip > 0 && peakFactor > 2 + 1e-12;
+  const peakTensionKip = (nUaKip / anchorCount) * peakFactor;
+  const partialContact = nUaKip > 0 && peakFactor > 2 + 1e-12;
   // Convert the most heavily loaded single-anchor limits to equivalent
   // group resistance before combining with the group breakout check.
   const nSaGroupKip = anchorCount * nSaSingleKip / peakFactor;
@@ -519,7 +554,8 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
     Math.min(edgeYNeg, 1.5 * hEfEffIn);
   const aNcIn2 = Math.min(widthX * widthY, anchorCount * aNcoIn2);
 
-  const deepEmbedmentEqUsed = hEfEffIn >= 11 && hEfEffIn <= 25;
+  // §17.6.2.2.3 is for single anchors only.
+  const deepEmbedmentEqUsed = anchorCount === 1 && hEfEffIn >= 11 && hEfEffIn <= 25;
   const nBLb = deepEmbedmentEqUsed
     ? 16 * i.lambda_a * sqrtFcEffPsi * hEfEffIn ** (5 / 3)
     : 24 * i.lambda_a * sqrtFcEffPsi * hEfEffIn ** 1.5;
@@ -602,14 +638,18 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
   const govTension = tensionModes.reduce((best, cur) => (cur.cap < best.cap ? cur : best));
   const phiNNKip = govTension.cap;
   const governingTensionMode = govTension.mode;
-  const tensionUtilization = i.n_ua_kip / phiNNKip;
+  const tensionUtilization = nUaKip / phiNNKip;
 
   // --- SHEAR LIMIT STATES (§17.7) ---
 
   // 1. Steel strength in shear (§17.7.1)
   const groutFactor = i.grout_pad ? 0.8 : 1.0;
   const vSaSingleKip = 0.6 * aSeVIn2 * fUtaEffKsi * groutFactor;
-  const vSaGroupKip = nShear * vSaSingleKip;
+  // Eccentric shear is a torsion on an elastic group; the most stressed anchor
+  // governs the steel (Table 17.5.2). J is the grid's polar sum about its middle.
+  const polar = (anchorCount * ((i.nx * i.nx - 1) * sx * sx + (i.ny * i.ny - 1) * sy * sy)) / 12;
+  const shearPeakFactor = i.e_vy_in > 0 ? anchorCount * Math.hypot(1 / anchorCount + (i.e_vy_in * (i.ny - 1) * sy) / 2 / polar, (i.e_vy_in * (i.nx - 1) * sx) / 2 / polar) : 1;
+  const vSaGroupKip = (nShear * vSaSingleKip) / shearPeakFactor;
   const phiVSaKip = phiSteelShear * vSaGroupKip;
 
   // 2. Concrete breakout strength in shear (§17.7.2)
@@ -647,8 +687,37 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
         : 1.0;
   const psiHV = i.h_a_in < 1.5 * cA1ShearEffIn ? Math.sqrt((1.5 * cA1ShearEffIn) / i.h_a_in) : 1.0;
 
-  const vCbgKip = (aVcIn2 / aVcoIn2) * psiEcV * psiEdV * psiCV * psiHV * vBKip;
+  let vCbgKip = (aVcIn2 / aVcoIn2) * psiEcV * psiEdV * psiCV * psiHV * vBKip;
+  // 17.5.1.3.1: front anchors further apart than 3ca1 are not a group, so the
+  // one with the least edge limits each equal share.
+  if (i.ny > 1 && sy > 3 * cA1ShearEffIn) {
+    const own = Math.min(nearY, sy);
+    const areaOne = (Math.min(own, 1.5 * cA1ShearEffIn) + 1.5 * cA1ShearEffIn) * vHeightZ;
+    const psiEdOne = own < 1.5 * cA1ShearEffIn ? 0.7 + (0.3 * own) / (1.5 * cA1ShearEffIn) : 1.0;
+    vCbgKip = Math.min(vCbgKip, i.ny * Math.min(areaOne / aVcoIn2, 1) * psiEcV * psiEdOne * psiCV * psiHV * vBKip);
+  }
   const phiVCbgKip = phiBreakoutShear * seismicConcreteFactor * vCbgKip;
+
+  // §17.7.2.1(c), (d): the same shear runs along the ±y side edges. Take all of
+  // it on the row nearest that edge, as the perpendicular check does with its
+  // front row. Edge reinforcement is not credited toward these edges.
+  const xEdges: [number, number] = [edgeXPos, edgeXNeg];
+  const sideShear = (ca1: number, ca2: [number, number], sPerp: number, count: number) =>
+    breakoutShear({ fcPsi: i.fc_psi, lambda: i.lambda_a, cracked: i.cracked }, { ca1, ca2, sPerp, count, ha: i.h_a_in, da: i.d_a_in, hef: i.h_ef_in, parallel: true });
+  const vCbgParallelKip = Math.min(
+    ...[edgeYPos, edgeYNeg].filter(Number.isFinite).map((ca1) => {
+      // 17.7.2.1.2: a narrow, thin member, from the largest adjacent spacing.
+      const farX = Math.max(...xEdges);
+      const c1 = farX < 1.5 * ca1 && i.h_a_in < 1.5 * ca1 ? Math.min(ca1, Math.max(farX / 1.5, i.h_a_in / 1.5, sx / 3)) : ca1;
+      // 17.5.1.3.1: anchors further apart than 3ca1 are not a group, so the
+      // weakest one limits each equal share.
+      if (i.nx > 1 && sx > 3 * c1) return (i.nx * sideShear(c1, [Math.min(...xEdges, sx), Number.POSITIVE_INFINITY], 0, 1).vcbg) / 1000;
+      return sideShear(c1, xEdges, (i.nx - 1) * sx, i.nx).vcbg / 1000;
+    }),
+  );
+  // No reinforcement toward a side edge is declared, so Condition B.
+  const phiVCbgParallelKip = PHI_CONCRETE * seismicConcreteFactor * vCbgParallelKip;
+  const shearBreakoutDirection = phiVCbgParallelKip < phiVCbgKip ? "parallel" : "perpendicular";
 
   // 3. Concrete pryout strength in shear (§17.7.3)
   const kCp = pryoutFactor(hEfEffIn);
@@ -659,13 +728,13 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
   // Governing shear capacity
   const shearModes: readonly { readonly mode: ShearLimitState; readonly cap: number }[] = [
     { mode: "steel_shear", cap: phiVSaKip },
-    { mode: "concrete_breakout_shear", cap: phiVCbgKip },
+    { mode: "concrete_breakout_shear", cap: Math.min(phiVCbgKip, phiVCbgParallelKip) },
     { mode: "concrete_pryout", cap: phiVCpgKip },
   ];
   const govShear = shearModes.reduce((best, cur) => (cur.cap < best.cap ? cur : best));
   const phiVNKip = govShear.cap;
   const governingShearMode = govShear.mode;
-  const shearUtilization = i.v_ua_kip / phiVNKip;
+  const shearUtilization = vUaKip / phiVNKip;
 
   // --- COMBINED TENSION-SHEAR INTERACTION (§17.8) ---
   const interactionApplies = tensionUtilization > 0.2 + 1e-12 && shearUtilization > 0.2 + 1e-12;
@@ -674,7 +743,29 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
   const power53Value = tensionUtilization ** (5 / 3) + shearUtilization ** (5 / 3);
   const power53Pass = power53Value <= 1.0 + 1e-12;
   const overallUtilization = trilinearUtilization;
-  const status = overallUtilization > 1.0 + 1e-12 ? "FAIL" : i.seismic || partialContact ? "INCOMPLETE" : "PASS";
+  const unverified: string[] = [];
+  if (i.n_ua_kip === undefined || i.v_ua_kip === undefined) {
+    unverified.push("State both factored demands, n_ua_kip and v_ua_kip (0 if none).");
+  } else if (nUaKip === 0 && vUaKip === 0) {
+    unverified.push("Both factored demands are zero, so no load has been checked.");
+  }
+  const minSpacing = 4 * i.d_a_in;
+  if ((i.nx > 1 && sx < minSpacing) || (i.ny > 1 && sy < minSpacing)) {
+    unverified.push(`Anchor spacing is below the 4 d_a (${roundTo(minSpacing, 2)} in) minimum of §17.9.2; splitting reinforcement is not an input.`);
+  }
+  // Cover is to the head: a heavy hex across its corners, and about d_a thick
+  // past the bearing face that h_ef is measured to. An assumption, on the safe side.
+  const headRadius = (1.5 * i.d_a_in + 0.125) / Math.sqrt(3);
+  if (Math.min(...allEdges) - headRadius < LEAST_COVER_IN) {
+    unverified.push(`An edge leaves less than ${LEAST_COVER_IN} in cover (§17.9.2, §20.5.1.3).`);
+  }
+  if (i.h_a_in - i.h_ef_in - i.d_a_in < LEAST_COVER_IN) {
+    unverified.push(`h_a - h_ef, less a head or nut about d_a thick, leaves less than ${LEAST_COVER_IN} in cover (§20.5.1.3).`);
+  }
+  if (i.e_vy_in > 0 && nShear < anchorCount) {
+    unverified.push("Eccentric shear with n_shear below the anchor count: which anchors resist it is not known.");
+  }
+  const status = overallUtilization > 1.0 + 1e-12 ? "FAIL" : unverified.length > 0 || i.seismic || partialContact ? "INCOMPLETE" : "PASS";
   const passes = status === "PASS";
 
   const finiteChecks = [
@@ -702,6 +793,11 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
     peakTensionKip,
     partialContact,
     status,
+    unverified,
+    vCbgParallelKip,
+    phiVCbgParallelKip,
+    shearBreakoutDirection,
+    shearPeakFactor,
     nx: i.nx,
     ny: i.ny,
     nShear,
@@ -763,7 +859,7 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
     phiNSbgKip,
     phiNNKip,
     governingTensionMode,
-    nUaKip: i.n_ua_kip,
+    nUaKip,
     tensionUtilization,
     vSaSingleKip,
     vSaGroupKip,
@@ -787,7 +883,7 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
     phiVCpgKip,
     phiVNKip,
     governingShearMode,
-    vUaKip: i.v_ua_kip,
+    vUaKip,
     shearUtilization,
     interactionApplies,
     trilinearSum,
@@ -897,6 +993,7 @@ export function runAciAnchorBolt(i: AciAnchorBoltParsed): Output {
     { key: "psi_c_v", label: "Shear cracking factor psi_c,V", value: roundTo(r.psiCV, 4), unit: "ratio", cite: [CITE_PSI_C_V] },
     { key: "psi_h_v", label: "Shear member thickness factor psi_h,V", value: roundTo(r.psiHV, 4), unit: "ratio", cite: [CITE_PSI_H_V] },
     { key: "phi_v_cbg_kip", label: "Design concrete shear breakout phi V_cbg", value: roundTo(r.phiVCbgKip, 3), unit: "kip", cite: breakoutVCites },
+    { key: "phi_v_cbg_parallel_kip", label: "Design concrete shear breakout parallel to a side edge", value: roundTo(r.phiVCbgParallelKip, 3), unit: "kip", cite: breakoutVCites },
     { key: "k_cp", label: "Concrete pryout factor k_cp", value: r.kCp, unit: "ratio", cite: [CITE_PRYOUT] },
     { key: "phi_v_cpg_kip", label: "Design concrete pryout strength phi V_cpg", value: roundTo(r.phiVCpgKip, 3), unit: "kip", cite: pryoutCites },
     { key: "phi_v_n_kip", label: "Governing design shear strength phi V_n", value: roundTo(r.phiVNKip, 3), unit: "kip", cite: allShearCites },
@@ -942,12 +1039,12 @@ export function runAciAnchorBolt(i: AciAnchorBoltParsed): Output {
     },
     {
       label: "Shear — Steel strength (§17.7.1)",
-      detail: `V_sa = ${r.nShear} × 0.6 × ${roundTo(r.aSeVIn2, 4)} × ${roundTo(r.fUtaEffKsi, 2)}${r.groutPad ? " × 0.80 (grout pad)" : ""} = ${roundTo(r.vSaGroupKip, 3)} kip; phi = ${r.phiSteelShear} => phi V_sa = ${roundTo(r.phiVSaKip, 3)} kip`,
+      detail: `V_sa = ${r.nShear} × 0.6 × ${roundTo(r.aSeVIn2, 4)} × ${roundTo(r.fUtaEffKsi, 2)}${r.groutPad ? " × 0.80 (grout pad)" : ""}${r.shearPeakFactor > 1 ? ` / ${roundTo(r.shearPeakFactor, 3)} (peak/average)` : ""} = ${roundTo(r.vSaGroupKip, 3)} kip; phi = ${r.phiSteelShear} => phi V_sa = ${roundTo(r.phiVSaKip, 3)} kip`,
       cite: steelVCites,
     },
     {
       label: "Shear — Concrete breakout (§17.7.2)",
-      detail: `c_a1,eff = ${roundTo(r.cA1ShearEffIn, 3)} in, l_e = ${roundTo(r.lEIn, 3)} in, A_Vco = ${roundTo(r.aVcoIn2, 2)} in², A_Vc = ${roundTo(r.aVcIn2, 2)} in², V_b = ${roundTo(r.vBKip, 3)} kip, psi_ec,V = ${roundTo(r.psiEcV, 4)}, psi_ed,V = ${roundTo(r.psiEdV, 4)}, psi_c,V = ${roundTo(r.psiCV, 2)}, psi_h,V = ${roundTo(r.psiHV, 4)} => V_cbg = ${roundTo(r.vCbgKip, 3)} kip; phi = ${r.phiBreakoutShear}${r.seismic ? " × 0.75" : ""} => phi V_cbg = ${roundTo(r.phiVCbgKip, 3)} kip`,
+      detail: `c_a1,eff = ${roundTo(r.cA1ShearEffIn, 3)} in, l_e = ${roundTo(r.lEIn, 3)} in, A_Vco = ${roundTo(r.aVcoIn2, 2)} in², A_Vc = ${roundTo(r.aVcIn2, 2)} in², V_b = ${roundTo(r.vBKip, 3)} kip, psi_ec,V = ${roundTo(r.psiEcV, 4)}, psi_ed,V = ${roundTo(r.psiEdV, 4)}, psi_c,V = ${roundTo(r.psiCV, 2)}, psi_h,V = ${roundTo(r.psiHV, 4)} => V_cbg = ${roundTo(r.vCbgKip, 3)} kip; phi = ${r.phiBreakoutShear}${r.seismic ? " × 0.75" : ""} => phi V_cbg = ${roundTo(r.phiVCbgKip, 3)} kip; parallel to a side edge (§17.7.2.1(c)) phi V_cbg = ${roundTo(r.phiVCbgParallelKip, 3)} kip`,
       cite: breakoutVCites,
     },
     {
@@ -958,8 +1055,8 @@ export function runAciAnchorBolt(i: AciAnchorBoltParsed): Output {
     {
       label: "Tension-shear interaction (§17.8)",
       detail: r.interactionApplies
-        ? `r_N = ${roundTo(r.tensionUtilization, 4)} (${r.governingTensionMode}), r_V = ${roundTo(r.shearUtilization, 4)} (${r.governingShearMode}); both > 0.20 => trilinear r_N + r_V = ${roundTo(r.trilinearSum, 4)} <= 1.20 (util = ${roundTo(r.trilinearUtilization, 4)}); 5/3 power law = ${roundTo(r.power53Value, 4)} <= 1.0 => ${r.passes ? "PASS" : "FAIL"}`
-        : `r_N = ${roundTo(r.tensionUtilization, 4)} (${r.governingTensionMode}), r_V = ${roundTo(r.shearUtilization, 4)} (${r.governingShearMode}); at least one <= 0.20 => independent check permitted (util = ${roundTo(r.overallUtilization, 4)}); 5/3 power law = ${roundTo(r.power53Value, 4)} => ${r.passes ? "PASS" : "FAIL"}`,
+        ? `r_N = ${roundTo(r.tensionUtilization, 4)} (${r.governingTensionMode}), r_V = ${roundTo(r.shearUtilization, 4)} (${r.governingShearMode}); both > 0.20 => trilinear r_N + r_V = ${roundTo(r.trilinearSum, 4)} <= 1.20 (util = ${roundTo(r.trilinearUtilization, 4)}); 5/3 power law = ${roundTo(r.power53Value, 4)} <= 1.0 => ${r.status}`
+        : `r_N = ${roundTo(r.tensionUtilization, 4)} (${r.governingTensionMode}), r_V = ${roundTo(r.shearUtilization, 4)} (${r.governingShearMode}); at least one <= 0.20 => independent check permitted (util = ${roundTo(r.overallUtilization, 4)}); 5/3 power law = ${roundTo(r.power53Value, 4)} => ${r.status}`,
       cite: [CITE_INTERACTION],
     },
   ];
@@ -997,6 +1094,11 @@ export function runAciAnchorBolt(i: AciAnchorBoltParsed): Output {
     }
   }
 
+  for (const message of r.unverified) issues.push({ severity: "warning", message, cite: [] });
+  if (i.steel_grade === undefined && i.ductile === undefined) {
+    issues.push({ severity: "info", message: "Custom steel with ductile not stated is taken as brittle (phi 0.65 tension, 0.60 shear).", cite: [CITE_PHI_STEEL] });
+  }
+
   if (r.fcCapped) {
     issues.push({
       severity: "warning",
@@ -1031,13 +1133,6 @@ export function runAciAnchorBolt(i: AciAnchorBoltParsed): Output {
       message:
         "Seismic flag active (ACI 318-19 §17.10.5.4): 0.75 nonductile concrete capacity reduction factor applied to concrete tension and shear limit states. For SDC C-F, also verify ductile steel stretch length / attachment yielding / Omega_0 overstrength load combinations per §17.10.5.3 and §17.10.6.3.",
       cite: [CITE_SEISMIC],
-    });
-  }
-  if ((i.sx_in !== undefined && i.sx_in < 4 * r.daIn) || (i.sy_in !== undefined && i.sy_in < 4 * r.daIn)) {
-    issues.push({
-      severity: "warning",
-      message: `Anchor center-to-center spacing is below the 4 d_a (${roundTo(4 * r.daIn, 2)} in) minimum for untorqued cast-in anchors per ACI 318-19 §17.9.2 (6 d_a if torqued).`,
-      cite: [aci(EQ.detailing, "minimum cast-in spacing 4 d_a untorqued / 6 d_a torqued")],
     });
   }
   if (i.e_nx_in > 0 || i.e_ny_in > 0) {

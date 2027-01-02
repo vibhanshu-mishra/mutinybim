@@ -72,6 +72,15 @@ export default defineScript({
 
     const bpCheck = structural.aciAnchorBoltCheck(ctx, basePlateGroup);
     const seisCheck = structural.aciAnchorBoltCheck(ctx, seismicPedestal);
+    // Shear along a side edge 3 in away: 17.7.2.1(c) governs. State both demands, 0 if none.
+    const edgeCheck = structural.aciAnchorBoltCheck(ctx, { steel_grade: "F1554-36", d_a_in: 0.75, h_ef_in: 8, h_a_in: 24, c_a1_in: 24, c_a2_in: 3, fc_psi: 4000, n_ua_kip: 0, v_ua_kip: 6 });
+    ctx.report("Anchor 3 in from the side edge the shear runs along", {
+      status: edgeCheck.status,
+      governing_direction: edgeCheck.detail.shearBreakoutDirection,
+      phi_v_n_kip: edgeCheck.detail.phiVNKip,
+      unverified: edgeCheck.detail.unverified,
+    });
+
     const checked = ctx.calcs().find((c) => c.id === "struct.anchor_bolt_aci318")?.references.count ?? 0;
 
     ctx.report("4-bolt F1554 Gr. 36 base-plate group (ACI 318-19 Ch. 17)", {

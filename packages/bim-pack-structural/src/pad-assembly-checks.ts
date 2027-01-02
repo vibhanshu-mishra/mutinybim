@@ -174,8 +174,8 @@ export function anchorCapacities(norm: PadNorm, g: PadGeom, hef: number, fc: num
 }
 
 /** ACI 318-19 17.7.2 breakout of one row of two anchors pushed toward an edge ca1 away. */
-export function shearBreakout(norm: PadNorm, ca1: number, ca2: number, sPerp: number, ha: number, da: number, hef: number, fc: number): { readonly phiVcb: number; readonly c1: number; readonly avc: number; readonly avco: number; readonly psiEd: number; readonly psiH: number; readonly vb: number } {
-  const { vcbg, ...rest } = breakoutShear(concreteOf(norm, fc), { ca1, ca2: [ca2, ca2], sPerp, count: 2, ha, da, hef });
+export function shearBreakout(norm: PadNorm, ca1: number, ca2: number, sPerp: number, ha: number, da: number, hef: number, fc: number, parallel = false): { readonly phiVcb: number; readonly c1: number; readonly avc: number; readonly avco: number; readonly psiEd: number; readonly psiH: number; readonly vb: number } {
+  const { vcbg, ...rest } = breakoutShear(concreteOf(norm, fc), { ca1, ca2: [ca2, ca2], sPerp, count: 2, ha, da, hef, parallel });
   return { phiVcb: PHI_CONCRETE_B * vcbg, ...rest };
 }
 
@@ -565,6 +565,11 @@ export function evaluatePad(norm: PadNorm, g: PadGeom): PadEvaluation {
             r = Math.max(r, vv / back.phiVcb);
             parts.push((w) => w`back row ${k(vv)} kip vs ${k(back.phiVcb)} kip`);
           }
+          // 17.7.2.1(c): the row beside a side edge also breaks out toward it, under the same shear.
+          const side = shearBreakout(norm, ca2, ca1, sAlong, g.h, g.rod.da, hef, fc, true);
+          const sideV = norm.anchors.washersWelded ? vv / 2 : vv;
+          r = Math.max(r, sideV / side.phiVcb);
+          parts.push((w) => w`side row, parallel to its edge, ${k(sideV)} kip vs ${k(side.phiVcb)} kip (ca1 ${L(side.c1, 1)} in.)`);
           rbr += r;
         }
         add({ key: `breakout_shear:${s.id}`, group: "anchors", label: `Concrete breakout in shear, ${s.id}`, set: s.id, demand: rbr, capacity: 1, quantity: "ratio", utilisation: rbr, methods: ["aci17_breakout_shear"], words: (w) => `${parts.map((part) => part(w)).join("; ")}; the x and y ratios are added (a conservative combination)` });

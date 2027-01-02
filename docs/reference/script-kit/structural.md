@@ -3830,7 +3830,7 @@ export default defineScript({
 
 ## structural.aciAnchorBoltCheck
 
-Run ACI 318-19 Chapter 17 cast-in-place headed concrete anchor bolt/rod group tension, shear and combined interaction checks (`struct.anchor_bolt_aci318`) via `ctx.calc`. Evaluates tension steel (§17.6.1), concrete tension breakout (§17.6.2 with §17.6.2.1.2 narrow-section h'_ef and §17.6.2.2.3 deep-embedment N_b), concrete pullout (§17.6.3), side-face blowout (§17.6.4), shear steel (§17.7.1 with 0.80 grout pad option), concrete shear breakout (§17.7.2 with ψ_c,V edge reinforcement options), concrete pryout (§17.7.3), seismic 0.75 concrete capacity reduction (§17.10.5.4), f'c > 10,000 psi cap (§17.3.1), and §17.8 trilinear + 5/3 power-law interaction. Supports ASTM F1554 Gr. 36/55/105, A307, A193-B7 presets or explicit steel properties and ASME B1.1 UNC / heavy hex defaults. Check status for incomplete seismic or partial-contact cases. Read only.
+Run ACI 318-19 Chapter 17 cast-in-place headed concrete anchor bolt/rod group tension, shear and combined interaction checks (`struct.anchor_bolt_aci318`) via `ctx.calc`. Evaluates tension steel (§17.6.1), concrete tension breakout (§17.6.2 with §17.6.2.1.2 narrow-section h'_ef and §17.6.2.2.3 deep-embedment N_b), concrete pullout (§17.6.3), side-face blowout (§17.6.4), shear steel (§17.7.1 with 0.80 grout pad option), concrete shear breakout (§17.7.2 with ψ_c,V edge reinforcement options), concrete pryout (§17.7.3), seismic 0.75 concrete capacity reduction (§17.10.5.4), f'c > 10,000 psi cap (§17.3.1), and §17.8 trilinear + 5/3 power-law interaction. Supports ASTM F1554 Gr. 36/55/105, A307, A193-B7 presets or explicit steel properties and ASME B1.1 UNC / heavy hex defaults. Shear is taken toward +x and breakout is also checked parallel to the ±y edges. State both n_ua_kip and v_ua_kip. Check status: INCOMPLETE for a missing or zero load, spacing or cover below minimum, seismic or partial contact, with reasons in `detail.unverified`. Read only.
 
 ```ts
 aciAnchorBoltCheck(ctx: ScriptContext, spec: AciAnchorBoltCheckSpec): AciAnchorBoltCheckResult
@@ -3915,6 +3915,15 @@ export default defineScript({
 
     const bpCheck = structural.aciAnchorBoltCheck(ctx, basePlateGroup);
     const seisCheck = structural.aciAnchorBoltCheck(ctx, seismicPedestal);
+    // Shear along a side edge 3 in away: 17.7.2.1(c) governs. State both demands, 0 if none.
+    const edgeCheck = structural.aciAnchorBoltCheck(ctx, { steel_grade: "F1554-36", d_a_in: 0.75, h_ef_in: 8, h_a_in: 24, c_a1_in: 24, c_a2_in: 3, fc_psi: 4000, n_ua_kip: 0, v_ua_kip: 6 });
+    ctx.report("Anchor 3 in from the side edge the shear runs along", {
+      status: edgeCheck.status,
+      governing_direction: edgeCheck.detail.shearBreakoutDirection,
+      phi_v_n_kip: edgeCheck.detail.phiVNKip,
+      unverified: edgeCheck.detail.unverified,
+    });
+
     const checked = ctx.calcs().find((c) => c.id === "struct.anchor_bolt_aci318")?.references.count ?? 0;
 
     ctx.report("4-bolt F1554 Gr. 36 base-plate group (ACI 318-19 Ch. 17)", {
@@ -4045,6 +4054,15 @@ export default defineScript({
 
     const bpCheck = structural.aciAnchorBoltCheck(ctx, basePlateGroup);
     const seisCheck = structural.aciAnchorBoltCheck(ctx, seismicPedestal);
+    // Shear along a side edge 3 in away: 17.7.2.1(c) governs. State both demands, 0 if none.
+    const edgeCheck = structural.aciAnchorBoltCheck(ctx, { steel_grade: "F1554-36", d_a_in: 0.75, h_ef_in: 8, h_a_in: 24, c_a1_in: 24, c_a2_in: 3, fc_psi: 4000, n_ua_kip: 0, v_ua_kip: 6 });
+    ctx.report("Anchor 3 in from the side edge the shear runs along", {
+      status: edgeCheck.status,
+      governing_direction: edgeCheck.detail.shearBreakoutDirection,
+      phi_v_n_kip: edgeCheck.detail.phiVNKip,
+      unverified: edgeCheck.detail.unverified,
+    });
+
     const checked = ctx.calcs().find((c) => c.id === "struct.anchor_bolt_aci318")?.references.count ?? 0;
 
     ctx.report("4-bolt F1554 Gr. 36 base-plate group (ACI 318-19 Ch. 17)", {
