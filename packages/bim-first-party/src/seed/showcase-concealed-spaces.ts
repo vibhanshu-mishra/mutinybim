@@ -76,12 +76,14 @@ export const concealedSpacesValues = (chimneyIn = 24, lined = true): Readonly<Re
   return r.values;
 };
 
-/** The same bay, stated wrong. Board, not lumber, so no block is drawn twice. */
+/** The same bay, stated wrong. Batts, not lumber, so no block is drawn twice, and too short to close anything (R302.11.1.2). */
 export const wrongSpacesValues = (): Record<string, string> => {
   const at = `chase:V1/${ids.floorFraming}`;
   const r = fireBlockingValues({
-    scope: { framing: [...ids.wallFraming, ids.floorFraming], dwelling: { kind: "one_family", source: SYN }, material: { kind: "gypsum_1_2", source: "Synthetic specification: R302.11.1 item 5" }, amendments: { text: "none", source: "Synthetic: no local amendment" }, asOf: "2026-12-26" },
+    scope: { framing: [...ids.wallFraming, ids.floorFraming], dwelling: { kind: "one_family", source: SYN }, material: { kind: "batts", source: "Synthetic specification: R302.11.1 item 7", batts: { product: "unfaced_glass_fiber", heightIn: 12, thicknessIn: 5.5, heldBy: "friction fit" } }, amendments: { text: "none", source: "Synthetic: no local amendment" }, asOf: "2026-12-26" },
+    decisions: [{ at: `${ids.wallFraming[0]}/soffit:K1/underside`, do: "block", source: SYN }],
     spaces: [
+      { kind: "soffit", id: "K1", level: "L1", what: "soffit", outline: stated(2, half(5.5) * 2, 12, 2.5), underMm: 7 * FT, source: SYN },
       { kind: "stringers", stair: ids.stair, count: STAIR.stringers, size: "2x12", underside: "open", source: SYN },
       {
         kind: "under_stair", stair: ids.stair, space: "accessed", outline: stated(10, STAIR.y0, STAIR.to, STAIR.y1), source: SYN,
@@ -157,6 +159,7 @@ export function showcaseConcealedSpaces(): readonly Command[] {
         "3. THE CLOSET UNDER THE STAIR HAS A DOOR, SO ITS INSIDE FACES ARE LINED WITH 1/2 IN. GYPSUM BOARD (R302.7). THE BLOCKS BETWEEN THE STRINGERS ARE A SEPARATE RULE.",
         "4. NOTHING HERE IS A FIRE-RESISTANCE RATING OR A LISTED PENETRATION FIRESTOP.",
         "5. STATED WRONG: THE SPACE IS OUTLINED PAST ITS WALLS, SO EACH GAP IS NAMED; 3/8 IN. BOARD IS UNDER 1/2 IN.; SCREWS AT 16 IN. ARE OVER THE STATED 12 IN.; AND THE SHAFT'S LISTING HAS RUN OUT.",
+        "6. STATED WRONG: 12 IN. GLASS FIBER BATTS ARE UNDER THE 16 IN. OF R302.11.1.2, SO THEY CLOSE NOTHING BEHIND THE SOFFIT.",
         "SYNTHETIC. NOT FOR CONSTRUCTION.",
       ].map((text) => ({ runs: [{ text }] }))],
     } as Command,

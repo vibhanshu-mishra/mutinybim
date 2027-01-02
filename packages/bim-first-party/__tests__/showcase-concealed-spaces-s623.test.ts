@@ -59,6 +59,9 @@ describe("Showcase S-623: concealed spaces", () => {
     expect(gaps.map((g) => [g.kind, g.side, Math.round(g.lengthMm / 25.4 * 100) / 100])).toEqual([["no_wall", "south", 45.75], ["no_wall", "west", 48]]);
     expect(said("under_stair").text).toMatch(/3\/8" .* thick, under the 1\/2".*16" .* apart, over the 12"/);
     expect(r.findings.find((f) => f.code === "input-chase")?.message).toMatch(/ran out on 2026-06-30, before 2026-12-26/);
+    // Batts too short to be fireblocking leave the soffit's stud spaces open.
+    expect(said("soffit").status).toBe("input");
+    expect(r.findings.find((f) => f.code === "input-material")?.message).toMatch(/batts are .* high, under the .* of R302\.11\.1\.2/);
     const svg = withModelStatePacks(model, () => sceneToSvg(buildSheetSceneFor(model, CONCEALED_SPACES_SHEET, { projectName: "Showcase" })));
     expect(["GAP 1", "GAP 2", "LINING TO DECIDE"].map((t) => svg.split(`>${t}<`).length - 1)).toEqual([1, 1, 1]);
   });
