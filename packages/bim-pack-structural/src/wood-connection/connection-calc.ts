@@ -5,7 +5,7 @@ import { fmt, passes, ratio, round, type CalcIssue, type CalcStep, type CalcValu
 import { nds } from "../wood-beam";
 import { citedTo } from "../wood-design/nds-cite";
 import { ndsBasisSchema, ndsRuleFor } from "../wood-design/nds-edition";
-import { combinedValue, dowelBearingStrength, geometryFactor, groupActionFactor, headPullThrough, SMALL_DOWEL_IN, withdrawalPerInch, yieldValues, type YieldMode } from "./dowel";
+import { combinedValue, dowelBearingStrength, geometryFactor, groupActionFactor, headPullThrough, SMALL_DOWEL_IN, slipModulus, withdrawalPerInch, yieldValues, type YieldMode } from "./dowel";
 
 /**
  * `struct.wood_connection`: a group of nails, wood screws, lag screws or
@@ -22,7 +22,7 @@ import { combinedValue, dowelBearingStrength, geometryFactor, groupActionFactor,
  */
 
 export const WOOD_CONNECTION_CALC_ID = "struct.wood_connection";
-export const WOOD_CONNECTION_VERSION = "1.1.0";
+export const WOOD_CONNECTION_VERSION = "1.2.0";
 
 const needed = (what: string) => ({ error: `State ${what}` });
 const pos = (what: string, max: number) => z.number(needed(what)).finite().positive().max(max);
@@ -354,6 +354,8 @@ export function runWoodConnection(raw: unknown): CalcOutput<WoodConnectionResult
   const o = woodConnection(i);
   if (!o.ok) return citedTo(rule.edition, refusedOutput(WOOD_CONNECTION_NOTICE, "refused", o.refusals.map((r) => ({ message: r.message, cite: [nds(r.clause, "fastener placement and penetration")] }))));
   const r = o.result;
+  // Each fastener's load, shared between its shear planes, over the slip modulus. Reported, not checked against a limit.
+  const slip = i.lateral_lb > 0 && i.fastener.diameter_in >= SMALL_DOWEL_IN ? i.lateral_lb / r.count / (i.shear === "double" ? 2 : 1) / slipModulus(i.fastener.diameter_in, i.side.material === "steel") : null;
   const worst = r.checks.reduce((a, c) => (c.utilisation > a.utilisation ? c : a));
   const failed = r.checks.filter((c) => !passes(c));
   const cites = [...new Map(r.checks.flatMap((c) => c.cite).map((c) => [c.text, c] as const)).values()];
@@ -370,6 +372,7 @@ export function runWoodConnection(raw: unknown): CalcOutput<WoodConnectionResult
     v("z_adjusted", "Adjusted lateral value Z', one fastener", round(r.zAdjusted, 1), "lbf", [nds("Table 11.3.1", "connection adjustment factors"), ...props]),
     ...(r.withdrawalAdjusted === null ? [] : [v("withdrawal_adjusted", "Adjusted withdrawal value, one fastener", round(r.withdrawalAdjusted, 1), "lbf", [nds("12.2", "withdrawal design values"), ...props])]),
     ...(r.pullThroughAdjusted === null ? [] : [v("pull_through_adjusted", "Adjusted head pull-through value, one fastener", round(r.pullThroughAdjusted, 1), "lbf", [nds("12.2.5", "fastener head pull-through"), ...props])]),
+    ...(slip === null ? [] : [v("slip", "Joint slip at the stated lateral load, from fastener stiffness alone (no hole clearance or creep)", round(slip, 4), "in", [nds("11.3.6", "load/slip modulus"), ...props])]),
     ...r.checks.map((c) => v(`utilisation_${c.key}`, `${c.label}: demand ÷ limit`, ratio(c.utilisation), "1", c.cite)),
     v("governing", "Governing check", worst.label, null, worst.cite),
     v("max_utilisation", "Largest demand ÷ limit", ratio(worst.utilisation), "1", worst.cite),
@@ -414,7 +417,7 @@ export const WOOD_CONNECTION_CALC = defineCalc({
   domain: "struct",
   title: "Wood connection (NDS 2018 or 2024, ASD)",
   summary:
-    "Nails, wood screws, lag screws or bolts joining wood to wood, or a steel side plate to wood, by the NDS, 2018 or 2024: the yield limit equations in single or double shear, withdrawal, head pull-through and the combined load, with the duration, wet service, group action, geometry, end grain and toe-nail factors. The engineer states the loads, specific gravities, bending yield strength, sizes and distances with their sources. Too little penetration, distances under the least allowed, end-grain withdrawal of nails and an edition this calc has no rules for are refused.",
+    "Nails, wood screws, lag screws or bolts joining wood to wood, or a steel side plate to wood, by the NDS, 2018 or 2024: the yield limit equations in single or double shear, the slip of bolts and lag screws at the stated load, withdrawal, head pull-through and the combined load, with the duration, wet service, group action, geometry, end grain and toe-nail factors. The engineer states the loads, specific gravities, bending yield strength, sizes and distances with their sources. Too little penetration, distances under the least allowed, end-grain withdrawal of nails and an edition this calc has no rules for are refused.",
   codeFamily: null,
   needsModel: false,
   input: woodConnectionInputSchema,

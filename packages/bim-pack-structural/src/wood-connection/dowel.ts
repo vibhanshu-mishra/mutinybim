@@ -89,11 +89,14 @@ export function headPullThrough(g: number, headIn: number, sideIn: number): numb
   return sideIn <= 2.5 * headIn ? 690 * Math.PI * headIn * g ** 2 * sideIn : 1725 * Math.PI * headIn ** 2 * g ** 2;
 }
 
+/** Load/slip modulus of one dowel 1/4 in. and larger in one shear plane, lb per in. (11.3.6). */
+export const slipModulus = (diameterIn: number, metalSide: boolean): number => (metalSide ? 270000 : 180000) * diameterIn ** 1.5;
+
 /** Group action factor Cg, Eq. 11.3-1. `stiffness` is E times gross area, in pounds; `n` fasteners in a row at `spacingIn`. */
 export function groupActionFactor(i: { readonly n: number; readonly spacingIn: number; readonly diameterIn: number; readonly mainStiffness: number; readonly sideStiffness: number; readonly metalSide: boolean }): number {
   if (i.n <= 1 || i.diameterIn < SMALL_DOWEL_IN) return 1;
   const rea = Math.min(i.sideStiffness / i.mainStiffness, i.mainStiffness / i.sideStiffness);
-  const gamma = (i.metalSide ? 270000 : 180000) * i.diameterIn ** 1.5;
+  const gamma = slipModulus(i.diameterIn, i.metalSide);
   const u = 1 + ((gamma * i.spacingIn) / 2) * (1 / i.mainStiffness + 1 / i.sideStiffness);
   const m = u - Math.sqrt(u * u - 1);
   const n = i.n;
