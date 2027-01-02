@@ -30,8 +30,8 @@ export type FireBlockingSpace =
   /** The space under a stair, and what lines it (IRC 2021 R302.7). */
   | (Stated<"under_stair", "outline" | "linings"> & { readonly outline?: readonly SpacePoint[]; readonly linings?: readonly UnderStairLining[] })
   | (Stated<"chimney", "outline" | "topMm"> & { readonly outline: readonly SpacePoint[]; readonly top?: Measure })
-  /** `back` is a point on its back face: 4 in. of clearance there and 2 in. at its front and sides (R1001.11). */
-  | (Stated<"fireplace", "outline" | "topMm" | "back"> & { readonly outline: readonly SpacePoint[]; readonly back: SpacePoint; readonly top: Measure })
+  /** `back` is a point on its back face: 4 in. of clearance there and 2 in. at its front and sides (R1001.11). `otherBack` is the second back face of one built into a corner. */
+  | (Stated<"fireplace", "outline" | "topMm" | "back" | "otherBack"> & { readonly outline: readonly SpacePoint[]; readonly back: SpacePoint; readonly otherBack?: SpacePoint; readonly top: Measure })
   | (Stated<"chase", "outline" | "topMm"> & { readonly outline: readonly SpacePoint[]; readonly top?: Measure })
   | (Stated<"unit_separation", "from" | "to"> & { readonly from: SpacePoint; readonly to: SpacePoint });
 export interface FireBlockingSpec extends FireBlockingScope {
@@ -88,7 +88,7 @@ function storedSpace(s: FireBlockingSpace, i: number): ConcealedSpace {
   if (s.kind === "stringers") return s;
   if (s.kind === "under_stair") { const { outline, linings, ...rest } = s; return { ...rest, ...(linings ? { linings: linings.map((l, k) => storedLining(l, `${what}.linings[${k}]`)) } : {}), ...(outline ? { outline: outline.map((p, k) => pair(p, `${what}.outline[${k}]`)) } : {}) }; }
   if (s.kind === "unit_separation") return { ...s, from: pair(s.from, `${what}.from`), to: pair(s.to, `${what}.to`) };
-  if (s.kind === "fireplace") { const { outline, back, top, ...rest } = s; return { ...rest, outline: outline.map((p, k) => pair(p, `${what}.outline[${k}]`)), back: pair(back, `${what}.back`), topMm: toMm(top, `${what}.top`) }; }
+  if (s.kind === "fireplace") { const { outline, back, otherBack, top, ...rest } = s; return { ...rest, outline: outline.map((p, k) => pair(p, `${what}.outline[${k}]`)), back: pair(back, `${what}.back`), ...(otherBack ? { otherBack: pair(otherBack, `${what}.otherBack`) } : {}), topMm: toMm(top, `${what}.top`) }; }
   const { outline, top, ...rest } = s;
   const shared = { outline: outline.map((p, k) => pair(p, `${what}.outline[${k}]`)), ...(top ? { topMm: toMm(top, `${what}.top`) } : {}) };
   if (rest.kind !== "soffit") return { ...rest, ...shared };
