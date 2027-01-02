@@ -8,7 +8,7 @@
 import { anchorageOf } from "../src/connectors/anchorage-side";
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
 import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, KINDS_ADDON_OWNED_FEATURE, PARTS_PACK_VALUES_FEATURE, withUpgradePolicy, type Command, type ModelState, type Revision } from "@permitzip/bim-kernel";
-import { defineScript, runScript, sliceModel, structural, type ConnectorSetSpec, type ScriptContext } from "@permitzip/bim-script";
+import { building, defineScript, runScript, sliceModel, structural, units, type ConnectorSetSpec, type ScriptContext } from "@permitzip/bim-script";
 import gravityHouse from "../../bim-script/examples/residential-gravity-transfer";
 import lateralHouse from "../../bim-script/examples/residential-lateral-system";
 import { anchorRead, CONNECTOR_BODY, CONNECTOR_PLAN_GRAPHICS, CONNECTOR_PLAY_VALUES, CONNECTOR_SHEET_ID, connectorPoints, connectorSetOf, connectorSets, connectorSheetSpec, forceSum, gravityTransferOf, gravityTransferSets, lateralSystemOf, isLateralSystem, type ConnectorProduct } from "../src";
@@ -164,6 +164,29 @@ describe("gravity connections", () => {
     expect(JSON.stringify(guest)).not.toMatch(/TEST|calculation|C1|2000/);
     const copy = { ...el, values: guest } as never;
     expect(CONNECTOR_BODY.solids(copy, { elements: { [el.id]: copy } } as never)).toEqual(CONNECTOR_BODY.solids(el as never, ctx));
+  });
+});
+
+describe("the skew of a jack's hanger at a hip", () => {
+  const { ft, in: inch } = units;
+  it("holds the product to the 45 degrees the model gives it", async () => {
+    // A 30 ft x 20 ft hip roof at 6 in 12 on a ridge board: every jack meets its hip at 45 degrees on plan.
+    const roofed = await run(apply(empty(), [asce("2022")]), (ctx) => {
+      building.level(ctx, { id: "L1", name: "Level 1", elevation: ft(0) });
+      const w = (id: string, a: [number, number], b: [number, number]) => building.wall(ctx, { id, level: "L1", from: { x: inch(a[0]), y: inch(a[1]) }, to: { x: inch(b[0]), y: inch(b[1]) }, thickness: inch(5.5), height: inch(96) });
+      w("wS", [0, 2.75], [360, 2.75]); w("wN", [0, 237.25], [360, 237.25]); w("wW", [2.75, 0], [2.75, 240]); w("wE", [357.25, 0], [357.25, 240]);
+      building.roof(ctx, { id: "RF", level: "L1", points: [{ x: ft(0), y: ft(0) }, { x: ft(30), y: ft(0) }, { x: ft(30), y: ft(20) }, { x: ft(0), y: ft(20) }], form: "hip", slopeRise: 0.5, slopeDirectionDeg: 90, thickness: inch(1), baseOffset: inch(96 + 5.5 * Math.sqrt(1.25) - 1.5) });
+      structural.frameRoof(ctx, { roof: "RF", rafterSize: "2x6", spacing: inch(24), supports: ["wS-1", "wN-1", "wW-1", "wE-1"], hipSize: "2x8", ridge: { kind: "board", size: "2x8" }, headerPlies: 2, trimmerPlies: 2, id: "RFF" });
+      structural.gravityTransfer(ctx, { id: "GT", framing: ["RFF"], roofLoads: { dead: { psf: 10, source: "test" } } });
+    });
+    const jacks = gravityTransferOf(roofed.elements, gravityTransferSets(roofed.elements)[0]!)!.nodes
+      .flatMap((n) => (n.kind === "span" && n.role === "jack_rafter" && n.vias.includes("hung") && n.keys?.[0] ? [n.keys[0]] : []));
+    expect(jacks.length).toBeGreaterThan(0);
+    const square: ConnectorProduct = { ...H2, model: "TEST-SQUARE", limits: { skewDeg: 0 } };
+    const m = await run(roofed, (ctx) => { structural.connectors(ctx, { scope: { gravityTransfer: "GT", duration }, library: { square }, connections: [{ id: "J", product: "square", at: { framing: "RFF", members: jacks.slice(0, 40), end: "both" } }] }); });
+    const said = read(m).findings.map((f) => f.message).filter((x) => /skew/.test(x));
+    expect(said.length).toBeGreaterThan(0);
+    expect(said.join(" ")).toMatch(/allows a skew of at most 0 degrees, and it is 45/);
   });
 });
 
