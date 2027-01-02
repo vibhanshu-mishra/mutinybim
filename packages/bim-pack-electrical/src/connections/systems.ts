@@ -92,10 +92,10 @@ export const PHASE_NAMES = ["A", "B", "C"] as const;
 
 // ------------------------------------------------------------------ what a part is, electrically
 
-export type DistributionKind = "panelboard" | "switchboard" | "transformer" | "generator" | "transfer_switch" | "disconnect" | "meter" | "tap_box";
+export type DistributionKind = "panelboard" | "switchboard" | "transformer" | "generator" | "transfer_switch" | "disconnect" | "meter" | "tap_box" | "controller";
 
 /** Kinds that pass power through without numbered breaker positions: what they feed takes no slot (service equipment such as a meter, CT cabinet or tap box among them). */
-const NO_POSITIONS: ReadonlySet<DistributionKind> = new Set(["transformer", "generator", "transfer_switch", "disconnect", "meter", "tap_box"]);
+const NO_POSITIONS: ReadonlySet<DistributionKind> = new Set(["transformer", "generator", "transfer_switch", "disconnect", "meter", "tap_box", "controller"]);
 
 export function hasPositions(kind: DistributionKind): boolean {
   return !NO_POSITIONS.has(kind);
@@ -230,6 +230,8 @@ export function isWireway(type: PartTypeElement): boolean {
 
 function kindOf(type: PartTypeElement, kva: number | null): DistributionKind {
   if (declaredWireway(type)) return "tap_box";
+  // Only a declared role counts: a stored type that is merely named "controller" keeps what it was read as.
+  if (type.definition.typeValues?.device_role === "motor_controller") return "controller";
   const words = `${type.definition.familyName} ${type.definition.typeName}`;
   if (/meter (center|stack|bank)|multi-?meter/i.test(words)) return "switchboard";
   if (/generator|genset/i.test(words)) return "generator";

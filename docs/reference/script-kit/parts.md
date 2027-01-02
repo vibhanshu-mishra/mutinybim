@@ -1353,9 +1353,9 @@ Check the reference legend, schedule and plan before selecting a symbol. Search 
 starterTypes(ctx: ScriptContext, words?: string): readonly StarterType[]
 ```
 
-Topics: starter library, part types, built-in parts, catalogue, panelboard, receptacle type, WC-FT, WC-FT-PRIV, private water closet, public water closet, flush tank water closet, IPC Table 709.1
+Topics: starter library, part types, built-in parts, catalogue, panelboard, receptacle type, WC-FT, WC-FT-PRIV, private water closet, public water closet, flush tank water closet, IPC Table 709.1, elevator controller
 
-Search phrases: switch, switches, wall switch, wall switches, place wall switches, lighting control, lighting controls, native switches, single pole switch, fixture catalog, fixture catalogue, plumbing fixture, water closet, private water closet, public water closet, WC-FT-PRIV, Kohler K-3999
+Search phrases: elevator controller, elevator power connection, switch, switches, wall switch, wall switches, place wall switches, lighting control, lighting controls, native switches, single pole switch, fixture catalog, fixture catalogue, plumbing fixture, water closet, private water closet, public water closet, WC-FT-PRIV, Kohler K-3999
 
 <details><summary>Example script</summary>
 
