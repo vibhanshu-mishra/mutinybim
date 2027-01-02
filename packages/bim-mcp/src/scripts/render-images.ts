@@ -339,6 +339,22 @@ export async function loadResvg(): Promise<ResvgModule | null> {
   return resvgLoader;
 }
 
+/**
+ * The pictures in the order they were asked for, each naming its request. A host that doesn't say which request a
+ * picture answers is matched by what it shows and its label, the first unanswered request first; one nobody asked for keeps no number.
+ */
+export function matchedToRequests(requests: readonly ScriptRenderRequest[], images: readonly ScriptRenderedImage[]): readonly ScriptRenderedImage[] {
+  const taken = new Set(images.flatMap((im) => (im.request === undefined ? [] : [im.request])));
+  const named = images.map((im): ScriptRenderedImage => {
+    if (im.request !== undefined) return im;
+    const request = requests.findIndex((r, i) => !taken.has(i) && r.kind === im.kind && r.targetId === im.targetId && r.label === im.label);
+    if (request < 0) return im;
+    taken.add(request);
+    return { ...im, request };
+  });
+  return named.sort((a, b) => (a.request ?? requests.length) - (b.request ?? requests.length));
+}
+
 /** Which setting decided a picture's size. */
 export type RenderSizedBy = NonNullable<ScriptRenderedImage["sizedBy"]>;
 
@@ -422,6 +438,19 @@ export interface RenderScriptRequestsOptions {
    * request with `linkedModels: false` leaves them out.
    */
   readonly linked3d?: readonly LinkedSurfaceSource[];
+  /** Called for each request no picture could be made of, with why; the rest are still drawn. Without it the first refusal ends the call. */
+  readonly onFailed?: (request: number, why: string) => void;
+}
+
+/** Why a request names nothing that can be drawn, or null when it does. */
+export function missingRenderTarget(model: ModelState, req: ScriptRenderRequest): string | null {
+  const el = model.elements[req.targetId];
+  if (el?.kind === req.kind) return null;
+  if (el?.kind === "sheet" || el?.kind === "view") return `"${req.targetId}" is a ${el.kind}, asked for as a ${req.kind}. Ask for it with kind: "${el.kind}".`;
+  const named = req.kind === "view"
+    ? documentIndex(model).views.find((v) => v.name === req.targetId)?.id
+    : documentIndex(model).sheets.find((s) => s.number === req.targetId)?.id;
+  return `no ${req.kind} has the id "${req.targetId}".${named ? ` The ${req.kind} with that ${req.kind === "view" ? "name" : "number"} has the id "${named}": pass that, or use documents.${req.kind === "view" ? "renderView" : "renderSheet"}, which looks it up.` : ""}`;
 }
 
 /** Whether a render shows a saved 3D view (itself, or on a sheet), so the host loads linked models for it. */
@@ -473,10 +502,10 @@ export async function renderScriptRequests(
   const hasBackgrounds = Object.keys(backgrounds).length > 0;
   const linked3d = opts.linked3d ?? [];
   const out: ScriptRenderedImage[] = [];
-  for (const req of requests) {
+  const drawOne = async (req: ScriptRenderRequest, request: number): Promise<void> => {
     if (req.kind === "sheet") {
       const sheet = model.elements[req.targetId];
-      if (!sheet || sheet.kind !== "sheet" || sheet.deleted) continue;
+      if (!sheet || sheet.kind !== "sheet" || sheet.deleted) return;
       const scene = buildSheetSceneFor(model, sheet.id, {
         // The kernel resolves project and sheet fields. This preview has no host-supplied name.
         projectName: "",
@@ -496,6 +525,7 @@ export async function renderScriptRequests(
       const scope = sheetNumberingScopeOf(sheet);
       out.push({
         ...(pdfPlaceholderCount ? { pdfPlaceholderCount } : {}),
+        request,
         label: req.label,
         kind: "sheet",
         targetId: sheet.id,
@@ -510,7 +540,7 @@ export async function renderScriptRequests(
       });
     } else {
       const view = model.elements[req.targetId];
-      if (!view || view.kind !== "view" || view.deleted) continue;
+      if (!view || view.kind !== "view" || view.deleted) return;
       const { scene, frame } = buildViewScene(
         model,
         view.id,
@@ -524,6 +554,7 @@ export async function renderScriptRequests(
       const region = viewRenderRegion(model, view, frame, scene, req);
       const rendered = await rasterizeScene(scene, req, highlightBoxesForView(model, view, frame, req.highlightIds), fontFiles, fontDirs, region);
       out.push({
+        request,
         label: req.label,
         kind: "view",
         targetId: view.id,
@@ -536,6 +567,19 @@ export async function renderScriptRequests(
         regionMm: rendered.region,
         png: rendered.png,
       });
+    }
+  };
+  for (const [index, req] of requests.entries()) {
+    const missing = opts.onFailed ? missingRenderTarget(model, req) : null;
+    if (missing) {
+      opts.onFailed?.(index, missing);
+      continue;
+    }
+    try {
+      await drawOne(req, index);
+    } catch (err) {
+      if (!opts.onFailed) throw err;
+      opts.onFailed(index, err instanceof Error ? err.message : String(err));
     }
   }
   return out;

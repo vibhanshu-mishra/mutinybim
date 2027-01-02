@@ -274,15 +274,18 @@ export class ViewRenderers implements SavedDrawings {
       const fonts = { ...(opts.fontFiles ? { fontFiles: opts.fontFiles } : {}), ...(opts.fontDirs ? { fontDirs: opts.fontDirs } : {}) };
       const images: ScriptRenderedImage[] = [];
       const answered = new Set<number>();
-      const refused: string[] = [];
+      const refused = new Map<number, string>();
       const early = await this.draw(model, { pictures: requests, backgrounds, fonts }, turn, (answer) => {
         answered.add(answer.index);
-        if ("image" in answer) images[answer.index] = { ...answer.image, png: Buffer.from(answer.image.png) };
-        else if ("refused" in answer && answer.refused) refused.push(answer.refused);
+        if ("image" in answer) images[answer.index] = { ...answer.image, request: answer.index, png: Buffer.from(answer.image.png) };
+        else if ("refused" in answer && answer.refused) refused.set(answer.index, answer.refused);
       }, { linked: opts.linked3d });
       const made = images.filter((im) => im !== undefined);
       const left = requests.filter((_, i) => !answered.has(i));
-      const notes = [...refused, ...(early === null ? [] : [left.length > 0 && made.length > 0 ? `${early} Not drawn: ${left.map((r) => r.label).join(", ")}.` : early])];
+      // Each picture that isn't there is told of by its own request, so none can be taken for another.
+      for (const [i, why] of refused) opts.onFailed?.(i, why);
+      if (early !== null) requests.forEach((_, i) => { if (!answered.has(i)) opts.onFailed?.(i, early); });
+      const notes = [...[...refused].map(([i, why]) => requests.length > 1 ? `${requests[i]?.label ?? `Picture ${i + 1}`}: ${why}` : why), ...(early === null ? [] : [left.length > 0 && made.length > 0 ? `${early} Not drawn: ${left.map((r) => r.label).join(", ")}.` : early])];
       if (notes.length > 0) {
         if (made.length === 0) throw new RenderJobError(notes.join(" "));
         opts.onNote?.(notes.join(" "));

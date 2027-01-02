@@ -44,6 +44,8 @@ export interface ToolResult {
 
 /** One rasterized sheet or view PNG produced for a script's `ctx.render` / `markups.renderSheet` request. */
 export interface ScriptRenderedImage {
+  /** Which request it answers: its place in the list the host was given, from 0. Absent from a host that doesn't say. */
+  readonly request?: number;
   readonly label: string;
   readonly kind: "sheet" | "view";
   readonly targetId: string;
@@ -86,6 +88,8 @@ export interface ScriptRenderContext {
   readonly signal?: AbortSignal;
   /** Words for pictures the renderer left out while still returning others; they reach the caller as `render_note`. */
   readonly onNote?: (words: string) => void;
+  /** Called for each request (its place in the list, from 0) the renderer made no picture of, with why. */
+  readonly onFailed?: (request: number, why: string) => void;
 }
 
 /** One exported 3D/BIM file produced for a script's `ctx.export` / `documents.exportModel` request. */

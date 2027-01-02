@@ -358,7 +358,7 @@ Queues a sheet PNG image with human review markups drawn in vivid colour over cr
 renderSheet(ctx: ScriptContext, sheetRef: string, opts?: RenderSheetMarkupOptions): ScriptRenderRequest
 ```
 
-Topics: markups, redlines, render sheet, sheet image, png, save png, save marked-up sheet, save to files, vision, inspect markups
+Topics: markups, redlines, render sheet, sheet image, several renders, missing image, render_failures, png, save png, save marked-up sheet, save to files, vision, inspect markups
 
 Search phrases: save marked-up sheet PNG to Files, keep sheet redline image in Files
 

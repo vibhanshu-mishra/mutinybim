@@ -1428,6 +1428,7 @@ export function createAssistantTools(options: AssistantToolsOptions): AssistantT
         const images = await renderViewsApart(model, requests, {
           ...(context?.signal ? { signal: context.signal } : {}),
           ...(context?.onNote ? { onNote: context.onNote } : {}),
+          ...(context?.onFailed ? { onFailed: context.onFailed } : {}),
           ...(context?.linkedSources ? { linked3d: context.linkedSources } : {}),
           ...(options.ifcPlans ? { loadBackgrounds } : {}),
         });

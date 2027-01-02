@@ -144,6 +144,7 @@ export function createLocalHost(options: LocalHostOptions): LocalHost {
     renderImages: (_extra, _args, model, requests, context) => renderViewsApart(model, requests, {
       ...(context?.linkedSources ? { linked3d: context.linkedSources } : {}),
       ...(context?.onNote ? { onNote: context.onNote } : {}),
+      ...(context?.onFailed ? { onFailed: context.onFailed } : {}),
       ...(context?.signal ? { signal: context.signal } : {}),
     }),
     exportFiles: localScriptFileExporter(options.exportsDir, undefined, options.renderer, options.meshFiles?.load),

@@ -99,8 +99,10 @@ describe("limits, with a stand-in for the renderer", () => {
 
   it("returns the finished pictures and names the rest when the time is up, and ends the renderer", async () => {
     const notes: string[] = [];
-    const images = await pool("", { timeoutMs: 1500 }).render(small, [view("a"), view("b", "Whole site"), view("c", "Roof")], { onNote: (w) => notes.push(w) });
-    expect(images.map((i) => i.label)).toEqual(["a"]);
+    const failed: [number, string][] = [];
+    const images = await pool("", { timeoutMs: 1500 }).render(small, [view("a"), view("b", "Whole site"), view("c", "Roof")], { onNote: (w) => notes.push(w), onFailed: (i, why) => failed.push([i, why]) });
+    expect(images.map((i) => [i.label, i.request])).toEqual([["a", 0]]);
+    expect(failed).toEqual([[1, expect.stringContaining("ran past 1.5 s")], [2, expect.stringContaining("ran past 1.5 s")]]);
     expect(Buffer.isBuffer(images[0]!.png)).toBe(true);
     expect(notes).toEqual(["The drawing ran past 1.5 s and was stopped. Draw less in one picture: a tighter 3D crop box, linkedModels: false, or fewer elements in the view. Not drawn: Whole site, Roof."]);
     await gone(children[0]!);
