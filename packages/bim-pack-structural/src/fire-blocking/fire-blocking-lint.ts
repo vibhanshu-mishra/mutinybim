@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { statedRating } from "../wood-framing/wall-contact";
-import { areaConvexPieces, linkedServiceKind, planHostHoles, unitSystemOf, type BimElement, type ModelState, type Vec2 } from "@permitzip/bim-kernel";
+import { areaConvexPieces, ceilingHeightRange, ceilingThicknessMm, levelOf, linkedServiceKind, planHostHoles, unitSystemOf, type BimElement, type ModelState, type Vec2 } from "@permitzip/bim-kernel";
 import { penetration, type Convex, type P3, type PairMeasure, type RuleContext, type RuleDef } from "@permitzip/bim-pack/runtime";
 import { floorFramingOf } from "../wood-floor/floor-framing-from-model";
 import { fireBlockingOf } from "./fire-blocking-from-model";
@@ -72,14 +72,14 @@ function runServices(ctx: RuleContext, el: BimElement): void {
       if (!near.pieces().some((p) => penetration(piece, p) > 1)) continue;
       reported.add(k);
       const host = elements[hostId];
-      const rating = !said && (host?.kind === "wall" || host?.kind === "slab") ? statedRating(elements, host) : null;
+      const rating = !said && (host?.kind === "wall" || host?.kind === "slab" || host?.kind === "ceiling") ? statedRating(elements, host) : null;
       const note = said ? `${id}@${said.place}` : id;
       // A note settles an ordinary opening. A rated wall takes a listed firestop that fits (R302.4), whatever a note says.
       let listed = "";
       if (rating !== null) {
         const a = assemblyFor(read.settings.assemblies, id, hostId);
         const { min, max } = near.box;
-        const open = a ? assemblyProblems(a, { kind: "penetration", host: host?.kind === "slab" ? "floor" : "wall", rating, ...(host?.kind === "wall" ? { hostThicknessIn: host.thickness / 25.4 } : {}), ...penetrantOf(elements[id], near.straight ? Math.max(near.straight.widthMm, near.straight.heightMm) / 25.4 : near.plumb ? Math.max(max.x - min.x, max.y - min.y) / 25.4 : null), ...(read.settings.scope?.asOf ? { asOf: read.settings.scope.asOf } : {}) }) : null;
+        const open = a ? assemblyProblems(a, { kind: "penetration", host: host?.kind === "wall" ? "wall" : "floor", rating, ...(host?.kind === "wall" ? { hostThicknessIn: host.thickness / 25.4 } : {}), ...penetrantOf(elements[id], near.straight ? Math.max(near.straight.widthMm, near.straight.heightMm) / 25.4 : near.plumb ? Math.max(max.x - min.x, max.y - min.y) / 25.4 : null), ...(read.settings.scope?.asOf ? { asOf: read.settings.scope.asOf } : {}) }) : null;
         if (open?.length === 0) continue;
         if (a && open) listed = `assembly ${a.id} doesn't settle it: ${open[0]}`;
       } else if (done.has(note)) continue;
@@ -133,6 +133,23 @@ function runServices(ctx: RuleContext, el: BimElement): void {
     const shape = ringOf(s.outline);
     for (const [i, mm] of need.byEdgeMm.entries()) if (mm > 0) through(`${s.kind}:${s.id}/clearance`, "", level.id, stripOutside(shape, i, mm), level.elevationMm, level.elevationMm + (s.topMm ?? 30 * FT), { text: `stands inside the clearance round ${s.kind} ${s.id} (${need.section}): move it, or state that it is noncombustible`, place: `${s.kind}:${s.id}/clearance` });
   }
+  // A ceiling that closes a concealed space: the opening round what goes through it is sealed too (R302.11 item 4, R302.4.2 where rated).
+  for (const id of read.ceilings) {
+    const c = elements[id];
+    const level = c?.kind === "ceiling" ? levelOf(elements, c) : undefined;
+    if (c?.kind !== "ceiling" || !level) continue;
+    const { lowMm, highMm } = ceilingHeightRange(c);
+    if (highMm - lowMm > 1) {
+      ctx.emit({
+        rule: FIRE_BLOCKING_SERVICES_RULE_ID, severity: "warning", elementIds: [el.id, id], subject: `sloped|${id}`, at: { level: levelIdOf(el), x_ft: (c.outline[0]?.x ?? 0) / FT, y_ft: (c.outline[0]?.y ?? 0) / FT, z_ft: (level.elevationMm + lowMm) / FT },
+        message: `Ceiling ${ctx.name(id)} is sloped: what passes through it is not checked. Look at its openings by hand (IRC R302.11 item 4)`.slice(0, 160),
+        fix: { tool: "bim_run_script", hint: "Read what crosses it and seal round each one" },
+      });
+      continue;
+    }
+    const z = level.elevationMm + lowMm;
+    for (const p of areaConvexPieces(c.outline, c.holes ?? []) ?? []) through(`${id}/membrane`, `ceiling ${ctx.name(id)}`, id, p, z, z + ceilingThicknessMm(c));
+  }
   // A draftstop keeps its integrity (R302.12.1): what runs through one is sealed round.
   for (const [i, d] of read.draftstops.entries()) {
     const l = Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y) || 1;
@@ -169,7 +186,7 @@ export const fireBlockingReviewRule = (pack: string): RuleDef => ({
   scope: "element", kinds: ["component"], reads: READS, dependencyIds, limits: "Listed framing sets only. A chimney, chase or soffit the model has no element for is checked only once it is stated. No fire-resistance rating is worked out: a listed assembly is compared with what was supplied for it.", run: run("warning", FIRE_BLOCKING_REVIEW_RULE_ID),
 });
 export const fireBlockingServicesRule = (pack: string): RuleDef => ({
-  id: FIRE_BLOCKING_SERVICES_RULE_ID, version: 5, pack, coordinationGroup: "structure", pairsOnly: true, pairObstacles: { kinds: ["part", "component", "run_segment", "run_fitting", "riser_segment"], paddingMm: 0 }, severity: "warning",
-  title: "A pipe, duct or conduit through a plate, fire block, framed floor, draftstop or the lining under a stair, or inside a chimney's or a fireplace's clearance, with no statement of how it is dealt with",
+  id: FIRE_BLOCKING_SERVICES_RULE_ID, version: 6, pack, coordinationGroup: "structure", pairsOnly: true, pairObstacles: { kinds: ["part", "component", "run_segment", "run_fitting", "riser_segment"], paddingMm: 0 }, severity: "warning",
+  title: "A pipe, duct or conduit through a plate, fire block, framed floor, ceiling, draftstop or the lining under a stair, or inside a chimney's or a fireplace's clearance, with no statement of how it is dealt with",
   scope: "element", kinds: ["component", "part"], dependencyIds: (model: ModelState, el: BimElement) => { const set = savedFrom(model.elements, el); return set ? [set.id] : dependencyIds(model, el); }, limits: "Plates and blocks of the listed walls, blocks between stated stringers, stated linings and chimneys, and the decks of the listed floors. It does not judge a sealant. Services in linked models are read only when the check includes linked models, those that aren't straight by the box round them. A listed firestop is compared only with the limits supplied for it: hours, host and its construction, size, material, gap, insulation, sleeve and last day. Nothing is moved.", run: runServices, settles: settlesService,
 });
