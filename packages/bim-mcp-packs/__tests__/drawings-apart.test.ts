@@ -126,7 +126,7 @@ describe("the opt-in drawing tools, apart", () => {
     const quick = new ViewRenderers({ timeoutMs: 1 });
     const late = await tool("bim_render_sheet_image", quick)({ sheet: "M-101" });
     expect(late.isError).toBe(true);
-    expect(late.content[0]!.text).toMatch(/The drawing ran past 0 s and was stopped\. Show less in the view: a tighter crop box, or fewer elements\.|busy with other drawings/);
+    expect(late.content[0]!.text).toMatch(/The drawing ran past 0 s and was stopped\. Show less in the view: a tighter crop, less view depth in a section or elevation, or fewer elements\.|busy with other drawings/);
     const gone = new AbortController();
     gone.abort();
     const stopped = await tool("bim_print_view_pdf", renderers, gone.signal)({ view: "view-mech-l1" });

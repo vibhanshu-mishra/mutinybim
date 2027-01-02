@@ -102,7 +102,7 @@ describe("limits, with a stand-in for the renderer", () => {
     const images = await pool("", { timeoutMs: 1500 }).render(small, [view("a"), view("b", "Whole site"), view("c", "Roof")], { onNote: (w) => notes.push(w) });
     expect(images.map((i) => i.label)).toEqual(["a"]);
     expect(Buffer.isBuffer(images[0]!.png)).toBe(true);
-    expect(notes).toEqual(["The drawing ran past 1.5 s and was stopped. Draw less in one picture: a tighter 3D crop box, linkedModels: false, or fewer elements in the view. Not drawn: Whole site, Roof."]);
+    expect(notes).toEqual(["The drawing ran past 1.5 s and was stopped. Draw less in one picture: a tighter crop, less view depth in a section or elevation, linkedModels: false, or fewer elements in the view. Not drawn: Whole site, Roof."]);
     await gone(children[0]!);
   });
 

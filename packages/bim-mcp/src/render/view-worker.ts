@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { writeFileSync } from "node:fs";
 import { setPriority } from "node:os";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { ensureFirstPartyAddOns } from "@permitzip/bim-editor/contracts/building-model/installed-packs";
 import { buildCategoryRegistry, builtinCategoryRegistry, builtinRegistry, elementsFromRows, meshFileBodies, meshFileDigestsOf, type BimElement, type CategoryRegistry, type LinkedSurfaceElement, type LinkedSurfaceSource, type ModelState, type ObjectClass, type ViewBackgrounds } from "@permitzip/bim-kernel";
 import type { ExportedArtifact } from "@permitzip/bim-kernel/formats";
@@ -152,32 +154,59 @@ async function open({ file, inside }: SavedModelFile, task: RenderTask): Promise
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null;
 const isModel = (value: unknown): value is ModelState => isRecord(value) && typeof value.modelId === "string" && typeof value.revision === "number" && isRecord(value.elements);
 
-async function draw(): Promise<void> {
+/** More JavaScript memory than this after a job is worth clearing before the next, bytes. */
+const CLEAR_ABOVE = 400e6;
+/** V8's own collector, asked for the kind that hands the memory back to the system. */
+let collect: (() => void) | undefined;
+
+/**
+ * Drops what the last job held before this process says it is done. The server replaces a renderer that still holds
+ * more than half its memory, and the next drawing then pays for loading the drawing code out of its own time.
+ */
+function clearLastJob(): void {
+  if (process.memoryUsage().heapUsed < CLEAR_ABOVE) return;
+  if (!collect) {
+    setFlagsFromString("--expose-gc");
+    collect = runInNewContext("() => gc({ type: \"major\", execution: \"sync\", flavor: \"last-resort\" })", { gc: runInNewContext("gc") as unknown }) as () => void;
+  }
+  collect();
+}
+
+type Ending = Extract<ViewRenderAnswer, { done: true } | { failed: string }>;
+
+/** Draws the job it was sent, and says how it ended once nothing of it is held. */
+async function drawJob(): Promise<void> {
   if (!job) return;
-  const { task, addOns, keys } = job;
-  const images = job.loadsPictures ? { images: serverPictures } : {};
+  const ending = await draw(job);
+  clearLastJob();
+  await answer(ending);
+}
+
+async function draw(sent: NonNullable<typeof job>): Promise<Ending> {
+  const { task, addOns, keys } = sent;
+  const images = sent.loadsPictures ? { images: serverPictures } : {};
   // Named first in the model's own order: the spreads after fill the values in without moving a key.
   const inOrder = Object.fromEntries(keys.map((key) => [key, undefined]));
-  const model: ModelState = { ...inOrder, ...job.model, elements: elementsFromRows(rows) };
-  const linked3d = job.linked.map((source, i): LinkedSurfaceSource => ({ ...source, elements: linked[i] ?? [] }));
+  const model: ModelState = { ...inOrder, ...sent.model, elements: elementsFromRows(rows) };
+  const linked3d = sent.linked.map((source, i): LinkedSurfaceSource => ({ ...source, elements: linked[i] ?? [] }));
   job = undefined;
   rows = [];
   linked = [];
   const here = new Set(modelStatePackSet(model)?.packs.map((p) => `${p.manifest.id}@${p.manifest.version}`));
   const missing = addOns.filter((id) => !here.has(id));
-  if (missing.length > 0) return answer({ failed: `This model draws with add-ons the view renderer doesn't have (${missing.join(", ")}). List them in MUTINYBIM_OPT_IN_ADDONS and restart the server.` });
+  if (missing.length > 0) return { failed: `This model draws with add-ons the view renderer doesn't have (${missing.join(", ")}). List them in MUTINYBIM_OPT_IN_ADDONS and restart the server.` };
   const noSolids = await solidEngineFor(model);
   if ("checks" in task) {
     // A picture without an add-on or the solids is still worth seeing. A check without them would miss findings.
     const extra = [...here].filter((id) => !addOns.includes(id));
-    if (extra.length > 0) return answer({ failed: `This model is checked with add-ons the server doesn't use for it (${extra.join(", ")}).` });
-    if (noSolids) return answer({ failed: "The solid geometry engine didn't load, so modeled parts couldn't be checked." });
+    if (extra.length > 0) return { failed: `This model is checked with add-ons the server doesn't use for it (${extra.join(", ")}).` };
+    if (noSolids) return { failed: "The solid geometry engine didn't load, so modeled parts couldn't be checked." };
     const { changedIds, ...options } = task.checks;
     // In steps, so this process hears at the next one that the server has gone. An error's own words can name parts of the model, and the server logs why checks stopped.
     const checks = await mergeProposalChecksAsync(model, changedIds, options).catch(() => null);
-    if (!checks) return answer({ failed: "The checks stopped on an error." });
+    if (!checks) return { failed: "The checks stopped on an error." };
     await answer({ checks, index: 0 });
-    return answer({ done: true });
+    return { done: true };
   }
   if ("pictures" in task) {
     for (const [index, request] of task.pictures.entries()) {
@@ -215,7 +244,7 @@ async function draw(): Promise<void> {
       await answer({ index: 0, refused: words(err) });
     }
   }
-  await answer({ done: true });
+  return { done: true };
 }
 
 process.on("message", (message: ViewRenderInput) => {
@@ -241,7 +270,7 @@ process.on("message", (message: ViewRenderInput) => {
     if ("missing" in message) waiting?.reject(new Error(message.missing));
     else waiting?.resolve(message.bytes);
   } else {
-    draw().catch((err: unknown) => answer({ failed: words(err) }));
+    drawJob().catch((err: unknown) => answer({ failed: words(err) }));
   }
 });
 // The server is gone: so is anyone to draw for.
