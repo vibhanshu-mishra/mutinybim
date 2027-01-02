@@ -103,7 +103,9 @@ function facedSurfaceKinds(): readonly string[] {
 const ROOM_HEIGHT_MM = 3048;
 const KINDS: readonly BodyKind[] = ["mep", "equipment", "architecture", "structure", "linked_obstacle", "linked_other", "roof"];
 const KIND_CODE = new Map<BodyKind, number>(KINDS.map((k, i) => [k, i]));
-const PIECE_CACHE_MAX = 4096;
+/** Bodies whose pieces are kept at least, and the corners kept in all before older ones past that are dropped. */
+const PIECE_CACHE_MIN = 4096;
+const PIECE_CACHE_POINTS = 400_000;
 /** Kinds whose body or surface height comes from their level id. */
 const LEVEL_ID_KINDS = ["run_segment", "run_fitting", "part", "space"] as const;
 /** Kinds whose body or surface can take its height from the partition's level name. */
@@ -126,6 +128,12 @@ function floorBox(elements: Elements, el: BimElement, elevationOf: (name: string
   const row = NATIVE_SURFACE_KINDS.has(el.kind) ? null : surfaceFaceRow(el.kind);
   const extent = row && row.role !== "ceiling" ? faceExtent(row, el, elements) : null;
   return extent && planBox(extent.outline, extent.underside, extent.top);
+}
+
+function pointsIn(pieces: readonly Convex[]): number {
+  let n = 0;
+  for (const piece of pieces) n += piece.points.length;
+  return n;
 }
 
 function planBox(outline: readonly Vec2[], bottom: number, top: number): Aabb {
@@ -288,6 +296,7 @@ export class IndexState {
   private readonly free: number[] = [];
   private linkedModels: readonly LinkedModelIndex[] = [];
   private readonly pieceCache = new Map<number, readonly Convex[]>();
+  private piecePoints = 0;
   private readonly lineCache = new Map<number, MeshLineReader | null>();
   private readonly assumedOf = new Map<number, string>();
   // Surfaces: ours as records; linked ones as (model, element) per slot, read on demand.
@@ -511,12 +520,22 @@ export class IndexState {
       const shape = el ? elementShape(this.elements, el, (n) => this.elevationOfLevel(n)) : null;
       pieces = shape ? shape.pieces() : [];
     }
-    if (this.pieceCache.size >= PIECE_CACHE_MAX) {
-      const oldest = this.pieceCache.keys().next();
-      if (!oldest.done) this.pieceCache.delete(oldest.value);
-    }
+    // A framed building holds more bodies than the least kept, each a few corners. Every rule reads them all in turn,
+    // so a cache too small for them rebuilds each one for every rule.
     this.pieceCache.set(slot, pieces);
+    this.piecePoints += pointsIn(pieces);
+    for (const oldest of this.pieceCache.keys()) {
+      if (this.piecePoints <= PIECE_CACHE_POINTS || this.pieceCache.size <= PIECE_CACHE_MIN) break;
+      this.dropPieces(oldest);
+    }
     return pieces;
+  }
+
+  private dropPieces(slot: number): void {
+    const known = this.pieceCache.get(slot);
+    if (!known) return;
+    this.piecePoints -= pointsIn(known);
+    this.pieceCache.delete(slot);
   }
 
   /**
@@ -788,7 +807,7 @@ export class IndexState {
         }
         const slot = this.slotOf.get(id);
         if (slot !== undefined) {
-          this.pieceCache.delete(slot);
+          this.dropPieces(slot);
           this.lineCache.delete(slot);
         }
       }
@@ -981,7 +1000,7 @@ export class IndexState {
     this.layerOf[slot] = this.layerCode(shape.layer ?? null);
     this.linkedModelOf[slot] = -1;
     this.elementKindOf[slot] = this.kindCode(el.kind);
-    this.pieceCache.delete(slot);
+    this.dropPieces(slot);
     this.lineCache.delete(slot);
     if (shape.assumed) this.assumedOf.set(slot, shape.assumed);
     else this.assumedOf.delete(slot);
@@ -1161,7 +1180,7 @@ export class IndexState {
     this.layerOf[slot] = 0;
     this.linkedModelOf[slot] = -1;
     this.elementKindOf[slot] = 0;
-    this.pieceCache.delete(slot);
+    this.dropPieces(slot);
     this.lineCache.delete(slot);
     this.assumedOf.delete(slot);
     this.free.push(slot);
