@@ -62,6 +62,8 @@ export interface HoleRuleSpec {
   readonly maxLength?: Measure;
   /** From the face of the nearer support to the hole's edge. */
   readonly fromSupport: Measure;
+  /** From an unsupported end, a cantilever's tip, to the hole's edge, where the maker states one. */
+  readonly fromFreeEnd?: Measure;
   /** Clear wood to any other hole. */
   readonly spacing: Measure;
   /** The longest span the row holds for, center to center of its supports. */
@@ -156,6 +158,7 @@ const lengthMm = (v: Measure) => Math.round(measureIn(v, "mm") * 100) / 100;
 export function holeRuleRows(helper: string, rules: readonly HoleRuleSpec[]): readonly HoleRule[] {
   const read = holeRulesSchema.safeParse(rules.map((r) => ({
     members: [...r.members], shape: r.shape, max_mm: lengthMm(r.max), ...(r.maxLength ? { max_length_mm: lengthMm(r.maxLength) } : {}), from_support_mm: lengthMm(r.fromSupport), spacing_mm: lengthMm(r.spacing),
+    ...(r.fromFreeEnd ? { from_free_end_mm: lengthMm(r.fromFreeEnd) } : {}),
     ...(r.maxSpan ? { max_span_mm: measureIn(r.maxSpan, "mm") } : {}),
     ...(r.holdsFor ? { holds_for: [...r.holdsFor] } : {}),
     ...(r.flange ? { flange_mm: lengthMm(r.flange) } : {}),
@@ -261,7 +264,7 @@ export const framingCuts = {
     if ("refused" in made) throw new ScriptRunError(`${helper}: ${made.refused}.`);
     return {
       rules: made.rows.map((r) => ({
-        members: r.members, shape: r.shape, max: mm(r.max_mm), ...(r.max_length_mm === undefined ? {} : { maxLength: mm(r.max_length_mm) }), fromSupport: mm(r.from_support_mm), spacing: mm(r.spacing_mm),
+        members: r.members, shape: r.shape, max: mm(r.max_mm), ...(r.max_length_mm === undefined ? {} : { maxLength: mm(r.max_length_mm) }), fromSupport: mm(r.from_support_mm), ...(r.from_free_end_mm === undefined ? {} : { fromFreeEnd: mm(r.from_free_end_mm) }), spacing: mm(r.spacing_mm),
         ...(r.max_span_mm === undefined ? {} : { maxSpan: measure("length", r.max_span_mm, "mm") }), ...(r.flange_mm === undefined ? {} : { flange: mm(r.flange_mm) }), ...(r.zone ? { zone: { depthFrom: r.zone.depth_from ?? 0, depthTo: r.zone.depth_to ?? 1 } } : {}), source: r.source, revision: r.revision, ...(r.from ? { from: r.from } : {}),
       })),
       notes: made.notes,

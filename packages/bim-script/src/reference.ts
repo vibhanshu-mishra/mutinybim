@@ -1134,7 +1134,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.holeRules",
-    summary: "State the holes the maker of an engineered member allows, on a wood wall, floor or roof framing set, copied from its hole chart: the member labels each row covers, round or rectangular, the largest size, the least distance from the support, the clear wood to another hole, the longest span the row holds for (maxSpan), what else the maker says it holds for in a joist that runs over or past a support (holdsFor: continuous, backspan, overhang; without it such a hole is insufficient), the flange depth of an I-joist, the zone the hole must lie in, and the document with its revision. Replaces any rows it has; an empty list clears them. No maker's rule is built in. A guest's copy leaves the rows out.",
+    summary: "State the holes the maker of an engineered member allows, on a wood wall, floor or roof framing set, copied from its hole chart: the member labels each row covers, round or rectangular, the largest size, the least distance from the support, the clear wood to another hole, the longest span the row holds for (maxSpan), the least distance from a free end where the maker states one (fromFreeEnd), what else the maker says it holds for in a joist that runs over or past a support (holdsFor: continuous, backspan, overhang; without it such a hole is insufficient), the flange depth of an I-joist, the zone the hole must lie in, and the document with its revision. Replaces any rows it has; an empty list clears them. No maker's rule is built in. A guest's copy leaves the rows out.",
     topics: ["structural", "wood", "framing", "coordination", "clash", "penetration", "hole", "stud", "joist", "I-joist", "engineered wood", "truss", "open web", "clearance", "pipe", "duct", "conduit", "box", "flexible duct", "IRC", "R502.8", "hole chart", "LVL", "PSL", "LSL", "glulam", "flange", "manufacturer"],
     signature: "holeRules(ctx: ScriptContext, framing: string, rules: readonly HoleRuleSpec[]): void",
     example: kitExampleSource("wood-service-coordination"),
@@ -6342,6 +6342,8 @@ export interface HoleRuleSpec {
   readonly maxLength?: Measure;
   /** From the face of the nearer support to the hole's edge. */
   readonly fromSupport: Measure;
+  /** From an unsupported end, a cantilever's tip, to the hole's edge, where the maker states one. */
+  readonly fromFreeEnd?: Measure;
   /** Clear wood to any other hole. */
   readonly spacing: Measure;
   /** The longest span the row holds for, center to center of its supports. */

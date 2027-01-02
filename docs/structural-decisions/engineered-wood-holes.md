@@ -11,6 +11,7 @@ How a maker's hole rows are judged. The code is in `packages/bim-pack-structural
 | EH-5, 2027-01-01 | In a joist that runs over a support, or past its last one, only a row stated to hold there is used (`holds_for`) | Moments and shears differ there, and a chart for simple spans says nothing about it. Rejected: using the simple span row from the nearest support, and refusing every such hole, which hid rows some makers do give | Old rows behave as before: insufficient | Proposed | A catalog record says which joists its table covers |
 | EH-6, 2027-01-01 | There the distance is from the nearest face of any support, and the longest span is held to the row's limit | The worst of each. A hole over a support is no distance from it | - | Proposed | A maker measures from the point of zero moment |
 | EH-7, 2027-01-01 | A row limited to a share of the span isn't used in such a joist | The share is of a simple span | Insufficient | Proposed | - |
+| EH-8, 2027-01-01 | Where a row states a least distance from a free end (`from_free_end_mm`), it is measured from the member's unsupported end to the hole's edge | Some makers keep holes back from a cantilever's tip. None is built in | A row that states none sets no limit there | Proposed | A maker measures it from the support instead |
 
 ## What was compared
 
