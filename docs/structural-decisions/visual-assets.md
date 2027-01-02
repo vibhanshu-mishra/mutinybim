@@ -16,3 +16,30 @@ Merging the pull request, by a maintainer, is what accepts one.
 | VA-9, 2026-12-27 | In realistic views only sawn faces, steel and concrete take a library picture. | A picture on every wood. | One grain picture hid laminations, strands and end grain. | Engineered wood is flat color by strand and layer. | Proposed | The library gains pictures of engineered wood. |
 
 Wind and seismic hazard services are out of scope and were not touched.
+
+## What of a wood takeoff has a picture
+
+One row for each thing a wood house counts. A picture is a generic
+illustration of a kind of thing, not of the product or size counted, and no
+quantity is read from it. A test checks that every name below is in the library
+and that every library piece for wood is listed.
+
+| Takeoff group | Counted | Pictured by |
+| --- | --- | --- |
+| Sawn lumber | Wall studs and plates | `wall-stud`, `king-and-jack-studs`, `bottom-plate`, `sill-plate`, `double-top-plate` |
+| Sawn lumber | Headers, openings and girders | `built-up-header`, `window-sill-and-cripples`, `window-opening`, `built-up-girder` |
+| Sawn lumber | Floor joists, blocking and bridging | `floor-joist`, `solid-blocking`, `cross-bridging` |
+| Sawn lumber | Rafters, ridges, ties and purlins | `common-rafter`, `hip-rafter`, `valley-rafter`, `ridge-board`, `collar-tie`, `lapped-rafter-tie`, `braced-purlin`, `t-braced-strut` |
+| Sawn lumber | Solid and built-up posts | `timber-post`, `built-up-column` |
+| Engineered wood | LVL, PSL, LSL and glulam | `lvl-beam`, `lvl-multi-ply`, `psl-beam`, `psl-column`, `lsl-header`, `glulam-beam`, `glulam-column` |
+| Engineered wood | I-joists and rim board | `i-joist`, `i-joist-round-openings`, `i-joist-duct-opening`, `i-joist-web-stiffeners`, `rim-board` |
+| Trusses | Fink, scissor, mono and floor trusses | `fink-truss`, `scissor-truss`, `mono-truss`, `floor-truss`, `truss-connector-plate` |
+| Trusses | Any other truss shape | None |
+| Faces to sheathe | Wall, floor and roof areas | None |
+| Panels to buy | Plywood and OSB sheets to buy | None |
+| Fasteners | Nails and screws | None |
+| Connectors | Hangers | `joist-hanger`, `sloped-joist-hanger`, `skewed-joist-hanger`, `beam-hanger` |
+| Connectors | Ties, straps, angles, hold-downs, bases and caps | `hurricane-tie`, `strap-tie`, `framing-angle`, `bolted-clip-angle`, `hold-down`, `post-base`, `post-cap` |
+| Anchors in concrete | Anchor rods, bolts and washers | `anchor-rod`, `hooked-anchor-bolt`, `plate-washer-and-nut` |
+| Fire blocking and draftstopping | Blocks | `solid-blocking` |
+| Fire blocking and draftstopping | Draftstops and fill | None |
