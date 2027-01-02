@@ -50,7 +50,7 @@ export function woodEngineeringSheet(model: ModelState, request: CalcSheetBuildR
     ],
     sections: [
       { title: "Basis", headers: ["Item", "Value"], rows: [
-        ["Subject", print(r.record?.member ? `${r.record.member.key} in ${r.record.member.framing}, ${r.input.plies && r.input.plies !== 1 ? `${String(r.input.plies)}-` : ""}${String(r.input.nominal ?? "-")}, ${length(r.input.length_in)} long` : r.record?.name ?? "-")],
+        ["Subject", print(r.record?.member && r.record.kind === "cut_section" ? `${r.record.member.key} in ${r.record.member.framing}, ${r.input.plies && r.input.plies !== 1 ? `${String(r.input.plies)}-` : ""}${String(r.input.nominal ?? "-")}, ${length(r.input.length_in)} long` : r.record?.name ?? "-")],
         ["Revision saved", print(r.record?.revision ?? "-")], ["Result", STANDING[r.status]], ["Standing", r.stale ? "CHANGED SINCE SAVED: the answer here is today's" : "as saved"],
         ["Loads", print(typeof r.stated.load_source === "string" ? r.stated.load_source : Array.isArray(r.stated.loads) ? [...new Set((r.stated.loads as { source?: string }[]).map((l) => l.source).filter(Boolean))].join("; ") || "-" : "-")],
       ] },

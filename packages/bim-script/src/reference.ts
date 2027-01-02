@@ -5579,7 +5579,7 @@ export interface WoodCheckInfo {
 }
 export interface WoodEngineeringSpec {
   readonly kind: "cut_section" | "fastener_group" | "member_splice" | "multiple_shear" | "truss_analysis" | "truss_fabrication"; readonly name: string;
-  /** cut_section: the framing set and the member's key in it. */
+  /** cut_section, and optionally member_splice (the piece list then shows the check): the framing set and the member's key in it. */
   readonly member?: { readonly framing: string; readonly key: string };
   /** The calc's input, without what the model gives: nds, and for a cut the size, the length and the services' cuts. */
   readonly input: Readonly<Record<string, unknown>>;

@@ -21,7 +21,7 @@ export interface WoodEngineeringSpec {
   /** cut_section, fastener_group, member_splice, multiple_shear, truss_analysis or truss_fabrication. */
   readonly kind: EngineeringKind;
   readonly name: string;
-  /** cut_section: the framing set and the member's key in it. */
+  /** cut_section, and optionally member_splice: the framing set and the member's key in it. */
   readonly member?: { readonly framing: string; readonly key: string };
   /** The calc's input without what the model gives: `nds`, and for a cut the size, the length and the services' cuts. `cuts` then adds the ones the model hasn't got. */
   readonly input: Readonly<Record<string, unknown>>;
@@ -57,7 +57,8 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 
 function check(call: string, spec: WoodEngineeringSpec): void {
   if (!(spec.kind in ENGINEERING_KINDS)) fail(call, `kind is one of ${Object.keys(ENGINEERING_KINDS).join(", ")}.`);
-  if ((spec.kind === "cut_section") !== (spec.member !== undefined)) fail(call, spec.member ? "only a cut_section names a member." : "name the member: { framing, key }.");
+  if (spec.member !== undefined && spec.kind !== "cut_section" && spec.kind !== "member_splice") fail(call, "only a cut_section or a member_splice names a member.");
+  if (spec.member === undefined && spec.kind === "cut_section") fail(call, "name the member: { framing, key }.");
   const given = MODEL_GIVES[spec.kind].filter((k) => spec.input[k] !== undefined);
   if (given.length) fail(call, `leave out ${given.join(", ")}: the model gives ${given.length === 1 ? "it" : "them"}.`);
 }

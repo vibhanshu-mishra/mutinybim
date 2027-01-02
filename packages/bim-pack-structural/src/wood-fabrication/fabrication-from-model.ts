@@ -5,6 +5,7 @@ import { hasFramingServices, serviceContactsOf, type ServiceContact, type Servic
 import { inputDigest } from "../json-parts";
 import { lumberOrderOf } from "../lumber-order/lumber-order-from-model";
 import { lumberOrders } from "../lumber-order/lumber-order-settings";
+import { woodEngineeringOf, woodEngineeringRecords, type EngineeringRecord, type WoodEngineeringRead } from "../wood-engineering/engineering-record";
 import { woodDesignRecords, woodDesignState, type WoodDesignRecord } from "../wood-design/design-record";
 import { readWoodPurchase, woodPurchases } from "../wood-purchase/purchase-settings";
 import { isWoodFabrication, readWoodFabrication, woodFabrications, type WoodFabricationIssue, type WoodFabricationSettings } from "./fabrication-settings";
@@ -46,6 +47,8 @@ export interface FabricatedPiece {
   readonly wood: string | null;
   readonly hardware: readonly string[];
   readonly nailing: readonly string[];
+  /** Saved splice checks that name one of its members: the name, which member, and what the check says today. */
+  readonly splices: readonly string[];
   readonly holes: readonly PieceHole[];
   /** A short digest of those holes, over all its members; null with none. */
   readonly holesDigest: string | null;
@@ -232,8 +235,17 @@ function read(elements: Elements, el: BimElement, units: UnitSystem): WoodFabric
   const records = woodDesignRecords(elements).filter((r) => mine.has(r.framingId) || sets.some((s) => (r.memberKey ?? "").includes(`${s}~`)));
   for (const r of records) deps.add(r.id);
   const design = designOf(elements, records, units);
+  const spliced = new Map<string, (WoodEngineeringRead & { readonly record: EngineeringRecord })[]>();
+  for (const el of woodEngineeringRecords(elements)) {
+    const c = woodEngineeringOf(elements, el, units);
+    const m = c?.record?.kind === "member_splice" ? c.record.member : undefined;
+    if (!c?.record || !m || !sets.includes(m.framing)) continue;
+    deps.add(el.id);
+    const key = `${m.framing}|${m.key}`;
+    spliced.set(key, [...(spliced.get(key) ?? []), { ...c, record: c.record }]);
+  }
 
-  interface Group { digest: string; first: (typeof all)[number]; wood: string | null; where: PieceWhere[]; hardware: Set<string>; nailing: Set<string>; holes: PieceHole[]; design: readonly [PieceDesign, string] }
+  interface Group { digest: string; first: (typeof all)[number]; wood: string | null; where: PieceWhere[]; hardware: Set<string>; nailing: Set<string>; splices: Set<string>; holes: PieceHole[]; design: readonly [PieceDesign, string] }
   const alike = new Map<string, Group[]>();
   // Longest first, so a group is named by a piece that is there whatever order the framing lists them in.
   for (const x of [...all].sort((a, b) => b.p.cuts.stickMm - a.p.cuts.stickMm || (`${a.set}|${a.p.key}` < `${b.set}|${b.p.key}` ? -1 : 1))) {
@@ -243,10 +255,11 @@ function read(elements: Elements, el: BimElement, units: UnitSystem): WoodFabric
     const had = alike.get(kind) ?? [];
     alike.set(kind, had);
     let g = had.find((o) => samePiece(o.first.p.cuts, x.p.cuts));
-    if (!g) had.push((g = { digest: pieceDigest(x.p.role, x.p.size, x.p.assembly ?? null, of, x.p.cuts), first: x, wood: of, where: [], hardware: new Set<string>(), nailing: new Set<string>(), holes: [], design: ["passes", ""] }));
+    if (!g) had.push((g = { digest: pieceDigest(x.p.role, x.p.size, x.p.assembly ?? null, of, x.p.cuts), first: x, wood: of, where: [], hardware: new Set<string>(), nailing: new Set<string>(), splices: new Set<string>(), holes: [], design: ["passes", ""] }));
     g.where.push({ set: x.set, key: x.p.key });
     for (const h of hardware.get(k) ?? []) g.hardware.add(h);
     for (const n of nailing(x.set, x.p.role)) g.nailing.add(n);
+    for (const c of spliced.get(k) ?? []) g.splices.add(`${c.record.name} in ${x.p.key}: ${c.status}`);
     g.holes.push(...(holes.get(k) ?? []));
     // The group is only as good as its worst member.
     const d = design(x.set, x.p);
@@ -270,7 +283,7 @@ function read(elements: Elements, el: BimElement, units: UnitSystem): WoodFabric
     const now = holesDigest(g.holes);
     const holesChanged = had !== undefined && drilled !== null && (drilled.get(had.mark) ?? null) !== now;
     return {
-      mark: had?.mark ?? `${prefix}${n}`, digest: g.digest, role: p.role, size: p.size, assembly: p.assembly ?? null, count: g.where.length, cuts: p.cuts, wood: g.wood, hardware: [...g.hardware].sort(), nailing: [...g.nailing].sort(), holes: g.holes, holesDigest: now, holesChanged,
+      mark: had?.mark ?? `${prefix}${n}`, digest: g.digest, role: p.role, size: p.size, assembly: p.assembly ?? null, count: g.where.length, cuts: p.cuts, wood: g.wood, hardware: [...g.hardware].sort(), nailing: [...g.nailing].sort(), splices: [...g.splices].sort(), holes: g.holes, holesDigest: now, holesChanged,
       design: g.design[0], designWhy: g.design[1], revision: !issued ? "not_issued" : !had ? "new" : had.count !== g.where.length ? "changed_count" : holesChanged ? "changed_holes" : "issued", where: g.where,
     };
   });
@@ -287,6 +300,8 @@ function read(elements: Elements, el: BimElement, units: UnitSystem): WoodFabric
   if (issued && !issued.holes && pieces.some((p) => p.holes.length)) find("holes-not-issued", "info", [], `Revision ${issued.revision} was issued before holes were kept with the pieces, so a hole that moved since doesn't show. Issue the list again to keep them.`);
   const bare = pieces.filter((p) => p.wood === null).map((p) => p.mark);
   if (bare.length) find("wood-unstated", "warning", [], `No lumber order states the species and grade of ${few(bare)}.`);
+  const badSplice = pieces.filter((p) => p.splices.some((s) => !s.endsWith(": passes"))).map((p) => p.mark);
+  if (badSplice.length) find("splice-open", "warning", [], `A splice check on ${few(badSplice)} doesn't pass today. See the check before cutting.`);
   const plain = pieces.filter((p) => p.nailing.length === 0).map((p) => p.mark);
   if (plain.length) find("nailing-unstated", "info", [], `No fastening schedule names ${few(plain)}.`);
   const bad = pieces.filter((p) => p.design === "fails").map((p) => p.mark);
