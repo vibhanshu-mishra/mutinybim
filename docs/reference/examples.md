@@ -10451,6 +10451,56 @@ export default defineScript({
 });
 ```
 
+## Find pipe and duct filed on the wrong level
+
+Hangs a hot water run 20 ft up but files it on Level 1, finds it with checks.clashes and the run-level-mismatch rule (the level it is filed on, the one it stands on and how far above that floor), and refiles it with routes.changeLevel without moving it.
+
+Run it: `npm run example -- level-mismatch`, or paste it to an assistant connected to the tool server. Source: [`packages/bim-script/examples/level-mismatch.ts`](../../packages/bim-script/examples/level-mismatch.ts).
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Find pipe and duct filed on the wrong level.
+ *
+ * A check or view of one level takes a run piece by its level. A branch built on
+ * the tenth floor but filed on the sixth is missed there. `run-level-mismatch`
+ * names each such piece with the level it is filed on and the one it stands on.
+ * `routes.changeLevel` refiles the ones that are wrong, without moving them.
+ *
+ * A warning is a piece with nothing joined to it on the level it is filed on.
+ * A note (severity "info") is one joined to pipe there: `route_run` draws a run
+ * that climbs from its own level that way on purpose, so look before changing it.
+ *
+ * Run it: `npm run example -- level-mismatch`.
+ */
+import { building, checks, defineScript, routes, units } from "@permitzip/bim-script";
+
+const ft = units.ft;
+// Outside the building in the Showcase demo, on its own synthetic system.
+const at = (x: number, y: number) => ({ x: ft(1700 + x), y: ft(1500 + y) });
+
+export default defineScript({
+  kind: "route",
+  reads: { all: true },
+  parameters: {},
+  run(ctx) {
+    const l1 = building.level(ctx, { name: "Level 1", elevation: ft(0) });
+    const l2 = ctx.model.levels().find((l) => l.name === "Level 2")?.id ?? building.level(ctx, { name: "Level 2", elevation: ft(12) });
+    const system = { id: "level-mismatch-dhw", kind: "domestic_hot_water" as const, name: "Hot water (level mismatch demo)" };
+
+    // Filed on Level 1, hung 20 ft up: it stands on Level 2.
+    const run = routes.along(ctx, { id: "level-mismatch-run", level: l1, domain: "pipe", size: routes.pipe(units.in(2), "copper"), system, height: ft(20), points: [at(0, 0), at(10, 0)] });
+    const mine = () => checks.clashes(ctx, { onlyRules: ["run-level-mismatch"], minSeverity: "info", idPrefix: "level-mismatch-" });
+
+    const before = mine();
+    routes.changeLevel(ctx, { ids: [run.segment(1)], level: l2 });
+    ctx.report("run level check", { before: before.map((f) => f.message), after: mine().length });
+    ctx.note({ publicNote: "Found a synthetic hot water run filed on the wrong level and refiled it without moving it." });
+    ctx.label("Refile a run on the level it stands on");
+  },
+});
+```
+
 ## Move roof equipment to a lowered roof
 
 Lowers the equipment on a roof by 4'-0" to a new roof level with equipment.changeLevel: EF-1 goes from its cap slab onto the new roof's cap slab and still stands on it, HP-1 keeps its 2'-4" stand and the refrigerant line set it is the source of to AH-1 indoors, and EF-2 takes the exhaust riser from a Level 1 ceiling grille with it (the riser shrinks 4'-0" and stays joined). Each part keeps its id, type, mark, values, position and rotation, in one undo step; keep: "elevation" instead keeps where it is in the building.

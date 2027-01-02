@@ -1,4 +1,7 @@
 {
+  "packages/bim-script/__tests__/run-level-mismatch-599.test.ts": [
+    "run-level-mismatch"
+  ],
   "packages/bim-pack-geotech/__tests__/geotech-pack.test.ts": [
     "geotech.boring_name_shared",
     "geotech.boring_not_placed"

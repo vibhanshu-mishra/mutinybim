@@ -198,6 +198,7 @@ export { previewRunDelete, type RunDeleteKept, type RunDeleteOpening, type RunDe
 export { collectHeightChange, type HeightChangeSet } from "./routing/height-change";
 export { planBranchReconnect, type BranchReconnect, type BranchReconnectPlan } from "./routing/reconnect-branch";
 export { collectRunLevelChange } from "./routing/run-level";
+export { misfiledRunPieces, runLevelPlaces, type RunLevelPlace } from "./routing/run-level-check";
 export * from "./routing/commands";
 export { collectBranch } from "./routing/branch-system";
 export * from "./routing/run-face";

@@ -1,4 +1,4 @@
-import { connectorFormulaFailures, declaredConnectorDemand, isSourceNode, isSupplyDeliveryKind, lengthText, levelElevationOf, orphanedFittingReason, partOpenConnectors, parallelSupplyBalance, partFormulaIssues, pipeComponent, pipeNodeId, quantityText, resolveConnectors, routingIssues, runLoadTree, runNeighbours, runOpenEnds, segmentAxisLengthMm, serviceById, supplySourceNodes, symbolOrConnectorReadsFormula, unitSystemOf, type BimElement, type RunIssue } from "@permitzip/bim-kernel";
+import { connectorFormulaFailures, declaredConnectorDemand, isSourceNode, isSupplyDeliveryKind, lengthText, levelElevationOf, misfiledRunPieces, orphanedFittingReason, partOpenConnectors, parallelSupplyBalance, partFormulaIssues, pipeComponent, pipeNodeId, quantityText, resolveConnectors, routingIssues, runLoadTree, runNeighbours, runOpenEnds, segmentAxisLengthMm, serviceById, supplySourceNodes, symbolOrConnectorReadsFormula, unitSystemOf, type BimElement, type ModelState, type RunIssue, type RunLevelPlace } from "@permitzip/bim-kernel";
 import { partPrimitives } from "../../shapes";
 import { clip, feet } from "../format";
 import { emitNotChecked } from "../not-checked";
@@ -27,6 +27,15 @@ function linkedPartIds(ctx: RuleContext, runIds: readonly string[]): string[] {
     for (const r of refs) if (r && els[r.elementId]?.kind === "part") out.add(r.elementId);
   }
   return [...out].sort();
+}
+
+const MISFILED = new WeakMap<ModelState, ReadonlyMap<string, RunLevelPlace>>();
+
+/** The model's misfiled pieces by id, read once for each model state. */
+function misfiled(model: ModelState): ReadonlyMap<string, RunLevelPlace> {
+  let found = MISFILED.get(model);
+  if (!found) MISFILED.set(model, (found = new Map(misfiledRunPieces(model).map((w) => [w.piece.id, w]))));
+  return found;
 }
 
 function atOf(ctx: RuleContext, el: BimElement) {
@@ -114,6 +123,34 @@ export const systemRules: readonly RuleDef[] = [
         at: { level: ctx.levelNameOf(el), x_ft: feet(x), y_ft: feet(y), z_ft: feet(z + levelElevationOf(ctx.model.elements, el.levelId)) },
         message: clip(message),
         fix: { tool: "bim_delete_elements", hint: "delete the orphaned fitting or use routes.removeBranch / routes.deleteRun" },
+      });
+    },
+  },
+  {
+    id: "run-level-mismatch",
+    version: 1,
+    pack: "systems",
+    severity: "warning",
+    title: "Run pieces filed on a level they aren't on, so a check or view of the level they stand on misses them",
+    scope: "element",
+    kinds: ["run_segment", "run_fitting"],
+    reads: ["level", "run_segment"],
+    run: (ctx, el) => {
+      const wrong = misfiled(ctx.model).get(el.id);
+      if (!wrong) return;
+      const { assigned, stands, bottomMm, crossLevel } = wrong;
+      const severity = crossLevel ? "info" : "warning";
+      const units = unitSystemOf(ctx.model);
+      const p = el.kind === "run_segment" ? el.start : el.kind === "run_fitting" ? el.position : null;
+      if (!p) return;
+      ctx.emit({
+        rule: "run-level-mismatch",
+        severity,
+        elementIds: [el.id],
+        dependencyIds: [assigned.id, stands.id],
+        at: { level: stands.name, x_ft: feet(p.x), y_ft: feet(p.y), z_ft: feet(bottomMm) },
+        message: clip(`${ctx.name(el.id)} is filed on ${assigned.name} but stands on ${stands.name}, ${lengthText(bottomMm - stands.elevationMm, units)} above its floor${crossLevel ? ". It may cross floors on purpose" : ""}`),
+        fix: { tool: "bim_run_script", hint: clip(`if it belongs there, routes.changeLevel(ctx, { ids: [...], level: "${stands.name}" }) refiles it without moving it; if the height is intended, leave it and waive this`) },
       });
     },
   },
