@@ -108,6 +108,8 @@ export interface FireBlockingRead {
   readonly outlines: readonly SpaceOutline[];
   /** Draftstops laid out where the engineer asked for them (R302.12). */
   readonly draftstops: readonly (Draftstop & { readonly place: string; readonly under: number; readonly top: number })[];
+  /** Where unfaced glass fiber batts fill a stud space, over the height the place asks a block at: a service in one is packed round (R302.11.1.2). */
+  readonly battFills: readonly { readonly place: string; readonly wallId: string; readonly outline: readonly Vec2[]; readonly z0: number; readonly z1: number }[];
   /** Face area of the material in each place, mm², where it is not cut as lumber. */
   readonly materialFaceMm2: number;
   /** Members the framing calls blocking, for load or stability: not taken as fire blocking. */
@@ -199,6 +201,7 @@ function readSet(elements: Elements, el: BimElement): FireBlockingRead {
   const membranes = new Set<string>();
   const places: FirePlace[] = [];
   const blocks: FireBlock[] = [];
+  const battFills: FireBlockingRead["battFills"][number][] = [];
   const draftstops: FireBlockingRead["draftstops"][number][] = [];
   const walls: FireWall[] = [];
   const underStairs: UnderStairRead[] = [];
@@ -278,6 +281,7 @@ function readSet(elements: Elements, el: BimElement): FireBlockingRead {
     const lumber = scope.material.kind === "lumber_2x";
     /** A block, or its material's face, in each of these stud spaces. */
     const filled = new Map<string, number[]>();
+    const glass = scope.material.kind === "batts" && scope.material.batts?.product === "unfaced_glass_fiber";
     const fill = (w: FireWall, f: Frame, base: number, bays: readonly StudBay[], z0: number, place: string) => {
       let depth: number | null = null;
       for (const b of bays) {
@@ -289,6 +293,7 @@ function readSet(elements: Elements, el: BimElement): FireBlockingRead {
         if (had.some((z) => Math.abs(z - z0) < LUMBER_MM)) continue;
         filled.set(bay, [...had, z0]);
         face += (b.u1 - b.u0) * (b.v1 - b.v0);
+        if (glass) battFills.push({ place, wallId: w.read.wallId ?? "", outline: [world(f, b.u0, b.v0), world(f, b.u1, b.v0), world(f, b.u1, b.v1), world(f, b.u0, b.v1)], z0: base + z0, z1: base + z0 + LUMBER_MM });
         if (!lumber) continue;
         const key = `${place}/${b.key}`;
         const stud = w.read.members.find((m) => m.key === b.key.split(">")[0]);
@@ -676,7 +681,7 @@ function readSet(elements: Elements, el: BimElement): FireBlockingRead {
   const rank = (s: FireFinding["severity"]) => (s === "error" ? 0 : s === "warning" ? 1 : 2);
   findings.sort((a, b) => rank(a.severity) - rank(b.severity));
   return {
-    id: el.id, settings, record, places, blocks, underStairs, chimneyRings, outlines, draftstops, materialFaceMm2: face, structuralBlocking, ceilings: [...membranes].sort(), walls, findings, saved: settings.saved !== null, stale, signature,
+    id: el.id, settings, record, places, blocks, battFills, underStairs, chimneyRings, outlines, draftstops, materialFaceMm2: face, structuralBlocking, ceilings: [...membranes].sort(), walls, findings, saved: settings.saved !== null, stale, signature,
     complete: record.ok && scope !== null && !findings.some((f) => f.severity !== "info"), dependsOn: [...deps].filter((id) => id !== el.id && elements[id]).sort(),
   };
 }

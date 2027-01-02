@@ -98,6 +98,9 @@ function runServices(ctx: RuleContext, el: BimElement): void {
   };
   for (const w of read.walls) for (const m of w.read.members) if (m.role === "bottom_plate" || m.role === "top_plate") through(`${w.set.id}/${m.role}`, `the ${m.role === "top_plate" ? "top" : "bottom"} plate of a stud wall`, w.read.wallId ?? "", m.outline, w.z + m.zBottom, w.z + m.zTop);
   for (const b of read.blocks) through(b.key, b.stairId ? "a fire block between stair stringers" : "a fire block in a stud wall", b.stairId ?? b.wallId, b.outline, b.z0, b.z1);
+  // Glass fiber batts used as fireblocking are packed tightly round what runs through them (R302.11.1.2).
+  const closed = new Set(read.places.filter((p) => p.status === "blocked").map((p) => p.key));
+  for (const b of read.battFills) if (closed.has(b.place)) through(`${b.place}/batts`, "", b.wallId, b.outline, b.z0, b.z1, { text: "runs through unfaced glass fiber batts used as fireblocking: pack them tightly round it (IRC R302.11.1.2)", place: `${b.place}/batts` });
   // The gypsum board under a stair, on the walls and up the stringers: a service through it leaves the surface open (R302.7).
   for (const u of read.underStairs) {
     const stair = elements[u.stair];
@@ -186,7 +189,7 @@ export const fireBlockingReviewRule = (pack: string): RuleDef => ({
   scope: "element", kinds: ["component"], reads: READS, dependencyIds, limits: "Listed framing sets only. A chimney, chase or soffit the model has no element for is checked only once it is stated. No fire-resistance rating is worked out: a listed assembly is compared with what was supplied for it.", run: run("warning", FIRE_BLOCKING_REVIEW_RULE_ID),
 });
 export const fireBlockingServicesRule = (pack: string): RuleDef => ({
-  id: FIRE_BLOCKING_SERVICES_RULE_ID, version: 6, pack, coordinationGroup: "structure", pairsOnly: true, pairObstacles: { kinds: ["part", "component", "run_segment", "run_fitting", "riser_segment"], paddingMm: 0 }, severity: "warning",
-  title: "A pipe, duct or conduit through a plate, fire block, framed floor, ceiling, draftstop or the lining under a stair, or inside a chimney's or a fireplace's clearance, with no statement of how it is dealt with",
+  id: FIRE_BLOCKING_SERVICES_RULE_ID, version: 7, pack, coordinationGroup: "structure", pairsOnly: true, pairObstacles: { kinds: ["part", "component", "run_segment", "run_fitting", "riser_segment"], paddingMm: 0 }, severity: "warning",
+  title: "A pipe, duct or conduit through a plate, fire block, framed floor, ceiling, draftstop or the lining under a stair, through glass fiber batts, or inside a chimney's or a fireplace's clearance, with no statement of how it is dealt with",
   scope: "element", kinds: ["component", "part"], dependencyIds: (model: ModelState, el: BimElement) => { const set = savedFrom(model.elements, el); return set ? [set.id] : dependencyIds(model, el); }, limits: "Plates and blocks of the listed walls, blocks between stated stringers, stated linings and chimneys, and the decks of the listed floors. It does not judge a sealant. Services in linked models are read only when the check includes linked models, those that aren't straight by the box round them. A listed firestop is compared only with the limits supplied for it: hours, host and its construction, size, material, gap, insulation, sleeve and last day. Nothing is moved.", run: runServices, settles: settlesService,
 });
