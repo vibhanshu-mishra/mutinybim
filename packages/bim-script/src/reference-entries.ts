@@ -1614,7 +1614,7 @@ export default defineScript({
     summary: "A route end at an open end of a run (continue a duct or pipe). From a straight piece's open end the first leg has to leave straight out, or the kernel refuses the route; `turnAtStart: true` on the route lets that first leg turn with its elbow right on the end (the kernel refuses a turn it can't make there and says why, for example a piece too short for the elbow, a size change, or a rectangular duct turning up or down; it has no effect on any other start, such as a fitting's open port).",
     signature: "atRunEnd(elementId: string, port: \"start\" | \"end\" | string): Extract<RouteEnd, { kind: \"run_end\" }>",
     example: route(`    const main = routes.along(ctx, { level: "L1", domain: "duct", size: routes.round(units.in(10)), system: { id: "sa-1", kind: "supply_air" }, height: units.ft(10), points: [{ x: units.ft(0), y: units.ft(0) }, { x: units.ft(20), y: units.ft(0) }] });\n    routes.along(ctx, { level: "L1", domain: "duct", size: routes.round(units.in(10)), system: { id: "sa-1", kind: "supply_air" }, from: routes.atRunEnd(main.segment(1), "end"), turnAtStart: true, points: [{ x: units.ft(20), y: units.ft(15) }] });`),
-    topics: ["continue", "extend", "run end", "turn at start", "elbow at the end", "turnAtStart"],
+    topics: ["continue", "extend", "run end", "turn at start", "elbow at the end", "turnAtStart", "conduit drop", "drop to panel", "straight down"],
   },
   {
     name: "routes.openRect",
@@ -12881,6 +12881,20 @@ const authoredRecipes = defineRecipes([
     uses: ["building.floor", "building.walls", "rendering.materials", "rendering.setMaterial", "rendering.realisticView", "documents.planView"],
     topics: ["water", "water material", "pool", "swimming pool", "pool basin", "fountain", "pond", "retention basin", "detention pond", "water line", "amenity deck", "refraction", "water hatch"],
     example: kitExampleSource("water-features"),
+  },
+  {
+    name: "Drop a conduit straight down into a panel",
+    task: "conduit routing",
+    summary: "One 90° elbow on the open end of an overhead conduit, then straight down into the panel below it. No dogleg, so it uses 90° of the 360° allowed between pull points.",
+    steps: [
+      "Stop the overhead run right over the panel's opening: parts.connectorAt(ctx, panelId, \"feeder\") gives its x and y.",
+      "Route from routes.atRunEnd(piece, \"end\") with turnAtStart: true, to: panel.connector(\"feeder\") and points: []. Same conduit size, type and system as the run.",
+      "Refused when the end isn't over the opening, the drop is too short for the elbow, the opening faces another way, or the bends pass 360°. For the last, put in a box with electrical.placeConduitBox and drop from past it.",
+      "routes.suggestConduit proposes level routes only. Use it for the overhead part, then drop.",
+    ],
+    uses: ["routes.along", "routes.atRunEnd", "routes.atConnector", "parts.connectorAt", "electrical.placeConduitBox"],
+    topics: ["conduit drop", "drop to panel", "straight down", "vertical drop", "dogleg", "panel feeder", "too many bends"],
+    example: kitExampleSource("conduit-drop-to-panel"),
   },
   {
     name: "Choose an elbow for one turn",

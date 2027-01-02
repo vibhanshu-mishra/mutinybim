@@ -57,6 +57,19 @@ A body of water is a basin floor with a slab of water over it whose top is the w
 
 Uses: `building.floor`, `building.walls`, `rendering.materials`, `rendering.setMaterial`, `rendering.realisticView`, `documents.planView`
 
+## Drop a conduit straight down into a panel
+
+Task: conduit routing
+
+One 90° elbow on the open end of an overhead conduit, then straight down into the panel below it. No dogleg, so it uses 90° of the 360° allowed between pull points.
+
+1. Stop the overhead run right over the panel's opening: parts.connectorAt(ctx, panelId, "feeder") gives its x and y.
+2. Route from routes.atRunEnd(piece, "end") with turnAtStart: true, to: panel.connector("feeder") and points: []. Same conduit size, type and system as the run.
+3. Refused when the end isn't over the opening, the drop is too short for the elbow, the opening faces another way, or the bends pass 360°. For the last, put in a box with electrical.placeConduitBox and drop from past it.
+4. routes.suggestConduit proposes level routes only. Use it for the overhead part, then drop.
+
+Uses: `routes.along`, `routes.atRunEnd`, `routes.atConnector`, `parts.connectorAt`, `electrical.placeConduitBox`
+
 ## Choose an elbow for one turn
 
 Task: duct routing

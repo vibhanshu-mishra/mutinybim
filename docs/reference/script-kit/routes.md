@@ -336,7 +336,7 @@ A route end at an open end of a run (continue a duct or pipe). From a straight p
 atRunEnd(elementId: string, port: "start" | "end" | string): Extract<RouteEnd, { kind: "run_end" }>
 ```
 
-Topics: continue, extend, run end, turn at start, elbow at the end, turnAtStart
+Topics: continue, extend, run end, turn at start, elbow at the end, turnAtStart, conduit drop, drop to panel, straight down
 
 <details><summary>Example script</summary>
 

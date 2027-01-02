@@ -1139,6 +1139,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["pipe hanger", "hanger rod", "threaded rod", "clevis", "trapeze", "strut", "rod length", "support", "pull box", "junction box", "conduit bends", "360 degrees", "conduit tee"],
   },
   {
+    name: "conduit-drop-to-panel",
+    title: "A conduit dropped straight down into a panel",
+    builds: "A 2 in. EMT feeder overhead with an open end right over a panel, and a drop from that end into the panel's feeder opening with one 90° elbow and no dogleg. Synthetic: fill, supports and real pull points aren't checked.",
+    topics: ["conduit drop", "drop to panel", "straight down", "vertical drop", "dogleg", "turnAtStart", "elbow at the end", "panel feeder", "360 degrees"],
+  },
+  {
     name: "grid-dimension-chains",
     title: "Grid dimension strings on a framing plan",
     builds: "A 330 ft precast parking deck grid (twelve numbered lines 30 ft apart, four lettered lines 60 ft apart) on a 1/16 in = 1 ft framing plan. Bay strings run along the top and down the left just inside the grid bubbles, each with its overall dimension further out, and a twelve-point drafting.dimension string runs along the bottom. Every dimension follows its grid lines.",

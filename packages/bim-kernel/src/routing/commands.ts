@@ -1087,7 +1087,11 @@ function routeRun(model: ModelState, drawn: RouteRunCommand): ExecuteResult {
     return false;
   };
   const takeoffs = pipe && (start?.branch || end?.branch) ? pipeTakeoffs(system.systemKind, cmd.size.shape === "pipe" ? cmd.size : undefined) : [];
-  if (start && !turnOn && !branchAligned(firstLeg, start.outward, 1, start)) refuse("unsupported_geometry", `The run has to leave ${start.label} straight out of it${lateralHint(b.working, start, firstLeg, 1, pts[0], unitSystemOf(model), takeoffs, pipeAngles)}`);
+  // The turn asked for would fit as one elbow on the end itself: say so, or the way round it is a needless dogleg.
+  const couldTurnOn = (at: Anchor): boolean =>
+    allowsTurnAtStart(b.model, { ...cmd, turnAtStart: true }) && !at.size && !(hasSides(cmd.size) && (Math.abs(at.outward.z) > 1e-6 || Math.abs(firstLeg.z) > 1e-6)) &&
+    typeof elbowTurnFor(pipe, Math.round(angleBetween(at.outward, firstLeg) * 100) / 100, turnTol, 1, pipeAngles, maxTurn) !== "string";
+  if (start && !turnOn && !branchAligned(firstLeg, start.outward, 1, start)) refuse("unsupported_geometry", `The run has to leave ${start.label} straight out of it${couldTurnOn(start) ? ", or turn right on it with one elbow: set turnAtStart to true" : ""}${lateralHint(b.working, start, firstLeg, 1, pts[0], unitSystemOf(model), takeoffs, pipeAngles)}`);
   if (end && !branchAligned(lastLeg, end.outward, -1, end)) refuse("unsupported_geometry", `The run has to arrive at ${end.label} straight into it${lateralHint(b.working, end, lastLeg, -1, pts[pts.length - 1], unitSystemOf(model), takeoffs, pipeAngles)}`);
   for (const a of [start, end]) {
     if (!a?.size) continue;

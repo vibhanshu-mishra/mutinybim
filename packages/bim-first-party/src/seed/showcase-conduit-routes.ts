@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { DEFAULT_SETTINGS, type Command, type ModelState } from "@permitzip/bim-kernel";
+import { DEFAULT_SETTINGS, type Command, type ModelState, type PartTypeDefinition } from "@permitzip/bim-kernel";
 import { racewayProductDefinition } from "@permitzip/bim-pack-electrical";
 import { showcaseTable } from "./showcase-table";
 
@@ -22,6 +22,15 @@ export const CONDUIT_ROUTES_NOTE = "note-e207-basis";
 export const CONDUIT_ROUTES_COLUMN = "e207-column";
 export const CONDUIT_ROUTES_RUN = "e207-emt";
 const PLAN = "view-e207-plan";
+/** A made-up enclosure with one conduit opening on top, for the straight drop. */
+const DROP_BOX: PartTypeDefinition = {
+  familyName: "Sample enclosure", typeName: "1 in. top opening", category: "generic", typeParams: [], typeValues: {}, instanceParams: [], tagFields: ["mark"],
+  source: { kind: "builtin", libraryVersion: "1" },
+  geometry: [{ kind: "box", center: [0, 0, 0], size: [300, 150, 400] }],
+  symbol: [{ kind: "rect", center: [0, 0], size: [300, 150] }],
+  connectors: [{ id: "top", label: "Top opening", domain: "electrical", systemKind: "power", position: [0, 0, 200], direction: [0, 0, 1], shape: "round", diameter: 25.4 }],
+};
+const DROP_X = X0 + 16 * FT;
 /** Two 6 in. bends with a full straight between their tangent points. */
 const OFFSET_MM = FT + DEFAULT_SETTINGS.minStraightMm;
 
@@ -51,6 +60,13 @@ export function showcaseConduitRoutes(): readonly Command[] {
       size: { shape: "conduit", tradeSizeMm: 19.05, conduitType: "emt" }, system,
       elevationMm: 200, riseStyle: "vertices",
       points: ([[0, 200], [0, 650], [63.5, 886.985], [63.5, 1750]] as const).map(([x, elevationMm]) => ({ x: X0 + x, y: Y0 - 2000, elevationMm })),
+    },
+    // A straight drop (#389): the overhead conduit's open end is right over the opening, and one elbow on it turns down.
+    { type: "place_part", partId: "e207-drop-box", typeId: "showcase-e207-drop-box", levelId: "L1", mark: "BOX-1", position: { x: DROP_X, y: Y0 - 2000 }, offsetMm: 700, partType: DROP_BOX },
+    { type: "route_run", idPrefix: "e207-over", levelId: "L1", domain: "conduit", size: { shape: "conduit", tradeSizeMm, conduitType: "emt" }, system, elevationMm: 1900, points: [{ x: DROP_X - 900, y: Y0 - 2000 }, { x: DROP_X, y: Y0 - 2000 }] },
+    {
+      type: "route_run", idPrefix: "e207-drop", levelId: "L1", domain: "conduit", size: { shape: "conduit", tradeSizeMm, conduitType: "emt" }, system, elevationMm: 1900, points: [], turnAtStart: true,
+      from: { kind: "run_end", elementId: "e207-over-s1", port: "end" }, to: { kind: "part", partId: "e207-drop-box", connectorId: "top" },
     },
     // A separate product study outside the route search region. See the raceway-product script.
     {
@@ -133,6 +149,17 @@ export function showcaseConduitRoutesSheet(model: ModelState): readonly Command[
     {
       type: "create_text_note", itemId: "note-e207-offset", ownerId: CONDUIT_ROUTES_SHEET, at: { x: 44, y: 460 }, width: 72, textSize: 3.2,
       paragraphs: [{ runs: [{ text: "BOX OFFSET", bold: true }] }, { runs: [{ text: "3/4 IN. EMT, 2-1/2 IN. OFFSET, TWO 15 DEG BENDS. OPEN ENDS." }] }],
+    },
+    {
+      type: "create_3d_view", viewId: "view-e207-drop", name: "Straight drop", projection: "orthographic", showCropBox: false,
+      cropBox: { center: { x: DROP_X - 300, y: Y0 - 2000, z: 1200 }, halfSize: { x: 520, y: 200, z: 850 }, rotationDeg: 0 },
+      camera: { eye: { x: DROP_X - 300, y: Y0 - 5000, z: 1200 }, target: { x: DROP_X - 300, y: Y0 - 2000, z: 1200 }, up: { x: 0, y: 0, z: 1 }, fovDeg: 70, orthoHeightMm: 1700 },
+    },
+    { type: "set_view_properties", viewId: "view-e207-drop", props: { scale: 16, discipline: "electrical", detailLevel: "fine", groupDisplay: { [CONDUIT_ROUTES_GROUP]: "show" } } },
+    { type: "place_viewport", viewportId: "vp-e207-drop", sheetId: CONDUIT_ROUTES_SHEET, viewId: "view-e207-drop", center: { x: 735, y: 325 }, scale: 16 },
+    {
+      type: "create_text_note", itemId: "note-e207-drop", ownerId: CONDUIT_ROUTES_SHEET, at: { x: 700, y: 440 }, width: 72, textSize: 3.2,
+      paragraphs: [{ runs: [{ text: "STRAIGHT DROP", bold: true }] }, { runs: [{ text: "ONE 90 DEG ELBOW ON THE OPEN END. NO DOGLEG. SEE THE CONDUIT-DROP-TO-PANEL SCRIPT." }] }],
     },
     showcaseTable(CONDUIT_ROUTES_SHEET, CONDUIT_ROUTES_TABLE, 5, 45, 45, 520, "1 IN. EMT ROUND A 24 IN. COLUMN, 3 IN. CLEAR", [
       "Route | Result | Length (ft) | Bends | Total bend (deg)",

@@ -29906,6 +29906,46 @@ export default defineScript({
 });
 ```
 
+## A conduit dropped straight down into a panel
+
+A 2 in. EMT feeder overhead with an open end right over a panel, and a drop from that end into the panel's feeder opening with one 90° elbow and no dogleg. Synthetic: fill, supports and real pull points aren't checked.
+
+Run it: `npm run example -- conduit-drop-to-panel`, or paste it to an assistant connected to the tool server. Source: [`packages/bim-script/examples/conduit-drop-to-panel.ts`](../../packages/bim-script/examples/conduit-drop-to-panel.ts).
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Run with npm run example -- conduit-drop-to-panel
+ * Drops a feeder conduit straight down into the panel under its open end: one 90° elbow on the end, and no dogleg.
+ * Synthetic. Conductor fill, supports and the bends between real pull points aren't checked for a permit.
+ */
+import { building, defineScript, equipment, parts, routes, units } from "@permitzip/bim-script";
+
+const { ft } = units;
+
+export default defineScript({
+  kind: "layout",
+  reads: { all: true },
+  parameters: {},
+  run(ctx) {
+    ctx.note({ publicNote: "Drop a feeder straight down from the open end of an overhead conduit into a panel." });
+    const level = building.level(ctx, { name: "Panel drop study", elevation: ft(480), buildingStory: false });
+    const panel = equipment.place(ctx, { level, type: "builtin:panelboard-225@1", at: { x: ft(20), y: ft(0) }, mark: "LP-S1" });
+    const feeder = { level, domain: "conduit", size: routes.conduit(units.in(2), "emt"), system: { id: "study-drop", kind: "power", name: "Feeder (study)" } } as const;
+
+    // The overhead run stops right over the panel's feeder opening, its end still open.
+    const over = parts.connectorAt(ctx, panel.id, "feeder");
+    const overhead = routes.along(ctx, { ...feeder, height: ft(10), points: [{ x: ft(0), y: over.y }, { x: over.x, y: over.y }] });
+
+    // turnAtStart puts the elbow on that open end. With no points between, the conduit goes straight down into the panel.
+    const drop = routes.along(ctx, { ...feeder, from: routes.atRunEnd(overhead.segment(1), "end"), turnAtStart: true, to: panel.connector("feeder"), points: [] });
+
+    ctx.report("Drop", { piece: drop.segment(1), bendsAdded: 1 });
+    ctx.label("Conduit dropped into a panel");
+  },
+});
+```
+
 ## Grid dimension strings on a framing plan
 
 A 330 ft precast parking deck grid (twelve numbered lines 30 ft apart, four lettered lines 60 ft apart) on a 1/16 in = 1 ft framing plan. Bay strings run along the top and down the left just inside the grid bubbles, each with its overall dimension further out, and a twelve-point drafting.dimension string runs along the bottom. Every dimension follows its grid lines.
