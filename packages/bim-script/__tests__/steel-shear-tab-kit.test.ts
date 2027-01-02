@@ -55,6 +55,9 @@ const VALID_SPEC = {
   plate_fu_ksi: { value: 58, source: "ASTM A36 (synthetic)" },
   weld_size_in: 0.25,
   weld_fexx_ksi: { value: 70, source: "AWS E70XX (synthetic)" },
+  beam_web_thickness_in: 0.355,
+  beam_fu_ksi: { value: 65, source: "ASTM A992 (synthetic)" },
+  beam_edge_horizontal_in: 1.5,
 };
 
 describe("structural.steelShearTabCheck and structural.steelShearTabBlock", () => {

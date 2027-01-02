@@ -22,6 +22,9 @@ const THREE_BOLT_LRFD = {
   plate_fu_ksi: s(58),
   weld_size_in: 0.25,
   weld_fexx_ksi: s(70),
+  beam_web_thickness_in: 0.375,
+  beam_fu_ksi: s(65),
+  beam_edge_horizontal_in: 1.5,
 };
 
 /**
@@ -61,6 +64,7 @@ export const STEEL_SHEAR_TAB_REFERENCES: readonly CalcReferenceCase[] = [
         "Plate shear rupture (Eq. J4-4): Anv = [9.0 - 3(0.875)] × 0.375 = 2.390625 in^2; Rn = 0.60 × 58 × 2.390625 = 83.194 kip; phi Rn = 0.75 × 83.194 = 62.40 kip",
         "Plate block shear (Eq. J4-5, Ubs = 1.0): Agv = 7.5 × 0.375 = 2.8125 in^2, Anv = (7.5 - 2.5 × 0.875) × 0.375 = 1.99219 in^2, Ant = (1.5 - 0.5 × 0.875) × 0.375 = 0.39844 in^2; Rn = min(92.438, 83.859) = 83.859 kip; phi Rn = 62.89 kip",
         "Double-sided fillet weld (Eq. J2-4): Rn = 2 × (0.60 × 70) × (0.707 × 0.25) × 9.0 = 133.623 kip; phi Rn = 0.75 × 133.623 = 100.22 kip",
+        "Beam web (Eq. J3-6a), 3/8 in, Fu = 65, uncoped: every bolt at bearing 2.4(0.75)(0.375)(65) = 43.875 kip; Rn = 131.625 kip; phi Rn = 98.72 kip",
         "Governing: bolt shear at 44.39 kip; utilization = 40 / 44.394 = 0.9010 <= 1.0 (PASS)",
       ],
     },
@@ -85,6 +89,9 @@ export const STEEL_SHEAR_TAB_REFERENCES: readonly CalcReferenceCase[] = [
       plate_fu_ksi: s(58),
       weld_size_in: 0.1875,
       weld_fexx_ksi: s(70),
+      beam_web_thickness_in: 0.375,
+      beam_fu_ksi: s(65),
+      beam_edge_horizontal_in: 1.75,
     },
     expect: {
       hole_diameter: { value: 0.9375, unit: "in", tol: 0.0001 },
@@ -109,6 +116,7 @@ export const STEEL_SHEAR_TAB_REFERENCES: readonly CalcReferenceCase[] = [
         "Plate shear rupture (Eq. J4-4): Anv = [12.0 - 4(1.0)] × 0.25 = 2.0 in^2; Rn = 0.60 × 58 × 2.0 = 69.60 kip; phi Rn = 0.75 × 69.60 = 52.20 kip",
         "Plate block shear (Eq. J4-5): Agv = 10.5 × 0.25 = 2.625 in^2, Anv = 7.0 × 0.25 = 1.75 in^2, Ant = 1.25 × 0.25 = 0.3125 in^2; Rn = min(79.03, 74.83) = 74.83 kip; phi Rn = 56.12 kip",
         "Double-sided fillet weld (Eq. J2-4): Rn = 2 × 42 × (0.707 × 0.1875) × 12.0 = 133.623 kip; phi Rn = 100.22 kip",
+        "Beam web (Eq. J3-6a), 3/8 in, Fu = 65, uncoped: every bolt at bearing 2.4(0.875)(0.375)(65) = 51.19 kip; Rn = 204.75 kip; phi Rn = 153.56 kip",
         "Governing: plate shear rupture at 52.20 kip; utilization = 50 / 52.20 = 0.9579 <= 1.0 (PASS)",
       ],
     },
@@ -142,6 +150,7 @@ export const STEEL_SHEAR_TAB_REFERENCES: readonly CalcReferenceCase[] = [
         "Bolt shear (Omega = 2.00): 59.192 / 2.00 = 29.60 kip; Plate bearing (Omega = 2.00): 106.847 / 2.00 = 53.42 kip",
         "Plate shear yielding (Omega = 1.50): 72.90 / 1.50 = 48.60 kip; Plate shear rupture (Omega = 2.00): 83.194 / 2.00 = 41.60 kip",
         "Plate block shear (Omega = 2.00): 83.859 / 2.00 = 41.93 kip; Double-sided fillet weld (Omega = 2.00): 133.623 / 2.00 = 66.81 kip",
+        "Beam web bearing (Omega = 2.00): 131.625 / 2.00 = 65.81 kip",
         "Governing: bolt shear at 29.60 kip; utilization = 30 / 29.596 = 1.0136 > 1.0 (FAIL)",
       ],
     },
@@ -171,14 +180,14 @@ export const STEEL_SHEAR_TAB_REFERENCES: readonly CalcReferenceCase[] = [
       optional_checks: { value: "weld: not checked, beam_web: not checked" },
       governing_available: { value: 44.39, unit: "kip", tol: 0.01 },
       governing_limit_state: { value: "bolt_shear" },
-      status: { value: "PASS" },
+      status: { value: "INCOMPLETE" },
     },
     source: {
       kind: "hand",
       steps: [
         "Same 3-bolt 3/4 in A325-N plate geometry as Case 1, omitting weld_size_in/weld_fexx_ksi and beam_web_thickness_in/beam_fu_ksi",
         "Unchecked optional limit states report null (never zero) with explicit Not checked warnings",
-        "Among checked limit states, bolt shear governs at phi Rn = 44.39 kip vs Vu = 40 kip (PASS)",
+        "Among checked limit states, bolt shear governs at phi Rn = 44.39 kip vs Vu = 40 kip, but the status is INCOMPLETE: the weld and beam web were not checked",
       ],
     },
   },

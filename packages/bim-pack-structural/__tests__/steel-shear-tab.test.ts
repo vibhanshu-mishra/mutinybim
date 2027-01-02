@@ -76,7 +76,7 @@ describe("struct.steel_shear_tab (AISC 360-22 Chapter J)", () => {
     expect(val(r, "governing_limit_state")).toBe("bolt_shear");
     expect(val(r, "governing_available")).toBeCloseTo(44.39, 2);
     expect(val(r, "utilization")).toBeCloseTo(0.9010, 4);
-    expect(val(r, "status")).toBe("PASS");
+    expect(val(r, "status")).toBe("INCOMPLETE"); // no beam web given
     expect(r.issues.some((i) => i.severity === "warning" && i.message.startsWith("Not checked: Supported beam web"))).toBe(true);
     expect(r.issues.some((i) => i.severity === "info" && i.message === STEEL_SHEAR_TAB_INPUTS_NOTE)).toBe(true);
     expect(r.issues.some((i) => i.severity === "info" && i.message === STEEL_SHEAR_TAB_SCOPE_NOTE)).toBe(true);
@@ -104,7 +104,7 @@ describe("struct.steel_shear_tab (AISC 360-22 Chapter J)", () => {
     expect(val(r, "weld_shear_available")).toBeCloseTo(100.22, 2);
     expect(val(r, "governing_limit_state")).toBe("plate_shear_rupture");
     expect(val(r, "governing_available")).toBe(52.2);
-    expect(val(r, "status")).toBe("PASS");
+    expect(val(r, "status")).toBe("INCOMPLETE"); // no beam web given
   });
 
   it("Case 3: 3-bolt connection in ASD applies exact Omega factors", () => {
@@ -261,8 +261,22 @@ describe("struct.steel_shear_tab (AISC 360-22 Chapter J)", () => {
     expect(omitted.some((m) => m.includes("beam_edge_horizontal_in"))).toBe(true);
   });
 
+  const WEB = { beam_web_thickness_in: 0.375, beam_fu_ksi: s(65), beam_edge_horizontal_in: 1.5 };
+
+  it("reads INCOMPLETE, not PASS, until the weld and the beam web are given", () => {
+    const all = { ...BASE_LRFD, ...WEB, shear_kip: 1 };
+    expect(detail(all).status).toBe("PASS");
+    for (const left of [["weld_size_in", "weld_fexx_ksi"], ["beam_web_thickness_in", "beam_fu_ksi", "beam_edge_horizontal_in"], ["beam_edge_horizontal_in"]]) {
+      const part = Object.fromEntries(Object.entries(all).filter(([key]) => !left.includes(key)));
+      expect(detail(part).status).toBe("INCOMPLETE");
+    }
+    // A failure or a broken limit still says so.
+    expect(detail({ ...BASE_LRFD, shear_kip: 500 }).status).toBe("FAIL");
+    expect(detail({ ...BASE_LRFD, shear_kip: 1, edge_horizontal_in: 1.25 }).status).toBe("OUTSIDE LIMITS");
+  });
+
   it("asks for a 5/8 tp weld, on 36 and on 50 ksi plate", () => {
-    const at = (weld: number, fy: number) => detail({ ...BASE_LRFD, shear_kip: 1, plate_fy_ksi: s(fy), plate_fu_ksi: s(fy === 36 ? 58 : 65), weld_size_in: weld });
+    const at = (weld: number, fy: number) => detail({ ...BASE_LRFD, ...WEB, shear_kip: 1, plate_fy_ksi: s(fy), plate_fu_ksi: s(fy === 36 ? 58 : 65), weld_size_in: weld });
     // 5/8 x 3/8 = 0.234 in.
     expect(at(0.1875, 36)).toMatchObject({ weldSizeOk: false, status: "OUTSIDE LIMITS" });
     expect(at(0.25, 36)).toMatchObject({ weldSizeOk: true, status: "PASS" });
@@ -361,7 +375,7 @@ describe("the live calculation sheet block", () => {
     expect(spec.title).toBe("Steel single-plate shear connection (LRFD) — ST-1");
     expect(spec.sections?.[0]?.title).toBe("Limit states (LRFD)");
     expect(spec.sections?.[0]?.rows).toHaveLength(7);
-    expect(spec.sections?.[0]?.rows[0]?.[6]).toBe("GOVERNS (PASS)");
+    expect(spec.sections?.[0]?.rows[0]?.[6]).toBe("GOVERNS (INCOMPLETE)");
     expect(spec.sections?.[0]?.rows[6]?.[4]).toBe("NOT CHECKED");
 
     const evaluated = evaluateCalcSheet({ elements: {} }, spec, { tables: { table: () => null }, limits: {} });

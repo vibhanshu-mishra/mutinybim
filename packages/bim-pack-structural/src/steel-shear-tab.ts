@@ -603,10 +603,14 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
   const weldSizeOk = i.weld_size_in === undefined ? null : i.weld_size_in >= minWeldSizeIn - EPS;
   const holeTypeOk = Math.abs(dh - defaultStandardHoleDiameterIn(db)) <= 1e-3;
   const materialOk = fy <= 50 + EPS && (i.beam_fy_ksi === undefined || i.beam_fy_ksi.value <= 50 + EPS);
+  // A connection is not passed on part of it: the support weld and the beam web
+  // (bearing and leh) have to be given before the status can read PASS.
+  const complete = conventionalEccentricityOk !== null && weldShear !== null && beamWebBearing !== null &&
+    i.beam_edge_horizontal_in !== undefined;
   const status = i.shear_kip > governing.availableKip + EPS ? "FAIL"
     : !plateDuctilityOk || !horizontalEdgeOk || conventionalEccentricityOk === false || !conventionalBoltCountOk ||
       weldSizeOk === false || !holeTypeOk || !materialOk ? "OUTSIDE LIMITS"
-    : conventionalEccentricityOk === null ? "INCOMPLETE" : "PASS";
+    : complete ? "PASS" : "INCOMPLETE";
 
   return {
     basis,
@@ -882,6 +886,7 @@ export const STEEL_SHEAR_TAB_EXAMPLE: SteelShearTabInput = {
   beam_web_thickness_in: 0.375,
   beam_fy_ksi: { value: 50, source: "ASTM A992 beam (example value)" },
   beam_fu_ksi: { value: 65, source: "ASTM A992 beam (example value)" },
+  beam_edge_horizontal_in: 1.5,
 };
 
 export const STEEL_SHEAR_TAB_CALC = defineCalc({
