@@ -35,14 +35,14 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const record = z.strictObject({
   kind: z.enum(["cut_section", "fastener_group", "member_splice", "multiple_shear", "truss_analysis", "truss_fabrication"]),
   name: text(80),
-  /** cut_section: the member, in its framing set. Its size, length and the services' cuts are read from there. */
+  /** cut_section: the member, in its framing set. Its size, length and the services' cuts are read from there. member_splice may name one: the piece list then shows the check on that piece. */
   member: z.strictObject({ framing: id, key: text(120) }).optional(),
   /** truss_analysis: the truss type that takes these reactions, from one load set, joint by joint. */
   feeds: z.array(z.strictObject({ truss: id, set: text(300), bearings: z.record(text(40), text(24)) })).max(6).optional(),
   revision: text(40),
   /** What the calc ran on when it was saved. */
   digest: text(16),
-}).refine((r) => (r.kind === "cut_section") === (r.member !== undefined), "names a member for a cut, and only for a cut").refine((r) => r.kind === "truss_analysis" || !r.feeds, "has reactions to hand on only as a truss analysis");
+}).refine((r) => (r.member === undefined ? r.kind !== "cut_section" : r.kind === "cut_section" || r.kind === "member_splice"), "names a member for a cut, and may for a splice").refine((r) => r.kind === "truss_analysis" || !r.feeds, "has reactions to hand on only as a truss analysis");
 export type EngineeringRecord = z.output<typeof record>;
 export type EngineeringInput = Readonly<Record<string, unknown>>;
 
@@ -104,7 +104,7 @@ function fill(elements: Elements, kind: EngineeringKind, name: string, member: E
   // The fabrication record carries its mark in the nested truss analysis.
   // A second top-level mark is outside the strict fabrication input schema.
   const base = { ...(kind === "truss_fabrication" ? {} : { mark: name }), ...stated, ...(code.ok ? { nds: ndsBasisOf(code.record) } : {}) };
-  if (kind !== "cut_section" || !member) return { input: base, problems, dependsOn };
+  if (!member || (kind !== "cut_section" && kind !== "member_splice")) return { input: base, problems, dependsOn };
 
   const set = elements[member.framing];
   if (!set || !isWoodFramingSet(set)) return { input: base, problems: [...problems, `${member.framing} is not a wood framing set in the model.`], dependsOn: [...dependsOn, member.framing] };
@@ -112,6 +112,8 @@ function fill(elements: Elements, kind: EngineeringKind, name: string, member: E
   const box = cutBoxesOf(elements, set, units).boxes.find((b) => b.key === member.key);
   dependsOn.push(set.id, ...(cuts?.dependsOn ?? []));
   if (!box) return { input: base, problems: [...problems, `${member.key} is not a member of ${set.id} any more.`], dependsOn };
+  // A splice's forces are the engineer's. The model only says which member it is in.
+  if (kind === "member_splice") return { input: base, problems, dependsOn };
   const sawn = SAWN.exec(box.size);
   if (!sawn) problems.push(`${member.key} is ${box.size}, not sawn lumber. A hole or notch in it is by its maker's rules.`);
   const supports = Array.isArray(stated.supports_in) ? stated.supports_in.filter((s): s is number => typeof s === "number") : [];

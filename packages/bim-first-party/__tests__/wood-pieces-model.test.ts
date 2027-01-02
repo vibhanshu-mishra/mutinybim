@@ -9,7 +9,7 @@ import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
 import { DEFAULT_SETTINGS, ELEMENTS_CORE_FEATURE, ELEMENTS_CREATE_FEATURE, elementsOfKind, executeCommand, GEOMETRY_SOLID_PROGRAM_2_FEATURE, GRAPH_DETERMINATIONS_FEATURE, KINDS_ADDON_OWNED_FEATURE, PARTS_PACK_VALUES_FEATURE, playCopy, withUpgradePolicy, type BimElement, type ModelState, type Revision } from "@permitzip/bim-kernel";
 import { DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
 import {
-  drawnPieces, issueOf, lumberOrderOf, lumberOrders, roofFramingOf, isRoofFraming, wallFramingOf, WOOD_FABRICATION_PLAN_GRAPHICS, WOOD_FABRICATION_RULE_ID, woodFabricationIssueValues, woodFabricationOf, woodFabrications, woodFabricationValues, woodHouseStatus, woodOrderOf, woodSchedulesOf,
+  drawnPieces, issueOf, lumberOrderOf, lumberOrders, roofFramingOf, isRoofFraming, wallFramingOf, WOOD_MEMBER_SPLICE_EXAMPLE, WOOD_FABRICATION_PLAN_GRAPHICS, WOOD_FABRICATION_RULE_ID, woodFabricationIssueValues, woodFabricationOf, woodFabrications, woodFabricationValues, woodHouseStatus, woodOrderOf, woodSchedulesOf,
 } from "@permitzip/bim-pack-structural";
 import { defineScript, runScript, sliceModel, structural, type ScriptContext } from "@permitzip/bim-script";
 import example from "../../bim-script/examples/wood-pieces";
@@ -47,6 +47,18 @@ beforeAll(async () => {
 const list = (m: ModelState) => woodFabricationOf(m.elements, m.elements[id]!)!;
 const rules = (m: ModelState) => { const e = new LintEngine(); e.build(m, []); return e.check({ config: DEFAULT_LINT_CONFIG }).filter((f) => f.rule === WOOD_FABRICATION_RULE_ID); };
 const issueNow = (m: ModelState, revision = "B") => withValues(m, id, woodFabricationIssueValues(issueOf(list(m), { revision, date: "2026-12-26" })));
+
+it("shows a saved splice check on the piece it names, and keeps it after the member goes", async () => {
+  const before = list(house);
+  const where = before.pieces[0]!.where[0]!;
+  const { nds: _n, mark: _m, ...input } = WOOD_MEMBER_SPLICE_EXAMPLE;
+  const saved = await run(house, (ctx) => { structural.woodEngineering(ctx, { kind: "member_splice", name: "Ridge lap", member: { framing: where.set, key: where.key }, revision: "A", input }); });
+  const piece = list(saved).pieces.find((p) => p.where.some((w) => w.set === where.set && w.key === where.key))!;
+  // No NDS edition is on record in this model, so the check is not complete and the list says so.
+  expect(piece.splices).toEqual([`Ridge lap in ${where.key}: incomplete`]);
+  expect(list(saved).findings.map((f) => f.code)).toContain("splice-open");
+  expect(list(saved).pieces.filter((p) => p !== piece && p.splices.length)).toEqual([]);
+});
 
 describe("the pieces", () => {
   it("puts every member on one mark, once", () => {
