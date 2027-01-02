@@ -27,7 +27,7 @@ export function showcaseWoodTrussCreep(model: ModelState): readonly Command[] {
     { type: "add_field_block", itemId: "calc-s665", sheetId: ids.sheet, at: { x: 24, y: 24 }, textSize: 1.8, block: { template: "TRUSS SAG WITH CREEP (SYNTHETIC)", subjectId: ids.check, title: "TRUSS SAG WITH CREEP (SYNTHETIC)", calc: { template: WOOD_ENGINEERING_SHEET_ID } } } as Command,
     {
       type: "create_text_note", itemId: "note-s665", ownerId: ids.sheet, at: { x: 420, y: 24 }, width: 260, textSize: 2.1,
-      paragraphs: [{ runs: [{ text: "HOW TO READ THIS SHEET", bold: true }] }, ...["1. THE DEAD-LOAD SHARE OF THE SAG IS MULTIPLIED BY THE STATED CREEP FACTOR, HERE 1.5.", "2. SLIP IN THE PLATES AND BENDING BETWEEN JOINTS ADD TO THE SAG AND ARE NOT INCLUDED.", "MADE-UP LOADS AND VALUES. NOT FOR CONSTRUCTION."].map((text) => ({ runs: [{ text }] }))],
+      paragraphs: [{ runs: [{ text: "HOW TO READ THIS SHEET", bold: true }] }, ...["1. THE DEAD-LOAD SHARE OF THE SAG IS MULTIPLIED BY THE STATED CREEP FACTOR, HERE 1.5.", "2. SLIP IN THE PLATES AND BENDING BETWEEN JOINTS ADD TO THE SAG AND ARE NOT INCLUDED.", "THE RESULT READS INCOMPLETE BECAUSE NO PLATE VALUES ARE STATED, SO NO JOINT IS CHECKED.", "MADE-UP LOADS AND VALUES. NOT FOR CONSTRUCTION."].map((text) => ({ runs: [{ text }] }))],
     } as Command,
   ];
 }
