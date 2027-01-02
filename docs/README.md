@@ -51,6 +51,7 @@ your browser. The hosted app is at [app.mutinybim.com](https://app.mutinybim.com
 - [Decisions: holes in engineered wood](structural-decisions/engineered-wood-holes.md)
 - [Decisions: a deck note on something drawn as a slab](structural-decisions/slab-or-deck.md)
 - [Decisions: shear and chords across a diaphragm](structural-decisions/diaphragm-sections.md)
+- [Decisions: wall framing at corners drawn to a face](structural-decisions/wall-corners.md)
 - [Decisions: wood member checks](structural-decisions/wood-members.md)
 - [Decisions: wood pieces and their issue](structural-decisions/wood-pieces.md)
 - [Checking the wood calculations](WOOD-VERIFICATION.md): what each was compared with, and what is still to compare
