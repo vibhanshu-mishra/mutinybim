@@ -24,6 +24,7 @@ export const STEEL_MOMENT_CONNECTION_OPTION_KEYS = [
   "column_section",
   "fy_beam_ksi",
   "fy_column_ksi",
+  "flange_plate_thickness_in",
   "e_ksi",
   "column_location",
   "beam_side",
@@ -118,10 +119,11 @@ export function steelMomentConnectionSheetSpec(request: CalcSheetBuildRequest): 
   });
 
   const configWords = `${r.columnLocation}, ${r.beamSide.replace("_", "-")}${r.atColumnTop ? ", at column top" : ""}${r.distanceToEndIn !== null ? `, end dist ${fmt(r.distanceToEndIn, 2)} in` : ""}`;
+  const arm = r.flangePlateThicknessIn === null ? "db - tfb" : "db + tp";
   const inputs: CalcSheetInput[] = [
     typed("mu1", "Primary moment Mu1", "kip.ft", r.mu1KipFt, `${r.beam.id} (db=${r.beam.d} in, tfb=${r.beam.tf} in, Fy=${r.fyBeamKsi} ksi); ${r.momentBasis}`, 2),
     ...(r.beamSide === "two_sided" ? [typed("mu2", "Opposing moment Mu2", "kip.ft", r.mu2KipFt, `Two-sided framing into ${r.column.id}`, 2)] : []),
-    typed("lever_arm", "Beam flange lever arm (db - tfb)", "in", r.beam.d - r.beam.tf, `${r.beam.d} - ${r.beam.tf} in; beam phi*Mp = ${fmt(r.beamPhiMpKipFt, 1)} kip-ft (DCR ${fmt(r.beamFlexuralDcr, 3)})`, 3),
+    typed("lever_arm", `Flange force lever arm (${arm})`, "in", r.flangeForceLeverArmIn, `${r.flangePlateThicknessIn === null ? `${r.beam.d} - ${r.beam.tf}` : `${r.beam.d} + ${r.flangePlateThicknessIn}`} in; beam phi*Mp = ${fmt(r.beamPhiMpKipFt, 1)} kip-ft (DCR ${fmt(r.beamFlexuralDcr, 3)})`, 3),
     typed("story_h", "Column story height H", "ft", r.storyHeightFt, `${r.column.id} (dc=${r.column.d}, tfc=${r.column.tf}, twc=${r.column.tw}, kdes=${r.column.kdes} in, Fy=${r.fyColumnKsi} ksi); ${configWords}`, 2),
     typed("pu_col", "Column axial compression Pr", "kip", r.puColumnKip, `Py = ${fmt(r.columnPyKip, 1)} kip, Pr/Pc = ${fmt(r.axialRatioPrOverPc, 3)} (${r.panelZoneInelastic ? "inelastic" : "elastic"} panel zone)`, 1),
     typed("gov_dcr_val", "Governing effective DCR", "1", Number.isFinite(r.governingDcr) ? roundTo(r.governingDcr, 3) : 999, `${r.governingLimitState} - OVERALL ${r.overallStatus}`, 3),
@@ -130,7 +132,7 @@ export function steelMomentConnectionSheetSpec(request: CalcSheetBuildRequest): 
   const steps: CalcSheetSpec["steps"][number][] = [
     {
       key: "puf",
-      label: "Beam flange force Puf = 12 * Mu1 / (db - tfb)",
+      label: `Beam flange force Puf = 12 * Mu1 / (${arm})`,
       formula: "12 * {mu1} / {lever_arm}",
       unit: "kip",
     },
@@ -142,7 +144,7 @@ export function steelMomentConnectionSheetSpec(request: CalcSheetBuildRequest): 
     },
     {
       key: "vpz",
-      label: r.beamSide === "two_sided" ? "Panel-zone shear Vpz = 12*(Mu1+Mu2)/(db-tfb) - Vc" : "Panel-zone shear Vpz = Puf - Vc",
+      label: r.beamSide === "two_sided" ? `Panel-zone shear Vpz = 12*(Mu1+Mu2)/(${arm}) - Vc` : "Panel-zone shear Vpz = Puf - Vc",
       formula: r.beamSide === "two_sided" ? "max(0, 12 * ({mu1} + {mu2}) / {lever_arm} - {vcol})" : "max(0, {puf} - {vcol})",
       unit: "kip",
     },
