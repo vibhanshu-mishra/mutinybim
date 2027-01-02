@@ -235,6 +235,9 @@ describe("a fireplace's clearance (R1001.11)", () => {
     expect(fireplaceClearance({ build: "factory_built", outline, back: [700, 900] })).toBeNull();
     expect(fireplaceClearance({ build: "factory_built", outline, back: [700, 900], listing: { text: "a listed one", clearanceIn: 1, source: "test" } })).toEqual({ byEdgeMm: [25.4, 25.4, 25.4, 25.4], section: "R1004.1" });
   });
+  it("is 4 in. on both back faces of one built into a corner", () => {
+    expect(fireplaceClearance({ build: "masonry", outline, back: [700, 800], otherBack: [1500, 400] })?.byEdgeMm).toEqual([50.8, 101.6, 101.6, 50.8]);
+  });
   it("is a strip outside the edge, whichever way the outline runs", () => {
     const ring = outline.map(([x, y]) => ({ x, y }));
     expect(stripOutside(ring, 2, 100).map((p) => Math.round(p.y))).toEqual([800, 800, 900, 900]);

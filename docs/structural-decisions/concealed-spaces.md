@@ -32,6 +32,7 @@ The choices behind how IRC 2021 R302.7, R302.11, R302.12 and the chimney and fir
 | CS-26, 2027-01-01 | A linked body that isn't a straight run is read by the box round it, and the finding says so | Its shape isn't in the index. Rejected: leaving it out, which hides a riser | Some findings where only the box reaches the plate | Proposed | The index carries its shape |
 | CS-27, 2027-01-01 | A place closed with batts stays open until what they are, their height and thickness, and what holds them are stated | R302.11.1 item 7 asks that they be held in place, and R302.11.1.2 gives unfaced glass fiber a least height of 16 in. and the whole cross section. Before, "batts" alone closed every place. Rejected: assuming a 16 in. batt | Sets that only said "batts" now show open places | Proposed | - |
 | CS-28, 2027-01-01 | Cellulose needs the test it is put in by | Item 8 and R302.11.1.3 accept it only as tested. The test itself is not read | Sets that only said "cellulose" now show open places | Proposed | - |
+| CS-29, 2027-01-02 | A corner fireplace states a second back face, and gets 4 in. on both | R1001.11 asks 4 in. at the back face, and does not speak of a unit built into a corner. Rejected: 4 in. on one face and 2 in. on the other | The wider clearance is the safer reading. A listing still gives one distance all round | Conservative where the text is silent | Proposed | The official rules one face the side |
 
 ## Sources
 
