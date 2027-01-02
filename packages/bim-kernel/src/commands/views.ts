@@ -3416,6 +3416,12 @@ export function executeViewCommand(model: ModelState, command: ViewCommand): Exe
         };
         checkViewport(sheet, vp);
         write(vp);
+        // As set_viewport_scale does: the view's own scale follows, so the view and its sheet never disagree. One already
+        // on another sheet keeps its own, since that sheet's notes are laid out for it.
+        if (command.scale !== undefined && existing.length === 0 && !printsAtOwnSize(view) && view.viewType !== "profile" && view.props?.scale !== s) {
+          write({ ...view, props: { ...(view.props ?? {}), scale: s } });
+          authored.push({ elementId: view.id, field: F.prop("scale"), value: canonicalJson(s) });
+        }
         if (!several) unplace(view.id, new Set([sheet.id]));
         write({ ...sheet, viewIds: [...sheet.viewIds.filter((id) => id !== view.id), view.id] });
         break;

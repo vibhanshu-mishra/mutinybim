@@ -7350,6 +7350,10 @@ export const documents = {
           readonly title?: ViewportTitle;
         },
   ): string {
+    // Read, never dropped: a scale the sheet can't print at must not fall back to the view's own unsaid.
+    if (scale !== undefined && !(typeof scale === "number" && Number.isFinite(scale) && scale > 0)) {
+      throw new ScriptRunError(`documents.place: scale is the drawing's denominator, a number over 0: 48 prints 1/4" = 1'-0", 6 prints 1:6 (2" = 1'-0"). Got ${JSON.stringify(scale) ?? String(scale)}. Leave it out to use the view's own.`);
+    }
     const viewportId = ctx.id("vp");
     const opts = typeof title === "string" ? { title } : title;
     if (opts) assertKnownOptions(opts, PLACE_OPTIONS, "documents.place");
@@ -7359,7 +7363,7 @@ export const documents = {
       sheetId,
       viewId,
       center: { x: mm(at.x, "Viewport x"), y: mm(at.y, "Viewport y") },
-      ...(scale ? { scale } : {}),
+      ...(scale !== undefined ? { scale } : {}),
       ...(opts?.northArrowOffset ? { northArrowOffsetMm: { x: mm(opts.northArrowOffset.x, "North arrow offset x"), y: mm(opts.northArrowOffset.y, "North arrow offset y") } } : {}),
       ...(opts?.offset ? { titleOffsetMm: { x: mm(opts.offset.x, "Title offset x"), y: mm(opts.offset.y, "Title offset y") } } : {}),
       ...(opts?.ruleLength ? { titleRuleMm: mm(opts.ruleLength, "Title rule length") } : {}),
