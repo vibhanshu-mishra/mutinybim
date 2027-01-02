@@ -62,21 +62,21 @@ type Submit = SubmitCommand
 // ── Arrange views ────────────────────────────────────────────────────────────
 
 export function ArrangeSheetDialog({ model, sheet, onCancel, submit }: { model: ModelState; sheet: Sheet; onCancel: () => void; submit: Submit }) {
-  const [mode, setMode] = useState<'pack' | 'grid'>('pack')
+  const [mode, setMode] = useState<'pack' | 'grid' | 'details'>('pack')
   const [columns, setColumns] = useState('2')
   const [gapIn, setGapIn] = useState('0.5')
   const [fitScales, setFitScales] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const gap = Number(gapIn)
   const cols = Number(columns)
-  const valid = Number.isFinite(gap) && gap >= 0 && gap <= 4 && (mode === 'pack' || (Number.isInteger(cols) && cols >= 1 && cols <= 12))
-  const plan = useMemo(() => {
-    if (!valid) return null
+  const valid = Number.isFinite(gap) && gap >= 0 && gap <= 4 && (mode !== 'grid' || (Number.isInteger(cols) && cols >= 1 && cols <= 12))
+  const { plan, why } = useMemo(() => {
+    if (!valid) return { plan: null, why: null }
     try {
-      return sheetLayoutCommand(model, sheet.id, { mode, gapMm: gap * IN, fitScales, ...(mode === 'grid' ? { columns: cols } : {}) })
+      return { why: null, plan: sheetLayoutCommand(model, sheet.id, { mode, gapMm: gap * IN, fitScales: mode !== 'details' && fitScales, ...(mode === 'grid' ? { columns: cols } : {}) }) }
     } catch (err) {
       console.error('[ArrangeSheetDialog] working out the layout failed', { sheetId: sheet.id, err })
-      return null
+      return { plan: null, why: err instanceof Error ? err.message : String(err) }
     }
   }, [model, sheet.id, mode, gap, cols, fitScales, valid])
   const apply = () => {
@@ -98,9 +98,10 @@ export function ArrangeSheetDialog({ model, sheet, onCancel, submit }: { model: 
         <FieldGroup>
           <Field>
             <FieldLabel>Arrangement</FieldLabel>
-            <ToggleGroup type="single" variant="outline" value={mode} onValueChange={(v) => (v === 'pack' || v === 'grid') && setMode(v)}>
+            <ToggleGroup type="single" variant="outline" value={mode} onValueChange={(v) => (v === 'pack' || v === 'grid' || v === 'details') && setMode(v)}>
               <ToggleGroupItem value="pack">Rows, in order</ToggleGroupItem>
               <ToggleGroupItem value="grid">Even grid</ToggleGroupItem>
+              <ToggleGroupItem value="details">Details, from bottom right</ToggleGroupItem>
             </ToggleGroup>
           </Field>
           <div className="grid grid-cols-2 gap-3">
@@ -116,9 +117,10 @@ export function ArrangeSheetDialog({ model, sheet, onCancel, submit }: { model: 
             </Field>
           </div>
           <Field orientation="horizontal">
-            <Checkbox id="ar-fit" checked={fitScales} onCheckedChange={(c) => setFitScales(c === true)} />
+            <Checkbox id="ar-fit" disabled={mode === 'details'} checked={mode !== 'details' && fitScales} onCheckedChange={(c) => setFitScales(c === true)} />
             <FieldLabel htmlFor="ar-fit" className="font-normal">Shrink a view to the next standard scale when it doesn&apos;t fit (never enlarges)</FieldLabel>
           </Field>
+          {why && <FieldError>{why}</FieldError>}
           {!valid ? (
             <FieldError>Space is 0 to 4 inches; a grid has 1 to 12 columns.</FieldError>
           ) : plan === null ? (

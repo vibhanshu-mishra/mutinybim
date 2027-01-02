@@ -314,6 +314,7 @@ import { showcaseStructuralStyles } from "./showcase-structural-styles";
 import { showcaseStructuralReinforcement } from "./showcase-structural-reinforcement";
 import { showcaseStructuralGraphics, showcaseStructuralGraphicsMoves } from "./showcase-structural-graphics";
 import { showcaseDetailTitles } from "./showcase-detail-titles";
+import { showcaseDetailLayout, showcaseDetailLayoutArrange } from "./showcase-detail-layout";
 import { showcaseLeaderFollows } from "./showcase-leader-follows";
 import { showcaseLeaderRouting } from "./showcase-leader-routing";
 import { showcaseComposition, showcaseCompositionMoves } from "./showcase-composition";
@@ -10206,6 +10207,8 @@ function buildShowcase(modelId: string): ModelState {
   m = runCmds(m, showcaseStructuralGraphics());
   m = runCmds(m, showcaseStructuralGraphicsMoves(m));
   m = runCmds(m, showcaseDetailTitles());
+  m = runCmds(m, showcaseDetailLayout());
+  m = runCmds(m, showcaseDetailLayoutArrange(m));
   // S-536: note leaders that follow a named point of a drawn line: after a split, after a move, and detached on purpose.
   m = runCmds(m, showcaseLeaderFollows());
   // S-537: note leaders routed automatically: straight, around another note, after the target moved, beside a leader

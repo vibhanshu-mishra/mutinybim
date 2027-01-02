@@ -8917,10 +8917,10 @@ export default defineScript({
   },
   {
     name: "documents.packSheet",
-    summary: "Arranges a sheet's viewports in its drawing area (the editor's Arrange): packed or a grid, optionally shrinking views to a standard architect's scale that fits (1/8\", then 3/32\", then 1/16\" = 1'-0\"; minScale 384 also allows 1/32\"), as one edit. Returns how many moved.",
-    signature: "packSheet(ctx: ScriptContext, sheet: string, spec?: { mode?: \"pack\" | \"grid\"; columns?: number; fitScales?: boolean; minScale?: number; order?: readonly string[]; gap?: Measure }): { moved: number }",
+    summary: "Arranges a sheet's viewports in its drawing area (the editor's Arrange): packed, a grid, or `details` (detail views of a discipline other than architecture or MEP, in rows from the bottom right with title rules level; scales are never changed, and what does not fit is left where it was), optionally shrinking views to a standard architect's scale that fits (1/8\", then 3/32\", then 1/16\" = 1'-0\"; minScale 384 also allows 1/32\"), as one edit. Returns how many moved.",
+    signature: "packSheet(ctx: ScriptContext, sheet: string, spec?: { mode?: \"pack\" | \"grid\" | \"details\"; columns?: number; fitScales?: boolean; minScale?: number; order?: readonly string[]; gap?: Measure }): { moved: number }",
     example: layout(`    const sheet = documents.sheet(ctx, { number: "M-101", name: "Plans" });\n    for (const level of ctx.model.levels()) {\n      const view = documents.planView(ctx, { level: level.id, name: \`\${String(level.name)} - Mechanical\`, scale: 48 });\n      documents.place(ctx, sheet, view, { x: units.mm(100), y: units.mm(100) });\n    }\n    documents.packSheet(ctx, sheet, { fitScales: true });`),
-    topics: ["sheet layout", "arrange sheet", "pack views", "sheet packing", "fit views", "standard scales", "3/32 scale"],
+    topics: ["sheet layout", "arrange sheet", "pack views", "sheet packing", "fit views", "standard scales", "3/32 scale", "detail sheet layout", "bottom right", "align title rules", "detail rows"],
   },
   {
     name: "documents.diagramKinds",

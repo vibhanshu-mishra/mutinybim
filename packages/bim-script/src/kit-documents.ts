@@ -1093,8 +1093,11 @@ export interface AutoDimensionResult {
 }
 
 export interface PackSheetSpec {
-  /** "pack" (default): biggest first, packed tight; "grid": rows and columns. */
-  readonly mode?: "pack" | "grid";
+  /**
+   * "pack" (default): rows from the top left; "grid": rows and columns; "details": trade detail views in rows
+   * from the bottom right, numbers running leftwards then upwards, title rules level in each row, scales kept.
+   */
+  readonly mode?: "pack" | "grid" | "details";
   /** Grid only: how many columns. */
   readonly columns?: number;
   /**
