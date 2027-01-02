@@ -4,7 +4,7 @@
  * #600: a riser stored as one piece was drawn on its own level and the one above,
  * never on the floors further up that it passes through.
  */
-import { DEFAULT_SETTINGS, executeCommand, explainPlanVisibility, withUpgradePolicy, type Command, type ModelState, type Revision } from "@permitzip/bim-kernel";
+import { DEFAULT_SETTINGS, executeCommand, explainPlanVisibility, planCommit, withUpgradePolicy, type Changeset, type Command, type ModelState, type Revision } from "@permitzip/bim-kernel";
 import { installFirstPartyAddOns } from "@permitzip/bim-first-party";
 import { evaluateClashes } from "../src/kit-checks";
 
@@ -68,5 +68,26 @@ describe("a riser on the floors it passes (#600)", () => {
     const edited: ModelState = { ...m, elements: { ...m.elements, [short.id]: { ...short, end: { ...short.end, z: 2000 } } } };
     expect(drawn(edited, "L07")).toEqual([]);
     expect(drawn(m, "L07")).toEqual(["sp-s1"]);
+  });
+
+  it("draws the same floors after the model is saved and opened again", () => {
+    const opened = JSON.parse(JSON.stringify(onePiece(model()))) as ModelState;
+    expect(LEVELS.map((level) => drawn(opened, level))).toEqual([[], ["sp-s1"], ["sp-s1"], ["sp-s1"], ["sp-s1"]]);
+  });
+
+  it("leaves the upper floors when the riser is deleted and returns to them on undo", () => {
+    const history: Changeset[] = [];
+    let head = onePiece(model());
+    const commit = (command: Command) => {
+      const d = planCommit(head, [], { idempotencyKey: `k${history.length}`, baseRevision: head.revision, actor: { id: "avery", name: "Avery", kind: "human" }, command }, () => "2027-01-01T00:00:00.000Z", history);
+      if (!d.ok) throw new Error(d.error.message);
+      head = d.model;
+      history.push(d.changeset);
+      return d.changeset;
+    };
+    const deleted = commit({ type: "delete_elements", ids: ["sp-s1"], policy: "disconnect" });
+    expect(drawn(head, "L07")).toEqual([]);
+    commit({ type: "undo", revision: deleted.revision });
+    expect(LEVELS.map((level) => drawn(head, level))).toEqual([[], ["sp-s1"], ["sp-s1"], ["sp-s1"], ["sp-s1"]]);
   });
 });
