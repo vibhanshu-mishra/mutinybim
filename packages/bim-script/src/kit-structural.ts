@@ -900,6 +900,7 @@ export interface SteelTensionGussetCheckSpec {
   readonly bolt_grade?: BoltGrade;
   readonly fnv_ksi?: number;
   readonly n_shear_planes?: 1 | 2;
+  readonly n_brace_plies?: 1 | 2;
   readonly n_rows?: number;
   readonly n_lines?: number;
   readonly s_in?: number;
@@ -912,6 +913,8 @@ export interface SteelTensionGussetCheckSpec {
   readonly n_weld_lines?: number;
   readonly weld_width_in?: number;
   readonly weld_sides?: 1 | 2;
+  readonly brace_is_hss?: boolean;
+  readonly hss_slot_width_in?: number;
 }
 
 export interface SteelTensionGussetCheckResult {
@@ -933,7 +936,7 @@ export interface SteelTensionGussetBlockSpec extends SteelTensionGussetCheckSpec
 export interface SteelTensionGussetBlockOptions {
   readonly template: "struct.steel_tension_gusset";
   readonly title: string;
-  readonly options: Readonly<Record<string, string | number>>;
+  readonly options: Readonly<Record<string, string | number | boolean>>;
 }
 
 const TENSION_GUSSET_SOURCED_KEYS = knownOptionKeys<SteelTensionGussetSourcedInput>({ value: true, source: true });
@@ -968,6 +971,7 @@ const TENSION_GUSSET_CHECK_KEYS = knownOptionKeys<SteelTensionGussetCheckSpec>({
   bolt_grade: true,
   fnv_ksi: true,
   n_shear_planes: true,
+  n_brace_plies: true,
   n_rows: true,
   n_lines: true,
   s_in: true,
@@ -980,6 +984,8 @@ const TENSION_GUSSET_CHECK_KEYS = knownOptionKeys<SteelTensionGussetCheckSpec>({
   n_weld_lines: true,
   weld_width_in: true,
   weld_sides: true,
+  brace_is_hss: true,
+  hss_slot_width_in: true,
 });
 const TENSION_GUSSET_BLOCK_KEYS = knownOptionKeys<SteelTensionGussetBlockSpec>({
   connection_type: true,
@@ -1012,6 +1018,7 @@ const TENSION_GUSSET_BLOCK_KEYS = knownOptionKeys<SteelTensionGussetBlockSpec>({
   bolt_grade: true,
   fnv_ksi: true,
   n_shear_planes: true,
+  n_brace_plies: true,
   n_rows: true,
   n_lines: true,
   s_in: true,
@@ -1024,6 +1031,8 @@ const TENSION_GUSSET_BLOCK_KEYS = knownOptionKeys<SteelTensionGussetBlockSpec>({
   n_weld_lines: true,
   weld_width_in: true,
   weld_sides: true,
+  brace_is_hss: true,
+  hss_slot_width_in: true,
   mark: true,
   title: true,
 });
