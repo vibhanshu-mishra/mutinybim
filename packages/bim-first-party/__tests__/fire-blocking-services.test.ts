@@ -182,6 +182,24 @@ describe("services through a ceiling", () => {
   });
 });
 
+describe("services through a sloped ceiling", () => {
+  it("reports the pipe that crosses the sloped face, and not one that stops under it", async () => {
+    let ceiling = "", through = "", under = "";
+    const m = await run(house, (ctx) => {
+      // 6 ft at the west edge, rising 3 in 12 eastward: 7 ft at x = 4 ft.
+      ceiling = building.ceiling(ctx, { level: ids.l1!, outline: [at(0, 0), at(8, 0), at(8, 12), at(0, 12)], height: ft(6), slope: { directionDeg: 0, pitch: 0.25 } });
+      const riser = (name: string, x: number, top: number) => routes.along(ctx, { level: ids.l1!, domain: "pipe", size: routes.pipe(inch(1), "copper"), system: { id: `dcw-${name}`, kind: "domestic_cold_water", name }, height: ft(4), points: [{ ...at(x, 6), height: ft(4) }, { ...at(x, 6), height: ft(top) }] }).segment(1);
+      through = riser("p", 4, 7.5);
+      // Above the low edge's height, and still under the ceiling where it stands.
+      under = riser("q", 6, 7);
+    });
+    const hits = found(m, [SERVICES]);
+    expect(hits.map((f) => f.message)).toEqual([expect.stringMatching(/passes through ceiling .+ seal the opening/)]);
+    expect(hits[0]?.elementIds).toEqual(expect.arrayContaining([ceiling, through]));
+    expect(hits[0]?.elementIds).not.toContain(under);
+  });
+});
+
 describe("a linked file's pipe", () => {
   const G = "7SvcPipe0000000000000L";
   // 1-1/8 in. across, from 4 ft to 12 ft up the south wall. `boxed`: a file whose pipe is known only by the box round it.

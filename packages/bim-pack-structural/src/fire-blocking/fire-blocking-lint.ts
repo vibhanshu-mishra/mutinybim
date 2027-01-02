@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { statedRating } from "../wood-framing/wall-contact";
-import { areaConvexPieces, ceilingHeightRange, ceilingThicknessMm, levelOf, linkedServiceKind, planHostHoles, unitSystemOf, type BimElement, type ModelState, type Vec2 } from "@permitzip/bim-kernel";
+import { areaConvexPieces, ceilingHeightAtPoint, ceilingThicknessMm, levelOf, linkedServiceKind, planHostHoles, unitSystemOf, type BimElement, type ModelState, type Vec2 } from "@permitzip/bim-kernel";
 import { penetration, type Convex, type P3, type PairMeasure, type RuleContext, type RuleDef } from "@permitzip/bim-pack/runtime";
 import { floorFramingOf } from "../wood-floor/floor-framing-from-model";
 import { fireBlockingOf } from "./fire-blocking-from-model";
@@ -34,13 +34,20 @@ const run = (severity: "error" | "warning", rule: string) => (ctx: RuleContext, 
   }
 };
 
-function prism(outline: readonly Vec2[], z0: number, z1: number): { readonly piece: Convex; readonly aabb: { readonly min: P3; readonly max: P3 } } {
-  const points: P3[] = [z0, z1].flatMap((z) => outline.map((p) => ({ ...p, z })));
-  const edges = outline.map((a, i): P3 => { const b = outline[(i + 1) % outline.length] ?? a; const l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (b.x - a.x) / l, y: (b.y - a.y) / l, z: 0 }; });
-  const up: P3 = { x: 0, y: 0, z: 1 };
+/** A slab over a plan outline, from z0 to z1. With `lift`, both faces follow a sloped plane that far above them at each point. */
+function prism(outline: readonly Vec2[], z0: number, z1: number, lift?: (p: Vec2) => number): { readonly piece: Convex; readonly aabb: { readonly min: P3; readonly max: P3 } } {
+  const up = (p: Vec2) => lift?.(p) ?? 0;
+  const points: P3[] = [z0, z1].flatMap((z) => outline.map((p) => ({ x: p.x, y: p.y, z: z + up(p) })));
+  const edges = outline.map((a, i): P3 => { const b = outline[(i + 1) % outline.length] ?? a; const dz = up(b) - up(a); const l = Math.hypot(b.x - a.x, b.y - a.y, dz) || 1; return { x: (b.x - a.x) / l, y: (b.y - a.y) / l, z: dz / l }; });
+  // The plane's rise per mm east and north, and the normal square to it.
+  const at = outline[0] ?? { x: 0, y: 0 };
+  const rx = up({ x: at.x + 1, y: at.y }) - up(at), ry = up({ x: at.x, y: at.y + 1 }) - up(at);
+  const n = Math.hypot(rx, ry, 1);
+  const top: P3 = { x: -rx / n, y: -ry / n, z: 1 / n };
   const xs = outline.map((p) => p.x);
   const ys = outline.map((p) => p.y);
-  return { piece: { points, normals: [...edges.map((e): P3 => ({ x: e.y, y: -e.x, z: 0 })), up], edges: [...edges, up] }, aabb: { min: { x: Math.min(...xs), y: Math.min(...ys), z: z0 }, max: { x: Math.max(...xs), y: Math.max(...ys), z: z1 } } };
+  const zs = points.map((p) => p.z);
+  return { piece: { points, normals: [...edges.map((e): P3 => { const h = Math.hypot(e.x, e.y) || 1; return { x: e.y / h, y: -e.x / h, z: 0 }; }), top], edges: [...edges, { x: 0, y: 0, z: 1 }] }, aabb: { min: { x: Math.min(...xs), y: Math.min(...ys), z: Math.min(...zs) }, max: { x: Math.max(...xs), y: Math.max(...ys), z: Math.max(...zs) } } };
 }
 const SERVICES = new Set(["mep", "equipment"]);
 
@@ -61,8 +68,8 @@ function runServices(ctx: RuleContext, el: BimElement): void {
   const done = new Set(read.settings.decisions.flatMap((d) => (d.do === "noted" && d.at.startsWith("service:") ? [d.at.slice(8)] : [])));
   const reported = new Set<string>();
   /** `said`: another requirement than sealing an opening, and its own place. A note on the service alone is about sealing, so it doesn't answer this one. */
-  const through = (key: string, what: string, hostId: string, outline: readonly Vec2[], z0: number, z1: number, said?: { readonly text: string; readonly place: string }) => {
-    const { piece, aabb } = prism(outline, z0, z1);
+  const through = (key: string, what: string, hostId: string, outline: readonly Vec2[], z0: number, z1: number, said?: { readonly text: string; readonly place: string }, lift?: (p: Vec2) => number) => {
+    const { piece, aabb } = prism(outline, z0, z1, lift);
     for (const near of ctx.obstaclesNear(aabb)) {
       // A linked file's pipe or duct stands in no list of ours: it is named by the link and its GlobalId, in a note too.
       const linked = near.linked && ctx.config.include_linked && linkedServiceKind(near.linked.ifcClass) ? near.linked : null;
@@ -141,17 +148,10 @@ function runServices(ctx: RuleContext, el: BimElement): void {
     const c = elements[id];
     const level = c?.kind === "ceiling" ? levelOf(elements, c) : undefined;
     if (c?.kind !== "ceiling" || !level) continue;
-    const { lowMm, highMm } = ceilingHeightRange(c);
-    if (highMm - lowMm > 1) {
-      ctx.emit({
-        rule: FIRE_BLOCKING_SERVICES_RULE_ID, severity: "warning", elementIds: [el.id, id], subject: `sloped|${id}`, at: { level: levelIdOf(el), x_ft: (c.outline[0]?.x ?? 0) / FT, y_ft: (c.outline[0]?.y ?? 0) / FT, z_ft: (level.elevationMm + lowMm) / FT },
-        message: `Ceiling ${ctx.name(id)} is sloped: what passes through it is not checked. Look at its openings by hand (IRC R302.11 item 4)`.slice(0, 160),
-        fix: { tool: "bim_run_script", hint: "Read what crosses it and seal round each one" },
-      });
-      continue;
-    }
-    const z = level.elevationMm + lowMm;
-    for (const p of areaConvexPieces(c.outline, c.holes ?? []) ?? []) through(`${id}/membrane`, `ceiling ${ctx.name(id)}`, id, p, z, z + ceilingThicknessMm(c));
+    // A sloped ceiling's membrane follows its plane.
+    const base = level.elevationMm;
+    const lift = (p: Vec2) => ceilingHeightAtPoint(c, p);
+    for (const p of areaConvexPieces(c.outline, c.holes ?? []) ?? []) through(`${id}/membrane`, `ceiling ${ctx.name(id)}`, id, p, base, base + ceilingThicknessMm(c), undefined, lift);
   }
   // A draftstop keeps its integrity (R302.12.1): what runs through one is sealed round.
   for (const [i, d] of read.draftstops.entries()) {
@@ -189,7 +189,7 @@ export const fireBlockingReviewRule = (pack: string): RuleDef => ({
   scope: "element", kinds: ["component"], reads: READS, dependencyIds, limits: "Listed framing sets only. A chimney, chase or soffit the model has no element for is checked only once it is stated. No fire-resistance rating is worked out: a listed assembly is compared with what was supplied for it.", run: run("warning", FIRE_BLOCKING_REVIEW_RULE_ID),
 });
 export const fireBlockingServicesRule = (pack: string): RuleDef => ({
-  id: FIRE_BLOCKING_SERVICES_RULE_ID, version: 7, pack, coordinationGroup: "structure", pairsOnly: true, pairObstacles: { kinds: ["part", "component", "run_segment", "run_fitting", "riser_segment"], paddingMm: 0 }, severity: "warning",
+  id: FIRE_BLOCKING_SERVICES_RULE_ID, version: 8, pack, coordinationGroup: "structure", pairsOnly: true, pairObstacles: { kinds: ["part", "component", "run_segment", "run_fitting", "riser_segment"], paddingMm: 0 }, severity: "warning",
   title: "A pipe, duct or conduit through a plate, fire block, framed floor, ceiling, draftstop or the lining under a stair, through glass fiber batts, or inside a chimney's or a fireplace's clearance, with no statement of how it is dealt with",
   scope: "element", kinds: ["component", "part"], dependencyIds: (model: ModelState, el: BimElement) => { const set = savedFrom(model.elements, el); return set ? [set.id] : dependencyIds(model, el); }, limits: "Plates and blocks of the listed walls, blocks between stated stringers, stated linings and chimneys, and the decks of the listed floors. It does not judge a sealant. Services in linked models are read only when the check includes linked models, those that aren't straight by the box round them. A listed firestop is compared only with the limits supplied for it: hours, host and its construction, size, material, gap, insulation, sleeve and last day. Nothing is moved.", run: runServices, settles: settlesService,
 });
