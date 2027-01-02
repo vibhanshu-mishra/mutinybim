@@ -40,9 +40,11 @@ const record = z.strictObject({
   /** truss_analysis: the truss type that takes these reactions, from one load set, joint by joint. */
   feeds: z.array(z.strictObject({ truss: id, set: text(300), bearings: z.record(text(40), text(24)) })).max(6).optional(),
   revision: text(40),
+  /** member_splice: draw its fasteners where the record stands, for a detail view. */
+  draw: z.boolean().optional(),
   /** What the calc ran on when it was saved. */
   digest: text(16),
-}).refine((r) => (r.member === undefined ? r.kind !== "cut_section" : r.kind === "cut_section" || r.kind === "member_splice"), "names a member for a cut, and may for a splice").refine((r) => r.kind === "truss_analysis" || !r.feeds, "has reactions to hand on only as a truss analysis");
+}).refine((r) => (r.member === undefined ? r.kind !== "cut_section" : r.kind === "cut_section" || r.kind === "member_splice"), "names a member for a cut, and may for a splice").refine((r) => !r.draw || r.kind === "member_splice", "has a layout to draw only as a splice").refine((r) => r.kind === "truss_analysis" || !r.feeds, "has reactions to hand on only as a truss analysis");
 export type EngineeringRecord = z.output<typeof record>;
 export type EngineeringInput = Readonly<Record<string, unknown>>;
 
