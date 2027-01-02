@@ -207,7 +207,7 @@ export function steelShearTabSheetSpec(request: CalcSheetBuildRequest): CalcShee
     ["Conventional eccentricity (a <= 3.5 in)", i.eccentricity_in !== undefined ? `${fmt(i.eccentricity_in, 3)} in vs 3.500 in` : "not given", r.conventionalEccentricityOk === null ? "NOT CHECKED" : r.conventionalEccentricityOk ? "OK" : "EXTENDED REQ'D"],
     ["Conventional bolt count (2 <= n <= 12)", `${r.boltCount} bolts`, r.conventionalBoltCountOk ? "OK" : "EXTENDED REQ'D"],
     ...(r.weldShear
-      ? [["Weld / base-metal balance", `min tp = ${fmt(r.weldShear.minPlateThicknessForWeldIn, 4)} in`, r.weldShear.plateThicknessMeetsWeldBaseMetal && r.weldShear.weldExceedsPlateShearYield ? "OK" : "REVIEW"]]
+      ? [["Weld size (w >= 5/8 tp)", `${fmt(r.weldShear.weldSizeIn, 4)} in vs ${fmt(r.minWeldSizeIn, 4)} in`, r.weldSizeOk ? "OK" : "TOO SMALL"]]
       : []),
     ...out.issues
       .filter((issue) => issue.severity === "warning" || issue.severity === "error")

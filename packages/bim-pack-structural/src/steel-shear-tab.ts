@@ -73,6 +73,7 @@ const CITE_BLOCK_SHEAR = aisc(`§J4.3, Eq. ${EQ.plateBlockShear}`, "plate block 
 const CITE_WELD = aisc(`§J2.4, Eq. ${EQ.filletWeld}`, "double-sided fillet weld shear Rn = 2 (0.60 FEXX) (0.707 w) Lp (phi = 0.75, Omega = 2.00)");
 const CITE_MANUAL_P10 = aiscManual("Part 10", "conventional single-plate shear connection limits (2 <= n <= 12, a <= 3.5 in, weld/base-metal balance)");
 const CITE_MANUAL_T109 = aiscManual("Table 10-9", "conventional single plate, standard holes: e = a/2 and tp or tw <= db/2 + 1/16 in for 2 to 5 bolts; e = a and tp or tw <= db/2 - 1/16 in for 6 to 12; leh >= 2 db on plate and beam web", "15th Ed.");
+const CITE_MANUAL_SINGLE_PLATE = aiscManual("Part 10, Single-Plate Connections", "plate welded both sides with w >= 5/8 tp; standard or short-slotted holes; plate and beam web Fy of 36 or 50 ksi", "15th Ed.");
 
 const EFFECTIVE_HOLE_ADD_IN = 1 / 16; // 0.0625 in per AISC 360-22 §B4.3b
 const EPS = 1e-9;
@@ -363,6 +364,10 @@ export interface SteelShearTabResult {
   readonly conventionalEccentricityOk: boolean | null;
   readonly conventionalBoltCountOk: boolean;
   readonly designEccentricityIn: number | null;
+  readonly minWeldSizeIn: number;
+  readonly weldSizeOk: boolean | null;
+  readonly holeTypeOk: boolean;
+  readonly materialOk: boolean;
   readonly minHorizontalEdgeIn: number;
   readonly horizontalEdgeOk: boolean;
   readonly boltShear: SteelShearTabLimitCheck;
@@ -592,9 +597,15 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
     (i.beam_edge_horizontal_in === undefined || i.beam_edge_horizontal_in >= minHorizontalEdgeIn - EPS);
   const conventionalEccentricityOk = i.eccentricity_in === undefined ? null : i.eccentricity_in <= 3.5 + EPS;
   const conventionalBoltCountOk = n <= 12;
+  // The single-plate procedure's own limits: weld of 5/8 tp (it develops a 36 or
+  // 50 ksi plate), standard holes as checked here, and Fy no higher than 50 ksi.
+  const minWeldSizeIn = (5 / 8) * tp;
+  const weldSizeOk = i.weld_size_in === undefined ? null : i.weld_size_in >= minWeldSizeIn - EPS;
+  const holeTypeOk = Math.abs(dh - defaultStandardHoleDiameterIn(db)) <= 1e-3;
+  const materialOk = fy <= 50 + EPS && (i.beam_fy_ksi === undefined || i.beam_fy_ksi.value <= 50 + EPS);
   const status = i.shear_kip > governing.availableKip + EPS ? "FAIL"
     : !plateDuctilityOk || !horizontalEdgeOk || conventionalEccentricityOk === false || !conventionalBoltCountOk ||
-      (weldShear && !weldShear.weldExceedsPlateShearYield) ? "OUTSIDE LIMITS"
+      weldSizeOk === false || !holeTypeOk || !materialOk ? "OUTSIDE LIMITS"
     : conventionalEccentricityOk === null ? "INCOMPLETE" : "PASS";
 
   return {
@@ -612,6 +623,10 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
     conventionalEccentricityOk,
     conventionalBoltCountOk,
     designEccentricityIn,
+    minWeldSizeIn,
+    weldSizeOk,
+    holeTypeOk,
+    materialOk,
     minHorizontalEdgeIn,
     horizontalEdgeOk,
     boltShear,
@@ -762,18 +777,32 @@ export function runSteelShearTab(i: SteelShearTabParsed): Output {
   } else {
     if (!r.weldShear.plateThicknessMeetsWeldBaseMetal) {
       issues.push({
-        severity: "warning",
-        message: `Plate thickness tp = ${i.plate_thickness_in} in is less than the base-metal rupture matching thickness ${roundTo(r.weldShear.minPlateThicknessForWeldIn, 4)} in for a ${r.weldShear.weldSizeIn} in double-sided fillet weld (AISC Manual Part 10).`,
-        cite: [CITE_WELD, CITE_MANUAL_P10],
+        severity: "info",
+        message: `Plate thickness tp = ${i.plate_thickness_in} in is less than the base-metal rupture matching thickness ${roundTo(r.weldShear.minPlateThicknessForWeldIn, 4)} in for a ${r.weldShear.weldSizeIn} in double-sided fillet weld.`,
+        cite: [CITE_WELD],
       });
     }
-    if (!r.weldShear.weldExceedsPlateShearYield) {
+    if (r.weldSizeOk === false) {
       issues.push({
         severity: "warning",
-        message: `Fillet weld available strength (${roundTo(r.weldShear.availableKip, 2)} kip) is less than plate shear yielding strength (${roundTo(r.plateShearYielding.availableKip, 2)} kip). AISC Manual Part 10 recommends sizing welds to develop the plate shear yield strength for rotational ductility.`,
-        cite: [CITE_WELD, CITE_PLATE_YIELD, CITE_MANUAL_P10],
+        message: `Weld size w = ${r.weldShear.weldSizeIn} in is below 5/8 tp = ${roundTo(r.minWeldSizeIn, 4)} in. Use a larger fillet weld on both sides of the plate.`,
+        cite: [CITE_MANUAL_SINGLE_PLATE],
       });
     }
+  }
+  if (!r.holeTypeOk) {
+    issues.push({
+      severity: "warning",
+      message: `Hole diameter ${r.holeDiameterIn} in is not the standard hole ${defaultStandardHoleDiameterIn(r.boltDiameterIn)} in. This calc covers standard holes only.`,
+      cite: [CITE_MANUAL_SINGLE_PLATE],
+    });
+  }
+  if (!r.materialOk) {
+    issues.push({
+      severity: "warning",
+      message: "Plate or beam web Fy is above 50 ksi. The conventional single-plate procedure is given for 36 or 50 ksi material.",
+      cite: [CITE_MANUAL_SINGLE_PLATE],
+    });
   }
   if (!r.beamWebBearing) {
     issues.push(notChecked("Supported beam web bearing/tearout was not checked because beam_web_thickness_in and beam_fu_ksi were omitted."));

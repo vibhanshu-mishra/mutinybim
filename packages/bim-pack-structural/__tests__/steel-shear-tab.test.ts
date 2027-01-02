@@ -261,6 +261,20 @@ describe("struct.steel_shear_tab (AISC 360-22 Chapter J)", () => {
     expect(omitted.some((m) => m.includes("beam_edge_horizontal_in"))).toBe(true);
   });
 
+  it("asks for a 5/8 tp weld, on 36 and on 50 ksi plate", () => {
+    const at = (weld: number, fy: number) => detail({ ...BASE_LRFD, shear_kip: 1, plate_fy_ksi: s(fy), plate_fu_ksi: s(fy === 36 ? 58 : 65), weld_size_in: weld });
+    // 5/8 x 3/8 = 0.234 in.
+    expect(at(0.1875, 36)).toMatchObject({ weldSizeOk: false, status: "OUTSIDE LIMITS" });
+    expect(at(0.25, 36)).toMatchObject({ weldSizeOk: true, status: "PASS" });
+    // A 1/4 in weld meets it on 50 ksi plate too, though it is weaker than that plate's shear yield.
+    expect(at(0.25, 50)).toMatchObject({ weldSizeOk: true, status: "PASS" });
+  });
+
+  it("refuses to pass a non-standard hole or Fy above 50 ksi", () => {
+    expect(detail({ ...BASE_LRFD, shear_kip: 1, hole_diameter_in: 1.0 })).toMatchObject({ holeTypeOk: false, status: "OUTSIDE LIMITS" });
+    expect(detail({ ...BASE_LRFD, shear_kip: 1, plate_fy_ksi: s(65), plate_fu_ksi: s(80) })).toMatchObject({ materialOk: false, status: "OUTSIDE LIMITS" });
+  });
+
   it("flags FAIL with an error issue when required shear exceeds capacity", () => {
     const r = run({ ...BASE_LRFD, shear_kip: 60 });
     expect(val(r, "status")).toBe("FAIL");
