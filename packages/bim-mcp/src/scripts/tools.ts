@@ -180,7 +180,7 @@ import {
   previewCoordinationForEdits,
   readCoordinationForSession,
 } from "../branch-coordination";
-import { abandonedRunSignal, applyApprovalHooks, noteApplySaved, applySaveKey, createApplyLedger, duringAnalyses, duringBranchChecks, markShowcase, scriptTurn, pinApplyAccess, pinApplyLines, pinnedApplyLines, pinRunFreshness, refusedReplay, setApplyPhase, type ApplyAccess } from "./apply-ledger";
+import { abandonedRunSignal, applyApprovalHooks, noteApplySaved, applySaveKey, createApplyLedger, duringAnalyses, duringBranchChecks, duringClashChecks, currentCall, markShowcase, scriptTurn, pinApplyAccess, pinApplyLines, pinnedApplyLines, pinRunFreshness, refusedReplay, setApplyPhase, type ApplyAccess } from "./apply-ledger";
 import { APPROVAL_STAGE, noteScriptMs, stage, withStages } from "./stages";
 
 /** The script tools' host (kept under its first name for the hosts that already build one). */
@@ -3731,12 +3731,40 @@ const withKept = <T>({ modelId }: Pick<ModelState, "modelId">, steps: Steps<T>):
   keepingShapes(keptShapes.of(modelId), steps);
 
 /** A preview and a check after a save both index the whole model. Hold only one such index at a time in this process. */
-let lastClashCheck: Promise<unknown> = Promise.resolve();
+let clashCheckRuns = false;
+const clashChecksWaiting: { readonly call: object | undefined; readonly start: () => void }[] = [];
+/** Calls that have had a check. Their next one goes first: a preview often makes two, and its answer needs both. */
+const callsWithAClashCheck = new WeakSet<object>();
+function clashCheckTurn(call: object | undefined): Promise<void> {
+  return new Promise((start) => {
+    if (clashCheckRuns) clashChecksWaiting.push({ call, start });
+    else {
+      clashCheckRuns = true;
+      start();
+    }
+  });
+}
+function endClashCheckTurn(): void {
+  const begun = clashChecksWaiting.findIndex(({ call }) => call !== undefined && callsWithAClashCheck.has(call));
+  const [next] = clashChecksWaiting.splice(Math.max(begun, 0), 1);
+  if (next) next.start();
+  else clashCheckRuns = false;
+}
 export function oneClashCheckAtATime<T>(work: () => Promise<T>): Promise<T> {
-  const ahead = lastClashCheck;
-  const mine = stage("wait for another clash check", () => ahead).then(() => stage("check clashes", work));
-  lastClashCheck = mine.catch(() => undefined);
-  return mine;
+  const call = currentCall();
+  // With nothing ahead of it a check is part of the run, as before: only one that has to wait can answer pending.
+  const waits = clashCheckRuns;
+  const turn = clashCheckTurn(call);
+  const inTurn = async () => {
+    await stage("wait for another clash check", () => turn);
+    if (call) callsWithAClashCheck.add(call);
+    try {
+      return await stage("check clashes", work);
+    } finally {
+      endClashCheckTurn();
+    }
+  };
+  return waits ? duringClashChecks(inTurn) : inTurn();
 }
 
 /**
