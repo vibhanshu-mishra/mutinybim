@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { DEMAND_RECORD_KEYS, demandRecordSections } from "./calc-contract";
 import type { CalcSheetBuildRequest, CalcSheetInput, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import { CalcRangeError, roundTo } from "./calc-inputs";
 import { printableCalcText } from "./calc-words";
@@ -32,7 +33,7 @@ export const ECCENTRIC_WELD_NUMBER_KEYS = [
   "eccentricity_y_in",
 ] as const;
 
-export const ECCENTRIC_WELD_STRING_KEYS = ["mark", "shape", "electrode", "design_method"] as const;
+export const ECCENTRIC_WELD_STRING_KEYS = ["mark", "shape", "electrode", "design_method", ...DEMAND_RECORD_KEYS] as const;
 
 export const ECCENTRIC_WELD_BASE_METAL_KEYS = ["bm_t_min_in", "bm_fu_ksi", "bm_fy_ksi", "bm_double_sided"] as const;
 
@@ -83,6 +84,10 @@ export function eccentricWeldGroupSheetOptions(
     design_method: i.design_method,
   };
   if (i.mark !== undefined) options.mark = i.mark;
+  for (const key of DEMAND_RECORD_KEYS) {
+    const value = i[key];
+    if (value !== undefined) options[key] = value;
+  }
   if (i.segments !== undefined) {
     options.shape = "custom";
     const encoded = JSON.stringify(i.segments);
@@ -311,6 +316,7 @@ export function eccentricWeldGroupSheetSpec(request: CalcSheetBuildRequest): Cal
       { section: "Not checked here", note: text(ECCENTRIC_WELD_GROUP_SCOPE_NOTE) },
     ],
     sections: [
+      ...demandRecordSections(i),
       {
         title: "ICR vs Elastic Vector capacity comparison (AISC Manual Part 8)",
         headers: ["Method / Check", "Demand / Nominal", "Available Capacity", "D/C Ratio", "Status"],

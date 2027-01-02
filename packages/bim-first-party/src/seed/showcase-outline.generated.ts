@@ -601,6 +601,7 @@ export const SHOWCASE_OUTLINE_ROWS: {
     ["S-709","MOMENT FLANGE PLATE"],
     ["S-710","WELD GROUP INCOMPLETE"],
     ["S-711","BOLT GROUP INCOMPLETE"],
+    ["S-712","DEMAND RECORD AND STATUS"],
   ],
   pins: [],
 };

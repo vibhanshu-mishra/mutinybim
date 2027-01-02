@@ -650,6 +650,7 @@ import { showcaseShearTabSheet } from "./showcase-shear-tab";
 import { showcaseGussetShearLagSheet } from "./showcase-gusset-shear-lag";
 import { showcaseMomentFlangePlateSheet } from "./showcase-moment-flange-plate";
 import { showcaseBoltGroupIncompleteSheet } from "./showcase-bolt-group-incomplete";
+import { showcaseDemandRecordSheet } from "./showcase-demand-record";
 import { showcaseWeldGroupIncompleteSheet } from "./showcase-weld-group-incomplete";
 import { velocityPlans, velocitySheet } from "./showcase-velocity-playback";
 import { showcaseTracerPlans, showcaseTracerSheet } from "./showcase-tracer";
@@ -10569,6 +10570,7 @@ function buildShowcase(modelId: string): ModelState {
   m = runCmds(m, showcaseGussetShearLagSheet());
   m = runCmds(m, showcaseMomentFlangePlateSheet());
   m = runCmds(m, showcaseBoltGroupIncompleteSheet());
+  m = runCmds(m, showcaseDemandRecordSheet());
   m = runCmds(m, showcaseWeldGroupIncompleteSheet());
   // M-330: live annual energy performance and two synthetic utility years against the model's analytical estimate, month by month, as live blocks.
   m = runCmds(m, showcaseMeasuredEnergySheet());

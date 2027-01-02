@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { DEMAND_RECORD_KEYS, demandRecordSections } from "./calc-contract";
 import {
   CALC_OPTION_LENGTH,
   optionPieces,
@@ -40,6 +41,7 @@ const BEARING_KEYS = [
 
 const KNOWN = new Set<string>([
   "mark",
+  ...DEMAND_RECORD_KEYS,
   ...GRID_KEYS,
   "bolts_json",
   "bolt_diameter_in",
@@ -89,6 +91,10 @@ export function eccentricBoltGroupSheetOptions(
     design_method: i.design_method,
   };
   if (i.mark !== undefined) options.mark = i.mark;
+  for (const key of DEMAND_RECORD_KEYS) {
+    const value = i[key];
+    if (value !== undefined) options[key] = value;
+  }
   if (i.grid !== undefined) {
     options.grid_rows = i.grid.rows;
     options.grid_cols = i.grid.cols;
@@ -141,6 +147,7 @@ export function eccentricBoltGroupInputsFromOptions(
     "eccentricity_x_in",
     "eccentricity_y_in",
     "design_method",
+    ...DEMAND_RECORD_KEYS,
   ] as const) {
     if (opts[key] !== undefined) inputs[key] = opts[key];
   }
@@ -318,6 +325,7 @@ export function eccentricBoltGroupSheetSpec(request: CalcSheetBuildRequest): Cal
       { section: "Not checked here", note: text(ECCENTRIC_BOLT_GROUP_SCOPE_NOTE) },
     ],
     sections: [
+      ...demandRecordSections(i),
       {
         title: `Single-bolt available strength (${r.designMethod})`,
         headers: ["Limit State", "Nominal rn", `Available ${singleSym}`, "Role"],

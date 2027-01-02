@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
+  type DemandRecordInput,
   ACI_ANCHOR_BOLT_CALC_ID,
   aciAnchorBoltInputSchema,
   aciAnchorBoltSheetOptions,
@@ -24,7 +25,7 @@ export type {
   TensionLimitState,
 };
 
-export interface AciAnchorBoltCheckSpec {
+export interface AciAnchorBoltCheckSpec extends DemandRecordInput {
   /** Optional ASTM anchor steel preset supplying default f_ya_ksi, f_uta_ksi and ductile flag. */
   readonly steel_grade?: AnchorSteelGrade;
   /** Nominal anchor bolt/rod diameter d_a, in. */
@@ -116,6 +117,10 @@ export interface AciAnchorBoltBlockOptions {
 const ACI_ANCHOR_CHECK_KEYS = knownOptionKeys<AciAnchorBoltCheckSpec>({
   steel_grade: true,
   d_a_in: true,
+  demand_basis: true,
+  demand_combination: true,
+  demand_source: true,
+  demand_element_id: true,
   a_se_n_in2: true,
   a_se_v_in2: true,
   a_brg_in2: true,
@@ -150,6 +155,10 @@ const ACI_ANCHOR_CHECK_KEYS = knownOptionKeys<AciAnchorBoltCheckSpec>({
 const ACI_ANCHOR_BLOCK_KEYS = knownOptionKeys<AciAnchorBoltBlockSpec>({
   steel_grade: true,
   d_a_in: true,
+  demand_basis: true,
+  demand_combination: true,
+  demand_source: true,
+  demand_element_id: true,
   a_se_n_in2: true,
   a_se_v_in2: true,
   a_brg_in2: true,

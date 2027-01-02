@@ -16,6 +16,7 @@ import {
   SEISMIC_TENSION,
   sideFaceCorner,
 } from "./aci-anchors";
+import { demandRecordOutput, demandRecordShape, refineDemandRecord } from "./calc-contract";
 import {
   CalcRangeError,
   roundTo,
@@ -240,9 +241,11 @@ export const aciAnchorBoltInputSchema = z
     n_ua_kip: z.number().finite().min(0).max(10_000).optional(),
     /** Factored shear demand on anchor group V_ua, kip. State it, 0 if none: a missing demand is never PASS. */
     v_ua_kip: z.number().finite().min(0).max(10_000).optional(),
+    ...demandRecordShape,
   })
   .strict()
   .superRefine((i, ctx) => {
+    refineDemandRecord(i, "lrfd", ctx);
     if (i.h_ef_in >= i.h_a_in) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -1153,7 +1156,8 @@ export function runAciAnchorBolt(i: AciAnchorBoltParsed): Output {
   }
   issues.push({ severity: "info", message: ACI_ANCHOR_BOLT_SCOPE_NOTE, cite: [] });
 
-  return { values, steps, issues, detail: r };
+  const demand = demandRecordOutput(i);
+  return { values: [...values, ...demand.values], steps, issues: [...issues, ...demand.issues], detail: r };
 }
 
 export const ACI_ANCHOR_BOLT_EXAMPLE: AciAnchorBoltInput = {

@@ -3635,6 +3635,7 @@ export default defineScript({
     const boltedSpec = {
       connection_type: "bolted" as const,
       tu_kip: 110,
+      pu_comp_kip: 0, // tension only
       ag_in2: 5.72,
       t_brace_in: 0.375,
       x_bar_in: 1.13,
@@ -3660,6 +3661,7 @@ export default defineScript({
     const weldedSpec = {
       connection_type: "welded" as const,
       tu_kip: 300,
+      pu_comp_kip: 0, // tension only
       ag_in2: 9.74,
       t_brace_in: 0.465,
       x_bar_in: 1.5,
@@ -3684,6 +3686,7 @@ export default defineScript({
     const checked = ctx.calcs().find((c) => c.id === "struct.steel_tension_gusset")?.references.count ?? 0;
 
     ctx.report("Bolted double-angle brace & gusset (AISC 360-22 Ch. D & J)", {
+      status: bolted.status,
       passes: bolted.passes,
       governing_limit_state: bolted.governingLimitState,
       governing_dcr: bolted.governingDcr,
@@ -3694,6 +3697,7 @@ export default defineScript({
     });
 
     ctx.report("Welded slotted HSS brace & gusset (AISC 360-22 Ch. D & J)", {
+      status: welded.status,
       passes: welded.passes,
       governing_limit_state: welded.governingLimitState,
       governing_dcr: welded.governingDcr,
@@ -3760,6 +3764,7 @@ export default defineScript({
     const boltedSpec = {
       connection_type: "bolted" as const,
       tu_kip: 110,
+      pu_comp_kip: 0, // tension only
       ag_in2: 5.72,
       t_brace_in: 0.375,
       x_bar_in: 1.13,
@@ -3785,6 +3790,7 @@ export default defineScript({
     const weldedSpec = {
       connection_type: "welded" as const,
       tu_kip: 300,
+      pu_comp_kip: 0, // tension only
       ag_in2: 9.74,
       t_brace_in: 0.465,
       x_bar_in: 1.5,
@@ -3809,6 +3815,7 @@ export default defineScript({
     const checked = ctx.calcs().find((c) => c.id === "struct.steel_tension_gusset")?.references.count ?? 0;
 
     ctx.report("Bolted double-angle brace & gusset (AISC 360-22 Ch. D & J)", {
+      status: bolted.status,
       passes: bolted.passes,
       governing_limit_state: bolted.governingLimitState,
       governing_dcr: bolted.governingDcr,
@@ -3819,6 +3826,7 @@ export default defineScript({
     });
 
     ctx.report("Welded slotted HSS brace & gusset (AISC 360-22 Ch. D & J)", {
+      status: welded.status,
       passes: welded.passes,
       governing_limit_state: welded.governingLimitState,
       governing_dcr: welded.governingDcr,

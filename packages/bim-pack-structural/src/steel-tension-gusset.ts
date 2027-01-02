@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
-import { CalcRangeError, givenCite, roundTo, sourced, type CalcCitation, type CalcIssueRow, type CalcStepRow, type CalcValueRow } from "./calc-inputs";
+import { calcStatus, demandRecordOutput, demandRecordShape, refineDemandRecord, type CalcStatus } from "./calc-contract";
+import { notChecked, CalcRangeError, givenCite, roundTo, sourced, type CalcCitation, type CalcIssueRow, type CalcStepRow, type CalcValueRow } from "./calc-inputs";
 import { STEEL_TENSION_GUSSET_CALC_ID, STEEL_TENSION_GUSSET_CALC_VERSION } from "./steel-tension-gusset-id";
 import { STEEL_TENSION_GUSSET_REFERENCES } from "./steel-tension-gusset-references";
 import { defaultStandardHoleDiameterIn, minEdgeDistanceIn } from "./steel-shear-tab";
@@ -229,9 +230,11 @@ export const steelTensionGussetInputSchema = z
     hss_slot_width_in: z.number().finite().positive().max(10).optional(),
     /** Number of gusset faces welded (1 = single-sided, 2 = double-sided). Defaults to 2 when n_weld_lines >= 4 and even, else 1. */
     weld_sides: z.union([z.literal(1), z.literal(2)]).optional(),
+    ...demandRecordShape,
   })
   .strict()
   .superRefine((i, ctx) => {
+    refineDemandRecord(i, "lrfd", ctx);
     if (i.fu_brace_ksi < i.fy_brace_ksi) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -591,6 +594,8 @@ export interface SteelTensionGussetResult {
   readonly governingPhiRnKip: number;
   readonly governingDcr: number;
   readonly passes: boolean;
+  /** PASS only when every check that applies was made: see `pu_comp_kip`. */
+  readonly status: Exclude<CalcStatus, "OUTSIDE LIMITS">;
   readonly checks: readonly TensionGussetCheckRow[];
 }
 
@@ -1129,6 +1134,8 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
     if (row.dcr > governing.dcr) governing = row;
   }
   const passes = checkedRows.every((c) => c.passes === true);
+  // A brace in tension only says so with pu_comp_kip: 0; leaving it out is not that.
+  const status = calcStatus({ failed: !passes, incomplete: i.pu_comp_kip === undefined });
 
   return {
     connectionType: i.connection_type,
@@ -1181,6 +1188,7 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
     governingPhiRnKip: governing.phiRnKip,
     governingDcr: governing.dcr,
     passes,
+    status,
     checks,
   };
 }
@@ -1227,6 +1235,7 @@ export function runSteelTensionGusset(i: z.output<typeof steelTensionGussetInput
     { key: "governing_phi_rn_kip", label: "Governing available strength phi*Rn", value: roundTo(r.governingPhiRnKip, 2), unit: "kip", cite: [CITE_BRACE_YIELD, CITE_BRACE_RUPTURE, CITE_BLOCK_SHEAR, CITE_WHITMORE_YIELD] },
     { key: "governing_dcr", label: "Governing demand-to-capacity ratio", value: roundTo(r.governingDcr, 4), unit: "ratio", cite: [CITE_BRACE_YIELD, CITE_BRACE_RUPTURE, CITE_BLOCK_SHEAR, CITE_WHITMORE_YIELD] },
     { key: "passes", label: "All checked limit states pass", value: r.passes, unit: null, cite: [CITE_BRACE_YIELD, CITE_BRACE_RUPTURE, CITE_BLOCK_SHEAR, CITE_WHITMORE_YIELD] },
+    { key: "status", label: "Connection status", value: r.status, unit: null, cite: [CITE_BRACE_YIELD, CITE_BRACE_RUPTURE, CITE_BLOCK_SHEAR, CITE_WHITMORE_YIELD] },
   ];
 
   const steps: CalcStepRow[] = [
@@ -1287,12 +1296,10 @@ export function runSteelTensionGusset(i: z.output<typeof steelTensionGussetInput
     }
   }
 
-  if (r.puCompKip === 0) {
-    issues.push({
-      severity: "info",
-      message: "Gusset compression buckling (Thornton method, §J4.4 & §E3) not checked because pu_comp_kip was omitted or 0. Supply pu_comp_kip, k_gusset, and whitmore_buckling_length_in (or thornton_l1/l2/l3) for reversible braces.",
-      cite: [],
-    });
+  if (i.pu_comp_kip === undefined) {
+    issues.push(notChecked("Gusset compression buckling (Thornton method, §J4.4 & §E3): pu_comp_kip was left out. Give 0 for a brace in tension only, or the compression with k_gusset and whitmore_buckling_length_in (or thornton_l1/l2/l3)."));
+  } else if (i.pu_comp_kip === 0) {
+    issues.push({ severity: "info", message: "pu_comp_kip is 0: a brace in tension only, so gusset compression buckling does not apply.", cite: [] });
   }
 
   if (r.connectionType === "bolted" && i.n_lines === 1 && i.gusset_lv_in === undefined) {
@@ -1311,7 +1318,8 @@ export function runSteelTensionGusset(i: z.output<typeof steelTensionGussetInput
   });
   issues.push({ severity: "info", message: STEEL_TENSION_GUSSET_INPUTS_NOTE, cite: [] });
 
-  return { values, steps, issues, detail: r };
+  const demand = demandRecordOutput(i);
+  return { values: [...values, ...demand.values], steps, issues: [...issues, ...demand.issues], detail: r };
 }
 
 export const STEEL_TENSION_GUSSET_EXAMPLE: SteelTensionGussetInput = {

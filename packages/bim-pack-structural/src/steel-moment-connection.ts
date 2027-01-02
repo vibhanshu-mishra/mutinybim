@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
+import { demandRecordOutput, demandRecordShape, refineDemandRecord } from "./calc-contract";
 import { CalcRangeError, roundTo, type CalcCitation, type CalcIssueRow, type CalcStepRow, type CalcValueRow } from "./calc-inputs";
 import { STEEL_MOMENT_CONNECTION_CALC_ID, STEEL_MOMENT_CONNECTION_CALC_VERSION } from "./steel-moment-connection-id";
 import { STEEL_MOMENT_CONNECTION_REFERENCES } from "./steel-moment-connection-references";
@@ -133,9 +134,11 @@ export const steelMomentConnectionInputSchema = z
     doubler_plate_thickness_in: z.number().finite().positive().max(6).optional(),
     /** Optional web doubler plate yield stress Fydp, ksi (defaults to fy_column_ksi). */
     doubler_plate_fy_ksi: z.number().finite().positive().max(120).optional(),
+    ...demandRecordShape,
   })
   .strict()
   .superRefine((i, ctx) => {
+    refineDemandRecord(i, "lrfd", ctx);
     const { beam, column } = sections(i);
     if (i.catalogue && (!beam || !column)) {
       ctx.addIssue({ code: "custom", path: ["catalogue"], message: "Give verified rolled W properties for both members, including kdes. The project table cannot fall back to stock shapes." });
@@ -817,7 +820,8 @@ export function runSteelMomentConnection(i: ParsedInput): CalcOutput<SteelMoment
     });
   }
 
-  return { values, steps, issues, detail: r };
+  const demand = demandRecordOutput(i);
+  return { values: [...values, ...demand.values], steps, issues: [...issues, ...demand.issues], detail: r };
 }
 
 export const STEEL_MOMENT_CONNECTION_EXAMPLE: SteelMomentConnectionInput = {

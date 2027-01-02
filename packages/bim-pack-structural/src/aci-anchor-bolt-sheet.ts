@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { DEMAND_RECORD_KEYS, demandRecordSections } from "./calc-contract";
 import type { CalcSheetBuildRequest, CalcSheetInput, CalcSheetSpec, CalcSheetStep, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import { CalcRangeError, roundTo } from "./calc-inputs";
 import { printableCalcText } from "./calc-words";
@@ -55,6 +56,7 @@ export const ACI_ANCHOR_BOLT_OPTION_KEYS = [
   "seismic",
   "n_ua_kip",
   "v_ua_kip",
+  ...DEMAND_RECORD_KEYS,
 ] as const;
 
 const KNOWN = new Set<string>([...ACI_ANCHOR_BOLT_OPTION_KEYS, "mark", "useBuiltinFallback"]);
@@ -338,7 +340,7 @@ export function aciAnchorBoltSheetSpec(request: CalcSheetBuildRequest): CalcShee
         : []),
       { section: "Scope", note: text(ACI_ANCHOR_BOLT_SCOPE_NOTE) },
     ],
-    sections,
+    sections: [...demandRecordSections(i), ...sections],
     result: { key: "governing_util", label: `Overall utilization (${r.status})` },
   };
 }

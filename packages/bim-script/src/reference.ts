@@ -3490,6 +3490,15 @@ export interface MovedRunLabel {
   readonly result: "placed" | "nudged" | "outside_crop" | "not_printed";
 }
 
+/** Where a connection demand came from. Give basis, combination and source together, or none. A basis that differs from the check's is refused. */
+export interface ConnectionDemandRecordSpec {
+  readonly demand_basis?: "lrfd" | "asd";
+  /** "1.2D + 1.6L", "D + L". */
+  readonly demand_combination?: string;
+  readonly demand_source?: string;
+  readonly demand_element_id?: string;
+}
+
 export type SheetProofKind = "collision" | "tight" | "label_off_host" | "value_mismatch" | "part_mark_omitted" | "unit_leak" | "title_block_overflow" | "viewport_overhang" | "viewport_overlap" | "schedule_overflow" | "note_overhang" | "faces_unordered" | "moved_label_off_view";
 export interface SheetProofFinding {
   readonly kind: SheetProofKind; readonly ids: readonly string[]; readonly at: { readonly x: number; readonly y: number }; readonly message: string;
@@ -3953,7 +3962,7 @@ export interface SteelShearTabBeamWebResult extends SteelShearTabLimitCheck {
   readonly interiorBoltNominalKip: number;
   readonly copedEdgeChecked: boolean;
 }
-export interface SteelShearTabCheckSpec {
+export interface SteelShearTabCheckSpec extends ConnectionDemandRecordSpec {
   readonly basis?: SteelShearTabBasis;
   readonly shear_kip: number;
   readonly bolt_count: number;
@@ -4232,7 +4241,7 @@ export interface SteelTensionGussetSourcedInput {
   readonly value: number;
   readonly source: string;
 }
-export interface SteelTensionGussetCheckSpec {
+export interface SteelTensionGussetCheckSpec extends ConnectionDemandRecordSpec {
   readonly connection_type: "bolted" | "welded";
   readonly tu_kip: number;
   readonly pu_comp_kip?: number;
@@ -4341,12 +4350,15 @@ export interface SteelTensionGussetResult {
   readonly governingCheckLabel: string;
   readonly governingPhiRnKip: number;
   readonly governingDcr: number;
+  readonly status: "PASS" | "FAIL" | "INCOMPLETE";
   readonly passes: boolean;
   readonly checks: readonly TensionGussetCheckRow[];
 }
 export interface SteelTensionGussetCheckResult {
   readonly calc: "struct.steel_tension_gusset";
   readonly passes: boolean;
+  /** INCOMPLETE when pu_comp_kip was left out. Give 0 for a brace in tension only. */
+  readonly status: "PASS" | "FAIL" | "INCOMPLETE";
   readonly governingLimitState: string;
   readonly governingDcr: number;
   readonly detail: SteelTensionGussetResult;
@@ -4367,7 +4379,7 @@ export type EdgeReinforcementType = "none" | "bar4_plus" | "bar4_stirrups_4in";
 export type TensionLimitState = "steel_tension" | "concrete_breakout_tension" | "concrete_pullout" | "side_face_blowout";
 export type ShearLimitState = "steel_shear" | "concrete_breakout_shear" | "concrete_pryout";
 export type SideFaceBlowoutStatus = "applicable" | "not_applicable";
-export interface AciAnchorBoltCheckSpec {
+export interface AciAnchorBoltCheckSpec extends ConnectionDemandRecordSpec {
   readonly steel_grade?: AnchorSteelGrade;
   readonly d_a_in: number;
   readonly a_se_n_in2?: number;
@@ -4716,7 +4728,7 @@ export interface PadFootingAssemblyDetail {
 export type SteelBasePlateBasis = "lrfd" | "asd";
 export type SteelBasePlateRegime = "concentric" | "small_moment" | "large_moment";
 export interface SteelBasePlateSourced { readonly value: number; readonly source: string }
-export interface SteelBasePlateInput {
+export interface SteelBasePlateInput extends ConnectionDemandRecordSpec {
   readonly basis?: SteelBasePlateBasis;
   readonly section?: string;
   readonly column_d_in?: number;
@@ -4992,7 +5004,7 @@ export interface NdsTimberColumnBlockResult { readonly template: "struct.nds_tim
 export interface SteelMomentConnectionWShape {
   readonly id: string; readonly d: number; readonly bf: number; readonly tw: number; readonly tf: number; readonly kdes: number; readonly A: number; readonly Ix: number; readonly Sx: number; readonly Zx: number;
 }
-export interface SteelMomentConnectionSpec {
+export interface SteelMomentConnectionSpec extends ConnectionDemandRecordSpec {
   readonly catalogue?: unknown; readonly continuity_clip_in?: number;
   readonly mark?: string; readonly beam_section: string; readonly column_section: string;
   readonly fy_beam_ksi: number; readonly fy_column_ksi: number; readonly flange_plate_thickness_in?: number; readonly e_ksi?: number;
@@ -5157,7 +5169,7 @@ export interface EccentricBoltGridSpec { readonly rows: number; readonly cols: n
 export interface EccentricBoltCoordSpec { readonly x_in: number; readonly y_in: number }
 export interface EccentricBoltSlipCriticalSpec { readonly mu_class: SlipSurfaceClass; readonly hole_type: BoltHoleType; readonly du?: number; readonly hf?: number }
 export interface EccentricBoltPlateBearingSpec { readonly t_in: number; readonly fu_ksi: number; readonly lc_edge_in?: number; readonly lc_spacing_in?: number; readonly deformation_considered?: boolean }
-export interface EccentricBoltGroupCheckSpec {
+export interface EccentricBoltGroupCheckSpec extends ConnectionDemandRecordSpec {
   readonly mark?: string; readonly grid?: EccentricBoltGridSpec; readonly bolts?: readonly EccentricBoltCoordSpec[];
   readonly bolt_diameter_in: BoltDiameterIn; readonly bolt_grade: BoltGrade; readonly shear_planes?: 1 | 2;
   readonly slip_critical?: EccentricBoltSlipCriticalSpec; readonly plate_bearing?: EccentricBoltPlateBearingSpec;
@@ -5206,7 +5218,7 @@ export type EccentricWeldStatus = "pass" | "fail" | "incomplete";
 export type EccentricWeldBaseMetalState = "shear_yielding" | "shear_rupture";
 export interface EccentricWeldSegmentSpec { readonly x1_in: number; readonly y1_in: number; readonly x2_in: number; readonly y2_in: number }
 export interface EccentricWeldBaseMetalSpec { readonly t_min_in: number; readonly fu_ksi: number; readonly fy_ksi: number; readonly double_sided?: boolean }
-export interface EccentricWeldGroupCheckSpec {
+export interface EccentricWeldGroupCheckSpec extends ConnectionDemandRecordSpec {
   readonly mark?: string; readonly shape?: EccentricWeldGroupShape; readonly l_in?: number; readonly kl_in?: number;
   readonly segments?: readonly EccentricWeldSegmentSpec[]; readonly weld_size_sixteenths: number; readonly electrode: EccentricWeldElectrode;
   readonly base_metal?: EccentricWeldBaseMetalSpec; readonly pu_kips: number; readonly load_angle_deg?: number;

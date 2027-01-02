@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { DEMAND_RECORD_KEYS, demandRecordSections } from "./calc-contract";
 import { readOptionPieces } from "@permitzip/bim-kernel/calc-sheets";
 import type { CalcSheetBuildRequest, CalcSheetInput, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import { CalcRangeError, roundTo } from "./calc-inputs";
@@ -45,6 +46,7 @@ export const STEEL_MOMENT_CONNECTION_OPTION_KEYS = [
   "continuity_plate_fy_ksi",
   "doubler_plate_thickness_in",
   "doubler_plate_fy_ksi",
+  ...DEMAND_RECORD_KEYS,
 ] as const;
 
 const KNOWN = new Set<string>([...STEEL_MOMENT_CONNECTION_OPTION_KEYS, "useBuiltinFallback"]);
@@ -201,6 +203,7 @@ export function steelMomentConnectionSheetSpec(request: CalcSheetBuildRequest): 
       { section: "Scope", note: cleanText(STEEL_MOMENT_CONNECTION_SCOPE_NOTE) },
     ],
     sections: [
+      ...demandRecordSections(i),
       {
         title: "AISC 360-22 J10 Limit State Checks (LRFD)",
         headers: ["Limit State", "Clause / Eq.", "Demand (kip)", "phi Rn (kip)", "DCR", "Status"],

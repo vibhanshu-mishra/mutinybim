@@ -109,6 +109,7 @@ export {
 } from "./simple-beam-reaction-bounds";
 export { SIMPLE_BEAM_CALC, SIMPLE_BEAM_METHOD, runSimpleBeam } from "./calc";
 export { givenCite, sourced, type Sourced } from "./calc-inputs";
+export { CALC_STATUSES, calcStatus, type CalcStatus, type DemandRecordInput } from "./calc-contract";
 export { ASCE7_22_ELF_EQ, SEISMIC_BASE_SHEAR_CALC, SEISMIC_BASE_SHEAR_CALC_ID, SEISMIC_BASE_SHEAR_CALC_VERSION, SEISMIC_BASE_SHEAR_EXAMPLE, SEISMIC_BASE_SHEAR_INPUTS_NOTE, SEISMIC_BASE_SHEAR_METHOD_NOTE, runSeismicBaseShear, seismicBaseShear, seismicBaseShearInputSchema, type SeismicBaseShearInput, type SeismicBaseShearResult } from "./seismic-elf";
 export { SEISMIC_BASE_SHEAR_REFERENCES } from "./seismic-elf-references";
 export { SEISMIC_BASE_SHEAR_NUMBER_KEYS, SEISMIC_BASE_SHEAR_SHEET, SEISMIC_BASE_SHEAR_SHEET_ID, SEISMIC_BASE_SHEAR_SOURCED_KEYS, seismicBaseShearInputsFromOptions, seismicBaseShearSheetSpec } from "./seismic-elf-sheet";
