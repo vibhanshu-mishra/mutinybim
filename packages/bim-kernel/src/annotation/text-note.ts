@@ -42,6 +42,33 @@ export interface ResolvedNote {
   readonly liftMm: number;
 }
 
+/** How wide a note is, paper mm, when nobody said: its text wraps here. */
+export const DEFAULT_NOTE_WIDTH_MM = 60.96;
+
+/** The width, paper mm, at which these words don't wrap: a one-line note's own. */
+export function oneLineNoteWidthMm(paragraphs: readonly NoteParagraph[], size: number): number {
+  const wide = layoutNote(paragraphs, { width: NOTE_LIMITS.maxWidthMm, height: null, size });
+  return Math.max(NOTE_LIMITS.minWidthMm, Math.ceil(Math.max(...wide.lines.map((l) => l.right), 0) * 100) / 100 + 0.5);
+}
+
+/** Whether nobody chose this note's width: it was placed without one, so its box is only as wide as its words. */
+export function noteWidthFollowsText(item: DrawingItem): boolean {
+  if (item.shape !== "text") return false;
+  if (!item.note) return true;
+  const { width, height } = item.note.box;
+  return height === null && width === oneLineNoteWidthMm(item.note.paragraphs, item.textSize ?? DEFAULT_NOTE_SIZE_MM);
+}
+
+/**
+ * The width for new words in a note whose width nobody chose: as wide as they are on one line, but at most
+ * `DEFAULT_NOTE_WIDTH_MM` (or what it already was), where they wrap. Keeping the old words' width would wrap a sentence
+ * typed over "X" into a column of letters.
+ */
+export function noteWidthForText(item: DrawingItem, paragraphs: readonly NoteParagraph[], size: number): number {
+  const before = resolveNote(item)?.note.box.width ?? DEFAULT_NOTE_WIDTH_MM;
+  return Math.min(oneLineNoteWidthMm(paragraphs, size), Math.max(before, DEFAULT_NOTE_WIDTH_MM));
+}
+
 /** Content, box and anchor of a note item; null for other drawing items. */
 export function resolveNote(item: DrawingItem, units?: UnitSystem): ResolvedNote | null {
   if (item.shape !== "text") return null;
@@ -70,9 +97,8 @@ export function resolveNote(item: DrawingItem, units?: UnitSystem): ResolvedNote
   const text = label && item.text === lengthLabelText(label) ? lengthLabelText(label, units) : item.text;
   const paragraphs = paragraphsFromPlain(text ?? "");
   const wide = layoutNote(paragraphs, { width: NOTE_LIMITS.maxWidthMm, height: null, size });
-  const width = Math.max(NOTE_LIMITS.minWidthMm, Math.ceil(Math.max(...wide.lines.map((l) => l.right), 0) * 100) / 100 + 0.5);
   return {
-    note: { space: "paper", box: { width, height: null, rotation: 0 }, paragraphs, lineSpacing: 1 },
+    note: { space: "paper", box: { width: oneLineNoteWidthMm(paragraphs, size), height: null, rotation: 0 }, paragraphs, lineSpacing: 1 },
     size,
     anchor: at,
     liftMm: wide.lines[0]?.baseline ?? 0,

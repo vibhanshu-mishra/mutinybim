@@ -9,7 +9,7 @@ import type { SheetTitle } from '../../contracts/building-model/sheet-title'
 import { toast } from 'sonner'
 import { escapeLeavesField, leftFieldHint } from '../escape-step'
 import { CircleHelp, Scan, ChevronDown, Eye, EyeOff, KeyRound, Circle, Cloud, Minus, MousePointer2, MoveHorizontal, PaintBucket, PenTool, Printer, Puzzle, Rainbow, Repeat, ShieldAlert, Spline, Square, SquareDashed, TableProperties, Tag, Trash2, Type, Hexagon, Waves, Waypoints, ZoomIn, ZoomOut } from 'lucide-react'
-import { MAX_NOTE_ABOUT_ELEMENTS, noteAlignColumnFor, noteAlignGroupColumns, noteHasRefs, noteIn2dView, geometryAt, gridArcOf, viewPlacement, DEFAULT_ANNOTATION_CROP_OFFSET_MM, DEFAULT_NOTE_SIZE_MM, ELEV_RADIUS_MM, HEAD_RADIUS_MM, NORTH_ARROW_RADIUS_MM, boxToPaper, paperToBox, LEADER_ARROWS, NOTE_LIMITS, DEFAULT_PLAN_SCALE, paperSizeText, unitSystemOf, type UnitSystem, calloutBoundaryPolygon, calloutHead, calloutLeaderAnchor, calloutSyncCommands, canonicalJson, drawDimension, elementsOfKind, elevationMarkCenter, enlargedPlanCommands, gridBubbleEndpoints, isMarkupViewType, layoutDraft, leaderPrimitives, leaderStart, noteAutoShoulderPaper, noteContentFingerprint, noteLabel, noteLeadersAfterMove, noteText, normalizeParagraphs, paragraphsForCommand, polygonBounds, projectMarkupToPaper, referencingSheet, resolveBlockTableScheduleView, resolveNote, sectionMarkEndpoints, tagLines, graphicsProfileOf,
+import { MAX_NOTE_ABOUT_ELEMENTS, noteAlignColumnFor, noteAlignGroupColumns, noteHasRefs, noteIn2dView, noteWidthFollowsText, noteWidthForText, geometryAt, gridArcOf, viewPlacement, DEFAULT_ANNOTATION_CROP_OFFSET_MM, DEFAULT_NOTE_SIZE_MM, ELEV_RADIUS_MM, HEAD_RADIUS_MM, NORTH_ARROW_RADIUS_MM, boxToPaper, paperToBox, LEADER_ARROWS, NOTE_LIMITS, DEFAULT_PLAN_SCALE, paperSizeText, unitSystemOf, type UnitSystem, calloutBoundaryPolygon, calloutHead, calloutLeaderAnchor, calloutSyncCommands, canonicalJson, drawDimension, elementsOfKind, elevationMarkCenter, enlargedPlanCommands, gridBubbleEndpoints, isMarkupViewType, layoutDraft, leaderPrimitives, leaderStart, noteAutoShoulderPaper, noteContentFingerprint, noteLabel, noteLeadersAfterMove, noteText, normalizeParagraphs, paragraphsForCommand, polygonBounds, projectMarkupToPaper, referencingSheet, resolveBlockTableScheduleView, resolveNote, sectionMarkEndpoints, tagLines, graphicsProfileOf,
   tagLinkedDetail,
   formatSeeDetailRef, withDrawingCapitals, drawingCaps, textBlockToSvg, viewportHasTitle, viewportNorthArrow, viewScaleText, viewTitleLook, viewportTitleLayout, viewportTitleShows, cropForWindow, detailItemBounds, documentIndex, orphanedMarkups, markupOwnerWarning, frameForViewport, modelToPaper, organizationOf, paperDeltaToModel, paperWorkingAngleDeg, paperToModel, planReferenceViews, rectangleLines, sceneToSvg, scaleLabel, sheetViewports, viewCrop, viewOnPaper, viewportOnPaper, viewModelLevel, LOAD_SUMMARY_TEMPLATE, asElementId, blockFieldChoices, cleanSheetTableGraphics, fieldBlockTemplateProblem, gridHeadKey, layoutGridHeads, visibleViewLevelElements, withGridHeadOffset, renderFieldBlock, type AutoPartMarkHit, type FieldBlockSpec, type DrawingItem, type DrawingShape, type ModelState, type NoteLeader, type NoteParagraph, type Primitive, type RunPoint, type TextBlock, type Rect, type Vec2, type ViewElement, type ViewOnPaper, type ViewProps, type ViewFrame, type Viewport, type ViewportTitle, type ViewBackgrounds, type ElementId, type TagSpec, scheduleViewportColumns, scheduleSectionOf, SCHEDULE_SECTION_MIN_HEIGHT_MM } from '@permitzip/bim-kernel'
 import { distributionEquipment } from '@permitzip/bim-pack-electrical'
@@ -191,11 +191,15 @@ interface NoteEditing {
   readonly initial: readonly NoteParagraph[]
   /** What the note said when editing started (the edit names it, so someone else's save in between is refused). */
   readonly startedFrom: string | null
+  /** The note, while nobody has chosen its width: the box follows the words as they are typed, as saving them does. */
+  readonly widthFollows?: DrawingItem
   readonly draft: readonly NoteParagraph[]
 }
 
 /** Default width of a note placed with a click, paper mm (about 3"). */
 const NEW_NOTE_WIDTH_MM = 76
+/** The narrowest box a drag draws for a new note, paper mm. Its handles make one narrower. */
+const MIN_DRAWN_NOTE_WIDTH_MM = 20
 
 interface Props {
   readonly target: Target
@@ -1012,6 +1016,7 @@ export function DrawingCanvas({ target, drawingAliases, onTagAll, model, shapes,
         lineSpacing: resolved.note.lineSpacing,
         initial: resolved.note.paragraphs,
         startedFrom: noteContentFingerprint(item),
+        ...(noteWidthFollowsText(item) ? { widthFollows: item } : {}),
         draft: resolved.note.paragraphs,
       })
       setSelection({ kind: 'item', id: item.id })
@@ -1047,7 +1052,7 @@ export function DrawingCanvas({ target, drawingAliases, onTagAll, model, shapes,
       const saved = model.elements[e.itemId]
       const savedNote = saved?.kind === 'drawing_item' ? resolveNote(saved) : null
       const textChanged = canonicalJson(content) !== canonicalJson(normalizeParagraphs(e.initial))
-      const boxChanged = !savedNote || Math.abs(savedNote.note.box.width - e.width) > NOTE_EPS_MM || savedNote.note.box.height !== e.height
+      const boxChanged = !savedNote || (!e.widthFollows && Math.abs(savedNote.note.box.width - e.width) > NOTE_EPS_MM) || savedNote.note.box.height !== e.height
       const moved = e.stored !== e.startStored
       let ok = true
       if (textChanged && e.startedFrom) ok = send({ type: 'edit_text_note', itemId: e.itemId, expectedContent: e.startedFrom, paragraphs: paragraphsForCommand(content) }, 'edit the note')
@@ -2189,10 +2194,11 @@ export function DrawingCanvas({ target, drawingAliases, onTagAll, model, shapes,
       return
     }
     if (d.kind === 'note-new') {
-      const wide = Math.abs(d.b.x - d.a.x) >= 5
+      // A click with a little drag in it is still a click: a box this narrow would stack the words into a column.
+      const wide = Math.abs(d.b.x - d.a.x) >= MIN_DRAWN_NOTE_WIDTH_MM
       const origin = { x: wide ? Math.min(d.a.x, d.b.x) : d.a.x, y: Math.min(d.a.y, d.b.y) }
       const room = active ? active.rect.max.x - origin.x : paper.x - 12.7 - origin.x
-      const width = Math.min(NOTE_LIMITS.maxWidthMm, Math.max(NOTE_LIMITS.minWidthMm, wide ? Math.abs(d.b.x - d.a.x) : Math.min(NEW_NOTE_WIDTH_MM, Math.max(room, 20))))
+      const width = Math.min(NOTE_LIMITS.maxWidthMm, Math.max(NOTE_LIMITS.minWidthMm, wide ? Math.abs(d.b.x - d.a.x) : Math.min(NEW_NOTE_WIDTH_MM, Math.max(room, MIN_DRAWN_NOTE_WIDTH_MM))))
       setNoteEdit({ itemId: null, ownerId, origin, stored: toStored(origin), startStored: toStored(origin), rotation: 0, width, height: null, size: DEFAULT_NOTE_SIZE_MM, lineSpacing: 1, initial: [{ runs: [] }], startedFrom: null, draft: [{ runs: [] }] })
       setTool('select')
       return
@@ -2329,7 +2335,7 @@ export function DrawingCanvas({ target, drawingAliases, onTagAll, model, shapes,
       if (Math.abs(f.width - d.start.width) < NOTE_EPS_MM && f.height === d.start.height) return
       const moved = Math.hypot(f.origin.x - d.start.origin.x, f.origin.y - d.start.origin.y) > NOTE_EPS_MM
       if (noteEdit && noteEdit.itemId === d.id) {
-        setNoteEdit({ ...noteEdit, width: f.width, height: f.height, origin: f.origin, stored: moved ? toStored(f.origin) : noteEdit.stored })
+        setNoteEdit({ ...noteEdit, widthFollows: undefined, width: f.width, height: f.height, origin: f.origin, stored: moved ? toStored(f.origin) : noteEdit.stored })
         return
       }
       send({ type: 'resize_text_note', itemId: d.id, width: f.width, height: f.height, ...(moved ? { at: toStored(f.origin) } : {}) }, 'resize the note')
@@ -4116,7 +4122,7 @@ export function DrawingCanvas({ target, drawingAliases, onTagAll, model, shapes,
                 alignColumnMm={liveAlignColumnMm}
                 initial={noteEdit.initial}
                 overflow={liveBlock.layout.overflow}
-                onDraft={(draft) => setNoteEdit((cur) => (cur ? { ...cur, draft } : cur))}
+                onDraft={(draft) => setNoteEdit((cur) => (cur ? { ...cur, draft, ...(cur.widthFollows ? { width: noteWidthForText(cur.widthFollows, draft, cur.size) } : {}) } : cur))}
                 onCommit={commitNote}
                 onDiscard={discardNote}
               />

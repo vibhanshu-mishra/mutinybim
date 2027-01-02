@@ -25,7 +25,7 @@ import {
   type NoteParagraph,
   type RichTextNote,
 } from "./rich-text";
-import { resolveNote } from "./text-note";
+import { noteWidthFollowsText, noteWidthForText, resolveNote } from "./text-note";
 import { view3dAnnotationProblem } from "./anchor3d";
 import { applyRichTextPatch, textReplaceOpsSchema } from "./text-patch";
 import { DETAIL_GROUP_MAX_LENGTH, ELEMENT_ID_MAX_LENGTH } from "../ids";
@@ -479,16 +479,20 @@ export function executeTextNoteCommand(ctx: NoteCommandContext, command: TextNot
       const { text: _plain, aboutElementIds: _oldAbout, alignGroup: _oldAlign, ...rest } = item;
       const { mask: _oldMask, ...noteWithoutMask } = note;
       const nextMask = command.mask !== undefined ? command.mask : note.mask;
+      const textSize = command.textSize ?? item.textSize ?? DEFAULT_NOTE_SIZE_MM;
+      // A width nobody chose follows the words; one somebody set stays.
+      const width = noteWidthFollowsText(item) ? noteWidthForText(item, paragraphs, textSize) : note.box.width;
       const next: DrawingItem = {
         ...rest,
         points: [at],
-        textSize: command.textSize ?? item.textSize ?? DEFAULT_NOTE_SIZE_MM,
-        note: { ...noteWithoutMask, paragraphs, lineSpacing: command.lineSpacing ?? note.lineSpacing, ...(nextMask ? { mask: true } : {}) },
+        textSize,
+        note: { ...noteWithoutMask, box: { ...note.box, width }, paragraphs, lineSpacing: command.lineSpacing ?? note.lineSpacing, ...(nextMask ? { mask: true } : {}) },
         ...(nextAlignGroup ? { alignGroup: nextAlignGroup } : {}),
         ...(nextAbout && nextAbout.length > 0 ? { aboutElementIds: nextAbout } : {}),
       };
       write(next);
       authored.push({ elementId: item.id, field: NOTE_FIELDS.content, value: contentValue(next) });
+      if (item.note && width !== note.box.width) authored.push({ elementId: item.id, field: NOTE_FIELDS.box, value: boxValue(next) });
       if (command.alignGroup !== undefined) authored.push({ elementId: item.id, field: NOTE_FIELDS.alignGroup, value: next.alignGroup ?? "" });
       if (command.aboutElementIds !== undefined) authored.push({ elementId: item.id, field: NOTE_FIELDS.aboutElementIds, value: canonicalJson(next.aboutElementIds ?? []) });
       if (at !== item.points[0]) authored.push({ elementId: item.id, field: NOTE_FIELDS.points, value: canonicalJson(next.points) });
