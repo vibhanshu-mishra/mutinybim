@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { areaConvexPieces, ceilingHeightAtPoint, derivedId, elementsOfKind, recordsOfKinds, lengthText, layerBandsMm, levelOf, materialIn, planHostHoles, pointInPolygon, sampleWallProfileMm, convexIntersectionArea, type BimElement, type Command, type PartTypeDefinition, type Vec2 } from "@permitzip/bim-kernel";
+import { areaConvexPieces, ceilingHeightAtPoint, ceilingHeightRange, derivedId, elementsOfKind, recordsOfKinds, lengthText, layerBandsMm, levelOf, materialIn, planHostHoles, pointInPolygon, sampleWallProfileMm, convexIntersectionArea, type BimElement, type Command, type PartTypeDefinition, type Vec2 } from "@permitzip/bim-kernel";
 import { codeRecordFor, codeRecordIds, type CodeRecordRead } from "../code-record";
 import { inputDigest } from "../json-parts";
 import { STRUCTURAL_MATERIAL } from "../materials";
@@ -114,6 +114,8 @@ export interface FireBlockingRead {
   readonly materialFaceMm2: number;
   /** Members the framing calls blocking, for load or stability: not taken as fire blocking. */
   readonly structuralBlocking: number;
+  /** Modeled ceilings that close a concealed space here: under a listed floor, beside a listed wall, or met by a chase or chimney. */
+  readonly ceilings: readonly string[];
   readonly walls: readonly FireWall[];
   readonly findings: readonly FireFinding[];
   readonly complete: boolean;
@@ -196,6 +198,7 @@ function readSet(elements: Elements, el: BimElement): FireBlockingRead {
   const find = (f: FireFinding) => { findings.push(f); };
   const record = codeRecordFor(elements, "irc", IRC_RULE, IRC_RULES);
   const deps = new Set<string>(codeRecordIds(elements, "irc"));
+  const membranes = new Set<string>();
   const places: FirePlace[] = [];
   const blocks: FireBlock[] = [];
   const battFills: FireBlockingRead["battFills"][number][] = [];
@@ -258,6 +261,21 @@ function readSet(elements: Elements, el: BimElement): FireBlockingRead {
         floors.push({ set, read, outline: slab.outline, holes: planHostHoles(elements, slab), top: read.joistTopMm, under: Math.min(read.joistTopMm, ...joists.map((m) => z + m.zBottom)) });
       } else if (set && isRoofFraming(set)) { const read = roofFramingOf(elements, set); for (const d of read?.dependsOn ?? []) deps.add(d); if (read) roofs.push({ id, read }); }
       else find({ code: "framing-lost", severity: "error", ids: [el.id], message: `${id} is not a wall, floor or roof framing set in the model: nothing is checked for it.` });
+    }
+
+    // A ceiling in the story under a listed floor closes that floor's cavity (R302.11 item 4).
+    const storys = elementsOfKind(elements, "level").flatMap((l) => (l.kind === "level" ? [l.elevationMm] : []));
+    for (const fl of floors) {
+      const floorLevel = levelOf(elements, elements[fl.read.floorId ?? ""] as BimElement)?.elevationMm;
+      if (floorLevel === undefined) continue;
+      for (const c of elementsOfKind(elements, "ceiling")) {
+        if (c.kind !== "ceiling") continue;
+        const level = levelOf(elements, c)?.elevationMm;
+        if (level === undefined || level >= floorLevel || storys.some((l) => l > level && l < floorLevel)) continue;
+        if (level + ceilingHeightRange(c).highMm > fl.under + 50 || !overlaps(fl.outline, c.outline)) continue;
+        membranes.add(c.id);
+        deps.add(c.id);
+      }
     }
 
     const lumber = scope.material.kind === "lumber_2x";
@@ -333,6 +351,7 @@ function readSet(elements: Elements, el: BimElement): FireBlockingRead {
         // At a floor's own underside: that place already asks for these.
         if (!bays.length || floors.some((fl) => Math.abs(fl.under - base - cz) < 50 && fl.top - base < top - 300)) continue;
         deps.add(c.id);
+        membranes.add(c.id);
         const p = { key: `${w.set.id}/${c.id}/ceiling`, kind: "dropped_ceiling" as const, section: "R302.11(2)", ids: [wallId, c.id], at: mid, z: base + cz, text: `Ceiling ${c.id} hangs ${both(plate - cz)} below the plate of wall ${wallId}: its ${bays.length} stud spaces may open into the space over it` };
         if (ask(p, "Say the wall board carries on up to the plate, or have blocks cut there.", true)?.do === "block") put(p, "blocked", fill(w, f, base, bays, cz, p.key));
       }
@@ -408,6 +427,7 @@ function readSet(elements: Elements, el: BimElement): FireBlockingRead {
           const z = (levelOf(elements, c)?.elevationMm ?? 0) + ceilingHeightAtPoint(c, at);
           if (z < base + 300 || z > top || !overlaps(shape, c.outline) || rises.some((fl) => Math.abs(fl.under - z) < 300)) return [];
           deps.add(c.id);
+          membranes.add(c.id);
           return [{ c, z }];
         });
         if (s.kind === "chase") {
@@ -661,7 +681,7 @@ function readSet(elements: Elements, el: BimElement): FireBlockingRead {
   const rank = (s: FireFinding["severity"]) => (s === "error" ? 0 : s === "warning" ? 1 : 2);
   findings.sort((a, b) => rank(a.severity) - rank(b.severity));
   return {
-    id: el.id, settings, record, places, blocks, battFills, underStairs, chimneyRings, outlines, draftstops, materialFaceMm2: face, structuralBlocking, walls, findings, saved: settings.saved !== null, stale, signature,
+    id: el.id, settings, record, places, blocks, battFills, underStairs, chimneyRings, outlines, draftstops, materialFaceMm2: face, structuralBlocking, ceilings: [...membranes].sort(), walls, findings, saved: settings.saved !== null, stale, signature,
     complete: record.ok && scope !== null && !findings.some((f) => f.severity !== "info"), dependsOn: [...deps].filter((id) => id !== el.id && elements[id]).sort(),
   };
 }

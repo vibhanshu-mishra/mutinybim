@@ -149,6 +149,39 @@ describe("services through fireblocked framing", () => {
   });
 });
 
+describe("services through a ceiling", () => {
+  const ceilinged = async () => {
+    let ceiling = "", riser = "";
+    const m = await run(house, (ctx) => {
+      // 7 ft up, under the framed floor. The pipe stands in the middle of the room, clear of the wall and the deck.
+      ceiling = building.ceiling(ctx, { level: ids.l1!, outline: [at(0, 0), at(16, 0), at(16, 12), at(0, 12)], height: ft(7) });
+      riser = routes.along(ctx, { level: ids.l1!, domain: "pipe", size: routes.pipe(inch(1), "copper"), system: { id: "dcw-c", kind: "domestic_cold_water", name: "c" }, height: ft(4), points: [{ ...at(3, 6), height: ft(4) }, { ...at(3, 6), height: ft(8) }] }).segment(1);
+    });
+    return { m, ceiling, riser };
+  };
+  const mine = (m: ModelState, id: string) => found(m, [SERVICES]).filter((f) => f.elementIds.includes(id)).map((f) => f.message);
+
+  it("reports the opening once, and a stated seal clears it", async () => {
+    const { m, ceiling, riser } = await ceilinged();
+    expect(mine(m, riser)).toEqual([expect.stringMatching(/passes through ceiling .+ seal the opening/)]);
+    expect(found(m, [SERVICES])[0]?.elementIds).toContain(ceiling);
+    const sealed = await run(m, (ctx) => { fire(ctx, { decisions: [{ at: `service:${riser}`, do: "noted", note: "fire caulk", source: "detail 3/P-501" }] }, ids.fb); });
+    expect(mine(sealed, riser)).toEqual([]);
+    expect(sealed.elements[riser]).toEqual(m.elements[riser]);
+  });
+  it("calls for a listed firestop in a rated ceiling", async () => {
+    const { m, ceiling, riser } = await ceilinged();
+    const rated = apply(m, [{ type: "set_element_values", elementIds: [ceiling], values: { "arch.fire_resistance": "1 HR" } } as Command]);
+    expect(mine(rated, riser)).toEqual([expect.stringMatching(/rated 1 HR: it needs a listed penetration firestop/)]);
+  });
+  it("leaves a ceiling in the story above, which closes no listed floor", async () => {
+    const { m, riser } = await ceilinged();
+    const above = await run(m, (ctx) => { building.ceiling(ctx, { level: ids.l2!, outline: [at(0, 0), at(16, 0), at(16, 12), at(0, 12)], height: ft(7) }); });
+    const tall = await run(above, (ctx) => { routes.along(ctx, { level: ids.l2!, domain: "pipe", size: routes.pipe(inch(1), "copper"), system: { id: "dcw-u", kind: "domestic_cold_water", name: "u" }, height: ft(4), points: [{ ...at(12, 6), height: ft(4) }, { ...at(12, 6), height: ft(8) }] }); });
+    expect(found(tall, [SERVICES]).map((f) => f.message)).toEqual(mine(m, riser));
+  });
+});
+
 describe("a linked file's pipe", () => {
   const G = "7SvcPipe0000000000000L";
   // 1-1/8 in. across, from 4 ft to 12 ft up the south wall. `boxed`: a file whose pipe is known only by the box round it.

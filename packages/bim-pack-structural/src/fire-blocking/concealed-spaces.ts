@@ -56,7 +56,9 @@ const chase = z.strictObject({
 const fireplace = z.strictObject({
   kind: z.literal("fireplace"), id: name, level: ident, build: z.enum(["masonry", "factory_built"]), outline,
   /** A point on its back face: 4 in. there, 2 in. at its front and sides. */
-  back: point, topMm: above,
+  back: point,
+  /** A point on a second back face, for one built into a corner: 4 in. there too. */
+  otherBack: point.optional(), topMm: above,
   listing: z.strictObject({ text: z.string().trim().min(3).max(160), clearanceIn: z.number().min(0).max(36), source }).optional(), source,
 });
 const separation = z.strictObject({ kind: z.literal("unit_separation"), from: point, to: point, source });
@@ -129,13 +131,16 @@ export function stripOutside(ring: readonly Vec2[], i: number, mm: number): Vec2
  * gives one distance all round. Factory-built with no listing: nothing to
  * measure against (R1004.1).
  */
-export function fireplaceClearance(f: Pick<StatedFireplace, "build" | "listing" | "outline" | "back">): { readonly byEdgeMm: readonly number[]; readonly section: string } | null {
+export function fireplaceClearance(f: Pick<StatedFireplace, "build" | "listing" | "outline" | "back" | "otherBack">): { readonly byEdgeMm: readonly number[]; readonly section: string } | null {
   const ring = ringOf(f.outline);
   if (f.listing) { const mm = f.listing.clearanceIn * IN; return { byEdgeMm: ring.map(() => mm), section: f.build === "masonry" ? "R1001.11 exception 1" : "R1004.1" }; }
   if (f.build === "factory_built") return null;
-  const off = ring.map((a, i) => toEdge({ x: f.back[0], y: f.back[1] }, a, ring[(i + 1) % ring.length] ?? a));
-  const back = off.indexOf(Math.min(...off));
-  return { byEdgeMm: ring.map((_, i) => (i === back ? 4 : 2) * IN), section: "R1001.11" };
+  const nearest = ([x, y]: readonly [number, number]): number => {
+    const off = ring.map((a, i) => toEdge({ x, y }, a, ring[(i + 1) % ring.length] ?? a));
+    return off.indexOf(Math.min(...off));
+  };
+  const backs = new Set([f.back, ...(f.otherBack ? [f.otherBack] : [])].map(nearest));
+  return { byEdgeMm: ring.map((_, i) => (backs.has(i) ? 4 : 2) * IN), section: "R1001.11" };
 }
 
 export interface CorniceCrossing { readonly at: Vec2; /** From the roof's edge to the outer face of the wall under it, along the line; null when no listed wall stands under it. */ readonly overhangMm: number | null }
