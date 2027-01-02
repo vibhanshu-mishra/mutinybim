@@ -136,4 +136,11 @@ describe("struct.wood_truss_analysis", () => {
     expect(limit(["L"])).toMatchObject({ status: "incomplete", errors: expect.stringMatching(/no load set has L/) });
     expect(run({ plates: plates(3000) }).out.values.some((v) => v.key.startsWith("utilisation_deflection"))).toBe(false);
   });
+  it("multiplies the dead-load sag by a stated creep factor, and no other case", () => {
+    const u = (cases: ("D" | "S")[], creep_factor?: number) => run({ plates: plates(3000), deflection: [{ cases, limit_over: 360, ...(creep_factor ? { creep_factor } : {}), source: "SAMPLE" }] }).out.values.find((v) => v.key === "utilisation_deflection_1")?.value as number;
+    // Every joint's sag is linear in the load, so at the joint that governs D alone the factor is exact.
+    expect(u(["D"], 1.5) / u(["D"])).toBeCloseTo(1.5, 1); // utilisations are rounded
+    expect(u(["D", "S"], 1.5)).toBeCloseTo(u(["D", "S"]) + 0.5 * u(["D"]), 1);
+    expect(run({ deflection: [{ cases: ["S"], limit_over: 360, creep_factor: 1.5, source: "SAMPLE" }] }).errors).toMatch(/add D to the cases/);
+  });
 });

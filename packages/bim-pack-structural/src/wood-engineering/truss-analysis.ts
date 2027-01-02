@@ -32,7 +32,7 @@ import { asce7Schema, combinationsOf, loadCase, mark, n0, n2, needed, positive, 
  */
 
 export const WOOD_TRUSS_ANALYSIS_CALC_ID = "struct.wood_truss_analysis";
-export const WOOD_TRUSS_ANALYSIS_VERSION = "1.1.0";
+export const WOOD_TRUSS_ANALYSIS_VERSION = "1.2.0";
 
 const id = z.string().trim().min(1).max(40);
 const coordinate = z.number(needed("x_in and y_in of each joint")).finite().min(-2_400).max(2_400);
@@ -81,8 +81,8 @@ export const woodTrussAnalysisInputSchema = z.strictObject({
   plates: z.array(z.strictObject({ joint: id, member: id, capacity_lb: positive("the plate's capacity, in pounds", 200_000), source: words("the plate maker's document") })).max(400).default([]),
   /** What each row of bracing is to hold, as a share of the largest compression in the member. */
   lateral_brace: z.strictObject({ percent: positive("the bracing force, as a percent of the compression", 25), source: words("where the bracing percent comes from") }).optional(),
-  /** Span / limit for the sag of the joints under load cases added together, unfactored. */
-  deflection: z.array(z.strictObject({ cases: z.array(loadCase).min(1).max(8), limit_over: z.number(needed("limit_over: 360 for span / 360")).finite().min(60).max(2_000), source: words("where the deflection limit comes from") })).max(4).optional(),
+  /** Span / limit for the sag of the joints under load cases added together, unfactored. `creep_factor` multiplies the D case (NDS 3.5.2: 1.5 for seasoned lumber in dry service, 2 wet). */
+  deflection: z.array(z.strictObject({ cases: z.array(loadCase).min(1).max(8), limit_over: z.number(needed("limit_over: 360 for span / 360")).finite().min(60).max(2_000), creep_factor: z.number().finite().min(1).max(2).optional(), source: words("where the deflection limit comes from") })).max(4).optional(),
 }).superRefine((v, ctx) => {
   const bad = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
   const joints = new Set(v.joints.map((j) => j.id));
@@ -110,6 +110,7 @@ export const woodTrussAnalysisInputSchema = z.strictObject({
   });
   v.deflection?.forEach((d, k) => {
     if (new Set(d.cases).size !== d.cases.length) bad(["deflection", k, "cases"], "Count each deflection load case once");
+    if (d.creep_factor !== undefined && !d.cases.includes("D")) bad(["deflection", k, "creep_factor"], "A creep factor is on the dead load: add D to the cases, or leave the factor out");
   });
 });
 export type WoodTrussAnalysisInput = z.input<typeof woodTrussAnalysisInputSchema>;
@@ -275,15 +276,15 @@ export function woodTrussAnalysis(i: WoodTrussAnalysisParsed): Worked<WoodTrussA
         const right = stands.findIndex((x) => x >= j.x_in - 1e-6);
         const span = (stands[Math.max(1, right)] ?? 0) - (stands[Math.max(1, right) - 1] ?? 0);
         if (right < 0 || j.x_in < (stands[0] ?? 0) - 1e-6 || !(span > 0)) continue;
-        const sag = Math.abs(d.cases.reduce((t, c) => t + (s.by.get(c)?.sway.get(j.id)?.yIn ?? 0), 0));
+        const sag = Math.abs(d.cases.reduce((t, c) => t + (s.by.get(c)?.sway.get(j.id)?.yIn ?? 0) * (c === "D" ? d.creep_factor ?? 1 : 1), 0));
         const limit = span / d.limit_over;
         if (!top || sag / limit > top.u) top = { u: sag / limit, sag, limit, joint: j.id, set: s.name };
       }
       if (!top) { open.push(`Deflection under ${d.cases.join(" + ")}: no joint is between two supports.`); return; }
       const t = top;
-      checks.push({ key: `deflection_${k + 1}`, label: `Sag under ${d.cases.join(" + ")}, span / ${n0(d.limit_over)}`, utilisation: t.u, cite: [statics("the truss as a frame, joints without slip"), stated("Stated limit", d.source)], ...say((w) => w`${measure(t.sag, "in", 3)} in. at ${t.joint} (${t.set}) vs ${measure(t.limit, "in", 3)} in.`) });
+      checks.push({ key: `deflection_${k + 1}`, label: `Sag under ${d.cases.join(" + ")}${d.creep_factor === undefined ? "" : `, D times ${n2(d.creep_factor)} for creep`}, span / ${n0(d.limit_over)}`, utilisation: t.u, cite: [statics("the truss as a frame, joints without slip"), stated("Stated limit", d.source)], ...say((w) => w`${measure(t.sag, "in", 3)} in. at ${t.joint} (${t.set}) vs ${measure(t.limit, "in", 3)} in.`) });
     });
-    notes.push("Sag is of the joints, as soon as the load is on. Creep, slip in the plates and bending between joints add to it.");
+    notes.push(`Sag is of the joints. ${i.deflection.every((d) => d.creep_factor !== undefined) ? "Slip in the plates and bending between joints add to it." : "Where no creep factor is stated it is the sag as soon as the load is on. Creep, slip in the plates and bending between joints add to it."}`);
     if (past.length) notes.push(`Joints past the last support (${past.map((j) => j.id).join(", ")}) have no sag check.`);
   }
   const drop = Math.max(...sets.flatMap((s) => [...s.by.values()].flatMap((r) => [...r.sway.values()].map((v) => Math.abs(v.yIn)))));
