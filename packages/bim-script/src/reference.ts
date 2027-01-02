@@ -200,7 +200,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.aciAnchorBoltCheck",
-    summary: "Run ACI 318-19 Chapter 17 cast-in-place headed concrete anchor bolt/rod group tension, shear and combined interaction checks (`struct.anchor_bolt_aci318`) via `ctx.calc`. Evaluates tension steel (§17.6.1), concrete tension breakout (§17.6.2 with §17.6.2.1.2 narrow-section h'_ef and §17.6.2.2.3 deep-embedment N_b), concrete pullout (§17.6.3), side-face blowout (§17.6.4), shear steel (§17.7.1 with 0.80 grout pad option), concrete shear breakout (§17.7.2 with ψ_c,V edge reinforcement options), concrete pryout (§17.7.3), seismic 0.75 concrete capacity reduction (§17.10.5.4), f'c > 10,000 psi cap (§17.3.1), and §17.8 trilinear + 5/3 power-law interaction. Supports ASTM F1554 Gr. 36/55/105, A307, A193-B7 presets or explicit steel properties and ASME B1.1 UNC / heavy hex defaults. Check status for incomplete seismic or partial-contact cases. Read only.",
+    summary: "Run ACI 318-19 Chapter 17 cast-in-place headed concrete anchor bolt/rod group tension, shear and combined interaction checks (`struct.anchor_bolt_aci318`) via `ctx.calc`. Evaluates tension steel (§17.6.1), concrete tension breakout (§17.6.2 with §17.6.2.1.2 narrow-section h'_ef and §17.6.2.2.3 deep-embedment N_b), concrete pullout (§17.6.3), side-face blowout (§17.6.4), shear steel (§17.7.1 with 0.80 grout pad option), concrete shear breakout (§17.7.2 with ψ_c,V edge reinforcement options), concrete pryout (§17.7.3), seismic 0.75 concrete capacity reduction (§17.10.5.4), f'c > 10,000 psi cap (§17.3.1), and §17.8 trilinear + 5/3 power-law interaction. Supports ASTM F1554 Gr. 36/55/105, A307, A193-B7 presets or explicit steel properties and ASME B1.1 UNC / heavy hex defaults. Shear is taken toward +x and breakout is also checked parallel to the ±y edges. State both n_ua_kip and v_ua_kip. Check status: INCOMPLETE for a missing or zero load, spacing or cover below minimum, seismic or partial contact, with reasons in `detail.unverified`. Read only.",
     topics: ["structural", "anchor bolt", "anchor rod", "concrete anchor", "ACI 318", "ACI 318-19", "Chapter 17", "17.6", "17.7", "17.8", "17.10.5.4", "concrete breakout", "tension breakout", "shear breakout", "pullout", "side-face blowout", "pryout", "tension-shear interaction", "F1554", "A307", "A193", "grout pad", "struct.anchor_bolt_aci318", "base plate", "read only"],
     signature: "aciAnchorBoltCheck(ctx: ScriptContext, spec: AciAnchorBoltCheckSpec): AciAnchorBoltCheckResult",
     example: kitExampleSource("aci-anchor-bolt"),
@@ -4480,6 +4480,11 @@ export interface AciAnchorBoltResult {
   readonly vCbgKip: number;
   readonly phiBreakoutShear: number;
   readonly phiVCbgKip: number;
+  readonly vCbgParallelKip: number;
+  readonly phiVCbgParallelKip: number;
+  readonly shearBreakoutDirection: "perpendicular" | "parallel";
+  readonly shearPeakFactor: number;
+  readonly unverified: readonly string[];
   readonly kCp: number;
   readonly nCpgKip: number;
   readonly vCpgKip: number;

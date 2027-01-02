@@ -182,6 +182,9 @@ export function aciAnchorBoltSheetSpec(request: CalcSheetBuildRequest): CalcShee
     },
   ];
 
+  // A row within its limit is not a PASS while something is unverified.
+  const ok = r.unverified.length > 0 ? "INCOMPLETE" : "PASS";
+
   const sections: NonNullable<CalcSheetSpec["sections"]>[number][] = [
     {
       title: "Tension Limit States (ACI 318-19 17.6)",
@@ -239,7 +242,15 @@ export function aciAnchorBoltSheetSpec(request: CalcSheetBuildRequest): CalcShee
           fmt(r.phiBreakoutShear, 2),
           fmt(r.seismicConcreteFactor, 2),
           fmt(r.phiVCbgKip, 2),
-          r.governingShearMode === "concrete_breakout_shear" ? "GOVERNS" : "—",
+          r.governingShearMode === "concrete_breakout_shear" && r.shearBreakoutDirection === "perpendicular" ? "GOVERNS" : "—",
+        ],
+        [
+          "Breakout parallel to side edge (17.7.2.1c)",
+          fmt(r.vCbgParallelKip, 2),
+          fmt(r.phiBreakoutShear, 2),
+          fmt(r.seismicConcreteFactor, 2),
+          fmt(r.phiVCbgParallelKip, 2),
+          r.governingShearMode === "concrete_breakout_shear" && r.shearBreakoutDirection === "parallel" ? "GOVERNS" : "—",
         ],
         [
           `Concrete pryout (17.7.3, k_cp=${fmt(r.kCp, 1)})`,
@@ -255,8 +266,8 @@ export function aciAnchorBoltSheetSpec(request: CalcSheetBuildRequest): CalcShee
       title: "Combined Tension-Shear Interaction (ACI 318-19 17.8)",
       headers: ["Check", "Demand / Term", "Limit", "Utilization", "Result"],
       rows: [
-        ["Tension", `${fmt(r.nUaKip, 2)} / ${fmt(r.phiNNKip, 2)} kip`, "1.000", fmt(r.tensionUtilization, 3), r.tensionUtilization <= 1 + 1e-12 ? "PASS" : "FAIL"],
-        ["Shear", `${fmt(r.vUaKip, 2)} / ${fmt(r.phiVNKip, 2)} kip`, "1.000", fmt(r.shearUtilization, 3), r.shearUtilization <= 1 + 1e-12 ? "PASS" : "FAIL"],
+        ["Tension", `${fmt(r.nUaKip, 2)} / ${fmt(r.phiNNKip, 2)} kip`, "1.000", fmt(r.tensionUtilization, 3), r.tensionUtilization > 1 + 1e-12 ? "FAIL" : ok],
+        ["Shear", `${fmt(r.vUaKip, 2)} / ${fmt(r.phiVNKip, 2)} kip`, "1.000", fmt(r.shearUtilization, 3), r.shearUtilization > 1 + 1e-12 ? "FAIL" : ok],
         [
           "Trilinear (17.8.3)",
           r.interactionApplies ? `${fmt(r.tensionUtilization, 3)} + ${fmt(r.shearUtilization, 3)} = ${fmt(r.trilinearSum, 3)}` : "Independent (<= 0.20)",
@@ -269,14 +280,16 @@ export function aciAnchorBoltSheetSpec(request: CalcSheetBuildRequest): CalcShee
           `r_N^(5/3) + r_V^(5/3) = ${fmt(r.power53Value, 3)}`,
           "1.000",
           fmt(r.power53Value, 3),
-          r.power53Pass ? "PASS" : "FAIL",
+          r.power53Pass ? ok : "FAIL",
         ],
       ],
     },
   ];
 
   const overallWord = r.status === "INCOMPLETE"
-    ? (r.partialContact ? "INCOMPLETE: verify plate contact and anchor forces" : "INCOMPLETE: verify seismic anchorage under 17.10")
+    ? r.unverified.length > 0
+      ? `INCOMPLETE: ${r.unverified.join(" ")}${r.seismic ? " Also verify seismic anchorage under 17.10." : ""}`
+      : (r.partialContact ? "INCOMPLETE: verify plate contact and anchor forces" : "INCOMPLETE: verify seismic anchorage under 17.10")
     : r.passes
     ? `PASS (governing utilization = ${fmt(r.overallUtilization, 3)} <= 1.000)`
     : `FAIL (governing utilization = ${fmt(r.overallUtilization, 3)} > 1.000)`;
@@ -304,6 +317,7 @@ export function aciAnchorBoltSheetSpec(request: CalcSheetBuildRequest): CalcShee
         edition: "318-19",
         note: text(`Summary: ${overallWord}; 5/3 power-law = ${fmt(r.power53Value, 3)}`),
       },
+      ...r.unverified.map((reason) => ({ section: "Not verified", note: text(reason) })),
       ...(r.seismic
         ? [
             {

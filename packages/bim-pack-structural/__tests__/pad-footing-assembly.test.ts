@@ -417,3 +417,17 @@ describe("pad footing assembly: units and revisions", () => {
     expect(run({ revision: "B" }).fingerprint).not.toBe(a.fingerprint);
   });
 });
+
+describe("pad footing assembly: rod shear along a near side edge", () => {
+  it("checks breakout parallel to the edge, ACI 318-19 17.7.2.1(c)", () => {
+    // Rods 3 in. from the side edge: x = (96 - 90)/2. Shear runs along it.
+    const r = run({
+      reactions: [{ id: "S", label: "s", level: "service", compression: 200 }, { id: "U", label: "u", level: "strength", compression: 250, vx: 18 }],
+      footing: { width_x: 8, width_y: 3, thickness: 48 },
+      anchors: { diameter: 1.5, embedment: 18, spacing_n: 18, spacing_b: 30, hole_diameter: 2.3125, shear_transfer: "anchor_rods" },
+      plate: { n: 24, b: 34, thickness: 2 },
+    });
+    expect(check(r, "breakout_shear:U").utilisation).toBeGreaterThan(1);
+    expect(check(r, "breakout_shear:U").status).toBe("fail");
+  });
+});

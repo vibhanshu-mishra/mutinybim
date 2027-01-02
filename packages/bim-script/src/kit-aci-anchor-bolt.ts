@@ -39,7 +39,7 @@ export interface AciAnchorBoltCheckSpec {
   readonly f_uta_ksi?: number;
   /** Specified yield strength f_ya, ksi (required if steel_grade omitted). */
   readonly f_ya_ksi?: number;
-  /** Whether anchor steel is a ductile steel element per ACI 318-19 §2.3 (default true). */
+  /** Whether anchor steel is a ductile steel element per ACI 318-19 §2.3 (default: the preset's; false for custom steel). */
   readonly ductile?: boolean;
   /** Concrete compressive strength f'c, psi (sqrt(f'c) capped at 100 psi per §17.3.1 when > 10,000 psi). */
   readonly fc_psi: number;
@@ -83,9 +83,9 @@ export interface AciAnchorBoltCheckSpec {
   readonly grout_pad?: boolean;
   /** Seismic Design Category C-F flag (applies §17.10.5.4 0.75 concrete factor; default false). */
   readonly seismic?: boolean;
-  /** Factored tension demand on anchor group N_ua, kip (default 0). */
+  /** Factored tension demand on anchor group N_ua, kip. State it, 0 if none: a missing demand is INCOMPLETE. */
   readonly n_ua_kip?: number;
-  /** Factored shear demand on anchor group V_ua, kip (default 0). */
+  /** Factored shear demand on anchor group V_ua, kip. State it, 0 if none: a missing demand is INCOMPLETE. */
   readonly v_ua_kip?: number;
 }
 

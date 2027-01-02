@@ -22,7 +22,7 @@ export const ACI_ANCHOR_BOLT_REFERENCES: readonly CalcReferenceCase[] = [
   {
     calc: ACI_ANCHOR_BOLT_CALC_ID,
     // Pin independently so any calc version bump requires re-verifying the reference cases.
-    version: "1.0.0",
+    version: "1.1.0",
     label: "4-bolt (2×2) 3/4 in F1554 Gr. 36 base-plate group in cracked 4,000 psi concrete (PASS)",
     inputs: {
       steel_grade: "F1554-36",
@@ -90,7 +90,7 @@ export const ACI_ANCHOR_BOLT_REFERENCES: readonly CalcReferenceCase[] = [
   },
   {
     calc: ACI_ANCHOR_BOLT_CALC_ID,
-    version: "1.0.0",
+    version: "1.1.0",
     label: "Single 1 in F1554 Gr. 55 anchor near slab corner triggering side-face blowout & shear breakout (PASS)",
     inputs: {
       steel_grade: "F1554-55",
@@ -156,7 +156,7 @@ export const ACI_ANCHOR_BOLT_REFERENCES: readonly CalcReferenceCase[] = [
   },
   {
     calc: ACI_ANCHOR_BOLT_CALC_ID,
-    version: "1.0.0",
+    version: "1.1.0",
     label: "Seismic SDC D 2×2 7/8 in F1554 Gr. 105 pedestal group with 0.75 concrete factor, grout pad, narrow h'_ef & f'c cap (INCOMPLETE)",
     inputs: {
       steel_grade: "F1554-105",
@@ -223,7 +223,7 @@ export const ACI_ANCHOR_BOLT_REFERENCES: readonly CalcReferenceCase[] = [
   },
   {
     calc: ACI_ANCHOR_BOLT_CALC_ID,
-    version: "1.0.0",
+    version: "1.1.0",
     edge: true,
     label: "High combined tension+shear interaction FAIL with brittle steel, 1.9 f_ya cap & eccentric tension",
     inputs: {
