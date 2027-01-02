@@ -62,7 +62,7 @@ export const DESIGN_METHODS = ["LRFD", "ASD"] as const;
 export type BoltDesignMethod = (typeof DESIGN_METHODS)[number];
 
 export type BoltGoverningLimitState = "bolt_shear" | "plate_bearing" | "plate_tearout" | "slip_critical";
-export type EccentricBoltGroupStatus = "PASS" | "FAIL";
+export type EccentricBoltGroupStatus = "PASS" | "FAIL" | "INCOMPLETE";
 
 /** AISC 360-22 Table J3.2 nominal shear stress Fnv (ksi) for Group 120 (A325) and Group 150 (A490). */
 export const BOLT_FNV_KSI: Readonly<Record<BoltGrade, number>> = {
@@ -269,6 +269,8 @@ export interface EccentricBoltForceDetail {
 
 export interface EccentricBoltGroupResult {
   readonly status: EccentricBoltGroupStatus;
+  /** Why a group within its capacity is not a PASS. */
+  readonly unverified: readonly string[];
   readonly designMethod: BoltDesignMethod;
   readonly patternKind: "grid" | "custom";
   readonly patternLabel: string;
@@ -546,7 +548,13 @@ export function eccentricBoltGroup(i: EccentricBoltGroupParsed): EccentricBoltGr
   const utilizationElastic = i.pu_kips / groupAvailElasticKips;
   const passesIcr = icr.converged && i.pu_kips <= groupAvailIcrKips + 1e-9;
   const passesElastic = i.pu_kips <= groupAvailElasticKips + 1e-9;
-  const status: EccentricBoltGroupStatus = passesIcr ? "PASS" : "FAIL";
+  // A bolt bears on something: without that the group is only checked in part.
+  const unverified: string[] = [];
+  if (!i.plate_bearing) unverified.push("Plate bearing and tearout (§J3.11) were not checked: give plate_bearing.");
+  else if (i.plate_bearing.lc_edge_in === undefined || i.plate_bearing.lc_spacing_in === undefined) {
+    unverified.push("Tearout (§J3.11) was not checked in full: give both lc_edge_in and lc_spacing_in.");
+  }
+  const status: EccentricBoltGroupStatus = !passesIcr ? "FAIL" : unverified.length > 0 ? "INCOMPLETE" : "PASS";
 
   const finiteNums = [
     polarInertiaIn2,
@@ -608,6 +616,7 @@ export function eccentricBoltGroup(i: EccentricBoltGroupParsed): EccentricBoltGr
 
   return {
     status,
+    unverified,
     designMethod: i.design_method,
     patternKind,
     patternLabel,
@@ -840,6 +849,9 @@ export function runEccentricBoltGroup(i: EccentricBoltGroupParsed): Output {
       message: `Passes by AISC Part 7 ICR (${demandSym}/${capSym},icr = ${roundTo(r.utilizationIcr, 3)}), while conservative Elastic Vector Method would exceed capacity (${demandSym}/${capSym},elastic = ${roundTo(r.utilizationElastic, 3)}; C_icr / C_elastic = ${roundTo(r.icrToElasticRatio, 3)}).`,
       cite: [CITE_ICR, CITE_ELASTIC],
     });
+  }
+  if (r.status === "INCOMPLETE") {
+    issues.push({ severity: "warning", message: `INCOMPLETE: ${r.unverified.join(" ")}`, cite: [CITE_BEARING] });
   }
   if (i.plate_bearing && !r.tearoutChecked) {
     issues.push({

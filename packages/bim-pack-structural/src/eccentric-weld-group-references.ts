@@ -41,7 +41,7 @@ export const ECCENTRIC_WELD_GROUP_REFERENCES: readonly CalcReferenceCase[] = [
       f_max_kip_in: { value: 11.068, unit: null, tol: 0.01 },
       d_req_sixteenths: { value: 5, unit: "1", tol: 0 },
       utilization: { value: 0.812, unit: "ratio", tol: 0.003 },
-      status: { value: "pass" },
+      status: { value: "incomplete" },
     },
     source: {
       kind: "hand",
@@ -137,7 +137,7 @@ export const ECCENTRIC_WELD_GROUP_REFERENCES: readonly CalcReferenceCase[] = [
       icr_to_elastic_ratio: { value: 1.63, unit: "ratio", tol: 0.005 },
       d_req_sixteenths: { value: 4, unit: "1", tol: 0 },
       utilization: { value: 0.87, unit: "ratio", tol: 0.003 },
-      status: { value: "pass" },
+      status: { value: "incomplete" },
     },
     source: {
       kind: "hand",

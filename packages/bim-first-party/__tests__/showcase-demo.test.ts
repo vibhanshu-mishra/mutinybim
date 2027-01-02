@@ -2382,6 +2382,8 @@ describe("createShowcaseDemoModel", () => {
       "S-706",
       "S-708",
       "S-709",
+      "S-710",
+      "S-711",
       sweepPrecisionSheet,
       "A-1195",
       "A-1196",
@@ -3924,6 +3926,18 @@ describe("createShowcaseDemoModel", () => {
         const printed = sceneToSvg(scene).replace(/\u00a0/g, " ");
         expect(printed.toUpperCase()).toContain("FLANGE PLATE MOMENT CHECK");
         expect(scene.textBlocks?.some((block) => block.itemId === "note-s709-moment-flange-plate")).toBe(true);
+      } else if (sh.number === "S-710") {
+        // Weld group incomplete (showcase-weld-group-incomplete.test.ts).
+        expect(scene.primitives.length).toBeGreaterThan(100);
+        const printed = sceneToSvg(scene).replace(/\u00a0/g, " ");
+        expect(printed.toUpperCase()).toContain("WELD GROUP WITHOUT BASE METAL");
+        expect(scene.textBlocks?.some((block) => block.itemId === "note-s710-weld-group-incomplete")).toBe(true);
+      } else if (sh.number === "S-711") {
+        // Bolt group incomplete (showcase-bolt-group-incomplete.test.ts).
+        expect(scene.primitives.length).toBeGreaterThan(100);
+        const printed = sceneToSvg(scene).replace(/\u00a0/g, " ");
+        expect(printed.toUpperCase()).toContain("BOLT GROUP WITHOUT A PLATE");
+        expect(scene.textBlocks?.some((block) => block.itemId === "note-s711-bolt-group-incomplete")).toBe(true);
       } else if (sh.number === "S-705") {
         // A live concrete beam torsion block with a thin flange, and its note (showcase-rc-beam-torsion.test.ts).
         expect(scene.primitives.length).toBeGreaterThan(100);

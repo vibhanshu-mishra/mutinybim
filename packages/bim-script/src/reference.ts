@@ -5152,7 +5152,7 @@ export type SlipSurfaceClass = "A" | "B";
 export type BoltHoleType = "STD" | "OVS" | "SSLT" | "LSLT";
 export type BoltDesignMethod = "LRFD" | "ASD";
 export type BoltGoverningLimitState = "bolt_shear" | "plate_bearing" | "plate_tearout" | "slip_critical";
-export type EccentricBoltGroupStatus = "PASS" | "FAIL";
+export type EccentricBoltGroupStatus = "PASS" | "FAIL" | "INCOMPLETE";
 export interface EccentricBoltGridSpec { readonly rows: number; readonly cols: number; readonly pitch_in?: number; readonly gage_in?: number }
 export interface EccentricBoltCoordSpec { readonly x_in: number; readonly y_in: number }
 export interface EccentricBoltSlipCriticalSpec { readonly mu_class: SlipSurfaceClass; readonly hole_type: BoltHoleType; readonly du?: number; readonly hf?: number }
@@ -5172,7 +5172,7 @@ export interface EccentricBoltForceDetail {
   readonly elasticTorsionX_kips: number; readonly elasticTorsionY_kips: number; readonly elasticResultantKips: number;
 }
 export interface EccentricBoltGroupResult {
-  readonly status: EccentricBoltGroupStatus; readonly designMethod: BoltDesignMethod;
+  readonly status: EccentricBoltGroupStatus; readonly unverified: readonly string[]; readonly designMethod: BoltDesignMethod;
   readonly patternKind: "grid" | "custom"; readonly patternLabel: string; readonly boltCount: number;
   readonly centroidIn: { readonly x_in: number; readonly y_in: number }; readonly polarInertiaIn2: number;
   readonly boltDiameterIn: BoltDiameterIn; readonly boltGrade: BoltGrade; readonly shearPlanes: 1 | 2;
@@ -5202,7 +5202,7 @@ export type EccentricWeldPresetShape = "single_vertical" | "two_vertical" | "c_s
 export type EccentricWeldGroupShape = EccentricWeldPresetShape | "custom";
 export type EccentricWeldElectrode = "E70XX" | "E80XX" | "E90XX" | "E100XX";
 export type EccentricWeldDesignMethod = "LRFD" | "ASD";
-export type EccentricWeldStatus = "pass" | "fail";
+export type EccentricWeldStatus = "pass" | "fail" | "incomplete";
 export type EccentricWeldBaseMetalState = "shear_yielding" | "shear_rupture";
 export interface EccentricWeldSegmentSpec { readonly x1_in: number; readonly y1_in: number; readonly x2_in: number; readonly y2_in: number }
 export interface EccentricWeldBaseMetalSpec { readonly t_min_in: number; readonly fu_ksi: number; readonly fy_ksi: number; readonly double_sided?: boolean }
@@ -5222,7 +5222,7 @@ export interface EccentricWeldBaseMetalResult {
   readonly peakDemandKipIn: number; readonly shearUtilization: number; readonly shearOk: boolean;
 }
 export interface EccentricWeldGroupResult {
-  readonly status: EccentricWeldStatus; readonly failedChecks: readonly string[];
+  readonly status: EccentricWeldStatus; readonly unverified: readonly string[]; readonly failedChecks: readonly string[];
   readonly shape: EccentricWeldGroupShape; readonly shapeLabel: string; readonly aiscTableRef: string | null;
   readonly designMethod: EccentricWeldDesignMethod; readonly factorSymbol: "phi" | "Omega"; readonly resistanceFactor: number;
   readonly electrode: EccentricWeldElectrode; readonly fExxKsi: number; readonly c1Electrode: number;
