@@ -5,7 +5,7 @@
  * annotation. Nothing here writes: a proposal is applied, if a person accepts it, as ordinary `move_text_note` edits
  * that move a note's box and leave every leader tip and the reference it follows untouched.
  *
- * Eligible: a note in a plan, section, elevation or detail whose leaders all route automatically (`route: "auto"`),
+ * Eligible: a note in a plan, section, elevation or detail whose leaders are all routed (`route: "auto"` or `"square"`),
  * that is drawn in the view and that the caller did not lock or leave out. A note with a leader placed by hand, a note
  * with no leader, and every tag, dimension and symbol stay where they are and count as obstacles.
  *
@@ -194,7 +194,7 @@ interface Placement {
 
 interface Eligible {
   readonly item: DrawingItem;
-  readonly tips: readonly Vec2[];
+  readonly tips: readonly Tip[];
   placement: Placement;
   readonly original: TextBlock;
   outcomeReason?: string;
@@ -302,6 +302,11 @@ function wordsAt(block: TextBlock, itemId: string, obstacles: RouteObstacles, cl
   return { prohibited, tooClose, lineworkUnderText: linework, harms };
 }
 
+/** Where a leader points, and whether it is drawn square to its note. */
+interface Tip extends Vec2 {
+  readonly square: boolean;
+}
+
 /** How many times these leader paths cross another note's. */
 function leaderCrossings(paths: readonly (readonly Vec2[])[], itemId: string, obstacles: RouteObstacles): number {
   let n = 0;
@@ -313,7 +318,7 @@ function leaderCrossings(paths: readonly (readonly Vec2[])[], itemId: string, ob
 }
 
 /** Score one position of one note against everything else (already in `obstacles`). */
-function placementAt(block: TextBlock, itemId: string, tips: readonly Vec2[], obstacles: RouteObstacles, clearanceMm: number, keep: ReadonlySet<string>, solids: readonly Poly[] | null): Placement {
+function placementAt(block: TextBlock, itemId: string, tips: readonly Tip[], obstacles: RouteObstacles, clearanceMm: number, keep: ReadonlySet<string>, solids: readonly Poly[] | null): Placement {
   const words = wordsAt(block, itemId, obstacles, clearanceMm, keep, solids);
   let harms = words.harms;
   const paths: Vec2[][] = [];
@@ -321,7 +326,7 @@ function placementAt(block: TextBlock, itemId: string, tips: readonly Vec2[], ob
   let compromised = 0;
   let lengthMm = 0;
   for (const tip of tips) {
-    const route = routeLeader(block, tip, obstacles, undefined, solids !== null);
+    const route = routeLeader(block, tip, obstacles, undefined, solids !== null, tip.square);
     paths.push([...route.path]);
     lengthMm += route.lengthMm;
     if (route.status === "unresolved") unresolved++;
@@ -438,7 +443,7 @@ export function composeViewAnnotations(model: ModelState, viewId: string, option
   const eligibleIds = new Set<string>();
   for (const item of items) {
     const leaders = item.shape === "text" && item.note ? leadersOf(item.note) : [];
-    if (leaders.length > 0 && leaders.every((l) => l.route === "auto") && !lock.has(item.id) && (!only || only.has(item.id))) eligibleIds.add(item.id);
+    if (leaders.length > 0 && leaders.every((l) => l.route !== undefined) && !lock.has(item.id) && (!only || only.has(item.id))) eligibleIds.add(item.id);
   }
   const now = checkOf(model, viewId, eligibleIds, ownerShape);
   const { drawn, routeReports: routes } = now;
@@ -465,14 +470,14 @@ export function composeViewAnnotations(model: ModelState, viewId: string, option
     const fixed = (outcome: "fixed" | "unsupported", reason: string) => fixedNotes.set(item.id, { itemId: item.id, outcome, reason, from: at, to: at, movePaperMm: { x: 0, y: 0 } });
     const leaders = item.note ? leadersOf(item.note) : [];
     if (leaders.length === 0) fixed("fixed", "no leader");
-    else if (leaders.some((l) => l.route !== "auto")) fixed("fixed", "leader placed by hand");
+    else if (leaders.some((l) => l.route === undefined)) fixed("fixed", "leader placed by hand");
     else if (lock.has(item.id)) fixed("fixed", "locked");
     else if (only && !only.has(item.id)) fixed("fixed", "not selected");
     else {
       const block = blocks.get(item.id);
       const reports = tipsOf.get(item.id);
       if (!block || !reports || leaders.some((_, i) => !reports.has(i))) fixed("unsupported", "not drawn in this view");
-      else eligible.push({ item, tips: leaders.map((_, i) => (reports.get(i) as LeaderRouteReport).tip), original: block, placement: { block, paths: leaders.map((_, i) => (reports.get(i) as LeaderRouteReport).path), state: ZERO, lengthMm: 0, harms: false } });
+      else eligible.push({ item, tips: leaders.map((l, i) => ({ ...(reports.get(i) as LeaderRouteReport).tip, square: l.route === "square" })), original: block, placement: { block, paths: leaders.map((_, i) => (reports.get(i) as LeaderRouteReport).path), state: ZERO, lengthMm: 0, harms: false } });
     }
   }
 

@@ -35,7 +35,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`drafting.groutBed`](#draftinggroutbed): Draws a grout bed under a base plate or bearing as a trapezoid with a sand fill: placed grout spreads past what bears on it, so it is not drawn as a rectangle. `from` to `to` is the underside of the plate; the bed lies below it going left to right. `projection` is how far each sloped side runs out at the bottom (default: the thickness, 45 degrees).
 - [`drafting.note`](#draftingnote): Places a CAD rich-text note (`create_text_note`) on a view or sheet with word wrap, opaque paper-white background mask (on by default when supported), and auto-elbowed horizontal-shoulder leaders with filled NCS arrowheads. `at` is the note box's top-left: view coordinates in a view; on a sheet, paper mm from the sheet's top-left corner (y down).
 - [`drafting.editNote`](#draftingeditnote): Changes or patches a text note (`edit_text_note`) on a view or sheet: full `text`/`paragraphs`, targeted `replace: [{ old, new, all? }]`, `append`, `insertAt`, `removeParagraphs` (preserving bold/italic/size/list formatting without resending the whole note), setting or clearing `alignGroup`, or replacing/clearing the `about` element list (`about: [...]` or `about: []` / `null`).
-- [`drafting.calloutStack`](#draftingcalloutstack): Places a vertically aligned left or right margin column of callout notes auto-spaced by wrapped line height with horizontal-shoulder leaders to each target.
+- [`drafting.calloutStack`](#draftingcalloutstack): Places a vertically aligned left or right margin column of callout notes auto-spaced by wrapped line height with horizontal-shoulder leaders to each target. `leaders: "square"` runs each one level and upright only, instead of a level landing and then a diagonal; in a view it is routed when drawn, clear of the other notes and leaders where a square path is (check with `drafting.leaderRoutes`).
 - [`drafting.detailTitle`](#draftingdetailtitle): Draws an NCS-standard detail subtitle heading (bold title + heavy underline rule + optional scale/subtitle) inside a drafting view.
 - [`drafting.dimension`](#draftingdimension): Draws a CAD dimension in a view (two-point `from`/`to`, or `points`) with typed paper offset, prefix, suffix, text override, and style. `kind: "spot_elevation"` draws a native spot elevation: `from` is the point, `to` where the text sits, and the value is `textOverride` (or read through `refs`).
 - [`drafting.modify`](#draftingmodify): Runs any CAD Modify operation (move, copy, rotate, scale, mirror, arrays, align, offset, trim/extend, split, fillet, chamfer, pin, match_type, delete) on drafted items.
@@ -978,13 +978,13 @@ export default defineScript({
 
 ## drafting.calloutStack
 
-Places a vertically aligned left or right margin column of callout notes auto-spaced by wrapped line height with horizontal-shoulder leaders to each target. Give text as a string, or mix words with measured sizes like ["COVER ", units.in(3)] so the size follows the model display units.
+Places a vertically aligned left or right margin column of callout notes auto-spaced by wrapped line height with horizontal-shoulder leaders to each target. `leaders: "square"` runs each one level and upright only, instead of a level landing and then a diagonal; in a view it is routed when drawn, clear of the other notes and leaders where a square path is (check with `drafting.leaderRoutes`). Give text as a string, or mix words with measured sizes like ["COVER ", units.in(3)] so the size follows the model display units.
 
 ```ts
 calloutStack(ctx: ScriptContext, spec: DraftCalloutStackSpec): string[]
 ```
 
-Topics: callout stack, aligned callouts, leader column, detail notes, no overlap, clean detail
+Topics: callout stack, aligned callouts, leader column, detail notes, no overlap, clean detail, square leaders, orthogonal leaders, right-angle leader, long diagonal leader, short leaders
 
 <details><summary>Example script</summary>
 
@@ -1358,10 +1358,10 @@ export default defineScript({
 
 ## drafting.leaderRouting
 
-Turns automatic routing on or off for a note's leaders (all of them, or the positions in `leaders`). With `route: "auto"` each leader's path is chosen when the view draws: straight, or with one or two bends, around the view's other notes, leaders and dimensions, and chosen again when anything moves. The tip, and what the leader follows (`drafting.follow`), never change, and the note never moves. With `route: "manual"` the leader goes back to a placed one, straight to its tip or through `elbow`. To route from the start, give a leader `route: "auto"` in `drafting.note`. Plans, sections, elevations and details only.
+Turns automatic routing on or off for a note's leaders (all of them, or the positions in `leaders`). With `route: "auto"` each leader's path is chosen when the view draws: straight, or with one or two bends, around the view's other notes, leaders and dimensions, and chosen again when anything moves. `route: "square"` is the same with level and upright legs only. The tip, and what the leader follows (`drafting.follow`), never change, and the note never moves. With `route: "manual"` the leader goes back to a placed one, straight to its tip or through `elbow`. To route from the start, give a leader `route: "auto"` or `"square"` in `drafting.note`, or `leaders: "square"` in `drafting.calloutStack`. Plans, sections, elevations and details only.
 
 ```ts
-leaderRouting(ctx: ScriptContext, spec: { view: string; note: string; route: "auto" | "manual"; leaders?: number[]; elbow?: PlanPoint }): void
+leaderRouting(ctx: ScriptContext, spec: { view: string; note: string; route: "auto" | "square" | "manual"; leaders?: number[]; elbow?: PlanPoint }): void
 ```
 
 Topics: leader routing, auto route leader, leader path, avoid crossing leaders, elbow leader, dogleg leader, manual leader, drafting

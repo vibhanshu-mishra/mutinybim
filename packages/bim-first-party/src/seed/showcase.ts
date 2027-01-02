@@ -315,6 +315,7 @@ import { showcaseStructuralReinforcement } from "./showcase-structural-reinforce
 import { showcaseStructuralGraphics, showcaseStructuralGraphicsMoves } from "./showcase-structural-graphics";
 import { showcaseLeaderFollows } from "./showcase-leader-follows";
 import { showcaseLeaderRouting } from "./showcase-leader-routing";
+import { showcaseSquareLeaders } from "./showcase-square-leaders";
 import { showcaseComposition, showcaseCompositionMoves } from "./showcase-composition";
 import { showcaseSharedOnlySheet } from "./showcase-shared-only";
 import { showcaseOpeningSills } from "./showcase-opening-sills";
@@ -10209,6 +10210,7 @@ function buildShowcase(modelId: string): ModelState {
   // S-537: note leaders routed automatically: straight, around another note, after the target moved, beside a leader
   // placed by hand, and one that can't get past a dimension (reported, still prints).
   m = runCmds(m, showcaseLeaderRouting());
+  m = runCmds(m, showcaseSquareLeaders());
   // S-538: notes composed across a view: a heap of notes as dropped beside the same detail composed, a mechanical and a
   // structural detail composed; a note placed by hand stays put and one caged behind a dimension is reported.
   m = runCmds(m, showcaseComposition());

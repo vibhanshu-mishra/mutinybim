@@ -451,9 +451,10 @@ export interface DraftLeaderSpec {
   /**
    * `"auto"`: the path is chosen when the view is drawn (straight, or with one or two bends, around the view's other
    * notes, leaders and dimensions), and chosen again whenever something moves. The tip is still `to`. Leave `elbow` out.
+   * `"square"` is the same with level and upright legs only (along and across the note, if it is turned), so every bend is a right angle.
    * On a plan, section, elevation or detail only. Check the result with `drafting.leaderRoutes`.
    */
-  readonly route?: "auto";
+  readonly route?: "auto" | "square";
 }
 
 function isDraftFollow(target: unknown): target is DraftFollow {
@@ -535,7 +536,7 @@ export interface DraftCalloutStackSpec {
   readonly view: string;
   /** `"left"` places right-aligned notes to the left of `x`; `"right"` places left-aligned notes to the right of `x`. */
   readonly side: "left" | "right";
-  /** Inner margin line x-coordinate (closest to the detail geometry). */
+  /** Inner margin line x-coordinate (closest to the detail geometry). On a sheet every place is paper mm from its top-left corner, y down. */
   readonly x: Measure;
   /** Top y-coordinate of the first callout note. */
   readonly topY: Measure;
@@ -549,6 +550,12 @@ export interface DraftCalloutStackSpec {
   readonly mask?: boolean;
   /** Default leader arrowhead (default `"filled_arrow"` when supported). */
   readonly arrow?: NoteLeaderArrow;
+  /**
+   * How the leaders run. `"angled"` (default): a short level landing, then straight to the target. `"square"`: level and upright legs only.
+   * In a view a square leader is chosen when drawn (`route: "square"`), clear of the other notes, leaders and dimensions where a square path
+   * is, and chosen again after an edit. On a sheet it is drawn level to the target, then straight up or down.
+   */
+  readonly leaders?: "angled" | "square";
   readonly notes: readonly CalloutStackEntry[];
 }
 
@@ -845,12 +852,15 @@ function paragraphsFromSpec(spec: Pick<DraftNoteSpec, "text" | "paragraphs" | "a
   }));
 }
 
+/** Which way the next line down is in the owner's own y: views count up, a sheet counts down from its top edge. */
+const downOf = (owner: OwnerInfo): 1 | -1 => (owner.isSheet ? 1 : -1);
+
 /** Auto-compute a clean dead-level horizontal shoulder elbow off the left or right edge of a note box. */
-function autoElbow(atMm: Vec2, widthPaperMm: number, firstLineMidPaperMm: number, scale: number, toMm: Vec2): Vec2 {
+function autoElbow(atMm: Vec2, widthPaperMm: number, firstLineMidPaperMm: number, scale: number, down: 1 | -1, toMm: Vec2): Vec2 {
   const boxWidthModel = widthPaperMm * scale;
   const shoulderModel = 0.18 * IN_MM * scale;
   const centerX = atMm.x + boxWidthModel / 2;
-  const attachY = atMm.y - firstLineMidPaperMm * scale;
+  const attachY = atMm.y + down * firstLineMidPaperMm * scale;
   const onRight = toMm.x >= centerX;
   return {
     x: Math.round((onRight ? atMm.x + boxWidthModel + shoulderModel : atMm.x - shoulderModel) * 1000) / 1000,
@@ -929,7 +939,7 @@ const STYLE_KEYS = knownOptionKeys<DraftGraphicStyleSpec>({
   name: true, fill: true, hatch: true, spacing: true, grey: true, tone: true, cutPen: true, projectionPen: true, linePattern: true, lineRole: true, id: true,
 });
 const CALLOUT_KEYS = knownOptionKeys<DraftCalloutStackSpec>({
-  view: true, side: true, x: true, topY: true, width: true, textHeight: true, gap: true, mask: true, arrow: true, notes: true,
+  view: true, side: true, x: true, topY: true, width: true, textHeight: true, gap: true, mask: true, arrow: true, leaders: true, notes: true,
 });
 const ENTRY_KEYS = knownOptionKeys<CalloutStackEntry>({ text: true, to: true, arrow: true, bold: true, id: true });
 const CONFLICT_KEYS = knownOptionKeys<AnnotationConflictOptions>({
@@ -1638,15 +1648,15 @@ export const drafting = {
       if (tied && !in3d) throw new ScriptRunError(`drafting.note: leaders[${i}].to names a place in the model ({ x, y, z } or { element }), which only a note on a locked saved 3D view can follow. Here give a point on the drawing ({ x, y }).`);
       const followed = tied && in3d ? onWorking(ctx, "drafting.note", (m) => resolveModel3dTarget(m, in3d, tied, `note.leaders[${i}].to`)) : null;
       const to = resolved?.state === "ok" ? resolved.at : followed ? followed.at : ptMm(l.to as DraftPoint, `note.leaders[${i}].to`);
-      if (l.route !== undefined && l.route !== "auto") throw new ScriptRunError(`drafting.note: leaders[${i}].route takes "auto" or nothing.`);
-      if (l.route && (in3d || !owner.view)) throw new ScriptRunError(`drafting.note: leaders[${i}].route "auto" works on a plan, section, elevation or detail, not ${in3d ? "a 3D view" : "a sheet"}. Place the leader by hand there.`);
-      if (l.route && l.elbow !== undefined) throw new ScriptRunError(`drafting.note: leaders[${i}] has route "auto", which chooses the path; leave out elbow.`);
+      if (l.route !== undefined && l.route !== "auto" && l.route !== "square") throw new ScriptRunError(`drafting.note: leaders[${i}].route takes "auto", "square" or nothing.`);
+      if (l.route && (in3d || !owner.view)) throw new ScriptRunError(`drafting.note: leaders[${i}].route "${l.route}" works on a plan, section, elevation or detail, not ${in3d ? "a 3D view" : "a sheet"}. Place the leader by hand there.`);
+      if (l.route && l.elbow !== undefined) throw new ScriptRunError(`drafting.note: leaders[${i}] has route "${l.route}", which chooses the path; leave out elbow.`);
       const route = l.route ?? (routes && l.elbow === undefined ? ("auto" as const) : undefined);
       const elbow =
-        route === "auto" || l.elbow === null
+        route !== undefined || l.elbow === null
           ? undefined
           : l.elbow === undefined || l.elbow === "auto"
-            ? autoElbow(at, widthMm, firstMidPaperMm, owner.scale, to)
+            ? autoElbow(at, widthMm, firstMidPaperMm, owner.scale, downOf(owner), to)
             : ptMm(l.elbow, `note.leaders[${i}].elbow`);
       return {
         to,
@@ -1759,6 +1769,10 @@ export const drafting = {
     const mask = spec.mask !== undefined ? spec.mask : cadReady;
     const defaultArrow: NoteLeaderArrow = spec.arrow ?? (cadReady ? "filled_arrow" : "arrow");
 
+    if (spec.leaders !== undefined && spec.leaders !== "angled" && spec.leaders !== "square") throw new ScriptRunError(`${caller}: leaders takes "angled" or "square".`);
+    const square = spec.leaders === "square";
+    if (square && owner.view?.viewType === "three_d") throw new ScriptRunError(`${caller}: square leaders work on a plan, section, elevation, detail or sheet, not a 3D view.`);
+
     let cursorY = mm(spec.topY, "calloutStack.topY");
     const ids: string[] = [];
 
@@ -1771,8 +1785,13 @@ export const drafting = {
       const leaders = targets.map((t, ti) => {
         const to = ptMm(t, `calloutStack.notes[${idx}].to[${ti}]`);
         const shoulderModel = 0.18 * IN_MM * owner.scale;
-        const attachY = at.y - firstMidPaperMm * owner.scale;
+        const attachY = at.y + downOf(owner) * firstMidPaperMm * owner.scale;
         const elbowX = spec.side === "left" ? marginXMm + shoulderModel : marginXMm - shoulderModel;
+        if (square && owner.view) return { to, arrow: entry.arrow ?? defaultArrow, route: "square" as const };
+        if (square) {
+          if (spec.side === "left" ? to.x <= marginXMm : to.x >= marginXMm) throw new ScriptRunError(`${caller}: notes[${idx}] can't have a square leader on a sheet: its target is not on the open side of the notes. Move the column or the target, or leave out leaders.`);
+          return { to, elbow: { x: to.x, y: Math.round(attachY * 1000) / 1000 }, arrow: entry.arrow ?? defaultArrow };
+        }
         return {
           to,
           elbow: { x: Math.round(elbowX * 1000) / 1000, y: Math.round(attachY * 1000) / 1000 },
@@ -1792,7 +1811,7 @@ export const drafting = {
         ...(leaders.length > 0 ? { leaders } : {}),
       });
       ids.push(itemId);
-      cursorY -= (measured.height + gapPaperMm) * owner.scale;
+      cursorY += downOf(owner) * (measured.height + gapPaperMm) * owner.scale;
     }
     return ids;
   },
@@ -2104,10 +2123,10 @@ export const drafting = {
 
   /**
    * Turns automatic routing on or off for a note's leaders (all of them, or the ones at `leaders` positions). On: each
-   * path is chosen when the view is drawn. Off: the leader goes back to a placed one, drawn straight from its note to its
+   * path is chosen when the view is drawn, at any angle (`"auto"`) or with right-angle bends only (`"square"`). Off: the leader goes back to a placed one, drawn straight from its note to its
    * tip (or through `elbow` if you give one). The tip, and what the leader follows, are kept either way.
    */
-  leaderRouting(ctx: ScriptContext, spec: { readonly view: string; readonly note: string; readonly route: "auto" | "manual"; readonly leaders?: readonly number[]; readonly elbow?: DraftPoint }): void {
+  leaderRouting(ctx: ScriptContext, spec: { readonly view: string; readonly note: string; readonly route: "auto" | "square" | "manual"; readonly leaders?: readonly number[]; readonly elbow?: DraftPoint }): void {
     assertKnownOptions(spec, knownOptionKeys<typeof spec>({ view: true, note: true, route: true, leaders: true, elbow: true }), "drafting.leaderRouting");
     const leaders = onWorking(ctx, "drafting.leaderRouting", (m) => {
       const owner = resolveOwner(ctx, m, spec.view, "drafting.leaderRouting");
@@ -2116,14 +2135,14 @@ export const drafting = {
       if (el?.kind !== "drawing_item" || el.deleted || !el.note || el.ownerId !== owner.id) throw new ScriptRunError(`drafting.leaderRouting: ${spec.note} is not a note in ${spec.view}.`);
       return leadersOf(el.note);
     });
-    if (spec.route !== "auto" && spec.route !== "manual") throw new ScriptRunError('drafting.leaderRouting: route takes "auto" or "manual".');
-    if (spec.route === "auto" && spec.elbow) throw new ScriptRunError('drafting.leaderRouting: route "auto" chooses the path; leave out elbow.');
+    if (spec.route !== "auto" && spec.route !== "square" && spec.route !== "manual") throw new ScriptRunError('drafting.leaderRouting: route takes "auto", "square" or "manual".');
+    if (spec.route !== "manual" && spec.elbow) throw new ScriptRunError(`drafting.leaderRouting: route "${spec.route}" chooses the path; leave out elbow.`);
     const picked = new Set(spec.leaders ?? leaders.map((_, i) => i));
     for (const i of picked) if (!Number.isInteger(i) || i < 0 || i >= leaders.length) throw new ScriptRunError(`drafting.leaderRouting: the note has ${leaders.length} leader(s); there is no leaders[${i}].`);
     const next = leaders.map((l, i) => {
       if (!picked.has(i)) return l;
       const { route: _route, elbow: _elbow, ...rest } = l;
-      if (spec.route === "auto") return { ...rest, route: "auto" as const };
+      if (spec.route !== "manual") return { ...rest, route: spec.route };
       return { ...rest, ...(spec.elbow ? { elbow: ptMm(spec.elbow, "leaderRouting.elbow") } : {}) };
     });
     ctx.edit({ type: "move_text_note", itemId: spec.note, leaders: next });
@@ -2148,7 +2167,7 @@ export const drafting = {
   /**
    * Read-only: a proposal for where a view's notes should sit so their words and routed leaders stay clear of each
    * other and of the view's other annotation. Changes nothing; pass the result to `drafting.applyComposition` to make
-   * the moves. Only notes whose leaders all route automatically (`route: "auto"`) may move, never a note whose leader
+   * the moves. Only notes whose leaders are all routed (`route: "auto"` or `"square"`) may move, never a note whose leader
    * was placed by hand, a note with no leader, one in `lock`, or one left out of `only`; tags, dimensions and symbols
    * never move. A note clear at the start stays where it is and stays clear; nothing else that stays put gains a definite conflict. Each note's tips and what it follows stay as they are. `status`: `composed`, `compromised` (clear but
    * tight), `unresolved` (something still collides: each such note says what) or `nothing_to_compose`. `before` and

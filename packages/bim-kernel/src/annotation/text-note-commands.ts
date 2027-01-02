@@ -7,7 +7,7 @@ import { KernelError, type TrackedReader } from "../model";
 import { asElementId, type BimElement, type ElementId, type ModelState, type Vec2 } from "../types";
 import { peerReads } from "../elements/feature";
 import { DRAFTING_CAD_STANDARDS_FEATURE } from "./detailing";
-import { LEADER_ROUTING_FEATURE, NOTE_ABOUT_ELEMENTS_FEATURE, NOTE_ALIGN_GROUP_FEATURE, NOTE_LEADER_REFS_FEATURE, PLACEMENT_ANCHORS_FEATURE } from "../contract-features";
+import { LEADER_ROUTING_FEATURE, SQUARE_LEADERS_FEATURE, NOTE_ABOUT_ELEMENTS_FEATURE, NOTE_ALIGN_GROUP_FEATURE, NOTE_LEADER_REFS_FEATURE, PLACEMENT_ANCHORS_FEATURE } from "../contract-features";
 import { parseLinkedElementKey } from "../reference-geometry/index-geometry";
 import { BOX_EDGE_ANCHORS } from "./annotations";
 import { leadersOf, resolveReference } from "./anchor-resolution";
@@ -290,6 +290,7 @@ export function checkLeaderRouting(owner: BimElement, leaders: readonly NoteLead
   if (owner.kind !== "view" || owner.viewType === "three_d") fail("Only a note in a plan, a section, an elevation or a detail view can route its leader automatically. Place the leader by hand first.", [itemId]);
   if (leaders.some((l) => l.route && l.anchor)) fail("A leader tied to a point in a 3D view is drawn as placed; it can't be routed automatically.", [itemId]);
   if (!peerReads(LEADER_ROUTING_FEATURE)) fail("A leader routed automatically can't be saved yet: the model server this model is open on is an older version. Place the leader by hand, or try again once it is updated.", [itemId]);
+  if (leaders.some((l) => l.route === "square") && !peerReads(SQUARE_LEADERS_FEATURE)) fail("A square leader can't be saved yet: the model server this model is open on is an older version. Route it automatically or place it by hand, or try again once the server is updated.", [itemId]);
   return leaders;
 }
 

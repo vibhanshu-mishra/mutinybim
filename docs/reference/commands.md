@@ -985,7 +985,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 - mask?: boolean
 - paragraphs: { runs: { text: string; lengthLabel?: {…}; quantityLabel?: {…}; bold?: boolean; italic?: boolean; underline?: boolean; size?: number; font?: "sans"; color?: string }[]; align?: "left"|"center"|"right"|"justify"; list?: { kind: "bullet"|"numbered"; level: number; start?: number } }[]
 - leader?: { x: number; y: number } | null
-- leaders?: { to: { x: number; y: number }; elbow?: { x: number; y: number }; arrow?: "arrow"|"filled_arrow"|"dot"|"filled_dot"|"tick"|"none"; anchor?: { point: {…}; elementId?: string }; ref?: { elementId: string; anchor: string; index?: number }; route?: "auto" }[]
+- leaders?: { to: { x: number; y: number }; elbow?: { x: number; y: number }; arrow?: "arrow"|"filled_arrow"|"dot"|"filled_dot"|"tick"|"none"; anchor?: { point: {…}; elementId?: string }; ref?: { elementId: string; anchor: string; index?: number }; route?: "auto"|"square" }[]
 - detailGroup?: string
 - alignGroup?: string
 - aboutElementIds?: string[]
@@ -1534,7 +1534,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 - rotation?: number
 - mask?: boolean
 - leader?: { x: number; y: number } | null
-- leaders?: { to: { x: number; y: number }; elbow?: { x: number; y: number }; arrow?: "arrow"|"filled_arrow"|"dot"|"filled_dot"|"tick"|"none"; anchor?: { point: {…}; elementId?: string }; ref?: { elementId: string; anchor: string; index?: number }; route?: "auto" }[]
+- leaders?: { to: { x: number; y: number }; elbow?: { x: number; y: number }; arrow?: "arrow"|"filled_arrow"|"dot"|"filled_dot"|"tick"|"none"; anchor?: { point: {…}; elementId?: string }; ref?: { elementId: string; anchor: string; index?: number }; route?: "auto"|"square" }[]
 
 ## move_viewport
 

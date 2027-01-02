@@ -198,6 +198,7 @@ spacesReferenceMeasurements = spaces:reference-measurements
 spacesReferenceRegions = spaces:reference-regions
 spacesReferenceStretchedScale = spaces:reference-stretched-scale
 spacesSeparators = spaces:separators
+squareLeaders = annotation:square_leaders
 submittalsDivergence = submittals:divergence
 submittalsRecords = submittals:records
 surfaceCoverageTargets = organization:surface_coverage_targets
@@ -283,6 +284,7 @@ annotation:leader_routing
 annotation:linked_anchors
 annotation:note_about_elements
 annotation:note_align_group
+annotation:square_leaders
 annotation:tag_mask_leader
 annotation:tag_slab_styles
 annotation:tag_slope_arrow
@@ -530,6 +532,7 @@ annotation:leader_routing
 annotation:linked_anchors
 annotation:note_about_elements
 annotation:note_align_group
+annotation:square_leaders
 annotation:tag_mask_leader
 annotation:tag_slab_styles
 annotation:tag_slope_arrow

@@ -19,7 +19,7 @@ import { parseLinkedElementKey } from "../reference-geometry/index-geometry";
 import { ANNOTATION_LINKED_ANCHORS_FEATURE } from "../reference-geometry/linked-anchors";
 import { GRAPHIC_STYLES_FEATURE, TAGS_MASK_LEADER_FEATURE } from "../organization/model";
 import { DRAFTING_GRAPHICS_PROFILE_FEATURE, graphicsProfileById, graphicsProfiles, newViewGraphicsProfile, isBuiltInGraphicStyle} from "../drawing/graphics-profile";
-import { DIMENSION_FIXED_UNITS_FEATURE, DIMENSION_TEXT_FEATURE, LEADER_ROUTING_FEATURE, NOTE_ABOUT_ELEMENTS_FEATURE, NOTE_ALIGN_GROUP_FEATURE, NOTE_LEADER_REFS_FEATURE, PLACEMENT_ANCHORS_FEATURE} from "../contract-features";
+import { DIMENSION_FIXED_UNITS_FEATURE, DIMENSION_TEXT_FEATURE, LEADER_ROUTING_FEATURE, SQUARE_LEADERS_FEATURE, NOTE_ABOUT_ELEMENTS_FEATURE, NOTE_ALIGN_GROUP_FEATURE, NOTE_LEADER_REFS_FEATURE, PLACEMENT_ANCHORS_FEATURE} from "../contract-features";
 import { DIAGRAM_FAULT_CURRENT_FEATURE, DIAGRAM_FILTERS_FEATURE, DIAGRAM_LINK_LOADS_FEATURE, DIAGRAM_PIPING_HINTS_FEATURE, DIAGRAM_SCHEMATIC_HINTS_FEATURE } from "../diagrams/definition";
 import { newViewGraphicsHints, viewGraphicsHintsRefusal, viewGraphicsRowByKey, type ViewGraphicsHints } from "../layout/view-graphics-point";
 import { SCHEDULE_LIST_FILTER_OPS, SCHEDULE_VALUE_FILTER_OPS, normalizeScheduleDefinitionV2, staticScheduleSourceSchema } from "../schedules/definition";
@@ -2728,9 +2728,10 @@ function checkFollowedNoteWrites(working: Readonly<Record<string, BimElement>>, 
   if (decidingUndo()) return;
   const refsRead = peerReads(NOTE_LEADER_REFS_FEATURE);
   const routesRead = peerReads(LEADER_ROUTING_FEATURE);
+  const squareRead = peerReads(SQUARE_LEADERS_FEATURE);
   const aboutRead = peerReads(NOTE_ABOUT_ELEMENTS_FEATURE);
   const alignRead = peerReads(NOTE_ALIGN_GROUP_FEATURE);
-  if (refsRead && routesRead && aboutRead && alignRead) return;
+  if (refsRead && routesRead && squareRead && aboutRead && alignRead) return;
   for (const id of touched) {
     const el = working[id];
     if (el?.kind !== "drawing_item" || el.deleted) continue;
@@ -2746,6 +2747,9 @@ function checkFollowedNoteWrites(working: Readonly<Record<string, BimElement>>, 
     }
     if (!routesRead && leadersOf(el.note).some((l) => l.route !== undefined)) {
       fail("This note's leader is routed automatically, and an open copy or the model server is an older version that would drop that setting when it saves the note. Place the leader by hand (move_text_note with leaders that leave out route) or edit the note once every copy is updated.", [id]);
+    }
+    if (!squareRead && leadersOf(el.note).some((l) => l.route === "square")) {
+      fail("This note has a square leader, and an open copy or the model server is an older version that can't keep one. Place the leader by hand (move_text_note with leaders that leave out route) or edit the note once every copy is updated.", [id]);
     }
   }
 }

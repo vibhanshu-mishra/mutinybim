@@ -39,6 +39,8 @@ import { boxToPaper, paperToBox, textExtent, type TextBlock } from "./text-note"
  * Not counted, by design: hatch and fills (a leader may cross them), the tip touching what it points at (the last 0.6 mm),
  * leaders that only meet at one shared tip, and the path's own start on its note.
  *
+ * `route: "square"` is routed and scored the same way over its own candidates (`squareCandidates`).
+ *
  * Status: `valid` when nothing in 1 to 3 is left; `compromised` when only 2 or 3 is; `unresolved` when every candidate
  * collides (the least bad one is drawn, and the collisions are reported, never hidden).
  */
@@ -52,6 +54,8 @@ export const ROUTE_CLEARANCE_MM = 1.0;
 const SHOULDERS_MM = [3, 6, 12] as const;
 const BACKOFFS_MM = [6, 12, 24] as const;
 const DROPS_MM = [12, 24] as const;
+/** Where a square leader can turn, out from its note: enough places for a column of notes to nest without lying on each other. */
+const SQUARE_SHOULDERS_MM = [3, 6, 9, 12, 16, 20, 24] as const;
 const TIP_CONTACT_MM = 0.6;
 const MISLEADING_ZONE_MM = 3;
 const SHARED_TIP_MM = 0.2;
@@ -205,6 +209,36 @@ export function routeCandidates(block: TextBlock, tip: Vec2): Vec2[][] {
       // Or straight down (or up) onto the tip, from a point level with the shoulder's side of it.
       for (const drop of DROPS_MM) for (const up of [-1, 1]) out.push([start, shoulder, boxToPaper(block, { x: local.x, y: local.y + up * drop }), tip]);
     }
+  }
+  return out.map((path) => path.map(pr));
+}
+
+/**
+ * Square paths in a fixed order, every leg along or across the note. From each side and line: level then across onto the
+ * tip (one bend), or out, across and level onto the tip (two). A tip level with the words takes one level line, and a tip
+ * above or below them one line across.
+ */
+export function squareCandidates(block: TextBlock, tip: Vec2): Vec2[][] {
+  const lines = block.layout.lines;
+  const extent = textExtent(block);
+  const local = paperToBox(block, tip);
+  const mids = lines.length ? [...new Set([0, lines.length - 1])].map((i) => lines[i]).flatMap((ln) => (ln ? [ln.top + ln.height / 2] : [])) : [block.layout.height / 2];
+  const at = (x: number, y: number) => boxToPaper(block, { x, y });
+  const nearRight = local.x >= (extent.left + extent.right) / 2;
+  const out: Vec2[][] = [];
+  for (const right of [nearRight, !nearRight]) {
+    const way = right ? 1 : -1;
+    const x0 = right ? extent.right + START_GAP_MM : extent.left - START_GAP_MM;
+    const ahead = (local.x - x0) * way > START_GAP_MM;
+    if (ahead && local.y >= extent.top && local.y <= extent.bottom) out.push([at(x0, local.y), tip]);
+    for (const y of mids) {
+      if (ahead) out.push([at(x0, y), at(local.x, y), tip]);
+      for (const s of SQUARE_SHOULDERS_MM) out.push([at(x0, y), at(x0 + way * s, y), at(x0 + way * s, local.y), tip]);
+    }
+  }
+  if (local.x >= extent.left && local.x <= extent.right) {
+    if (local.y > extent.bottom + START_GAP_MM) out.push([at(local.x, extent.bottom + START_GAP_MM), tip]);
+    if (local.y < extent.top - START_GAP_MM) out.push([at(local.x, extent.top - START_GAP_MM), tip]);
   }
   return out.map((path) => path.map(pr));
 }
@@ -450,13 +484,13 @@ export function judgeLeaderPath(block: TextBlock, path: readonly Vec2[], obstacl
   return { status: s.prohibited > 0 ? "unresolved" : s.issues.length > 0 ? "compromised" : "valid", issues: s.issues };
 }
 
-/** `bend`: a leader that turns is preferred to any straight one that is as clear. */
-export function routeLeader(block: TextBlock, tip: Vec2, obstacles: RouteObstacles, clearanceMm = ROUTE_CLEARANCE_MM, bend = false): LeaderRoute {
+/** `bend`: a leader that turns is preferred to any straight one that is as clear. `square`: every leg runs along or across the note. */
+export function routeLeader(block: TextBlock, tip: Vec2, obstacles: RouteObstacles, clearanceMm = ROUTE_CLEARANCE_MM, bend = false, square = false): LeaderRoute {
   // A leader that doubles back on itself (a turn of more than 100 degrees) is not drafted, so it is not a candidate.
-  const candidates = routeCandidates(block, tip).filter((path) => segmentsOf(path).every((s) => dist(s.a, s.b) > 1e-6) && sharpestTurn(path) <= MAX_TURN_DEG);
+  const candidates = (square ? squareCandidates : routeCandidates)(block, tip).filter((path) => segmentsOf(path).every((s) => dist(s.a, s.b) > 1e-6) && sharpestTurn(path) <= MAX_TURN_DEG);
   let best: Scored | null = null;
   candidates.forEach((path, i) => {
-    const s = scoreCandidate(path, i, obstacles, block, clearanceMm, bend);
+    const s = scoreCandidate(path, i, obstacles, block, clearanceMm, bend && !square);
     if (!best || better(s.score, best.score)) best = s;
   });
   const chosen: Scored = best ?? { path: [pr(boxToPaper(block, { x: 0, y: 0 })), pr(tip)], score: [], issues: [], prohibited: 0, lineworkCrossings: 0 };
