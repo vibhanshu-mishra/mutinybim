@@ -135,6 +135,15 @@ and saving. A new sign-in starts fresh. Only the signed-in person can edit
 these rules at `/connect#assistant-permissions`. They do not grant model or
 company rights. Branch rules are separate.
 
+**Shared PDF uploads** has a separate choice for each model you own, on
+hosts that support uploads. Open the section under the connection and
+choose **Allow PDF uploads** beside one model. Every person with model
+access can read the new PDFs on all branches. The permission covers adding
+new PDFs only. Each upload still needs its own preview. With
+`standingApproval: true`, the assistant can apply that exact preview without
+another prompt. Choose **Revoke PDF permission** to restore prompting.
+Changing the permission invalidates earlier upload previews.
+
 A single request needs every relevant choice. Publishing a walkthrough
 with a PDF on both galleries requires publishing, drawings, homepage and
 portfolio. Creating a shared model requires both creation and the requested
@@ -176,6 +185,29 @@ or its choices change. Reread the reference to verify this connection.
 - `scope` defaults to `current` for this connection only. Use `choose` to
   show eligible connections with this one selected, or `all` to preselect
   every connection shown. New connections never inherit the rule.
+
+### Check a linked project before creating a model
+
+Ask `bim_script_reference({ search: "linked projects" })` on the hosted
+server. Run the returned `linkedProjects.args` through `bim_run_script`.
+To match a project, use its exact source ID in `values.projectId`.
+
+```json
+{
+  "model_id": "new",
+  "script": { "key": "host.model-access", "version": "1" },
+  "values": { "action": "linkedProjects", "projectId": "sample-17" }
+}
+```
+
+Read each entry of `modelAccess.hosts` separately. For `ok`, use the
+returned local `model_id` and check `canEdit`. Request further pages with
+`values.page` set to `nextPage`. An empty list means no visible match.
+For `not_linked` or `reconnect`, give the person the host’s `connectUrl`
+for sign-in. The assistant remains connected. Retry `down` later. Providers
+in `unavailable` need server configuration. A lookup cannot transfer
+ownership, grant access or associate a native model with another project.
+Keep project selection open if the source cannot confirm the destination.
 
 ### Create a hosted model and manage company access
 
