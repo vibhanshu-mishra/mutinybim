@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { CalcStep, CalcValue } from "../aci-concrete";
 import { measure, say, type WordSystem } from "../calc-words";
 import { woodFastenerGroup, woodFastenerGroupInputSchema, WOOD_FASTENER_GROUP_EXAMPLE, type WoodFastenerGroupResult } from "./fastener-group";
+import { SMALL_DOWEL_IN, slipModulus } from "../wood-connection/dowel";
 import { n0, n2, needed, positive, runToNds, stated, statics, words, WorstChecks, type Worked } from "./worked";
 
 /**
@@ -30,7 +31,7 @@ import { n0, n2, needed, positive, runToNds, stated, statics, words, WorstChecks
  */
 
 export const WOOD_MEMBER_SPLICE_CALC_ID = "struct.wood_member_splice";
-export const WOOD_MEMBER_SPLICE_VERSION = "1.1.0";
+export const WOOD_MEMBER_SPLICE_VERSION = "1.2.0";
 
 const group = woodFastenerGroupInputSchema.shape;
 type Load = z.input<typeof woodFastenerGroupInputSchema>["loads"][number];
@@ -127,6 +128,9 @@ export function woodMemberSplice(i: z.output<typeof woodMemberSpliceInputSchema>
     }
   }
   const v = (key: string, label: string, value: number, unit: CalcValue["unit"]): CalcValue => ({ key, label, value: Math.round(value * 10) / 10, unit, cite: [by] });
+  // The most loaded fastener over its slip modulus (NDS 11.3.6), for bolts and lag screws. Reported, not checked against a limit.
+  const most = Math.max(0, ...worked.detail.loads.flatMap((l) => l.fasteners.map((f) => f.lateralLb)));
+  const slip = i.fastener.diameter_in >= SMALL_DOWEL_IN ? most / (i.shear === "double" ? 2 : 1) / slipModulus(i.fastener.diameter_in, i.side.material === "steel") : null;
   const steps: CalcStep[] = side
     ? [{ label: "What the fasteners take", detail: `${n0(side.plf)} plf on one ply of ${side.plies}, every ${n2(side.spacing_in)} in: ${n0(side.plf)} x ${n2(side.spacing_in)} / 12 x ${side.plies - 1} / ${side.plies} = ${n0(across)} lb across the grain on the ${n} fasteners of each spacing length (${load_source})`, cite: [by] }]
     : lap
@@ -141,6 +145,7 @@ export function woodMemberSplice(i: z.output<typeof woodMemberSpliceInputSchema>
     ],
     values: [
       ...(side ? [v("transfer_lb", "Load handed past the loaded ply, each spacing length", across, "lbf")] : lap ? [v("splice_pull_lb", "Pull across the joint", along, "lbf")] : [v("ply_shear_lb", "Shear handed to the cut ply, each side", across, "lbf"), v("ply_twist_lbin", "Twist of the fasteners, each side", twist, "lbf.in")]),
+      ...(slip === null ? [] : [{ key: "slip_in", label: "Slip of the most loaded fastener, from its stiffness alone (no hole clearance or creep)", value: Math.round(slip * 10_000) / 10_000, unit: "in" as const, cite: [statics("NDS 11.3.6 load/slip modulus")] }]),
     ],
     steps: [...steps, ...(worked.steps ?? []).slice(0, 1)],
     detail: { kind, alongLb: along, acrossLb: across, twistLbIn: twist, group: worked.detail },
@@ -148,7 +153,7 @@ export function woodMemberSplice(i: z.output<typeof woodMemberSpliceInputSchema>
 }
 
 export const WOOD_MEMBER_SPLICE_NOTICE = "A design aid, not a finding of NDS compliance. Compare the forces at the joint, the layout, every stated value and each result with the project's own calculations before relying on it.";
-export const WOOD_MEMBER_SPLICE_NOT_CHECKED = "Not checked: where along the member the joint may be, slip and the added sag, bending from a lap on one side, net section and tear-out along the grain (struct.wood_connected_member), a second joint within reach of this one, glue, and fire.";
+export const WOOD_MEMBER_SPLICE_NOT_CHECKED = "Not checked: where along the member the joint may be, the slip against a limit, the sag it adds, bending from a lap on one side, net section and tear-out along the grain (struct.wood_connected_member), a second joint within reach of this one, glue, and fire.";
 export const runWoodMemberSplice = (raw: unknown, units: WordSystem = "imperial"): CalcOutput<WoodMemberSpliceResult | null> => runToNds(woodMemberSpliceInputSchema, raw, WOOD_MEMBER_SPLICE_CALC_ID, WOOD_MEMBER_SPLICE_NOTICE, WOOD_MEMBER_SPLICE_NOT_CHECKED, woodMemberSplice, units);
 
 const nail = { type: "nail" as const, diameter_in: 0.148, length_in: 3, bending_yield_psi: 90_000, source: "SAMPLE nail" };
