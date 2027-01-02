@@ -30,6 +30,7 @@ Each test holds its own inputs, expected values, units and tolerance.
 | Eccentric fastener groups | Statics | Hand | `wood-fastener-group` | A published example |
 | Holes and notches in a member | 3.4.3, 4.4.3 | Hand | `wood-cut-section` | Nothing published covers strength beside a hole |
 | Lap splices in tension and a single jointed ply | Statics; 12.3 for each fastener | Hand | `wood-member-splice` | A published splice example; where a joint may go |
+| Bolts through four to nine members | 12.3 (2018 only); statics for each plane | Hand | `wood-multiple-shear` | A published multiple-shear example |
 
 ## SDPWS 2021, IRC 2021, ASCE 7 and ACI 318-19
 
@@ -41,6 +42,9 @@ Each test holds its own inputs, expected values, units and tolerance.
 | Shear walls and diaphragms: factors, limits, deflection | SDPWS 4.1 to 4.3 | Hand, on synthetic nominal values | `lateral-extensions`, `lateral-stories`, `lateral-sdpws-model` | The SDPWS commentary's worked examples |
 | Wall bracing: factors, credits, limits | IRC R602.10 | Compared with the published code text on 2026-12-26; hand | `wall-bracing`, `bracing-construction`, `bracing-details` | A jurisdiction's amendments |
 | Load combinations | ASCE 7-16 and 7-22, chapter 2 | Hand | `wood-member`, `gravity-continuous` | **The 7-22 combinations, with an official copy** |
+| Live load left off other spans | ASCE 7-16 and 7-22, 4.3.3 and 7.5 | Hand | `gravity-continuous`, `gravity-cantilever` | An official copy |
+| Hips on a ridge board, carried down a stated brace | Statics | Hand | `gravity-transfer-model` | The brace itself is not designed |
+| Batts and cellulose as fireblocking | IRC R302.11.1 items 7 and 8, R302.11.1.2 | Compared with the published code text on 2026-12-26; hand | `fire-blocking` | A jurisdiction's amendments |
 | Roof wind pressure and uplift path | ASCE 7 chapters 26 to 30 | Hand | `roof-uplift-engines`, `roof-uplift-details` | An official copy |
 | Sill and hold-down anchors | ACI 318-19 chapter 17 | Hand | `wood-anchorage` | **The anchor clauses, with the licensed text** |
 
