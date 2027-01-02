@@ -3,6 +3,7 @@ import {
   BREAKABLE_SHAPES,
   isReadonlyArray,
   DEFAULT_NOTE_SIZE_MM,
+  DEFAULT_NOTE_WIDTH_MM,
   DETAIL_LINE_STYLES,
   DRAFTING_CAD_STANDARDS_FEATURE,
   HATCH_PATTERNS,
@@ -1610,7 +1611,7 @@ export const drafting = {
     assertKnownOptions(spec, NOTE_OPTIONS, "drafting.note");
     const owner = ownerOf(ctx, spec.view, "drafting.note");
     const at = ptMm(spec.at, "note.at");
-    const widthMm = spec.width ? mm(spec.width, "note.width") : 2.4 * IN_MM;
+    const widthMm = spec.width ? mm(spec.width, "note.width") : DEFAULT_NOTE_WIDTH_MM;
     const heightMm = spec.height === undefined ? undefined : spec.height === null ? null : mm(spec.height, "note.height");
     const textSizeMm = spec.textHeight ? mm(spec.textHeight, "note.textHeight") : DEFAULT_NOTE_SIZE_MM;
     const alignGroup = spec.alignGroup !== undefined ? spec.alignGroup.trim() : undefined;
@@ -1748,7 +1749,7 @@ export const drafting = {
     for (const [index, entry] of spec.notes.entries()) assertKnownOptions(entry, ENTRY_KEYS, `drafting.calloutStack.notes[${index}]`);
     const caller = "drafting.calloutStack";
     const { owner, system } = onWorking(ctx, caller, (m) => ({ owner: resolveOwner(ctx, m, spec.view, caller), system: unitSystemOf(m) }));
-    const widthMm = spec.width ? mm(spec.width, "calloutStack.width") : 2.4 * IN_MM;
+    const widthMm = spec.width ? mm(spec.width, "calloutStack.width") : DEFAULT_NOTE_WIDTH_MM;
     const textSizeMm = spec.textHeight ? mm(spec.textHeight, "calloutStack.textHeight") : DEFAULT_NOTE_SIZE_MM;
     const gapPaperMm = spec.gap ? mm(spec.gap, "calloutStack.gap") : 0.11 * IN_MM;
     const marginXMm = mm(spec.x, "calloutStack.x");

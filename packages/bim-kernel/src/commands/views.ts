@@ -3724,7 +3724,9 @@ export function executeViewCommand(model: ModelState, command: ViewCommand): Exe
           command.tag ??
           (item.tag?.elbow && item.tag.elbow !== "auto" && command.points && head && to ? { ...item.tag, elbow: roundVec({ x: item.tag.elbow.x + to.x - head.x, y: item.tag.elbow.y + to.y - head.y }) } : item.tag);
         const callout = command.callout ?? item.callout;
+        // A formatted note's words are in `note`. Its point is its box's top-left corner: a second one says nothing about its width or turn.
         if (!item.note) checkPoints(item.shape, points, text, item.id, dim, tag);
+        else if (command.points && points.length !== 1) fail("A note has one point, its top-left corner. Change its width with resize_text_note and its turn with move_text_note.", [item.id]);
         if (command.callout || command.points) checkCallout(reader, item.shape, callout, item.ownerId, item.id, points);
         if (command.dim || command.tag) checkReferences(reader, item.ownerId, item.id, command.dim, command.tag, item.dim);
         if (command.dim || command.tag) {
