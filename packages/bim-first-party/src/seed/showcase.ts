@@ -365,6 +365,7 @@ import { showcaseStructuralVisuals } from "./showcase-structural-visuals";
 import { showcaseComplexFraming, showcaseComplexFramingSheets } from "./showcase-complex-framing";
 import { showcaseWoodPanels, showcaseWoodPanelsSheets } from "./showcase-wood-panels";
 import { showcaseWoodPieces, showcaseWoodPiecesSheets } from "./showcase-wood-pieces";
+import { showcaseWoodSpliceOnPiece } from "./showcase-wood-splice-on-piece";
 import { showcaseHouseSetup, showcaseHouseSetupFraming, showcaseHouseSetupSheet } from "./showcase-house-setup";
 import { showcaseFloorOpenings } from "./showcase-floor-openings";
 import { showcaseLoadPath, showcaseLoadPathSheet } from "./showcase-load-path";
@@ -9891,6 +9892,8 @@ function buildShowcase(modelId: string): ModelState {
   // S-652 and S-653: a hip roof's pieces drawn to cut, and every schedule of S-613's house in one register.
   m = runCmds(m, showcaseWoodPieces());
   m = runCmds(m, showcaseWoodPiecesSheets(m));
+  // S-667: a splice check shown on the piece it names.
+  m = runCmds(m, showcaseWoodSpliceOnPiece(m));
   // S-654: a made-up maker's connector table kept as a catalog, its hangers compared on S-613's floor, copied and chosen.
   m = runCmds(m, showcaseConnectorCatalog());
   m = runCmds(m, showcaseConnectorCatalogChoices(m));
