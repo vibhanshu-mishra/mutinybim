@@ -12,6 +12,7 @@ The choices behind `struct.wood_truss_analysis` that go past plain statics, and 
 | WT-6, 2026-12-31 | The shop gets a bracing schedule and marks on the drawing, with the rows at equal spaces | The cuts went out without the bracing the lumber's check counts on. Rejected: refusing the export until a bracing force is stated, since the outside record already names the bracing design | Where the rows go is a layout. The limit is the greatest space, which the schedule gives | Proposed | The truss designer states where each row goes |
 | WT-7, 2026-12-31 | A cut longer than the stated stock stops the export | A splice is part of the truss design. Rejected: splitting the piece here | The designer has to give the pieces and the splice | Proposed | Splices are designed here |
 | WT-8, 2026-12-31 | The stock length is in the input digest where it is stated | It decides what may be cut. A handoff that states none keeps its digest | An outside record made before the stock was stated has to be matched again | Proposed | - |
+| WT-9, 2027-01-02 | Bearing at a support is checked only where its length is stated, across the grain on a flat seat, with Cb at 1 | The model doesn't give how far the chord sits on the support. Leaving Cb out is the lower capacity. Rejected: reading the length from the wall's thickness | Without a length the truss says bearing is not checked | Proposed | A support on a slope, or a bearing block |
 
 ## Sources
 

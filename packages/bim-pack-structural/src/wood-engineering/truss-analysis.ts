@@ -7,6 +7,7 @@ import { measure, say, type WordSystem } from "../calc-words";
 import { ndsBasisSchema } from "../wood-design/nds-edition";
 import { combine, type LoadCase } from "../wood-member/load-combinations";
 import { SAMPLE_MEMBER_VALUES } from "../wood-member/wood-member-calc";
+import { adjustedValues } from "../wood-member/member-material";
 import { checkFrameMember, frameMemberSchema, stiffnessOf, type FrameMemberInput, type MemberForces } from "./frame-members";
 import { PlaneFrameError, solvePlaneFrame, type FrameBar, type FrameLoad, type FrameResponse } from "./plane-frame";
 import { asce7Schema, combinationsOf, loadCase, mark, n0, n2, needed, positive, runToNds, stated, statics, words, WorstChecks, type Worked } from "./worked";
@@ -32,7 +33,7 @@ import { asce7Schema, combinationsOf, loadCase, mark, n0, n2, needed, positive, 
  */
 
 export const WOOD_TRUSS_ANALYSIS_CALC_ID = "struct.wood_truss_analysis";
-export const WOOD_TRUSS_ANALYSIS_VERSION = "1.2.0";
+export const WOOD_TRUSS_ANALYSIS_VERSION = "1.3.0";
 
 const id = z.string().trim().min(1).max(40);
 const coordinate = z.number(needed("x_in and y_in of each joint")).finite().min(-2_400).max(2_400);
@@ -73,7 +74,7 @@ export const woodTrussAnalysisInputSchema = z.strictObject({
     /** Where the member is held sideways, if that differs from its lumber's. */
     weak_axis: z.union([z.literal("braced_by_sheathing"), z.strictObject({ unbraced_length_in: positive("the unbraced length", 1_200), ke: z.number().finite().min(0.5).max(2.5) })]).optional(),
   })).min(3, "State the members").max(120),
-  supports: z.array(z.strictObject({ joint: id, kind: z.enum(["pin", "roller"], needed("each support: pin, which holds the truss sideways, or roller")) })).min(2, "State at least two supports").max(8),
+  supports: z.array(z.strictObject({ joint: id, kind: z.enum(["pin", "roller"], needed("each support: pin, which holds the truss sideways, or roller")), /** How far the bottom chord sits on it, along the chord, on a flat seat. Stated: bearing across the grain is checked. */ bearing_length_in: positive("the bearing length, in inches", 48).optional() })).min(2, "State at least two supports").max(8),
   /** Loads that act together, such as balanced snow, unbalanced snow and wind lifting. Each set is combined on its own. */
   load_sets: z.array(z.strictObject({ name: words("each load set's name"), loads: z.array(load).min(1).max(200) })).min(1, "State the loads").max(12),
   load_source: words("where the loads come from"),
@@ -257,6 +258,25 @@ export function woodTrussAnalysis(i: WoodTrussAnalysisParsed): Worked<WoodTrussA
     const x = every((r) => r.reactions.get(p.joint)?.xLb ?? 0).map(Math.abs);
     return { joint: p.joint, downLb: Math.max(0, ...y), upLb: Math.max(0, ...y.map((v) => -v)), sidewaysLb: Math.max(0, ...x) };
   });
+  // Bearing across the grain of the bottom chord, where the engineer states how long it sits on the support. Cb is left at 1.
+  for (const p of i.supports) {
+    const down = supports.find((s) => s.joint === p.joint)?.downLb ?? 0;
+    if (p.bearing_length_in === undefined) continue;
+    const chords = i.members.filter((m) => m.role === "bottom_chord" && m.joints.includes(p.joint));
+    if (!chords.length) { open.push(`Bearing at ${p.joint}: no bottom chord reaches it, so there is no chord to check across the grain.`); continue; }
+    for (const m of chords) {
+      const lumber = i.lumber[m.lumber];
+      if (!lumber) continue;
+      const sloped = (reach.get(p.joint) ?? []).some((b) => b.member === m.id && Math.abs(b.s) > 1e-3);
+      if (sloped) { open.push(`Bearing at ${p.joint}: ${m.id} slopes there. Only a flat seat is checked.`); continue; }
+      const stiff = stiffnessOf(lumber, i.method);
+      if (typeof stiff === "string") return `${m.id}: ${stiff}`;
+      const adj = adjustedValues(lumber.values, stiff.section, lumber, i.method);
+      if (typeof adj === "string") return `${m.id}: ${adj}`;
+      const capacity = adj.fcPerp * (stiff.section.areaIn2 / stiff.section.depthIn) * p.bearing_length_in;
+      checks.push({ key: `bearing_${p.joint}_${m.id}`, label: `Bearing at ${p.joint}, ${m.id} across the grain`, utilisation: down / capacity, cite: [statics("the largest reaction over the chord's width and the stated length, Cb taken as 1")], ...say((w) => w`${measure(down, "lb", 0)} lb vs ${measure(capacity, "lb", 0)} lb on ${measure(p.bearing_length_in as number, "in", 2)}`) });
+    }
+  }
   for (const s of supports) if (s.upLb > 1) notes.push(`${n0(s.upLb)} lb lifts at ${s.joint}: the tie there is designed separately.`);
   if (i.supports.filter((s) => s.kind === "pin").length > 1) notes.push("More than one support is a pin, so the supports push against each other. Both have to be able to hold that.");
   notes.push("The loads are the ones stated. Unbalanced snow, a load on one panel at a time and handling loads count only where a load set has them.");
@@ -306,7 +326,7 @@ export function woodTrussAnalysis(i: WoodTrussAnalysisParsed): Worked<WoodTrussA
 }
 
 export const WOOD_TRUSS_ANALYSIS_NOTICE = "A design aid, not a truss design. A metal-plate-connected truss is designed by its maker. Compare the geometry, the loads, every stated value and each result with that design before relying on it.";
-export const WOOD_TRUSS_ANALYSIS_NOT_CHECKED = "Not checked: plate sizes and teeth, bearing at the supports, joints off the members' centrelines, slip at the joints, sag unless a limit is stated, the bracing itself and what holds it, and handling and erection.";
+export const WOOD_TRUSS_ANALYSIS_NOT_CHECKED = "Not checked: plate sizes and teeth, bearing at a support with no stated length, joints off the members' centrelines, slip at the joints, sag unless a limit is stated, the bracing itself and what holds it, and handling and erection.";
 export const runWoodTrussAnalysis = (raw: unknown, units: WordSystem = "imperial"): CalcOutput<WoodTrussAnalysisResult | null> => runToNds(woodTrussAnalysisInputSchema, raw, WOOD_TRUSS_ANALYSIS_CALC_ID, WOOD_TRUSS_ANALYSIS_NOTICE, WOOD_TRUSS_ANALYSIS_NOT_CHECKED, woodTrussAnalysis, units);
 
 const wood = (nominal: string, o: Partial<FrameMemberInput> = {}): FrameMemberInput => ({ values: SAMPLE_MEMBER_VALUES, nominal, ft_psi: 600, ft_source: "SAMPLE, not a real grade", ke: 1, weak_axis: "braced_by_sheathing", top_edge: "continuously_braced", bottom_edge: { unbraced_length_in: 24 }, ...o });

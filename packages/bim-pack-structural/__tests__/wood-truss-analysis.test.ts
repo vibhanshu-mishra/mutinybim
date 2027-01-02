@@ -136,6 +136,14 @@ describe("struct.wood_truss_analysis", () => {
     expect(limit(["L"])).toMatchObject({ status: "incomplete", errors: expect.stringMatching(/no load set has L/) });
     expect(run({ plates: plates(3000) }).out.values.some((v) => v.key.startsWith("utilisation_deflection"))).toBe(false);
   });
+  it("checks bearing across the grain only where a bearing length is stated", () => {
+    const checks = (supports: WoodTrussAnalysisInput["supports"]) => run({ supports }).out.values.flatMap((v) => (v.key.startsWith("utilisation_bearing_") ? [{ key: v.key.slice("utilisation_".length), utilisation: v.value as number }] : []));
+    expect(checks(base.supports)).toEqual([]);
+    const at = (bearing_length_in: number) => checks(base.supports.map((p) => ({ ...p, bearing_length_in })));
+    expect(at(3).map((c) => c.key)).toEqual(["bearing_A_BC", "bearing_C_BC"]);
+    // Twice the length takes half the share.
+    expect(at(6)[0]!.utilisation).toBeCloseTo(at(3)[0]!.utilisation / 2, 1);
+  });
   it("multiplies the dead-load sag by a stated creep factor, and no other case", () => {
     const u = (cases: ("D" | "S")[], creep_factor?: number) => run({ plates: plates(3000), deflection: [{ cases, limit_over: 360, ...(creep_factor ? { creep_factor } : {}), source: "SAMPLE" }] }).out.values.find((v) => v.key === "utilisation_deflection_1")?.value as number;
     // Every joint's sag is linear in the load, so at the joint that governs D alone the factor is exact.
