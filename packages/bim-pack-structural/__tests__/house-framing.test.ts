@@ -224,6 +224,13 @@ describe("a wall under something not framed yet is never ready as non-bearing", 
     expect(touching.because[0]).toMatch(/passes over it\. Name the wall in bearing, or include it to take it as non-bearing yourself/);
     const low = wall(await beamed(2.75, 477.25, (ctx) => { partition(ctx, 84); }), "part-1");
     expect(low.possibleLoads).toBeUndefined();
+    // The wall rises toward the end. Its high end clears the beam soffit,
+    // but at their crossing it reaches only 92.8 inches.
+    const sloped = wall(await beamed(2.75, 477.25, (ctx) => {
+      partition(ctx, 84);
+      building.setWallBase(ctx, "part-1", { offset: inch(0), endOffset: inch(20) });
+    }), "part-1");
+    expect(sloped.possibleLoads).toBeUndefined();
     expect(low.values).toMatchObject({ [FRAMING_KEYS.bearing]: "non_bearing" });
   });
   it("names a beam under the joists whose end stands on nothing, until something holds it", async () => {
@@ -234,6 +241,17 @@ describe("a wall under something not framed yet is never ready as non-bearing", 
     expect(await loose(2.75, 470, post(470))).toEqual([]);
     // Two posts inside its ends hold a beam that hangs past both.
     expect(await loose(10, 470, (ctx) => { post(60)(ctx); post(420)(ctx); })).toEqual([]);
+    // A wall and post on the same cross-section supply only one support.
+    expect(await loose(10, 470, (ctx) => { partition(ctx, 98.75); post(240)(ctx); })).toHaveLength(1);
+    // A post near an end still shares its support station with a crossing partition.
+    expect(await loose(10, 470, (ctx) => {
+      building.wall(ctx, { id: "part", level: "L1", from: { x: inch(15), y: inch(100) }, to: { x: inch(15), y: inch(200) }, thickness: inch(5.5), height: inch(98.75) });
+      post(15)(ctx);
+    })).toHaveLength(1);
+    // The top tie is a foot too low. The missing explicit height must never imply an infinite post.
+    expect(await loose(2.75, 470, (ctx) => {
+      building.column(ctx, { level: "L1", at: { x: inch(470), y: inch(144) }, width: inch(5.5), depth: inch(5.5), topLevel: "L2", topOffset: inch(-33.25) });
+    })).toHaveLength(1);
   });
 });
 

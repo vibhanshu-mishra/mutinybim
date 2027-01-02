@@ -17,7 +17,7 @@ How `structural.proposeHouseFraming` says which walls bear. The code is in `pack
 
 `house-framing.test.ts` runs each case on a two-storey box: walls alone, a span no joist can make, one level only, a floor framed first, a beam on two walls, and the same beam on a post. The answers were set by reading the box, not by a second program.
 
-HF-5 and HF-6 run the same box with a partition under the beam and with an end drawn short.
+HF-5 and HF-6 run the same box with a partition under the beam and with an end drawn short. Wall heights are sampled at the crossing. A column tied to a level uses its actual top offset. A wall and a post at the same station give the beam one place to stand.
 
 Not covered: ceiling joists and trusses that nobody has modeled. Whether a beam is long or stiff enough isn't looked at.
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { beamTopZ, clipPolygonToConvex, clipSegmentToPolygon, distanceToOutline, elementsOfKind, lengthText, levelOf, pointSegmentDistanceMm, signedPolygonArea, slabTop, surfaceFaceRow, wallBodyProfile, wallPointTopMm, type BimElement, type Command, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
+import { beamTopZ, clipPolygonToConvex, clipSegmentToPolygon, distanceToOutline, elementsOfKind, lengthText, levelOf, pointSegmentDistanceMm, resolvedColumnSpan, signedPolygonArea, slabTop, surfaceFaceRow, wallBodyProfile, wallPointTopMm, wallProfileAt, type BimElement, type Command, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
 import { cfsDeckIndex } from "../cfs/cfs-deck-settings";
 import { cfsDeckOf } from "../cfs/cfs-deck-from-model";
 import { FLOOR_ZONE_MM } from "../gravity-transfer/transfer-from-model";
@@ -455,11 +455,17 @@ export function proposeHouseFraming(elements: Elements, spec: HouseFramingSpec, 
   const items: HouseFramingItem[] = [];
   /** What stands on each wall, from framing kept and proposed, in words. */
   const onWall = new Map<string, string[]>();
-  /** Loaded beams that pass over a wall between their ends: they may bear on it, or only run over a partition. */
-  const passing = new Map<string, string[]>();
   // Once per beam for the proposal, once per support for each load path.
   // A closed frame must not enumerate every possible walk around its beams.
+  const passing = new Map<string, string[]>();
   const bearings = new Map<string, BeamBearings>();
+  const readBeam = (beam: Beam) => {
+    const cached = bearings.get(beam.id);
+    if (cached) return cached;
+    const result = beamBearings(elements, beam);
+    bearings.set(beam.id, result);
+    return result;
+  };
   const carry = (id: string, what: string): void => {
     const queue = [{ id, what }];
     const seen = new Set<string>();
@@ -469,11 +475,9 @@ export function proposeHouseFraming(elements: Elements, spec: HouseFramingSpec, 
       const el = elements[next.id];
       if (el?.kind === "wall") (onWall.get(next.id) ?? onWall.set(next.id, []).get(next.id) as string[]).push(next.what);
       if (el?.kind !== "beam") continue;
-      // A beam hands it on where it ends.
-      const held = bearings.get(next.id) ?? beamBearings(elements, el);
-      bearings.set(next.id, held);
-      for (const support of held.ends) queue.push({ id: support, what: `${nameOf(el, next.id)}, a beam under ${next.what}` });
-      for (const wall of held.under) (passing.get(wall) ?? passing.set(wall, []).get(wall) as string[]).push(`${nameOf(el, next.id)}, a beam that passes over it`);
+      const { ends, under } = readBeam(el);
+      for (const wall of under) (passing.get(wall) ?? passing.set(wall, []).get(wall) as string[]).push(`${nameOf(el, next.id)}, a beam that passes over it`);
+      for (const support of ends) queue.push({ id: support, what: `${nameOf(el, next.id)}, a beam under ${next.what}` });
     }
   };
   /** Floors and roofs with no complete framing, found or proposed: what they stand on isn't known. */
@@ -557,7 +561,7 @@ export function proposeHouseFraming(elements: Elements, spec: HouseFramingSpec, 
   }
 
   if (spec.walls) items.push(...wallItems(elements, spec.walls, onWall, passing, unframed, wanted, units, keep));
-  return items.map((i) => { const loose = i.kind === "wall" ? [] : looseBeams(elements, i.supports, units); return loose.length ? { ...i, findings: [...i.findings, ...loose] } : i; });
+  return items.map((i) => { const loose = i.kind === "wall" ? [] : looseBeams(elements, i.supports, units, readBeam); return loose.length ? { ...i, findings: [...i.findings, ...loose] } : i; });
 }
 
 type Wall = Extract<BimElement, { kind: "wall" }>;
@@ -599,11 +603,35 @@ function beamBearings(elements: Elements, beam: Beam): BeamBearings {
   const z = beamTopZ(beam, levelMm(elements, beam), depth);
   const out = new Set<string>();
   const loose: Vec2[] = [];
+  const length = Math.hypot(beam.end.x - beam.start.x, beam.end.y - beam.start.y) || 1;
+  const d = { x: (beam.end.x - beam.start.x) / length, y: (beam.end.y - beam.start.y) / length };
+  const off = (p: Vec2) => ({ s: (p.x - beam.start.x) * d.x + (p.y - beam.start.y) * d.y, o: (p.y - beam.start.y) * d.x - (p.x - beam.start.x) * d.y });
+  const endPosts = new Set<number>();
+  let endsOnPosts = 0;
+  const wallReaches = (wall: Wall, p: Vec2, top: number) => {
+    const level = levelMm(elements, wall);
+    const profile = wallBodyProfile(wall);
+    if (!profile) return level < top && level + wall.height >= top - depth - BEARING_TOLERANCE_MM;
+    const dx = wall.end.x - wall.start.x;
+    const dy = wall.end.y - wall.start.y;
+    const station = ((p.x - wall.start.x) * dx + (p.y - wall.start.y) * dy) / (Math.hypot(dx, dy) || 1);
+    const at = wallProfileAt(profile, station);
+    return level + at.baseMm < top && level + wallPointTopMm(at, "max") >= top - depth - BEARING_TOLERANCE_MM;
+  };
+  const columns = elementsOfKind(elements, "column").flatMap((c) => {
+    if (c.kind !== "column" || pointSegmentDistanceMm(c.position, beam.start, beam.end) >= 150) return [];
+    const span = resolvedColumnSpan(elements, c, levelMm(elements, c));
+    return span ? [{ position: c.position, ...span }] : [];
+  });
   for (const [p, top] of [[beam.start, z.start], [beam.end, z.end]] as const) {
     const reaches = (from: number, to: number): boolean => from < top && to >= top - depth - BEARING_TOLERANCE_MM;
-    const posts = elementsOfKind(elements, "column").some((c) => c.kind === "column" && Math.hypot(c.position.x - p.x, c.position.y - p.y) < 150 && reaches(levelMm(elements, c), c.height === undefined ? top : levelMm(elements, c) + c.height));
-    if (posts) continue;
-    const walls = elementsOfKind(elements, "wall").filter((w): w is Wall => w.kind === "wall" && pointSegmentDistanceMm(p, w.start, w.end) <= w.thickness / 2 + 25 && reaches(levelMm(elements, w), wallTopMm(elements, w)));
+    const posts = columns.filter((c) => Math.hypot(c.position.x - p.x, c.position.y - p.y) < 150 && reaches(c.baseZMm, c.topZMm));
+    if (posts.length) {
+      endsOnPosts++;
+      for (const post of posts) endPosts.add(Math.round(off(post.position).s * 10));
+      continue;
+    }
+    const walls = elementsOfKind(elements, "wall").filter((w): w is Wall => w.kind === "wall" && pointSegmentDistanceMm(p, w.start, w.end) <= w.thickness / 2 + 25 && wallReaches(w, p, top));
     for (const w of walls) out.add(w.id);
     if (walls.length) continue;
     let on = false;
@@ -618,23 +646,31 @@ function beamBearings(elements: Elements, beam: Beam): BeamBearings {
     }
     if (!on) loose.push(p);
   }
-  // Between its ends, clear of what holds those.
-  const length = Math.hypot(beam.end.x - beam.start.x, beam.end.y - beam.start.y) || 1;
-  const d = { x: (beam.end.x - beam.start.x) / length, y: (beam.end.y - beam.start.y) / length };
-  const off = (p: Vec2) => ({ s: (p.x - beam.start.x) * d.x + (p.y - beam.start.y) * d.y, o: (p.y - beam.start.y) * d.x - (p.x - beam.start.x) * d.y });
-  const meets = (s: number, from: number, to: number): boolean => { const top = z.start + ((z.end - z.start) * s) / length; return s > 150 && s < length - 150 && from < top && to >= top - depth - BEARING_TOLERANCE_MM; };
+  const meets = (s: number, from: number, to: number): boolean => { const top = z.start + ((z.end - z.start) * s) / length; return s > 0 && s < length && from < top && to >= top - depth - BEARING_TOLERANCE_MM; };
+  // Count support stations, not records. A wall and a post at one station
+  // cannot support both ends of an overhanging member by themselves.
+  const stations = new Set(endPosts);
   const under = elementsOfKind(elements, "wall").filter((w): w is Wall => w.kind === "wall" && !out.has(w.id)).filter((w) => {
     const [a, b] = [off(w.start), off(w.end)];
     // Where the wall's line crosses the beam's, else the end of it nearest the beam.
     const s = a.o * b.o < 0 ? a.s + ((b.s - a.s) * a.o) / (a.o - b.o) : Math.abs(a.o) <= Math.abs(b.o) ? a.s : b.s;
-    return (a.o * b.o < 0 || Math.min(Math.abs(a.o), Math.abs(b.o)) <= w.thickness / 2 + 25) && meets(Math.abs(a.o - b.o) < w.thickness / 2 ? (Math.max(0, Math.min(a.s, b.s)) + Math.min(length, Math.max(a.s, b.s))) / 2 : s, levelMm(elements, w), wallTopMm(elements, w));
+    const station = Math.abs(a.o - b.o) < w.thickness / 2 ? (Math.max(0, Math.min(a.s, b.s)) + Math.min(length, Math.max(a.s, b.s))) / 2 : s;
+    if (a.o * b.o >= 0 && Math.min(Math.abs(a.o), Math.abs(b.o)) > w.thickness / 2 + 25) return false;
+    if (station <= 0 || station >= length) return false;
+    const top = z.start + ((z.end - z.start) * station) / length;
+    if (!wallReaches(w, { x: beam.start.x + d.x * station, y: beam.start.y + d.y * station }, top)) return false;
+    stations.add(Math.round(station * 10));
+    return true;
   }).map((w) => w.id).sort();
-  const posts = elementsOfKind(elements, "column").filter((c) => { if (c.kind !== "column") return false; const at = off(c.position); const base = levelMm(elements, c); return Math.abs(at.o) < 150 && meets(at.s, base, c.height === undefined ? Infinity : base + c.height); });
-  return { ends: [...out].sort(), under, loose, held: 2 - loose.length + under.length + posts.length };
+  for (const c of columns) {
+    const { s } = off(c.position);
+    if (meets(s, c.baseZMm, c.topZMm)) stations.add(Math.round(s * 10));
+  }
+  return { ends: [...out].sort(), under, loose, held: 2 - loose.length - endsOnPosts + stations.size };
 }
 
 /** Beams these supports come down to with an end on nothing and under two places to stand, so what they carry goes nowhere. */
-function looseBeams(elements: Elements, supports: readonly string[], units: UnitSystem | undefined): HouseFramingItem["findings"] {
+function looseBeams(elements: Elements, supports: readonly string[], units: UnitSystem | undefined, readBeam: (beam: Beam) => BeamBearings): HouseFramingItem["findings"] {
   const out: HouseFramingItem["findings"][number][] = [];
   const seen = new Set<string>();
   const next = [...supports];
@@ -642,7 +678,7 @@ function looseBeams(elements: Elements, supports: readonly string[], units: Unit
     const el = elements[id];
     if (el?.kind !== "beam" || seen.has(id)) continue;
     seen.add(id);
-    const { ends, loose, held } = beamBearings(elements, el);
+    const { ends, loose, held } = readBeam(el);
     next.push(...ends);
     if (!loose.length || held >= 2) continue;
     const at = loose.map((p) => `x ${lengthText(p.x, units)}, y ${lengthText(p.y, units)}`).join(" and ");
