@@ -32,6 +32,41 @@ const shaped = (p: FabricatedPiece) => p.cuts.seats.length > 0 || p.cuts.ends.so
 /** What is drawn: the roles asked for, or every piece a square cut doesn't finish. */
 export const drawnPieces = (r: WoodFabricationRead): readonly FabricatedPiece[] => { const roles = r.settings?.draw?.roles; return r.pieces.filter((p) => (roles ? roles.includes(p.role) : shaped(p))); };
 
+/**
+ * Where a hole falls on the side view, mm from the first end, with the edge it
+ * is measured from drawn at the bottom. Null where this view's first end can't
+ * be matched to the end the hole is measured from.
+ */
+export function holeOnSide(role: string, stickMm: number, h: HolePlace): number | null {
+  // A stud stands on its first end. A rafter's and a roof post's first end is where its box starts.
+  if (h.fromEnd === "bottom" || h.fromEnd === "low") return h.alongMm;
+  if (h.fromEnd === "high" || h.fromEnd === "top") return stickMm - h.alongMm;
+  // A joist is drawn from its west or south end. Wall plates and headers run as the wall does: not matched.
+  if (!FLOOR_ROLES.has(role)) return null;
+  return h.fromEnd === "west" || h.fromEnd === "south" ? h.alongMm : h.fromEnd === "east" || h.fromEnd === "north" ? stickMm - h.alongMm : null;
+}
+const FLOOR_ROLES = new Set(["joist", "tail_joist", "trimmer_joist", "rim_joist", "band_joist"]);
+
+/** The members of a mark that share one set of holes. */
+export interface HolePattern { readonly holes: readonly HolePlace[]; readonly members: readonly string[] }
+/** A mark's drilled members, grouped by their holes. A member with a hole of unknown place is left out. */
+export function holePatterns(p: FabricatedPiece): readonly HolePattern[] {
+  const by = new Map<string, { member: string; holes: (HolePlace | null)[] }>();
+  for (const h of p.holes) { const k = `${h.set}|${h.member}`; const had = by.get(k) ?? { member: h.member, holes: [] }; had.holes.push(h.place); by.set(k, had); }
+  const out = new Map<string, { holes: HolePlace[]; members: string[] }>();
+  for (const { member, holes } of by.values()) {
+    const placed = holes.flatMap((h) => (h ? [h] : []));
+    if (placed.length !== holes.length) continue;
+    const key = JSON.stringify(placed.map((h) => JSON.stringify([h.shape, h.fromEnd, h.fromEdge, Math.round(h.alongMm), Math.round(h.upMm), Math.round(h.lengthMm), Math.round(h.heightMm)])).sort());
+    const had = out.get(key) ?? { holes: placed, members: [] };
+    had.members.push(member);
+    out.set(key, had);
+  }
+  return [...out.values()];
+}
+/** More than this many different layouts on one mark are left to the list. */
+const MAX_PATTERNS = 6;
+
 /** One piece: its side, its top edge where the saw tilts, its length, and its cuts in words. `x`, `y` is its top left; returns how much paper it takes down, in mm. */
 function drawPiece(out: PlanGraphic[], p: FabricatedPiece, at: Vec2, scale: number, cellMm: number, units: UnitSystem): number {
   const c = p.cuts;
@@ -55,6 +90,19 @@ function drawPiece(out: PlanGraphic[], p: FabricatedPiece, at: Vec2, scale: numb
       if (Math.abs(a.x - put({ x: i === 0 ? lo : hi, y: 0 }).x) > 1) out.push({ form: "line", a, b, pen: "thin" });
     }
   }
+  const placed = (list: readonly HolePlace[]) => list.flatMap((h) => { const from = holeOnSide(p.role, c.stickMm, h); return from === null || h.shape === "cut_through" ? [] : [{ h, s: from }]; });
+  const mark = (list: ReturnType<typeof placed>, edge: number) => {
+    for (const { h, s: from } of list) {
+      const center = { x: at.x + from - lo, y: edge - c.depthMm + h.upMm };
+      if (h.shape === "hole" && h.diameterMm !== null) out.push({ form: "arc", center, radiusMm: h.diameterMm / 2, startDeg: 0, sweepDeg: 360, pen: "thin" });
+      else out.push({ form: "rect", center, size: { x: h.lengthMm, y: h.heightMm }, pen: "thin" });
+    }
+  };
+  const inWords = (list: ReturnType<typeof placed>) => { for (const { h, s: from } of list) text(`${holeWords(h, (mm) => fineLengthText(mm, units))}: ${fineLengthText(from - lo, units)} from the first end, ${fineLengthText(h.upMm, units)} to its middle from the ${h.fromEdge} edge, drawn at the bottom.`); };
+  // Where every member of the mark has the same holes, they go on its one drawing.
+  const patterns = holePatterns(p);
+  const shared = patterns.length === 1 && patterns[0]?.members.length === p.count ? placed(patterns[0].holes) : [];
+  mark(shared, top);
   down += c.depthMm / scale + 1.5;
   if (c.ends.some((e) => e.tiltDeg >= 0.05)) {
     const mid = y() - c.widthMm / 2;
@@ -74,7 +122,26 @@ function drawPiece(out: PlanGraphic[], p: FabricatedPiece, at: Vec2, scale: numb
   if (back) text(back);
   if (p.hardware.length) text(`Hardware: ${p.hardware.join(", ")}.`);
   const drilled = new Set(p.holes.map((h) => `${h.set}|${h.member}`)).size;
-  if (drilled) text(`Holes or notches in ${drilled} of ${p.count}: see the list.`, true);
+  inWords(shared);
+  // Otherwise each different layout gets its own outline, naming the members it is for.
+  // A floor member's key also says what it spans. The short name is used where it names one member only.
+  const names = new Set(p.holes.map((h) => h.member));
+  const short = (m: string) => { const head = m.split(":")[0] ?? m; return [...names].filter((n) => n.split(":")[0] === head).length === 1 ? head : m; };
+  let drawn = shared.length ? drilled : 0;
+  for (const pattern of shared.length ? [] : patterns.slice(0, MAX_PATTERNS)) {
+    const list = placed(pattern.holes);
+    if (!list.length || list.length !== pattern.holes.length) continue;
+    drawn += pattern.members.length;
+    down += 1.5;
+    text(`${pattern.members.map(short).join(", ")} (${pattern.members.length} of ${p.count}):`, true);
+    down += 1;
+    const edge = y();
+    out.push({ form: "rect", center: { x: at.x + c.stickMm / 2, y: edge - c.depthMm / 2 }, size: { x: c.stickMm, y: c.depthMm }, pen: "thin" });
+    mark(list, edge);
+    down += c.depthMm / scale + 1;
+    inWords(list);
+  }
+  if (drilled > drawn) text(`Holes or notches in ${drilled - drawn} more of ${p.count} are not drawn: see the list.`, true);
   if (p.revision !== "issued" && p.revision !== "not_issued") text(`${REVISION_LABELS[p.revision]} since the last issue.`, true);
   return down;
 }
