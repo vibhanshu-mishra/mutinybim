@@ -13,6 +13,7 @@ import {
   STEEL_TENSION_GUSSET_REFERENCES,
   STEEL_TENSION_GUSSET_SHEET,
   runSteelTensionGusset,
+  steelTensionGusset,
   steelTensionGussetInputSchema,
   steelTensionGussetInputsFromOptions,
   steelTensionGussetSheetOptions,
@@ -35,9 +36,10 @@ const BOLTED_PASS: SteelTensionGussetInput = {
   fu_gusset_ksi: 65,
   d_bolt_in: 0.75,
   bolt_grade: "A325-N",
-  n_shear_planes: 2,
+  n_shear_planes: 2, n_brace_plies: 2,
   n_rows: 4,
   n_lines: 1,
+  gusset_lv_in: 6,
   s_in: 3.0,
   le_in: 1.5,
   lv_in: 1.5,
@@ -60,7 +62,7 @@ const WELDED_PASS: SteelTensionGussetInput = {
   weld_length_in: 14.0,
   n_weld_lines: 4,
   weld_width_in: 6.0,
-  weld_sides: 2,
+  weld_sides: 2, brace_is_hss: true, hss_slot_width_in: 0.875,
 };
 
 describe("struct.steel_tension_gusset — AISC 360-22 Ch. D, E & J", () => {
@@ -289,5 +291,48 @@ describe("struct.steel_tension_gusset — AISC 360-22 Ch. D, E & J", () => {
     // Unknown option is refused
     const bad = steelTensionGussetInputsFromOptions({ ...opts, unknown_key: 123 });
     expect("refused" in bad).toBe(true);
+  });
+
+  // AISC v15.1 Design Examples II.C-1: welded 2L4x3-1/2x3/8, Ae = 0.814 x 5.36, phi Pn = 190 kip.
+  it("takes Table D3.1 Case 4 for longitudinal welds with an eccentric brace", () => {
+    const angles = { ...WELDED_PASS, brace_is_hss: undefined, hss_slot_width_in: undefined, ag_in2: 5.36, t_brace_in: 0.375, x_bar_in: 0.947, fy_brace_ksi: 36, fu_brace_ksi: 58, weld_length_in: 8, weld_width_in: 4 };
+    const r = runSteelTensionGusset(steelTensionGussetInputSchema.parse(angles)).detail;
+    expect(r.shearLagBasis).toBe("table_d3_1_case_4");
+    expect(r.shearLagU).toBeCloseTo(0.814, 3);
+    expect(r.braceRupturePhiPnKip).toBeCloseTo(189.7, 1);
+  });
+
+  it("asks how many brace plies a double-shear bolt passes through", () => {
+    expect(steelTensionGussetInputSchema.safeParse({ ...BOLTED_PASS, n_brace_plies: undefined }).success).toBe(false);
+    const two = runSteelTensionGusset(steelTensionGussetInputSchema.parse(BOLTED_PASS)).detail;
+    const one = runSteelTensionGusset(steelTensionGussetInputSchema.parse({ ...BOLTED_PASS, n_brace_plies: 1 })).detail;
+    expect(one.braceBearingPhiRnKip).toBeCloseTo((two.braceBearingPhiRnKip ?? 0) / 2, 6);
+    expect(one.boltShearPhiRnKip).toBeCloseTo(two.boltShearPhiRnKip ?? 0, 6);
+  });
+
+  it("defaults to the Table J3.3 hole and refuses spacing or edges under the code minimum", () => {
+    expect(runSteelTensionGusset(steelTensionGussetInputSchema.parse({ ...BOLTED_PASS, d_bolt_in: 1, s_in: 3, le_in: 2, lv_in: 2 })).detail.dHoleIn).toBe(1.125);
+    for (const bad of [{ s_in: 1.9 }, { le_in: 0.9 }, { lv_in: 0.9 }]) {
+      expect(steelTensionGussetInputSchema.safeParse({ ...BOLTED_PASS, ...bad }).success).toBe(false);
+    }
+  });
+});
+
+describe("struct.steel_tension_gusset slots and oversized holes", () => {
+  it("takes the slot out of both HSS walls", () => {
+    const input = steelTensionGussetInputSchema.parse(WELDED_PASS);
+    const r = steelTensionGusset(input);
+    expect(r.braceAnIn2).toBeCloseTo(input.ag_in2 - 2 * input.t_brace_in * 0.875, 6);
+    expect(steelTensionGussetInputSchema.safeParse({ ...WELDED_PASS, hss_slot_width_in: undefined }).success).toBe(false);
+    expect(steelTensionGussetInputSchema.safeParse({ ...WELDED_PASS, hss_slot_width_in: 0.5 }).success).toBe(false);
+  });
+});
+
+describe("struct.steel_tension_gusset oversized hole edges", () => {
+  it("adds the Table J3.5 increment to the edge distance", () => {
+    const oversized = { ...BOLTED_PASS, d_hole_in: 0.9375, le_in: 1.0 };
+    expect(steelTensionGussetInputSchema.safeParse(oversized).success).toBe(false);
+    expect(steelTensionGussetInputSchema.safeParse({ ...oversized, le_in: 1.0625 }).success).toBe(true);
+    expect(steelTensionGussetInputSchema.safeParse({ ...BOLTED_PASS, le_in: 1.0 }).success).toBe(true);
   });
 });

@@ -597,6 +597,7 @@ export const SHOWCASE_OUTLINE_ROWS: {
     ["S-705","CONCRETE BEAM TORSION"],
     ["S-707","ANCHOR EDGE SHEAR"],
     ["S-706","SHEAR TAB SIX BOLTS"],
+    ["S-708","GUSSET BRACE SHEAR LAG"],
   ],
   pins: [],
 };

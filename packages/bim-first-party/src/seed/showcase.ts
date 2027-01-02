@@ -647,6 +647,7 @@ import { showcaseRcBeamSheet } from "./showcase-rc-beam";
 import { showcaseRcBeamTorsionSheet } from "./showcase-rc-beam-torsion";
 import { showcaseAnchorEdgeShearSheet } from "./showcase-anchor-edge-shear";
 import { showcaseShearTabSheet } from "./showcase-shear-tab";
+import { showcaseGussetShearLagSheet } from "./showcase-gusset-shear-lag";
 import { velocityPlans, velocitySheet } from "./showcase-velocity-playback";
 import { showcaseTracerPlans, showcaseTracerSheet } from "./showcase-tracer";
 import { showcaseMeasuredEnergySheet } from "./showcase-measured-energy";
@@ -10562,6 +10563,7 @@ function buildShowcase(modelId: string): ModelState {
   m = runCmds(m, showcaseAnchorEdgeShearSheet());
   // S-706: a six-bolt shear tab that fails once the full eccentricity is applied (struct.steel_shear_tab).
   m = runCmds(m, showcaseShearTabSheet());
+  m = runCmds(m, showcaseGussetShearLagSheet());
   // M-330: live annual energy performance and two synthetic utility years against the model's analytical estimate, month by month, as live blocks.
   m = runCmds(m, showcaseMeasuredEnergySheet());
   // G-978: design options against the base they start from, a live block that works each option on the model as it stands.

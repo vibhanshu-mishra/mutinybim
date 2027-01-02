@@ -50,6 +50,7 @@ export const STEEL_TENSION_GUSSET_PLAIN_KEYS = [
   "bolt_grade",
   "fnv_ksi",
   "n_shear_planes",
+  "n_brace_plies",
   "n_rows",
   "n_lines",
   "s_in",
@@ -62,6 +63,8 @@ export const STEEL_TENSION_GUSSET_PLAIN_KEYS = [
   "n_weld_lines",
   "weld_width_in",
   "weld_sides",
+  "brace_is_hss",
+  "hss_slot_width_in",
 ] as const;
 
 const KNOWN = new Set<string>([
@@ -88,8 +91,8 @@ const given = (key: string, label: string, unit: string, { value, source }: Sour
   typed(key, label, unit, value, roundTo(value, 4) === value ? source : `Given ${value} (${source})`);
 
 /** Build flat `CalcBlockSpec` options for `struct.steel_tension_gusset`. */
-export function steelTensionGussetSheetOptions(inputs: SteelTensionGussetInput, mark?: string): Record<string, string | number> {
-  const out: Record<string, string | number> = {};
+export function steelTensionGussetSheetOptions(inputs: SteelTensionGussetInput, mark?: string): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
   for (const key of STEEL_TENSION_GUSSET_PLAIN_KEYS) {
     const v = inputs[key];
     if (v !== undefined) out[key] = v;
@@ -173,7 +176,7 @@ export function steelTensionGussetSheetSpec(request: CalcSheetBuildRequest): Cal
     r.connectionType === "bolted"
       ? [
           ["Mode", `Bolted (${i.bolt_grade ?? `Fnv ${r.fnvKsi ?? 0} ksi`}, d = ${fmt(i.d_bolt_in ?? 0, 4)} in)`],
-          ["Pattern", `${i.n_rows ?? 0} rows x ${i.n_lines ?? 0} line(s), ${i.n_shear_planes ?? 0} shear plane(s), l = ${fmt(r.connectionLengthIn, 2)} in`],
+          ["Pattern", `${i.n_rows ?? 0} rows x ${i.n_lines ?? 0} line(s), ${i.n_shear_planes ?? 0} shear plane(s), ${i.n_brace_plies ?? 1} brace ply(ies), l = ${fmt(r.connectionLengthIn, 2)} in`],
           ["Detailing", `s = ${fmt(i.s_in ?? 0, 2)} in, le = ${fmt(i.le_in ?? 0, 2)} in, lv = ${fmt(i.lv_in ?? 0, 2)} in${i.g_in ? `, g = ${fmt(i.g_in, 2)} in` : ""}`],
           ["Slenderness", r.slendernessRatio !== null ? `L/r = ${fmt(r.slendernessRatio, 1)} (${r.slendernessOk ? "OK <= 300" : "WARN > 300"})` : "Not checked"],
         ]

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { CalcRangeError, givenCite, roundTo, sourced, type CalcCitation, type CalcIssueRow, type CalcStepRow, type CalcValueRow } from "./calc-inputs";
 import { STEEL_TENSION_GUSSET_CALC_ID, STEEL_TENSION_GUSSET_CALC_VERSION } from "./steel-tension-gusset-id";
 import { STEEL_TENSION_GUSSET_REFERENCES } from "./steel-tension-gusset-references";
+import { defaultStandardHoleDiameterIn, minEdgeDistanceIn } from "./steel-shear-tab";
 
 /**
  * `struct.steel_tension_gusset`: AISC 360-22 Chapters D, E & J + AISC Manual
@@ -16,8 +17,8 @@ import { STEEL_TENSION_GUSSET_REFERENCES } from "./steel-tension-gusset-referenc
  * 3. Brace tensile rupture with shear lag U (§D2(b), Eq. D2-2, Table D3.1, §B4.3b, φ = 0.75)
  * 4. Brace block shear rupture (§J4.3, Eq. J4-5, φ = 0.75)
  * 5. Fastener strength:
- *    - Bolted: bolt shear (§J3.6, Table J3.2, φ = 0.75), bolt bearing & tearout
- *      on brace and gusset (§J3.10, Eq. J3-6a, φ = 0.75), and per-bolt combined
+ *    - Bolted: bolt shear (§J3.7, Table J3.2, φ = 0.75), bolt bearing & tearout
+ *      on brace and gusset (§J3.11, Eq. J3-6a, φ = 0.75), and per-bolt combined
  *      group capacity
  *    - Welded: fillet weld shear (§J2.4, Table J2.5, φ = 0.75) and base-metal
  *      shear yielding/rupture along weld toes on brace and gusset (§J4.2)
@@ -57,8 +58,8 @@ export const AISC_360_22_TENSION_GUSSET_EQ = {
   netArea: "§B4.3b & §D3.2",
   shearLag: "§D3.3, Table D3.1",
   blockShear: "§J4.3, Eq. J4-5",
-  boltShear: "§J3.6, Eq. J3-1 & Table J3.2",
-  boltBearing: "§J3.10, Eq. J3-6a",
+  boltShear: "§J3.7, Eq. J3-1 & Table J3.2",
+  boltBearing: "§J3.11, Eq. J3-6a",
   weldShear: "§J2.4, Table J2.5",
   baseMetalShear: "§J4.2, Eq. J4-3 & J4-4",
   whitmoreYield: "§J4.1(a), Eq. J4-1",
@@ -86,7 +87,6 @@ export const CITE_GUSSET_COMP_YIELD = aisc(EQ.gussetCompYield, "compression elem
 export const CITE_GUSSET_COMP_BUCKLING = aisc(EQ.gussetCompBuckling, "Thornton gusset flexural buckling for KL/r > 25, phi*Pn = 0.90*Fcr*Agw");
 
 export const STEEL_E_KSI = 29000;
-export const STD_HOLE_CLEARANCE_IN = 1 / 16;
 export const HOLE_DAMAGE_ALLOWANCE_IN = 1 / 16;
 export const WELD_THROAT_FACTOR = 0.707;
 export const TAN_30_DEG = Math.tan(Math.PI / 6);
@@ -106,6 +106,7 @@ const BOLTED_ONLY_KEYS = [
   "bolt_grade",
   "fnv_ksi",
   "n_shear_planes",
+  "n_brace_plies",
   "n_rows",
   "n_lines",
   "s_in",
@@ -124,6 +125,8 @@ const WELDED_ONLY_KEYS = [
   "n_weld_lines",
   "weld_width_in",
   "weld_sides",
+  "brace_is_hss",
+  "hss_slot_width_in",
 ] as const;
 
 export const steelTensionGussetInputSchema = z
@@ -186,14 +189,16 @@ export const steelTensionGussetInputSchema = z
     // Bolted connection inputs
     /** Bolt nominal diameter d_b (in). */
     d_bolt_in: z.number().finite().positive().max(4).optional(),
-    /** Optional bolt hole diameter d_h (in); defaults to d_bolt_in + 1/16 in. Net area always adds +1/16 in per §B4.3b. */
+    /** Optional bolt hole diameter d_h (in); defaults to the Table J3.3 standard hole (d_bolt_in + 1/16 in, or + 1/8 in from 1 in). Net area always adds +1/16 in per §B4.3b. */
     d_hole_in: z.number().finite().positive().max(5).optional(),
     /** Optional ASTM F3125 bolt grade for Table J3.2 Fnv lookup ("A325-N", "A325-X", "A490-N", "A490-X"). Mutually exclusive with fnv_ksi. */
     bolt_grade: z.enum(["A325-N", "A325-X", "A490-N", "A490-X"]).optional(),
     /** Optional explicit bolt nominal shear stress Fnv (ksi). Mutually exclusive with bolt_grade. */
     fnv_ksi: z.number().finite().positive().max(200).optional(),
-    /** Number of shear planes per bolt (1 = single shear / 1 brace ply, 2 = double shear / 2 brace plies straddling gusset). */
+    /** Number of shear planes per bolt. */
     n_shear_planes: z.union([z.literal(1), z.literal(2)]).optional(),
+    /** Brace plies the bolts pass through, each t_brace_in thick: 2 for a pair straddling the gusset, 1 for one ply between two gussets. Required when n_shear_planes is 2. */
+    n_brace_plies: z.union([z.literal(1), z.literal(2)]).optional(),
     /** Number of bolt rows parallel to brace load (>= 2 so connection length l = (n_rows - 1)*s > 0). */
     n_rows: z.number().int().min(2).max(50).optional(),
     /** Number of bolt gage lines perpendicular to brace load (>= 1). */
@@ -218,6 +223,10 @@ export const steelTensionGussetInputSchema = z
     n_weld_lines: z.number().int().min(2).max(20).optional(),
     /** Transverse distance w between longitudinal weld lines perpendicular to load (in). */
     weld_width_in: z.number().finite().positive().max(200).optional(),
+    /** Welded slotted HSS brace: U = 1 - x_bar/l (Table D3.1 Cases 5 and 6). Otherwise longitudinal welds take Case 4. */
+    brace_is_hss: z.boolean().optional(),
+    /** Total width of the slot cut in each HSS wall (§D3.2), in. */
+    hss_slot_width_in: z.number().finite().positive().max(10).optional(),
     /** Number of gusset faces welded (1 = single-sided, 2 = double-sided). Defaults to 2 when n_weld_lines >= 4 and even, else 1. */
     weld_sides: z.union([z.literal(1), z.literal(2)]).optional(),
   })
@@ -338,7 +347,28 @@ export const steelTensionGussetInputSchema = z
         i.le_in !== undefined &&
         i.lv_in !== undefined
       ) {
-        const dHole = i.d_hole_in ?? i.d_bolt_in + STD_HOLE_CLEARANCE_IN;
+        const dHole = i.d_hole_in ?? defaultStandardHoleDiameterIn(i.d_bolt_in);
+        const plies = i.n_brace_plies ?? 1;
+        if (i.n_shear_planes === 2 && i.n_brace_plies === undefined) {
+          ctx.addIssue({ code: "custom", path: ["n_brace_plies"], message: "n_brace_plies is required with double shear: 2 for a pair of brace plies straddling the gusset, 1 for one ply between two gussets." });
+        }
+        if (plies > i.n_shear_planes) {
+          ctx.addIssue({ code: "custom", path: ["n_brace_plies"], message: "n_brace_plies cannot exceed n_shear_planes." });
+        }
+        // §J3.3 spacing and Table J3.4 edge distance.
+        const minSpacing = (8 / 3) * i.d_bolt_in;
+        const minEdge = minEdgeDistanceIn(i.d_bolt_in);
+        const tooClose = (key: string, value: number | undefined, min: number, what: string) => {
+          if (value !== undefined && value < min - 1e-9) {
+            ctx.addIssue({ code: "custom", path: [key], message: `${key} (${value} in) is below the ${what} of ${roundTo(min, 4)} in.` });
+          }
+        };
+        tooClose("s_in", i.s_in, minSpacing, "§J3.3 minimum spacing");
+        if (i.n_lines >= 2) tooClose("g_in", i.g_in, minSpacing, "§J3.3 minimum spacing");
+        // Table J3.5: an oversized hole needs the edge increment C2.
+        const c2 = dHole > defaultStandardHoleDiameterIn(i.d_bolt_in) + 1e-9 ? (i.d_bolt_in <= 0.875 ? 1 / 16 : 1 / 8) : 0;
+        const edgeRule = c2 > 0 ? "Table J3.4 edge distance plus the Table J3.5 increment" : "Table J3.4 minimum edge distance";
+        for (const key of ["le_in", "lv_in", "gusset_le_in", "gusset_lv_in"] as const) tooClose(key, i[key], minEdge + c2, edgeRule);
         const dHoleEff = dHole + HOLE_DAMAGE_ALLOWANCE_IN;
 
         if (i.d_hole_in !== undefined && i.d_hole_in < i.d_bolt_in) {
@@ -405,12 +435,15 @@ export const steelTensionGussetInputSchema = z
             message: `Connection eccentricity x_bar_in (${i.x_bar_in} in) must be less than connection length l (${roundTo(connLen, 4)} in) so shear lag U = 1 - x_bar/l > 0, or supply u_override.`,
           });
         }
-        const anBrace = i.ag_in2 - i.n_shear_planes * i.n_lines * dHoleEff * i.t_brace_in;
+        if (i.n_lines === 1 && i.gusset_lv_in === undefined) {
+          ctx.addIssue({ code: "custom", path: ["gusset_lv_in"], message: "gusset_lv_in is required with one bolt line: without it gusset block shear can't be checked." });
+        }
+        const anBrace = i.ag_in2 - plies * i.n_lines * dHoleEff * i.t_brace_in;
         if (anBrace <= 0) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ["ag_in2"],
-            message: `Brace net area An (${roundTo(anBrace, 4)} in^2) is <= 0 after deducting ${i.n_shear_planes} ply x ${i.n_lines} line(s) of ${roundTo(dHoleEff, 4)} in holes.`,
+            message: `Brace net area An (${roundTo(anBrace, 4)} in^2) is <= 0 after deducting ${plies} ply x ${i.n_lines} line(s) of ${roundTo(dHoleEff, 4)} in holes.`,
           });
         }
         const lNv = connLen + i.le_in - (i.n_rows - 0.5) * dHoleEff;
@@ -461,6 +494,14 @@ export const steelTensionGussetInputSchema = z
           });
         }
       }
+      if (i.brace_is_hss === true) {
+        if (i.hss_slot_width_in === undefined) ctx.addIssue({ code: "custom", path: ["hss_slot_width_in"], message: "A slotted HSS brace needs hss_slot_width_in, the width cut from each wall (§D3.2)." });
+        else if (i.hss_slot_width_in < i.t_gusset_in) ctx.addIssue({ code: "custom", path: ["hss_slot_width_in"], message: "hss_slot_width_in cannot be narrower than the gusset (t_gusset_in)." });
+        if (i.x_bar_in <= 0) ctx.addIssue({ code: "custom", path: ["x_bar_in"], message: "A slotted HSS brace needs its x_bar_in (Table D3.1 Cases 5 and 6)." });
+        if (i.weld_length_in !== undefined && i.weld_width_in !== undefined && i.weld_length_in < i.weld_width_in) {
+          ctx.addIssue({ code: "custom", path: ["weld_length_in"], message: "Table D3.1 Case 6 needs weld_length_in of at least the HSS dimension H; it is less than weld_width_in." });
+        }
+      }
       if (i.n_weld_lines !== undefined && i.weld_sides !== undefined && i.n_weld_lines % i.weld_sides !== 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -482,7 +523,7 @@ export type SteelTensionGussetInput = z.input<typeof steelTensionGussetInputSche
 
 export type LimitStateCheckStatus = "checked" | "not_checked" | "not_applicable";
 
-export type ShearLagBasis = "override" | "table_d3_1_case_1" | "table_d3_1_case_2" | "table_d3_1_case_4";
+export type ShearLagBasis = "override" | "table_d3_1_case_1" | "table_d3_1_case_2" | "table_d3_1_case_4" | "table_d3_1_case_6";
 
 export type GussetBucklingRegime = "not_checked" | "yielding_j4_4a" | "inelastic_buckling_e3_2" | "elastic_buckling_e3_3";
 
@@ -592,21 +633,21 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
 
   if (i.connection_type === "bolted") {
     const dBolt = req(i.d_bolt_in, "d_bolt_in");
-    dHoleIn = i.d_hole_in ?? dBolt + STD_HOLE_CLEARANCE_IN;
+    dHoleIn = i.d_hole_in ?? defaultStandardHoleDiameterIn(dBolt);
     dHoleEffIn = dHoleIn + HOLE_DAMAGE_ALLOWANCE_IN;
     fnvKsi = i.fnv_ksi ?? BOLT_GRADE_FNV_KSI[req(i.bolt_grade, "bolt_grade")];
-    const nPlanes = req(i.n_shear_planes, "n_shear_planes");
     const nRows = req(i.n_rows, "n_rows");
     const nLines = req(i.n_lines, "n_lines");
     const s = req(i.s_in, "s_in");
     const g = i.g_in ?? 0;
     totalBolts = nRows * nLines;
     connectionLengthIn = (nRows - 1) * s;
-    braceAnIn2 = i.ag_in2 - nPlanes * nLines * dHoleEffIn * i.t_brace_in;
+    braceAnIn2 = i.ag_in2 - (i.n_brace_plies ?? 1) * nLines * dHoleEffIn * i.t_brace_in;
     whitmoreOuterWidthIn = (nLines - 1) * g;
   } else {
     connectionLengthIn = req(i.weld_length_in, "weld_length_in");
-    braceAnIn2 = i.ag_in2;
+    // §D3.2: a slotted HSS loses the slot from both walls.
+    braceAnIn2 = i.ag_in2 - (i.brace_is_hss === true ? 2 * i.t_brace_in * req(i.hss_slot_width_in, "hss_slot_width_in") : 0);
     whitmoreOuterWidthIn = req(i.weld_width_in, "weld_width_in");
     const nWeldLines = req(i.n_weld_lines, "n_weld_lines");
     const weldSides = i.weld_sides ?? (nWeldLines >= 4 && nWeldLines % 2 === 0 ? 2 : 1);
@@ -620,16 +661,17 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
   if (i.u_override !== undefined) {
     shearLagU = i.u_override.value;
     shearLagBasis = "override";
-  } else if (i.x_bar_in > 0) {
-    shearLagU = Math.min(1.0, 1 - i.x_bar_in / connectionLengthIn);
-    shearLagBasis = "table_d3_1_case_2";
   } else if (i.connection_type === "bolted") {
-    shearLagU = 1.0;
-    shearLagBasis = "table_d3_1_case_1";
+    shearLagU = i.x_bar_in > 0 ? 1 - i.x_bar_in / connectionLengthIn : 1.0;
+    shearLagBasis = i.x_bar_in > 0 ? "table_d3_1_case_2" : "table_d3_1_case_1";
+  } else if (i.brace_is_hss === true) {
+    shearLagU = 1 - i.x_bar_in / connectionLengthIn;
+    shearLagBasis = "table_d3_1_case_6";
   } else {
+    // Longitudinal welds only: Case 4, l the mean of the two weld lengths.
     const l = connectionLengthIn;
     const w = req(i.weld_width_in, "weld_width_in");
-    shearLagU = (3 * l * l) / (3 * l * l + w * w);
+    shearLagU = ((3 * l * l) / (3 * l * l + w * w)) * (1 - i.x_bar_in / l);
     shearLagBasis = "table_d3_1_case_4";
   }
 
@@ -647,7 +689,7 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
   // Limit State 3: Brace Block Shear (§J4.3, Eq. J4-5, φ = 0.75)
   let braceBlockShearRn: number;
   if (i.connection_type === "bolted") {
-    const nPlies = req(i.n_shear_planes, "n_shear_planes");
+    const nPlies = i.n_brace_plies ?? 1;
     const nRows = req(i.n_rows, "n_rows");
     const nLines = req(i.n_lines, "n_lines");
     const s = req(i.s_in, "s_in");
@@ -762,8 +804,9 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
     const lcEndGusset = leGusset - dHole / 2;
     const lcInt = s - dHole;
 
-    const rnEndBraceBolt = nPlanes * Math.min(1.2 * lcEndBrace * i.t_brace_in * i.fu_brace_ksi, 2.4 * dBolt * i.t_brace_in * i.fu_brace_ksi);
-    const rnIntBraceBolt = nPlanes * Math.min(1.2 * lcInt * i.t_brace_in * i.fu_brace_ksi, 2.4 * dBolt * i.t_brace_in * i.fu_brace_ksi);
+    const plies = i.n_brace_plies ?? 1;
+    const rnEndBraceBolt = plies * Math.min(1.2 * lcEndBrace * i.t_brace_in * i.fu_brace_ksi, 2.4 * dBolt * i.t_brace_in * i.fu_brace_ksi);
+    const rnIntBraceBolt = plies * Math.min(1.2 * lcInt * i.t_brace_in * i.fu_brace_ksi, 2.4 * dBolt * i.t_brace_in * i.fu_brace_ksi);
     braceBearingRn = nLines * (rnEndBraceBolt + (nRows - 1) * rnIntBraceBolt);
     braceBearingPhiRnKip = 0.75 * braceBearingRn;
 
@@ -821,7 +864,7 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
       {
         id: "bolt_group_combined",
         label: "Bolt group combined shear/bearing",
-        clause: "§J3.6 & §J3.10",
+        clause: "§J3.7 & §J3.11",
         phi: 0.75,
         rnKip: boltGroupCombinedRn,
         phiRnKip: boltGroupCombinedPhiRnKip,
@@ -1233,13 +1276,6 @@ export function runSteelTensionGusset(i: z.output<typeof steelTensionGussetInput
     });
   }
 
-  if (r.connectionType === "bolted" && i.d_hole_in === undefined && i.d_bolt_in !== undefined && i.d_bolt_in >= 1.0 && r.dHoleIn !== null) {
-    issues.push({
-      severity: "info",
-      message: `Standard hole diameter defaulted to d_bolt + 1/16 = ${roundTo(r.dHoleIn, 4)} in; AISC 360-22 Table J3.3 specifies d_bolt + 1/8 in for bolt diameters >= 1 in (pass d_hole_in explicitly if oversized/Table J3.3 1/8 in clearance applies).`,
-      cite: [CITE_NET_AREA],
-    });
-  }
 
   for (const row of r.checks) {
     if (row.status === "checked" && row.passes === false && row.phiRnKip !== null && row.demandKip !== null && row.dcr !== null) {
@@ -1299,6 +1335,9 @@ export const STEEL_TENSION_GUSSET_EXAMPLE: SteelTensionGussetInput = {
   s_in: 3.0,
   le_in: 1.5,
   lv_in: 1.5,
+  gusset_lv_in: 1.5,
+  // A pair of angles, one each side of the gusset.
+  n_brace_plies: 2,
 };
 
 export const STEEL_TENSION_GUSSET_CALC = defineCalc({
@@ -1307,7 +1346,7 @@ export const STEEL_TENSION_GUSSET_CALC = defineCalc({
   domain: "struct",
   title: "Steel tension brace & gusset plate (AISC 360-22 Ch. D & J, LRFD)",
   summary:
-    "AISC 360-22 Chapters D, E & J and AISC Manual Part 9 LRFD design check for bolted or welded steel tension braces and gusset plates: optional §D1 slenderness (L/r <= 300), brace tensile yielding (§D2(a)), brace tensile rupture with shear lag U and §B4.3b net area (§D2(b), Table D3.1), brace block shear (§J4.3), bolt shear & bearing/tearout (§J3.6, §J3.10) or fillet weld & base-metal shear (§J2.4, §J4.2), gusset Whitmore section yielding/rupture & block shear (§J4.1, §J4.3), and optional Thornton gusset compression buckling (§J4.4, §E3).",
+    "AISC 360-22 Chapters D, E & J and AISC Manual Part 9 LRFD design check for bolted or welded steel tension braces and gusset plates: optional §D1 slenderness (L/r <= 300), brace tensile yielding (§D2(a)), brace tensile rupture with shear lag U and §B4.3b net area (§D2(b), Table D3.1), brace block shear (§J4.3), bolt shear & bearing/tearout (§J3.7, §J3.11) or fillet weld & base-metal shear (§J2.4, §J4.2), gusset Whitmore section yielding/rupture & block shear (§J4.1, §J4.3), and optional Thornton gusset compression buckling (§J4.4, §E3).",
   codeFamily: null,
   needsModel: false,
   input: steelTensionGussetInputSchema,

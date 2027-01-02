@@ -2380,6 +2380,7 @@ describe("createShowcaseDemoModel", () => {
       "S-705",
       "S-707",
       "S-706",
+      "S-708",
       sweepPrecisionSheet,
       "A-1195",
       "A-1196",
@@ -3910,6 +3911,12 @@ describe("createShowcaseDemoModel", () => {
         const printed = sceneToSvg(scene).replace(/\u00a0/g, " ");
         for (const text of ["CONCRETE BEAM CHECK (SYNTHETIC CASE)", "NOT PROVEN"]) expect(printed.toUpperCase()).toContain(text);
         expect(scene.textBlocks?.some((block) => block.itemId === "note-s704-concrete-beam")).toBe(true);
+      } else if (sh.number === "S-708") {
+        // Gusset brace shear lag (showcase-gusset-shear-lag.test.ts).
+        expect(scene.primitives.length).toBeGreaterThan(100);
+        const printed = sceneToSvg(scene).replace(/\u00a0/g, " ");
+        expect(printed.toUpperCase()).toContain("GUSSET BRACE CHECK");
+        expect(scene.textBlocks?.some((block) => block.itemId === "note-s708-gusset-shear-lag")).toBe(true);
       } else if (sh.number === "S-705") {
         // A live concrete beam torsion block with a thin flange, and its note (showcase-rc-beam-torsion.test.ts).
         expect(scene.primitives.length).toBeGreaterThan(100);

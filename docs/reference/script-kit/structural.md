@@ -61,7 +61,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`structural.steelBasePlateBlock`](#structuralsteelbaseplateblock): Build a validated live calculation sheet block payload (`{ template: "struct.steel_base_plate", options }`) for `documents.placeCalcBlock`.
 - [`structural.aciPunchingShearCheck`](#structuralacipunchingshearcheck): Run the ACI 318-19 Chapter 22 two-way (punching) shear and eccentric unbalanced moment transfer check (`struct.aci_punching_shear`) for an interior (4-sided, αs=40), edge (3-sided, αs=30, optional edge_offset_in <= d/2), or corner (2-sided, αs=20) slab-column connection without shear reinforcement.
 - [`structural.aciPunchingShearBlock`](#structuralacipunchingshearblock): Build validated `{ template: "struct.aci_punching_shear", options }` for `documents.placeCalcBlock` to place a live ACI 318-19 two-way punching shear and unbalanced moment transfer calculation table on a drawing sheet.
-- [`structural.steelTensionGussetCheck`](#structuralsteeltensiongussetcheck): Run AISC 360-22 Chapters D, E & J and AISC Manual Part 9 LRFD design checks for bolted or welded steel tension braces and gusset plates via `struct.steel_tension_gusset`: optional §D1 slenderness (L/r <= 300), brace tensile yielding (§D2(a)), tensile rupture with shear lag U and §B4.3b net area (§D2(b), Table D3.1), brace block shear (§J4.3), bolt shear & bearing/tearout (§J3.6, §J3.10) or fillet weld & base-metal shear (§J2.4, §J4.2), gusset Whitmore section yielding/rupture & block shear (§J4.1, §J4.3), and optional Thornton gusset compression buckling (§J4.4, §E3) when `pu_comp_kip > 0`.
+- [`structural.steelTensionGussetCheck`](#structuralsteeltensiongussetcheck): Run AISC 360-22 Chapters D, E & J and AISC Manual Part 9 LRFD design checks for bolted or welded steel tension braces and gusset plates via `struct.steel_tension_gusset`: optional §D1 slenderness (L/r <= 300), brace tensile yielding (§D2(a)), tensile rupture with shear lag U and §B4.3b net area (§D2(b), Table D3.1), brace block shear (§J4.3), bolt shear & bearing/tearout (§J3.7, §J3.11) or fillet weld & base-metal shear (§J2.4, §J4.2), gusset Whitmore section yielding/rupture & block shear (§J4.1, §J4.3), and optional Thornton gusset compression buckling (§J4.4, §E3) when `pu_comp_kip > 0`.
 - [`structural.steelTensionGussetBlock`](#structuralsteeltensiongussetblock): Validate AISC 360-22 steel tension brace & gusset plate inputs and build flat sheet block options (`template: "struct.steel_tension_gusset"`, `title`, `options`) ready to pass to `documents.placeCalcBlock`.
 - [`structural.aciAnchorBoltCheck`](#structuralacianchorboltcheck): Run ACI 318-19 Chapter 17 cast-in-place headed concrete anchor bolt/rod group tension, shear and combined interaction checks (`struct.anchor_bolt_aci318`) via `ctx.calc`.
 - [`structural.aciAnchorBoltBlock`](#structuralacianchorboltblock): Validate ACI 318-19 Chapter 17 cast-in-place headed concrete anchor bolt inputs and build flat sheet block options (`template: "struct.anchor_bolt_aci318"`, `title`, `options`) ready to pass directly to `documents.placeCalcBlock`.
@@ -3591,7 +3591,7 @@ export default defineScript({
 
 ## structural.steelTensionGussetCheck
 
-Run AISC 360-22 Chapters D, E & J and AISC Manual Part 9 LRFD design checks for bolted or welded steel tension braces and gusset plates via `struct.steel_tension_gusset`: optional §D1 slenderness (L/r <= 300), brace tensile yielding (§D2(a)), tensile rupture with shear lag U and §B4.3b net area (§D2(b), Table D3.1), brace block shear (§J4.3), bolt shear & bearing/tearout (§J3.6, §J3.10) or fillet weld & base-metal shear (§J2.4, §J4.2), gusset Whitmore section yielding/rupture & block shear (§J4.1, §J4.3), and optional Thornton gusset compression buckling (§J4.4, §E3) when `pu_comp_kip > 0`. Compression requires sourced nominal brace strength `brace_pn_kip`. Fasteners take the larger demand. Refuses invalid geometry, net area <= 0, and unknown options. Read only.
+Run AISC 360-22 Chapters D, E & J and AISC Manual Part 9 LRFD design checks for bolted or welded steel tension braces and gusset plates via `struct.steel_tension_gusset`: optional §D1 slenderness (L/r <= 300), brace tensile yielding (§D2(a)), tensile rupture with shear lag U and §B4.3b net area (§D2(b), Table D3.1), brace block shear (§J4.3), bolt shear & bearing/tearout (§J3.7, §J3.11) or fillet weld & base-metal shear (§J2.4, §J4.2), gusset Whitmore section yielding/rupture & block shear (§J4.1, §J4.3), and optional Thornton gusset compression buckling (§J4.4, §E3) when `pu_comp_kip > 0`. Compression requires sourced nominal brace strength `brace_pn_kip`. Double shear requires `n_brace_plies`. Longitudinal welds take Table D3.1 Case 4; set `brace_is_hss` for a slotted HSS brace (Case 6). Fasteners take the larger demand. Refuses invalid geometry, net area <= 0, and unknown options. Read only.
 
 ```ts
 steelTensionGussetCheck(ctx: ScriptContext, spec: SteelTensionGussetCheckSpec): SteelTensionGussetCheckResult
@@ -3648,8 +3648,10 @@ export default defineScript({
       d_bolt_in: 0.75,
       bolt_grade: "A325-N" as const,
       n_shear_planes: 2 as const,
+      n_brace_plies: 2 as const,
       n_rows: 4,
       n_lines: 1,
+      gusset_lv_in: 6,
       s_in: 3.0,
       le_in: 1.5,
       lv_in: 1.5,
@@ -3673,6 +3675,8 @@ export default defineScript({
       n_weld_lines: 4,
       weld_width_in: 6.0,
       weld_sides: 2 as const,
+      brace_is_hss: true,
+      hss_slot_width_in: 0.875,
     };
 
     const bolted = structural.steelTensionGussetCheck(ctx, boltedSpec);
@@ -3769,8 +3773,10 @@ export default defineScript({
       d_bolt_in: 0.75,
       bolt_grade: "A325-N" as const,
       n_shear_planes: 2 as const,
+      n_brace_plies: 2 as const,
       n_rows: 4,
       n_lines: 1,
+      gusset_lv_in: 6,
       s_in: 3.0,
       le_in: 1.5,
       lv_in: 1.5,
@@ -3794,6 +3800,8 @@ export default defineScript({
       n_weld_lines: 4,
       weld_width_in: 6.0,
       weld_sides: 2 as const,
+      brace_is_hss: true,
+      hss_slot_width_in: 0.875,
     };
 
     const bolted = structural.steelTensionGussetCheck(ctx, boltedSpec);

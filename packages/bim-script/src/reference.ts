@@ -186,7 +186,7 @@ const EXTRA_STRUCTURAL_ENTRIES: readonly KitEntry[] = [
   },
   {
     name: "structural.steelTensionGussetCheck",
-    summary: "Run AISC 360-22 Chapters D, E & J and AISC Manual Part 9 LRFD design checks for bolted or welded steel tension braces and gusset plates via `struct.steel_tension_gusset`: optional §D1 slenderness (L/r <= 300), brace tensile yielding (§D2(a)), tensile rupture with shear lag U and §B4.3b net area (§D2(b), Table D3.1), brace block shear (§J4.3), bolt shear & bearing/tearout (§J3.6, §J3.10) or fillet weld & base-metal shear (§J2.4, §J4.2), gusset Whitmore section yielding/rupture & block shear (§J4.1, §J4.3), and optional Thornton gusset compression buckling (§J4.4, §E3) when `pu_comp_kip > 0`. Compression requires sourced nominal brace strength `brace_pn_kip`. Fasteners take the larger demand. Refuses invalid geometry, net area <= 0, and unknown options. Read only.",
+    summary: "Run AISC 360-22 Chapters D, E & J and AISC Manual Part 9 LRFD design checks for bolted or welded steel tension braces and gusset plates via `struct.steel_tension_gusset`: optional §D1 slenderness (L/r <= 300), brace tensile yielding (§D2(a)), tensile rupture with shear lag U and §B4.3b net area (§D2(b), Table D3.1), brace block shear (§J4.3), bolt shear & bearing/tearout (§J3.7, §J3.11) or fillet weld & base-metal shear (§J2.4, §J4.2), gusset Whitmore section yielding/rupture & block shear (§J4.1, §J4.3), and optional Thornton gusset compression buckling (§J4.4, §E3) when `pu_comp_kip > 0`. Compression requires sourced nominal brace strength `brace_pn_kip`. Double shear requires `n_brace_plies`. Longitudinal welds take Table D3.1 Case 4; set `brace_is_hss` for a slotted HSS brace (Case 6). Fasteners take the larger demand. Refuses invalid geometry, net area <= 0, and unknown options. Read only.",
     topics: ["structural", "steel", "tension brace", "gusset plate", "gusset", "whitmore", "thornton", "shear lag", "block shear", "bolt shear", "bolt bearing", "fillet weld", "AISC 360-22", "AISC 360", "Chapter D", "Chapter J", "D2", "J4", "J3", "J2", "struct.steel_tension_gusset", "read only"],
     signature: "steelTensionGussetCheck(ctx: ScriptContext, spec: SteelTensionGussetCheckSpec): SteelTensionGussetCheckResult",
     example: kitExampleSource("steel-tension-gusset"),
@@ -4226,7 +4226,7 @@ export interface SeismicDriftBlockOptions {
 }
 export type BoltGrade = "A325-N" | "A325-X" | "A490-N" | "A490-X";
 export type LimitStateCheckStatus = "checked" | "not_checked" | "not_applicable";
-export type ShearLagBasis = "override" | "table_d3_1_case_1" | "table_d3_1_case_2" | "table_d3_1_case_4";
+export type ShearLagBasis = "override" | "table_d3_1_case_1" | "table_d3_1_case_2" | "table_d3_1_case_4" | "table_d3_1_case_6";
 export type GussetBucklingRegime = "not_checked" | "yielding_j4_4a" | "inelastic_buckling_e3_2" | "elastic_buckling_e3_3";
 export interface SteelTensionGussetSourcedInput {
   readonly value: number;
@@ -4263,6 +4263,7 @@ export interface SteelTensionGussetCheckSpec {
   readonly bolt_grade?: BoltGrade;
   readonly fnv_ksi?: number;
   readonly n_shear_planes?: 1 | 2;
+  readonly n_brace_plies?: 1 | 2;
   readonly n_rows?: number;
   readonly n_lines?: number;
   readonly s_in?: number;
@@ -4274,6 +4275,8 @@ export interface SteelTensionGussetCheckSpec {
   readonly weld_length_in?: number;
   readonly n_weld_lines?: number;
   readonly weld_width_in?: number;
+  readonly brace_is_hss?: boolean;
+  readonly hss_slot_width_in?: number;
   readonly weld_sides?: 1 | 2;
 }
 export interface TensionGussetCheckRow {
@@ -4356,7 +4359,7 @@ export interface SteelTensionGussetBlockSpec extends SteelTensionGussetCheckSpec
 export interface SteelTensionGussetBlockOptions {
   readonly template: "struct.steel_tension_gusset";
   readonly title: string;
-  readonly options: Readonly<Record<string, string | number>>;
+  readonly options: Readonly<Record<string, string | number | boolean>>;
 }
 export type AnchorSteelGrade = "F1554-36" | "F1554-55" | "F1554-105" | "A307" | "A193-B7";
 export type SupplementaryReinforcementCondition = "A" | "B";

@@ -18,7 +18,7 @@ import { STEEL_TENSION_GUSSET_CALC_ID } from "./steel-tension-gusset-id";
 export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
   {
     calc: STEEL_TENSION_GUSSET_CALC_ID,
-    version: "1.0.0",
+    version: "1.1.0",
     label: "Bolted double-angle brace (2L4x4x3/8) + 1/2 in A572-50 gusset (PASS)",
     inputs: {
       connection_type: "bolted",
@@ -36,8 +36,10 @@ export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
       d_bolt_in: 0.75,
       bolt_grade: "A325-N",
       n_shear_planes: 2,
+      n_brace_plies: 2,
       n_rows: 4,
       n_lines: 1,
+      gusset_lv_in: 6,
       s_in: 3.0,
       le_in: 1.5,
       lv_in: 1.5,
@@ -77,7 +79,7 @@ export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
   },
   {
     calc: STEEL_TENSION_GUSSET_CALC_ID,
-    version: "1.0.0",
+    version: "1.1.0",
     label: "Bolted single-angle brace (L3x3x1/4) failing block shear & net rupture with L/r > 300 (FAIL)",
     inputs: {
       connection_type: "bolted",
@@ -97,6 +99,7 @@ export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
       n_shear_planes: 1,
       n_rows: 3,
       n_lines: 1,
+      gusset_lv_in: 6,
       s_in: 2.5,
       le_in: 1.25,
       lv_in: 1.25,
@@ -128,7 +131,7 @@ export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
   },
   {
     calc: STEEL_TENSION_GUSSET_CALC_ID,
-    version: "1.0.0",
+    version: "1.1.0",
     label: "Welded slotted HSS6x6x1/2 brace + 3/4 in A572-50 gusset with truncated Whitmore width (PASS)",
     inputs: {
       connection_type: "welded",
@@ -148,13 +151,15 @@ export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
       n_weld_lines: 4,
       weld_width_in: 6.0,
       weld_sides: 2,
+      brace_is_hss: true,
+      hss_slot_width_in: 0.875,
     },
     expect: {
       connection_length_in: { value: 14.0, unit: "in", tol: 1e-4 },
-      brace_an_in2: { value: 9.74, unit: "in2", tol: 1e-3 },
+      brace_an_in2: { value: 8.926, unit: "in2", tol: 1e-3 },
       shear_lag_u: { value: 0.8929, unit: "ratio", tol: 1e-3 },
       brace_yield_phi_pn_kip: { value: 438.3, unit: "kip", tol: 0.05 },
-      brace_rupture_phi_pn_kip: { value: 404.38, unit: "kip", tol: 0.05 },
+      brace_rupture_phi_pn_kip: { value: 370.6, unit: "kip", tol: 0.05 },
       brace_block_shear_phi_rn_kip: { value: 845.37, unit: "kip", tol: 0.1 },
       fillet_weld_phi_rn_kip: { value: 389.73, unit: "kip", tol: 0.05 },
       brace_base_metal_phi_rn_kip: { value: 726.52, unit: "kip", tol: 0.05 },
@@ -163,16 +168,16 @@ export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
       gusset_whitmore_yield_phi_rn_kip: { value: 675.0, unit: "kip", tol: 0.05 },
       gusset_whitmore_rupture_phi_rn_kip: { value: 731.25, unit: "kip", tol: 0.05 },
       gusset_block_shear_phi_rn_kip: { value: 691.88, unit: "kip", tol: 0.05 },
-      governing_limit_state: { value: "fillet_weld_shear" },
-      governing_phi_rn_kip: { value: 389.73, unit: "kip", tol: 0.05 },
-      governing_dcr: { value: 0.7698, unit: "ratio", tol: 1e-3 },
+      governing_limit_state: { value: "brace_tensile_rupture" },
+      governing_phi_rn_kip: { value: 370.6, unit: "kip", tol: 0.05 },
+      governing_dcr: { value: 0.8095, unit: "ratio", tol: 1e-3 },
       passes: { value: true },
     },
     source: {
       kind: "hand",
       steps: [
-        "§D2(a): phi*Pn = 0.90*50*9.74 = 438.30 kip; §D2(b): U = 1 - 1.50/14.0 = 0.8929, Ae = 8.6964 in^2 => phi*Pn = 0.75*62*8.6964 = 404.38 kip",
-        "§J2.4 fillet weld: L_total = 4*14 = 56 in => phi*Rn = 0.75*0.60*70*0.707*0.3125*56 = 389.73 kip (governs, DCR = 300/389.73 = 0.7698)",
+        "§D2(a): phi*Pn = 0.90*50*9.74 = 438.30 kip; §D3.2: An = 9.74 - 2*0.465*0.875 = 8.926 in^2; §D2(b): U = 1 - 1.50/14.0 = 0.8929, Ae = 7.970 in^2 => phi*Pn = 0.75*62*7.970 = 370.6 kip (governs, DCR = 300/370.6 = 0.8095)",
+        "§J2.4 fillet weld: L_total = 4*14 = 56 in => phi*Rn = 0.75*0.60*70*0.707*0.3125*56 = 389.73 kip",
         "§J4.2 base metal: brace 4*14*0.465 = 26.04 in^2 (rupture 0.75*0.6*62*26.04 = 726.52 kip); gusset 2*14*0.75 = 21.0 in^2 (rupture 0.75*0.6*65*21.0 = 614.25 kip)",
         "Whitmore §J4.1: lw_raw = 6 + 2*14*tan(30 deg) = 22.166 in, truncated to 20.0 in => Agw = Anw = 15.0 in^2 => yield 675.0 kip, rupture 731.25 kip, gusset block shear 691.88 kip (PASS)",
       ],
@@ -180,7 +185,7 @@ export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
   },
   {
     calc: STEEL_TENSION_GUSSET_CALC_ID,
-    version: "1.0.0",
+    version: "1.1.0",
     edge: true,
     label: "Bolted 2-line reversible brace failing Thornton gusset compression buckling (AISC §J4.4 & §E3, FAIL)",
     inputs: {
