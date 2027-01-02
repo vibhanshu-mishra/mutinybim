@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { DIMENSION_UNITS, TAG_TEMPLATES, TERMINATORS, clearSpotForTag, detailsLinkedToElement, dimensionLabels, dimensionUnitStyle, dimensionUnitsOf, documentIndex, formatSeeDetailRef, organizationOf, planTagRunOffset, styleOf, tagHasLeader, tagLeaderTarget, tagLines, tagLinkedDetail, tagSituation, tagStyleCategoryOf, tagStyleName, unitSystemOf, type DimSpec, type DrawingItem, type ModelState, type TagSpec, type UnitSystem, type Vec2, type ViewElement } from '@permitzip/bim-kernel'
+import { DIMENSION_UNITS, TAG_TEMPLATES, literalTagText, TERMINATORS, clearSpotForTag, detailsLinkedToElement, dimensionLabels, dimensionUnitStyle, dimensionUnitsOf, documentIndex, formatSeeDetailRef, organizationOf, planTagRunOffset, styleOf, tagHasLeader, tagLeaderTarget, tagLines, tagLinkedDetail, tagSituation, tagStyleCategoryOf, tagStyleName, unitSystemOf, type DimSpec, type DrawingItem, type ModelState, type TagSpec, type UnitSystem, type Vec2, type ViewElement } from '@permitzip/bim-kernel'
 import { CopyPlus, ExternalLink } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Field, FieldDescription, FieldLabel } from '../../ui/field'
@@ -9,6 +9,7 @@ import { Input } from '../../ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { Switch } from '../../ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '../../ui/toggle-group'
+import { Textarea } from '../../ui/textarea'
 import { withLeader } from './annotation-tools'
 
 /**
@@ -71,6 +72,33 @@ function DraftInput({ id, value, placeholder, disabled, onSave }: { id: string; 
   )
 }
 
+/** The words typed on one tag. Saves when it loses focus or on Enter (Shift+Enter starts a new line), and only when they changed. */
+function WordsInput({ value, disabled, onSave }: { value: string; disabled: boolean; onSave: (v: string) => void }) {
+  const [draft, setDraft] = useState(value)
+  const commit = () => {
+    if (draft.trim() !== value) onSave(draft.trim())
+  }
+  return (
+    <Textarea
+      id="tag-words"
+      rows={1}
+      value={draft}
+      placeholder="For example CO"
+      disabled={disabled}
+      data-testid="tag-words"
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault()
+          commit()
+        }
+        if (e.key === 'Escape') setDraft(value)
+      }}
+    />
+  )
+}
+
 export function AnnotationProperties({
   item,
   model,
@@ -82,6 +110,7 @@ export function AnnotationProperties({
   onMoveTag,
   onDelete,
   onTagsBatch,
+  onTagWords,
   onOpenTagStyles,
   onCreateSimilar,
   onOpenView,
@@ -98,6 +127,8 @@ export function AnnotationProperties({
   onDelete: () => void
   /** Many tags in one edit (giving tags a style). */
   onTagsBatch?: (updates: ReadonlyArray<{ readonly itemId: string; readonly tag: TagSpec }>, label: string) => void
+  /** Print these words on the tag as typed, whatever its element holds; blank goes back to what the element says. */
+  onTagWords?: (words: string) => void
   /** Open Tag styles, on this style when given. */
   onOpenTagStyles?: (styleId: string | null) => void
   /** Start the Tag tool set to tag the next element like this one (C S). */
@@ -113,7 +144,7 @@ export function AnnotationProperties({
       <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{dim ? KIND_LABEL[dim.kind] : 'Tag'}</span>
       {!canEdit && <span className="text-xs text-muted-foreground">{blockedReason}</span>}
       {dim && <DimensionFields dim={dim} prints={dimensionLabels(model, view, item)} units={unitSystemOf(model)} canEdit={canEdit} onDim={onDim} />}
-      {tag && <TagFields item={item} model={model} tag={tag} prints={tagLines(model, tag)} canEdit={canEdit} onTag={onTag} onTagsBatch={onTagsBatch} onOpenTagStyles={onOpenTagStyles} />}
+      {tag && <TagFields item={item} model={model} tag={tag} prints={tagLines(model, tag)} canEdit={canEdit} onTag={onTag} onTagsBatch={onTagsBatch} onTagWords={onTagWords} onOpenTagStyles={onOpenTagStyles} />}
       {tag && <TagLook item={item} view={view} model={model} tag={tag} canEdit={canEdit} onTag={onTag} onCreateSimilar={onCreateSimilar} onOpenView={onOpenView} />}
       {tag && view && onMoveTag && <TagPlacement item={item} model={model} view={view} canEdit={canEdit} onMoveTag={onMoveTag} />}
       <Button variant="outline" size="sm" className="text-danger-600" disabled={!canEdit} onClick={onDelete} data-testid="annotation-delete">
@@ -265,6 +296,7 @@ function TagFields({
   canEdit,
   onTag,
   onTagsBatch,
+  onTagWords,
   onOpenTagStyles,
 }: {
   item: DrawingItem
@@ -274,8 +306,11 @@ function TagFields({
   canEdit: boolean
   onTag: (tag: TagSpec) => void
   onTagsBatch?: (updates: ReadonlyArray<{ readonly itemId: string; readonly tag: TagSpec }>, label: string) => void
+  onTagWords?: (words: string) => void
   onOpenTagStyles?: (styleId: string | null) => void
 }) {
+  const style = organizationOf(model).tagStyles.find((s) => s.id === tag.styleId)?.entry
+  const words = (style && literalTagText(style)) ?? ''
   const styles = organizationOf(model).tagStyles
   const styleName = tagStyleName(model, tag)
   const siblings = siblingTags(model, item)
@@ -334,6 +369,13 @@ function TagFields({
           </Button>
         )}
       </div>
+      {onTagWords && (
+        <Field>
+          <FieldLabel htmlFor="tag-words">Words</FieldLabel>
+          <WordsInput key={words} value={words} disabled={!canEdit} onSave={onTagWords} />
+          <FieldDescription>Prints exactly what you type, whatever the element holds. The tag stays on its element. Clear it to print what the element says. To mix words with values, use Tag styles.</FieldDescription>
+        </Field>
+      )}
       {!styleName && (
       <Field>
         <FieldLabel htmlFor="tag-template">Shows</FieldLabel>

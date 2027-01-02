@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { asElementId, builtinPartType, elementsOfKind, frameShiftMm, insertPartOnRun, type Command, type ModelState, type PartTypeDefinition } from "@permitzip/bim-kernel";
+import { asElementId, builtinPartType, elementsOfKind, frameShiftMm, insertPartOnRun, literalTagStyle, type Command, type ModelState, type PartTypeDefinition } from "@permitzip/bim-kernel";
 import { acceptCleanoutsCommand, proposeCleanouts } from "@permitzip/bim-pack-plumbing";
 import { SHOWCASE_LAV_UNDERMOUNT, SHOWCASE_WC_COMMERCIAL } from "./showcase-parts";
 
@@ -131,6 +131,28 @@ export function showcaseCutback(model: ModelState): readonly Command[] {
     end: "end", byMm: -2 * FT, carryToCapId: "p112-trim-f1" }];
 }
 
+/** The style that prints CO on each cleanout: only words, so the tag reads the same whatever the part holds. */
+export const CLEANOUT_TAG_STYLE = "tst-p112-co";
+export const CLEANOUT_TAG_PREFIX = "tag-p112-co";
+
+/** A CO tag on each cleanout, tied to the part (#394). A text note would say CO too, but would not follow the cleanout. */
+function cleanoutTags(model: ModelState): Command[] {
+  const style = literalTagStyle(model, "CO", { textSizeMm: 2.4, leader: true, box: "none" }, CLEANOUT_TAG_STYLE);
+  if (typeof style === "string") throw new Error(`showcase: P-112 tags: ${style}`);
+  const all = elementsOfKind(model.elements, "part");
+  const parts = all.filter((p) => p.id.startsWith(CLEANOUT_ID_PREFIX) || p.id.startsWith("p112-inline"));
+  // Up and to the right, or to the left where something stands just east of the cleanout (the manhole).
+  const side = (p: (typeof all)[number]) => (all.some((o) => o.position.x > p.position.x && o.position.x - p.position.x < 4 * FT && Math.abs(o.position.y - p.position.y) < FT) ? -1 : 1);
+  return [
+    ...(style.create ? [style.create] : []),
+    ...parts.map((p, i): Command => ({
+      type: "add_drawing_item", itemId: `${CLEANOUT_TAG_PREFIX}-${i + 1}`, ownerId: CLEANOUT_PLAN, shape: "tag",
+      points: [{ x: p.position.x + side(p) * Math.round(1.2 * FT), y: p.position.y + Math.round(1.2 * FT) }],
+      tag: { elementId: p.id, template: "auto", leader: true, styleId: style.styleId },
+    })),
+  ];
+}
+
 /** The sheet, its plan and its note, with every piece kept to that plan. Run after `showcaseCleanoutProposal`. */
 export function showcaseCleanoutSheet(model: ModelState): readonly Command[] {
   const groupId = "group-p112-cleanouts";
@@ -149,6 +171,7 @@ export function showcaseCleanoutSheet(model: ModelState): readonly Command[] {
       props: { level: "Level 1", discipline: "plumbing", scale: 24, viewBottomMm: Math.round(-3 * FT), viewDepthMm: Math.round(1 * FT), showLineCodes: false, groupDisplay: { [groupId]: "show" } },
     },
     { type: "create_sheet", sheetId: CLEANOUT_SHEET, number: "P-112", name: "CLEANOUTS AND CLEANOUT EQUIVALENTS", discipline: "plumbing", group: "Plumbing", sortOrder: 612 },
+    ...cleanoutTags(model),
     { type: "place_viewport", viewportId: "vp-p112-cleanouts", sheetId: CLEANOUT_SHEET, viewId: CLEANOUT_PLAN, center: { x: 420, y: 360 }, scale: 24 },
     {
       type: "create_text_note",
@@ -162,7 +185,7 @@ export function showcaseCleanoutSheet(model: ModelState): readonly Command[] {
         { runs: [{ text: "This example assumes removable access without disturbing concealed piping (708.1.6). The WC and lavatory have explicit first-turn access at 10 and 4 ft respectively. The 40 ft interval starts at each first turn. Confirm the lavatory P-trap joints and size (708.1.5 Exception 1). The concealed tub trap provides no access." }] },
         { runs: [{ text: "plumbing.proposeCleanouts proposed two cleanouts, exactly what the cleanout-required-missing check flagged: past the tub drain's turn, and at the sewer junction, where a water closet never counts (708.1.3). Both went in line in PVC, matching the drain. Each keeps 18\" clear in front of its plug (708.1.10), straight up from it; anything solid there is a clearance finding." }] },
         { runs: [{ text: "The tub's cleanout sits between its trap and its vent. The venting checks read through it, so the tub stays vented. A base-of-stack cleanout is asked for only under IPC 2015 and earlier (708.3.4), and an upper-end cleanout only under the UPC (707.4); the project's code basis decides. Example: cleanout-equivalents." }] },
-        { runs: [{ text: "The separate 4-inch drain at upper right was shortened 2 feet along its grade. CO-TRIM, its short pipe pieces and the cap moved together." }] },
+        { runs: [{ text: "The separate 4-inch drain at upper right was shortened 2 feet along its grade. CO-TRIM, its short pipe pieces and the cap moved together. Each cleanout has a tag that prints only the word CO; the tag stays on its cleanout and moves with it." }] },
       ],
     },
   ];

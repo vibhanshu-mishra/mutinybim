@@ -1170,6 +1170,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["sheets", "print proof", "labels", "collisions", "checks", "review"],
   },
   {
+    name: "literal-tags",
+    title: "Tags that print words as typed",
+    builds: "Two floor cleanouts on a plan. One tag prints exactly CO (documents.tag with text), the other prints CO and the cleanout's mark through a tag style with lines [\"CO {mark}\"]. Both stay on their cleanouts. Showcase sheet P-112 tags its cleanouts CO the same way.",
+    topics: ["documents.tag", "documents.tagStyle", "literal text tag", "typed words", "cleanout tag", "CO", "tag text", "P-112"],
+  },
+  {
     name: "tag-audit",
     title: "Audit door tags against the door schedule",
     builds: "Four doors, a schedule that filters one out, and a plan on a sheet that tags three of them. documents.tagAudit finds a scheduled door on no placed plan, a printed tag on a door no row lists, and one mark on two doors. Showcase sheet G-035 shows the same audit.",

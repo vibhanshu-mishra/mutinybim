@@ -79,6 +79,7 @@ import {
   tagSpecFor,
   tagSpecLike,
   tagTargetAt,
+  tagWordsCommand,
   type GraphicsSnapHit,
   type SnapPoint,
   type TagTargetHit,
@@ -4336,6 +4337,11 @@ export function DrawingCanvas({ target, drawingAliases, onTagAll, model, shapes,
             onTag={(tag) => send({ type: 'update_drawing_item', itemId: selectedItem.id, tag }, 'change the tag')}
             onMoveTag={(at) => send({ type: 'update_drawing_item', itemId: selectedItem.id, points: [at] }, 'move the tag clear of the others')}
             onTagsBatch={(updates, label) => send({ type: 'batch_documents', label, commands: updates.map((u) => ({ type: 'update_drawing_item' as const, itemId: u.itemId, tag: u.tag })) }, label)}
+            onTagWords={(words) => {
+              const command = tagWordsCommand(model, selectedItem, words, newId('tst'))
+              if (typeof command === 'string') toast.error(command)
+              else if (command) send(command, 'change the words on the tag')
+            }}
             onOpenTagStyles={onOpenTagStyles ? (styleId) => onOpenTagStyles(styleId, selectedItem.tag?.elementId ?? null) : undefined}
             onCreateSimilar={selectedItem.tag ? () => selectedItem.tag && startTagLike(selectedItem.tag) : undefined}
             onOpenView={onOpenView}
