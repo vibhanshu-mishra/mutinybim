@@ -18,6 +18,8 @@ import { assertKnownOptions, knownOptionKeys } from "./option-keys";
 import { refuseExtraUnit } from "./length-option";
 import {
   asElementId,
+  elementsOfKind,
+  isLiveElement,
   spiralSeamProblem,
   spiralSeamValues,
   catalogKey,
@@ -75,11 +77,12 @@ import {
   type RouteReviewInput,
   type SystemLinePattern,
   type SystemLineWeight,
+  type ModelState,
 } from "@permitzip/bim-kernel";
 import { measure, measureIn, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
 import { levelOf } from "./levels";
-import { placeHanger as placeHangerImpl, setRodLength as setRodLengthImpl, type PlacedHanger, type PlaceHangerSpec, type SetRodLengthSpec } from "./kit-run-parts";
+import { hasAdjustableRods, placeHanger as placeHangerImpl, setRodLength as setRodLengthImpl, type PlacedHanger, type PlaceHangerSpec, type SetRodLengthSpec } from "./kit-run-parts";
 export type { PlacedHanger, PlaceHangerSpec, RunStation, SetRodLengthSpec } from "./kit-run-parts";
 import { runReachability, type ReachableFromOptions, type RunReachability } from "./kit-reachability";
 import { reviewRouteProposals, useRouteProposal, type RouteProposalResult, type RouteProposalReview, type RouteReviewSpec } from "./kit-route-proposals";
@@ -717,6 +720,30 @@ export interface ChangeHeightSpec {
 export interface ChangedHeight extends HeightChangeSet {
   /** The change in height applied, mm (0 when `by` was 0 and nothing moved). */
   readonly by: number;
+  /**
+   * Hangers, saddles and racks declared on a run that moved, left where they were because `carrySupports` wasn't set. Null when the
+   * script doesn't read `part`, so it can't tell. A support nobody declared is never listed: nothing says which run it holds.
+   */
+  readonly supportsLeft: readonly ElementId[] | null;
+  /** Supports that moved and have rods: their length to the structure changed. Set it with routes.setRodLength. */
+  readonly rodsToCheck: readonly ElementId[];
+}
+
+/** What a height change did to the declared supports of the runs it moved. */
+function supportsAfter(elements: ModelState["elements"], set: HeightChangeSet): Pick<ChangedHeight, "supportsLeft" | "rodsToCheck"> {
+  const moved = new Set<string>(set.elementIds);
+  const supportsLeft: ElementId[] = [];
+  const rodsToCheck: ElementId[] = [];
+  for (const part of elementsOfKind(elements, "part")) {
+    if (!isLiveElement(part) || part.planned || !part.supportedRunId) continue;
+    if (!moved.has(part.id)) {
+      if (moved.has(part.supportedRunId)) supportsLeft.push(part.id);
+      continue;
+    }
+    const type = elements[part.typeId];
+    if (type?.kind === "part_type" && hasAdjustableRods(type.definition)) rodsToCheck.push(part.id);
+  }
+  return { supportsLeft, rodsToCheck };
 }
 
 const CHANGE_HEIGHT_OPTIONS = knownOptionKeys<ChangeHeightSpec>({ ids: true, prefixes: true, by: true, carrySupports: true });
@@ -1479,6 +1506,8 @@ export const routes = {
    * stays and stretches, and so does any plumb piece the set meets outside itself; level runs it meets move
    * with it. The kernel refuses only when a plumb piece would shrink below its shortest straight piece, naming
    * that piece, or when the move would pull a fixed part or a tap on a level trunk outside the set.
+   * Hangers stay unless `carrySupports` is set, and then only the ones declared with `setSupport` or `placeHanger` go. The answer
+   * lists those left behind (`supportsLeft`) and those whose rods no longer end where they did (`rodsToCheck`).
    * One `move_elements` with `dzMm`, the same move the editor's Move makes. Reads: `run_segment`, `run_fitting`, `part`.
    */
   changeHeight(ctx: ScriptContext, spec: ChangeHeightSpec): ChangedHeight {
@@ -1508,9 +1537,11 @@ export const routes = {
     if (set.elementIds.length > MAX_HEIGHT_CHANGE_IDS) {
       throw new ScriptRunError(`routes.changeHeight would move ${set.elementIds.length} pieces; one edit moves at most ${MAX_HEIGHT_CHANGE_IDS}. Change the height of one branch or floor at a time.`);
     }
-    if (Math.abs(by) < 0.001) return { ...set, by: 0 };
+    if (Math.abs(by) < 0.001) return { ...set, by: 0, supportsLeft: [], rodsToCheck: [] };
+    const readsParts = slice === undefined || slice.complete || slice.reads.kinds?.includes("part") === true;
+    const supports = readsParts ? onWorking(ctx, "routes.changeHeight", (m) => supportsAfter(m.elements, set)) : { supportsLeft: null, rodsToCheck: [] };
     ctx.edit({ type: "move_elements", ids: [...set.elementIds], delta: { x: 0, y: 0 }, dzMm: by });
-    return { ...set, by };
+    return { ...set, by, ...supports };
   },
 
   /**

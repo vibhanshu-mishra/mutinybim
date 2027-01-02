@@ -99,6 +99,7 @@ import { topTieOf } from "./placement/top-tie";
 import { hostedIds } from "./qto/hosted";
 import { leftOutLine, partTypeFor, retypeParts } from "./part-retype";
 import { ELEMENT_ID_MAX_LENGTH } from "./ids";
+import { planDeltaSchema } from "./strict-commands";
 
 import { parseContentDigest } from "./authorship/canonical";
 import { copyWallFacePartCommandSchema, planWallFacePartCopy, type WallFacePartCopyPlan } from "./part-model/storey-wall-face-copy";
@@ -165,7 +166,7 @@ export const partCommandSchemas = [
   z.object({
     type: z.literal("move_elements"),
     ids: z.array(idSchema).min(1).max(500),
-    delta: vec2Schema,
+    delta: planDeltaSchema("Give the height as dzMm (mm, up is positive) beside delta."),
     /** Vertical move relative to their level: parts change height, and a slab does with the parts standing on it; selected runs and fittings move up or down with them (no plan move with it), and plumb runs they meet stretch. */
     dzMm: z.number().finite().min(-100_000).max(100_000).optional(),
     /** Leave walls (any joined line) joined to what moves where they are (Revit's Disjoin); absent: their joined ends follow. */
@@ -183,7 +184,7 @@ export const partCommandSchemas = [
     ids: z.array(idSchema).min(1).max(200),
     /** Ids for the copies, one per source, chosen by the sender (idempotent retries). */
     newIds: z.array(idSchema).min(1).max(200),
-    delta: vec2Schema,
+    delta: planDeltaSchema("Copy first, then raise or lower the copies with move_elements and dzMm."),
   }),
   copyWallFacePartCommandSchema,
   z.object({

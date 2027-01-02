@@ -11496,7 +11496,13 @@ export interface HeightChangeSet {
   /** Plumb pieces joined to something that stays: they stretch or shrink at the end that meets the move. */
   readonly stretchIds: readonly string[]; readonly unmovableIds: readonly string[];
 }
-export interface ChangedHeight extends HeightChangeSet { readonly by: number }
+export interface ChangedHeight extends HeightChangeSet {
+  readonly by: number;
+  /** Supports declared on a run that moved and left behind (carrySupports not set); null when the script doesn't read part. */
+  readonly supportsLeft: readonly string[] | null;
+  /** Supports that moved and have rods: set their length again with routes.setRodLength. */
+  readonly rodsToCheck: readonly string[];
+}
 export interface MoveStackSpec { readonly stack: string | RouteHandle; readonly to?: { readonly x: Measure; readonly y: Measure }; readonly by?: { readonly x: Measure; readonly y: Measure }; readonly also?: readonly (string | { readonly id: string })[] }
 
 /** Where the conduit starts or ends: a free point, or a connector or open run end already in the model. */

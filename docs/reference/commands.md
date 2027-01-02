@@ -729,7 +729,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 
 - ids: string[]
 - newIds: string[]
-- delta: { x: number; y: number }
+- delta: { x: number; y: number; z?: 0 }
 
 ## copy_to_levels
 
@@ -1500,7 +1500,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 ## move_elements
 
 - ids: string[]
-- delta: { x: number; y: number }
+- delta: { x: number; y: number; z?: 0 }
 - dzMm?: number
 - disjoin?: boolean
 
@@ -1544,7 +1544,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 ## move_wall
 
 - wallId: string
-- delta: { x: number; y: number }
+- delta: { x: number; y: number; z?: 0 }
 - disjoin?: boolean
 
 ## name_stacks

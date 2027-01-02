@@ -3267,13 +3267,13 @@ export default defineScript({
 
 ## routes.changeHeight
 
-Raises or lowers a connected duct or pipe network together with its fittings, taps and terminal parts in one undo step (#1377). Set carrySupports: true to move hangers, saddles and racks declared by routes.setSupport on the named runs that translate. The default leaves them in place. Stretching risers keep their supports. Check rod lengths and ceiling anchors separately. Name the runs by `ids` or id `prefixes`; the fittings in line at their ends, the taps hosted on them and every part whose connectors all join something that moves (registers, a bullhead tee part) go too. A named plumb piece joined to something that stays (a riser down to an air handler) stays and stretches, as does any plumb piece the set meets; level runs it meets move with it. Refused, naming the piece, when a plumb piece would shrink below its shortest straight piece; refused when it would pull a fixed part or a tap on a level trunk outside the set. One `move_elements` with `dzMm` (the editor's Move with a height). Returns the moved, added and stretched ids.
+Raises or lowers a connected duct or pipe network together with its fittings, taps and terminal parts in one undo step (#1377). Set carrySupports: true to move hangers, saddles and racks declared by routes.setSupport on the named runs that translate. The default leaves them in place and lists them in supportsLeft. A hanger nobody declared is never guessed at: declare it with routes.setSupport, or name it in ids. rodsToCheck lists the carried hangers whose rods need a new length (routes.setRodLength). Stretching risers keep their supports. Check ceiling anchors separately. With ctx.edit, move_elements takes a height as dzMm beside its flat delta; a z in delta is refused. Name the runs by `ids` or id `prefixes`; the fittings in line at their ends, the taps hosted on them and every part whose connectors all join something that moves (registers, a bullhead tee part) go too. A named plumb piece joined to something that stays (a riser down to an air handler) stays and stretches, as does any plumb piece the set meets; level runs it meets move with it. Refused, naming the piece, when a plumb piece would shrink below its shortest straight piece; refused when it would pull a fixed part or a tap on a level trunk outside the set. One `move_elements` with `dzMm` (the editor's Move with a height). Returns the moved, added and stretched ids.
 
 ```ts
 changeHeight(ctx: ScriptContext, spec: ChangeHeightSpec): ChangedHeight
 ```
 
-Topics: change height, carrySupports, carry supports, move supports, raise duct with hangers, move pipe with supports, lower duct with supports, move saddle, move hanger, move rack, raise, lower, drop, lower duct, raise duct, lower pipe, move up, move down, height, elevation, offset, dzMm, bulkhead, network, riser stretches, plumb stretches, terminals, registers, taps, move_elements
+Topics: change height, carrySupports, carry supports, move supports, raise duct with hangers, move pipe with supports, lower duct with supports, move saddle, move hanger, move rack, hanger left behind, delta z, raise, lower, drop, lower duct, raise duct, lower pipe, move up, move down, height, elevation, offset, dzMm, bulkhead, network, riser stretches, plumb stretches, terminals, registers, taps, move_elements
 
 <details><summary>Example script</summary>
 
@@ -3700,7 +3700,7 @@ Topics: pipe hanger, hanger, hanger rod, threaded rod, rod length, clevis, trape
 /**
  * Run with npm run example -- hangers-and-pull-box
  * Hangs a pipe from the slab above on clevis hangers and a trapeze, then puts a pull box in a conduit run so its
- * bends count from zero past the box. Hanger capacity, spacing and anchors, and box fill and angle pulls, aren't checked.
+ * bends count from zero past the box. Then lowers the pipe with its hangers and lengthens their rods. Hanger capacity, spacing and anchors, and box fill and angle pulls, aren't checked.
  */
 import { building, defineScript, electrical, routes, units } from "@permitzip/bim-script";
 
@@ -3730,6 +3730,11 @@ export default defineScript({
     // Four 90° bends are all a run may have between pull points. The box makes room for a fifth.
     routes.along(ctx, { ...feeder, from: routes.atRunEnd(run.segment(5), "end"), turnAtStart: true, points: [p(70, 60), p(70, 80)] });
 
+    // The pipe drops 6 in. Its hangers were declared as they were placed, so they can go with it; their rods then reach for the slab again.
+    const lowered = routes.changeHeight(ctx, { ids: [pipe.segment(1)], by: inch(-6), carrySupports: true });
+    const longer = routes.setRodLength(ctx, { hangers: lowered.rodsToCheck, rods: "to_structure" });
+
+    ctx.report("Pipe lowered 6 in.", { hangersCarried: lowered.partIds.length, hangersLeft: lowered.supportsLeft, rodsMm: longer.map((h) => Math.round(h.rodLengthMm)) });
     ctx.report("Hangers and box", { clevisType: clevises[0]?.typeId, rodsMm: [...clevises, trapeze].map((h) => Math.round(h.rodLengthMm)), box: box.typeId });
     ctx.label("Hung pipe and a conduit pull box");
   },
@@ -3755,7 +3760,7 @@ Topics: hanger rod, rod length, threaded rod, adjust hanger, hanger
 /**
  * Run with npm run example -- hangers-and-pull-box
  * Hangs a pipe from the slab above on clevis hangers and a trapeze, then puts a pull box in a conduit run so its
- * bends count from zero past the box. Hanger capacity, spacing and anchors, and box fill and angle pulls, aren't checked.
+ * bends count from zero past the box. Then lowers the pipe with its hangers and lengthens their rods. Hanger capacity, spacing and anchors, and box fill and angle pulls, aren't checked.
  */
 import { building, defineScript, electrical, routes, units } from "@permitzip/bim-script";
 
@@ -3785,6 +3790,11 @@ export default defineScript({
     // Four 90° bends are all a run may have between pull points. The box makes room for a fifth.
     routes.along(ctx, { ...feeder, from: routes.atRunEnd(run.segment(5), "end"), turnAtStart: true, points: [p(70, 60), p(70, 80)] });
 
+    // The pipe drops 6 in. Its hangers were declared as they were placed, so they can go with it; their rods then reach for the slab again.
+    const lowered = routes.changeHeight(ctx, { ids: [pipe.segment(1)], by: inch(-6), carrySupports: true });
+    const longer = routes.setRodLength(ctx, { hangers: lowered.rodsToCheck, rods: "to_structure" });
+
+    ctx.report("Pipe lowered 6 in.", { hangersCarried: lowered.partIds.length, hangersLeft: lowered.supportsLeft, rodsMm: longer.map((h) => Math.round(h.rodLengthMm)) });
     ctx.report("Hangers and box", { clevisType: clevises[0]?.typeId, rodsMm: [...clevises, trapeze].map((h) => Math.round(h.rodLengthMm)), box: box.typeId });
     ctx.label("Hung pipe and a conduit pull box");
   },
