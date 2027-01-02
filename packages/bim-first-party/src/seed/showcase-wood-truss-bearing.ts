@@ -27,7 +27,7 @@ export function showcaseWoodTrussBearing(model: ModelState): readonly Command[] 
     { type: "add_field_block", itemId: "calc-s666", sheetId: ids.sheet, at: { x: 24, y: 24 }, textSize: 1.8, block: { template: "BEARING AT TRUSS SUPPORTS (SYNTHETIC)", subjectId: ids.check, title: "BEARING AT TRUSS SUPPORTS (SYNTHETIC)", calc: { template: WOOD_ENGINEERING_SHEET_ID } } } as Command,
     {
       type: "create_text_note", itemId: "note-s666", ownerId: ids.sheet, at: { x: 420, y: 24 }, width: 260, textSize: 2.1,
-      paragraphs: [{ runs: [{ text: "HOW TO READ THIS SHEET", bold: true }] }, ...["1. EACH SUPPORT'S LARGEST REACTION IS COMPARED WITH THE CHORD'S BEARING ACROSS THE GRAIN ON THE STATED LENGTH.", "2. FLAT SEATS ONLY. A SUPPORT WITH NO STATED LENGTH IS NOT CHECKED.", "MADE-UP LOADS AND VALUES. NOT FOR CONSTRUCTION."].map((text) => ({ runs: [{ text }] }))],
+      paragraphs: [{ runs: [{ text: "HOW TO READ THIS SHEET", bold: true }] }, ...["1. EACH SUPPORT'S LARGEST REACTION IS COMPARED WITH THE CHORD'S BEARING ACROSS THE GRAIN ON THE STATED LENGTH.", "2. FLAT SEATS ONLY. A SUPPORT WITH NO STATED LENGTH IS NOT CHECKED.", "THE RESULT READS INCOMPLETE BECAUSE NO PLATE VALUES ARE STATED, SO NO JOINT IS CHECKED.", "MADE-UP LOADS AND VALUES. NOT FOR CONSTRUCTION."].map((text) => ({ runs: [{ text }] }))],
     } as Command,
   ];
 }
