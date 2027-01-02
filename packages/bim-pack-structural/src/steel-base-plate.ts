@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { bearingConfinement, bearingNominal } from "./concrete-bearing";
 import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
 import { to } from "@permitzip/bim-units";
 import { z } from "zod";
@@ -220,8 +221,7 @@ export const steelBasePlateInputSchema = z
     }
     if (i.moment_kip_ft > 0) {
       const a2 = i.support_area_a2_in2 ?? a1;
-      const conf = Math.min(Math.sqrt(a2 / a1), 2.0);
-      const pp = 0.85 * i.concrete_fc_ksi.value * a1 * conf;
+      const pp = bearingNominal(i.concrete_fc_ksi.value, a1, bearingConfinement(a1, a2));
       const pc = i.basis === "lrfd" ? AISC_DG1_FACTORS.lrfd.phiC * pp : pp / AISC_DG1_FACTORS.asd.omegaC;
       const qMax = (pc / a1) * i.plate_b_in;
       const e = (12 * i.moment_kip_ft) / i.axial_kip;
@@ -359,9 +359,9 @@ export function steelBasePlate(i: SteelBasePlateParsed): SteelBasePlateResult {
   const a2 = i.support_area_a2_in2 ?? a1;
   const rawConfinement = Math.sqrt(a2 / a1);
   const confinementCapped = rawConfinement > 2.0;
-  const confinementFactor = Math.min(rawConfinement, 2.0);
+  const confinementFactor = bearingConfinement(a1, a2);
 
-  const nominalBearingKip = 0.85 * fc * a1 * confinementFactor;
+  const nominalBearingKip = bearingNominal(fc, a1, confinementFactor);
   const availableBearingKip =
     basis === "lrfd"
       ? AISC_DG1_FACTORS.lrfd.phiC * nominalBearingKip

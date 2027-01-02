@@ -2,19 +2,30 @@
 import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
 import {
-  anchorFuta,
-  breakoutShear,
-  effectiveEmbedment,
-  eccentricityFactor,
   HEF_LIMIT_IN,
   PHI_BRITTLE_SHEAR,
   PHI_BRITTLE_TENSION,
   PHI_CONCRETE,
   PHI_STEEL_SHEAR,
   PHI_STEEL_TENSION,
-  pryoutFactor,
   SEISMIC_TENSION,
+  anchorFuta,
+  anchorSteelShear,
+  breakoutBasicDeep,
+  breakoutBasicShallow,
+  breakoutBasicShear,
+  breakoutShear,
+  castInFc,
+  eccentricityFactor,
+  edgeFactor,
+  effectiveEmbedment,
+  narrowMemberCa1,
+  pryoutFactor,
+  pulloutHeaded,
+  sideFaceBasic,
   sideFaceCorner,
+  sideFaceGroupFactor,
+  thinMemberFactor,
 } from "./aci-anchors";
 import { demandRecordOutput, demandRecordShape, refineDemandRecord } from "./calc-contract";
 import {
@@ -503,7 +514,8 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
 
   // §17.3.1 concrete strength cap: sqrt(f'c) <= 100 psi (f'c <= 10,000 psi)
   const fcCapped = i.fc_psi > 10_000;
-  const fcEffPsi = Math.min(i.fc_psi, 10_000);
+  const concrete = { fcPsi: i.fc_psi, lambda: i.lambda_a, cracked: i.cracked };
+  const fcEffPsi = castInFc(concrete);
   const sqrtFcEffPsi = Math.sqrt(fcEffPsi);
 
   // §17.10.5.4 nonductile concrete seismic factor
@@ -559,9 +571,7 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
 
   // §17.6.2.2.3 is for single anchors only.
   const deepEmbedmentEqUsed = anchorCount === 1 && hEfEffIn >= 11 && hEfEffIn <= 25;
-  const nBLb = deepEmbedmentEqUsed
-    ? 16 * i.lambda_a * sqrtFcEffPsi * hEfEffIn ** (5 / 3)
-    : 24 * i.lambda_a * sqrtFcEffPsi * hEfEffIn ** 1.5;
+  const nBLb = deepEmbedmentEqUsed ? breakoutBasicDeep(concrete, hEfEffIn) : breakoutBasicShallow(concrete, hEfEffIn);
   const nBKip = nBLb / 1000;
 
   const psiEcNx = i.e_nx_in > 0 ? eccentricityFactor(i.e_nx_in, 1.5 * hEfEffIn) : 1.0;
@@ -569,7 +579,7 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
   const psiEcN = Math.min(1.0, psiEcNx * psiEcNy);
 
   const cAMin = Math.min(...allEdges);
-  const psiEdN = cAMin < 1.5 * hEfEffIn ? 0.7 + (0.3 * cAMin) / (1.5 * hEfEffIn) : 1.0;
+  const psiEdN = edgeFactor(cAMin, 1.5 * hEfEffIn);
   const psiCN = i.cracked ? 1.0 : 1.25;
   const psiCpN = 1.0;
 
@@ -578,7 +588,7 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
   const phiNCbgKip = phiBreakoutTension * seismicConcreteFactor * nCbgKip;
 
   // 3. Concrete pullout strength (§17.6.3)
-  const nPSingleKip = (8 * aBrgIn2 * fcEffPsi) / 1000;
+  const nPSingleKip = pulloutHeaded({ ...concrete, cracked: true }, aBrgIn2) / 1000;
   const psiCP = i.cracked ? 1.0 : 1.4;
   const nPnGroupKip = anchorCount * psiCP * nPSingleKip / peakFactor;
   const phiNPnKip = phiPullout * seismicConcreteFactor * nPnGroupKip;
@@ -595,7 +605,7 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
   const blowoutCandidates: BlowoutCandidate[] = [];
   const evalBlowoutEdge = (cNear: number, cPerpMin: number, mEdge: number, sEdge: number, edgePeak: number) => {
     if (!Number.isFinite(cNear) || i.h_ef_in <= 2.5 * cNear) return;
-    const nSbBasicKip = (160 * cNear * Math.sqrt(aBrgIn2) * i.lambda_a * sqrtFcEffPsi) / 1000;
+    const nSbBasicKip = sideFaceBasic(concrete, cNear, aBrgIn2) / 1000;
     let rowCapKip: number;
     if (mEdge === 1) {
       const corner = Number.isFinite(cPerpMin) ? sideFaceCorner(cNear, cPerpMin) : 1.0;
@@ -603,7 +613,7 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
     } else if (sEdge < 6 * cNear) {
       // ACI 318-19 §17.6.4.2 Eq. (17.6.4.2): N_sbg = (1 + s_outer / (6 c_a1)) * N_sb (without corner factor)
       const sOuter = (mEdge - 1) * sEdge;
-      rowCapKip = (1 + sOuter / (6 * cNear)) * nSbBasicKip;
+      rowCapKip = sideFaceGroupFactor(sOuter, cNear) * nSbBasicKip;
     } else {
       const corner = Number.isFinite(cPerpMin) ? sideFaceCorner(cNear, cPerpMin) : 1.0;
       // Independent anchors along edge; outermost corner anchor(s) may be reduced by corner factor.
@@ -647,7 +657,7 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
 
   // 1. Steel strength in shear (§17.7.1)
   const groutFactor = i.grout_pad ? 0.8 : 1.0;
-  const vSaSingleKip = 0.6 * aSeVIn2 * fUtaEffKsi * groutFactor;
+  const vSaSingleKip = anchorSteelShear(aSeVIn2, fUtaEffKsi) * groutFactor;
   // Eccentric shear is a torsion on an elastic group; the most stressed anchor
   // governs the steel (Table 17.5.2). J is the grid's polar sum about its middle.
   const polar = (anchorCount * ((i.nx * i.nx - 1) * sx * sx + (i.ny * i.ny - 1) * sy * sy)) / 12;
@@ -660,10 +670,7 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
   const farY = Math.max(edgeYPos, edgeYNeg);
   const sPerpRaw = (i.ny - 1) * sy;
   // §17.7.2.1.2 narrow thin member reduction when both perpendicular edges AND h_a < 1.5 c_a1
-  const cA1ShearEffIn =
-    farY < 1.5 * i.c_a1_in && i.h_a_in < 1.5 * i.c_a1_in
-      ? Math.min(i.c_a1_in, Math.max(farY / 1.5, i.h_a_in / 1.5, (i.ny > 1 ? sy : 0) / 3))
-      : i.c_a1_in;
+  const cA1ShearEffIn = narrowMemberCa1(i.c_a1_in, farY, i.h_a_in, i.ny > 1 ? sy : 0);
   const narrowShearReduced = cA1ShearEffIn < i.c_a1_in - 1e-9;
 
   const aVcoIn2 = 4.5 * cA1ShearEffIn * cA1ShearEffIn;
@@ -675,12 +682,10 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
   const aVcIn2 = Math.min(vWidthY * vHeightZ, i.ny * aVcoIn2);
 
   const lEIn = Math.min(i.h_ef_in, 8 * i.d_a_in);
-  const vB1Lb = 7 * (lEIn / i.d_a_in) ** 0.2 * Math.sqrt(i.d_a_in) * i.lambda_a * sqrtFcEffPsi * cA1ShearEffIn ** 1.5;
-  const vB2Lb = 9 * i.lambda_a * sqrtFcEffPsi * cA1ShearEffIn ** 1.5;
-  const vBKip = Math.min(vB1Lb, vB2Lb) / 1000;
+  const vBKip = breakoutBasicShear(concrete, { ca1: cA1ShearEffIn, da: i.d_a_in, le: lEIn }) / 1000;
 
   const psiEcV = i.e_vy_in > 0 ? eccentricityFactor(i.e_vy_in, 1.5 * cA1ShearEffIn) : 1.0;
-  const psiEdV = nearY < 1.5 * cA1ShearEffIn ? 0.7 + (0.3 * nearY) / (1.5 * cA1ShearEffIn) : 1.0;
+  const psiEdV = edgeFactor(nearY, 1.5 * cA1ShearEffIn);
   const psiCV = !i.cracked
     ? 1.4
     : i.edge_reinforcement === "bar4_stirrups_4in"
@@ -688,7 +693,7 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
       : i.edge_reinforcement === "bar4_plus"
         ? 1.2
         : 1.0;
-  const psiHV = i.h_a_in < 1.5 * cA1ShearEffIn ? Math.sqrt((1.5 * cA1ShearEffIn) / i.h_a_in) : 1.0;
+  const psiHV = thinMemberFactor(i.h_a_in, cA1ShearEffIn);
 
   let vCbgKip = (aVcIn2 / aVcoIn2) * psiEcV * psiEdV * psiCV * psiHV * vBKip;
   // 17.5.1.3.1: front anchors further apart than 3ca1 are not a group, so the
@@ -696,7 +701,7 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
   if (i.ny > 1 && sy > 3 * cA1ShearEffIn) {
     const own = Math.min(nearY, sy);
     const areaOne = (Math.min(own, 1.5 * cA1ShearEffIn) + 1.5 * cA1ShearEffIn) * vHeightZ;
-    const psiEdOne = own < 1.5 * cA1ShearEffIn ? 0.7 + (0.3 * own) / (1.5 * cA1ShearEffIn) : 1.0;
+    const psiEdOne = edgeFactor(own, 1.5 * cA1ShearEffIn);
     vCbgKip = Math.min(vCbgKip, i.ny * Math.min(areaOne / aVcoIn2, 1) * psiEcV * psiEdOne * psiCV * psiHV * vBKip);
   }
   const phiVCbgKip = phiBreakoutShear * seismicConcreteFactor * vCbgKip;
@@ -711,7 +716,7 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
     ...[edgeYPos, edgeYNeg].filter(Number.isFinite).map((ca1) => {
       // 17.7.2.1.2: a narrow, thin member, from the largest adjacent spacing.
       const farX = Math.max(...xEdges);
-      const c1 = farX < 1.5 * ca1 && i.h_a_in < 1.5 * ca1 ? Math.min(ca1, Math.max(farX / 1.5, i.h_a_in / 1.5, sx / 3)) : ca1;
+      const c1 = narrowMemberCa1(ca1, farX, i.h_a_in, sx);
       // 17.5.1.3.1: anchors further apart than 3ca1 are not a group, so the
       // weakest one limits each equal share.
       if (i.nx > 1 && sx > 3 * c1) return (i.nx * sideShear(c1, [Math.min(...xEdges, sx), Number.POSITIVE_INFINITY], 0, 1).vcbg) / 1000;

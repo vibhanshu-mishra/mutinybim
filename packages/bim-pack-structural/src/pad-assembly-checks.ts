@@ -1,4 +1,7 @@
-import { anchorFuta, breakoutShear, breakoutTension, effectiveEmbedment, PHI_CONCRETE as PHI_CONCRETE_B, PHI_STEEL_SHEAR as PHI_STEEL_V, PHI_STEEL_TENSION as PHI_STEEL_T, pryoutFactor, pulloutHeaded, sideFaceBasic, sideFaceCorner, type AnchorConcrete } from "./aci-anchors";
+import { PHI_CONCRETE as PHI_CONCRETE_B, PHI_STEEL_SHEAR as PHI_STEEL_V, PHI_STEEL_TENSION as PHI_STEEL_T, anchorFuta, anchorSteelShear, breakoutShear, breakoutTension, effectiveEmbedment, pryoutFactor, pulloutHeaded, sideFaceBasic, sideFaceCorner, sideFaceGroupFactor, type AnchorConcrete } from "./aci-anchors";
+import { FILLET_THROAT, filletStressKsi } from "./aisc-welds";
+import { boltAreaIn2, tensionStressWithShearKsi } from "./aisc-bolts";
+import { bearingNominal, PHI_BEARING } from "./concrete-bearing";
 import { bar, type BarSize } from "./aci-concrete";
 import { nutBearingArea, rodStressArea, WATER_PCF, type PadMethodId, type RodRow } from "./pad-assembly-basis";
 import type { ColumnShape, PadNorm, PadSet } from "./pad-assembly-input";
@@ -136,7 +139,7 @@ const PHI_AISC_ROD = 0.75;
 
 /** AISC 360-22 J3.7 / Table J3.2 rod strengths on the nominal area Ab: Fnt = 0.75Fu; Fnv = 0.450Fu (threads not excluded), × 0.80 over a grout pad as Tekla applies it. */
 export function aiscRod(norm: PadNorm, da: number): { readonly ab: number; readonly fnt: number; readonly fnv: number; readonly phiRnt: number; readonly phiRnv: number } {
-  const ab = (Math.PI * da * da) / 4;
+  const ab = boltAreaIn2(da);
   const fnt = 0.75 * norm.mat.rodFu;
   const fnv = 0.45 * norm.mat.rodFu * (norm.plate.grout > 0 ? 0.8 : 1);
   return { ab, fnt, fnv, phiRnt: PHI_AISC_ROD * fnt * ab, phiRnv: PHI_AISC_ROD * fnv * ab };
@@ -159,7 +162,7 @@ export function anchorCapacities(norm: PadNorm, g: PadGeom, hef: number, fc: num
     ase,
     futa,
     phiNsa: PHI_STEEL_T * ase * futa,
-    phiVsa: PHI_STEEL_V * 0.6 * ase * futa * groutFactor,
+    phiVsa: PHI_STEEL_V * anchorSteelShear(ase, futa) * groutFactor,
     abrg,
     phiNpn: PHI_CONCRETE_B * npn,
     hefUsed,
@@ -206,7 +209,7 @@ export function plateBearing(norm: PadNorm, g: PadGeom, fc: number): PlateBearin
   const { px, py } = inFooting(norm, g);
   const a1 = g.n * g.b;
   const root = Math.min(Math.max(Math.min(g.bx / px, g.by / py), 1), 2);
-  return { a1, root, phiPp: 0.65 * 0.85 * fc * a1 * root };
+  return { a1, root, phiPp: PHI_BEARING * bearingNominal(fc, a1, root) };
 }
 
 /**
@@ -471,7 +474,7 @@ export function evaluatePad(norm: PadNorm, g: PadGeom): PadEvaluation {
     add({ key: "weld_min_size", group: "weld", label: "Fillet weld at least the Table J2.4 minimum", set: null, demand: wMin, capacity: g.weld, quantity: "length", utilisation: wMin / g.weld, methods: ["aisc_weld_min", ...hssWall], words: (w) => w`${L(g.weld, 4)} in. vs ${L(wMin, 4)} in. for a thinner part of ${L(thinner, 3)} in.` });
     const lw = weldLength(d, bf, tf, tw, norm.column.shape);
     const outline = norm.column.shape === "W" ? "both faces of the flanges and the web" : "the tube's flat faces, corners left out";
-    const perIn = 0.75 * 0.6 * norm.mat.fexx * 0.707;
+    const perIn = 0.75 * filletStressKsi(norm.mat.fexx) * FILLET_THROAT;
     for (const s of strength.filter(supportedSet)) {
       const f = Math.hypot(shearOf(s), s.t) / lw;
       if (f === 0) continue;
@@ -527,7 +530,7 @@ export function evaluatePad(norm: PadNorm, g: PadGeom): PadEvaluation {
           // 17.6.4.1.1: the corner factor applies to a single anchor; 17.6.4.2: a pair along the edge closer than 6ca1 uses Nsb without it.
           const corner = sideFaceCorner(ca1, ca2);
           const nsb0 = sideFaceBasic(concreteOf(norm, fc), ca1, a.abrg);
-          const nsbg = sAlong < 6 * ca1 ? (1 + sAlong / (6 * ca1)) * nsb0 : 2 * nsb0 * corner;
+          const nsbg = sAlong < 6 * ca1 ? sideFaceGroupFactor(sAlong, ca1) * nsb0 : 2 * nsb0 * corner;
           const rsf = nua / 2 / (PHI_CONCRETE_B * nsbg);
           ratios.t = Math.max(ratios.t, rsf);
           add({ key: `side_face_${dir}:${s.id}`, group: "anchors", label: `Side-face blowout at the ${dir} edge, ${s.id}`, set: s.id, demand: nua / 2, capacity: PHI_CONCRETE_B * nsbg, quantity: "force", utilisation: rsf, methods: ["aci17_side_face", "thread_area"], words: (w) => w`ca1 ${L(ca1)} in. < 0.4hef: two rods ${k(nua / 2)} kip vs φNsbg ${k(PHI_CONCRETE_B * nsbg)} kip` });
@@ -549,7 +552,7 @@ export function evaluatePad(norm: PadNorm, g: PadGeom): PadEvaluation {
         add({ key: `rod_shear_aisc:${s.id}`, group: "anchors", label: `Rod shear, AISC J3, ${s.id}`, set: s.id, demand: per, capacity: j3v.phiRnv, quantity: "force", utilisation: per / j3v.phiRnv, methods: ["aisc_j3_rod", "shear_rods_two", "rod_material"], words: (w) => w`V ${k(per)} kip per rod vs φRn = 0.75 × 0.450Fu${norm.plate.grout > 0 ? " × 0.80 (grout pad)" : ""} = ${measure(j3v.fnv / 1000, "ksi", 2)} ksi × Ab ${measure(j3v.ab, "in²", 3)} in² = ${k(j3v.phiRnv)} kip` });
         if (nua > 0) {
           const frv = per / j3v.ab;
-          const fntPrime = Math.max(0, Math.min(j3v.fnt, 1.3 * j3v.fnt - (j3v.fnt / (PHI_AISC_ROD * j3v.fnv)) * frv));
+          const fntPrime = tensionStressWithShearKsi(j3v.fnt, j3v.fnv, frv, "lrfd"); // psi in, psi out: the ratios carry no unit
           const capT = PHI_AISC_ROD * fntPrime * j3v.ab;
           add({ key: `rod_combined_aisc:${s.id}`, group: "anchors", label: `Rod tension with shear, AISC J3.8, ${s.id}`, set: s.id, demand: nua / 4, capacity: capT, quantity: "force", utilisation: capT > 0 ? nua / 4 / capT : Infinity, methods: ["aisc_j3_rod", "aisc_j3_combined"], words: (w) => w`frv = ${measure(frv / 1000, "ksi", 2)} ksi; F'nt = 1.3Fnt − Fnt·frv/(φFnv) = ${measure(fntPrime / 1000, "ksi", 2)} ksi ≤ Fnt; T ${k(nua / 4)} kip per rod vs φF'nt·Ab = ${k(capT)} kip` });
         }

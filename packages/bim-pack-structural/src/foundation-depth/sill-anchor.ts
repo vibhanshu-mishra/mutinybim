@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
-import { anchorFuta, anchorInteraction, bondStrength, breakoutShear, breakoutTension, effectiveEmbedment, HEF_LIMIT_IN, PHI_BRITTLE_SHEAR, PHI_BRITTLE_TENSION, PHI_CONCRETE, PHI_POST_INSTALLED, PHI_STEEL_SHEAR, PHI_STEEL_TENSION, pryoutFactor, pulloutHeaded, pulloutHooked, SEISMIC_TENSION, sideFaceBasic, sideFaceCorner, type AnchorConcrete } from "../aci-anchors";
+import { HEF_LIMIT_IN, PHI_BRITTLE_SHEAR, PHI_BRITTLE_TENSION, PHI_CONCRETE, PHI_POST_INSTALLED, PHI_STEEL_SHEAR, PHI_STEEL_TENSION, SEISMIC_TENSION, anchorFuta, anchorInteraction, anchorSteelShear, bondStrength, breakoutShear, breakoutTension, effectiveEmbedment, pryoutFactor, pulloutHeaded, pulloutHooked, sideFaceBasic, sideFaceCorner, type AnchorConcrete } from "../aci-anchors";
 import { plateBearing, solePlateDetailing, type PlateRoute } from "../wood-design/sole-plate";
 
 /**
@@ -312,7 +312,7 @@ export function checkConcreteAnchor(d: ConcreteAnchorDesign, p: AnchorPlace, loa
     else {
       const tested = q?.shear ? d.report?.seismicValues?.steelShearLb : d.report?.steelShearLb, pad = d.groutPad ? 0.8 : 1;
       if (post && q?.shear && tested === undefined) { unknown = true; open("shear_steel", "Bolt steel in shear", `${ACI}17.10.3`, S.combination, "State report.seismicValues.steelShearLb, from the simulated earthquake tests.", vu); }
-      else shear("shear_steel", "Bolt steel in shear", vu, (d.ductile ? PHI_STEEL_SHEAR : PHI_BRITTLE_SHEAR) * pad * (post && tested !== undefined ? Math.min(tested, 0.6 * ase * fu) : 0.6 * ase * fu), `${ACI}17.7.1.2(b)`, `${post && tested !== undefined ? "The report's strength, and no more than threads in the shear plane give." : "Threads in the shear plane."}${d.groutPad ? " Times 0.80 on a grout pad." : ""}`);
+      else shear("shear_steel", "Bolt steel in shear", vu, (d.ductile ? PHI_STEEL_SHEAR : PHI_BRITTLE_SHEAR) * pad * (post && tested !== undefined ? Math.min(tested, anchorSteelShear(ase, fu)) : anchorSteelShear(ase, fu)), `${ACI}17.7.1.2(b)`, `${post && tested !== undefined ? "The report's strength, and no more than threads in the shear plane give." : "Threads in the shear plane."}${d.groutPad ? " Times 0.80 on a grout pad." : ""}`);
     }
     const half: readonly [number, number] = [Math.min(p.endLeftIn, p.spacingLeftIn / 2), Math.min(p.endRightIn, p.spacingRightIn / 2)];
     const ends: readonly [number, number] = [p.endLeftIn, p.endRightIn], faces: readonly [number, number] = [p.faceNearIn, p.faceFarIn];
