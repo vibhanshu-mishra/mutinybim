@@ -32,6 +32,31 @@ const shaped = (p: FabricatedPiece) => p.cuts.seats.length > 0 || p.cuts.ends.so
 /** What is drawn: the roles asked for, or every piece a square cut doesn't finish. */
 export const drawnPieces = (r: WoodFabricationRead): readonly FabricatedPiece[] => { const roles = r.settings?.draw?.roles; return r.pieces.filter((p) => (roles ? roles.includes(p.role) : shaped(p))); };
 
+/**
+ * Where a hole falls on the side view, mm from the first end, with the edge it
+ * is measured from drawn at the bottom. Null where this view's first end can't
+ * be matched to the end the hole is measured from.
+ */
+export function holeOnSide(role: string, stickMm: number, h: HolePlace): number | null {
+  // A stud stands on its first end. A rafter's and a roof post's first end is where its box starts.
+  if (h.fromEnd === "bottom" || h.fromEnd === "low") return h.alongMm;
+  if (h.fromEnd === "high" || h.fromEnd === "top") return stickMm - h.alongMm;
+  // A joist is drawn from its west or south end. Wall plates and headers run as the wall does: not matched.
+  if (!FLOOR_ROLES.has(role)) return null;
+  return h.fromEnd === "west" || h.fromEnd === "south" ? h.alongMm : h.fromEnd === "east" || h.fromEnd === "north" ? stickMm - h.alongMm : null;
+}
+const FLOOR_ROLES = new Set(["joist", "tail_joist", "trimmer_joist", "rim_joist", "band_joist"]);
+
+/** The holes to draw on a mark: every member of it has the same ones, or none are drawn. */
+export function markHoles(p: FabricatedPiece): readonly HolePlace[] {
+  const by = new Map<string, HolePlace[]>();
+  for (const h of p.holes) { if (!h.place) return []; const k = `${h.set}|${h.member}`; by.set(k, [...(by.get(k) ?? []), h.place]); }
+  if (by.size !== p.count) return [];
+  const key = (l: readonly HolePlace[]) => JSON.stringify(l.map((h) => [h.shape, h.fromEnd, h.fromEdge, Math.round(h.alongMm), Math.round(h.upMm), Math.round(h.lengthMm), Math.round(h.heightMm)]).map((r) => JSON.stringify(r)).sort());
+  const [first, ...rest] = [...by.values()];
+  return first && rest.every((l) => key(l) === key(first)) ? first : [];
+}
+
 /** One piece: its side, its top edge where the saw tilts, its length, and its cuts in words. `x`, `y` is its top left; returns how much paper it takes down, in mm. */
 function drawPiece(out: PlanGraphic[], p: FabricatedPiece, at: Vec2, scale: number, cellMm: number, units: UnitSystem): number {
   const c = p.cuts;
@@ -55,6 +80,12 @@ function drawPiece(out: PlanGraphic[], p: FabricatedPiece, at: Vec2, scale: numb
       if (Math.abs(a.x - put({ x: i === 0 ? lo : hi, y: 0 }).x) > 1) out.push({ form: "line", a, b, pen: "thin" });
     }
   }
+  const holes = markHoles(p).flatMap((h) => { const s = holeOnSide(p.role, c.stickMm, h); return s === null || h.shape === "cut_through" ? [] : [{ h, s }]; });
+  for (const { h, s } of holes) {
+    const center = { x: at.x + s - lo, y: top - c.depthMm + h.upMm };
+    if (h.shape === "hole" && h.diameterMm !== null) out.push({ form: "arc", center, radiusMm: h.diameterMm / 2, startDeg: 0, sweepDeg: 360, pen: "thin" });
+    else out.push({ form: "rect", center, size: { x: h.lengthMm, y: h.heightMm }, pen: "thin" });
+  }
   down += c.depthMm / scale + 1.5;
   if (c.ends.some((e) => e.tiltDeg >= 0.05)) {
     const mid = y() - c.widthMm / 2;
@@ -74,7 +105,8 @@ function drawPiece(out: PlanGraphic[], p: FabricatedPiece, at: Vec2, scale: numb
   if (back) text(back);
   if (p.hardware.length) text(`Hardware: ${p.hardware.join(", ")}.`);
   const drilled = new Set(p.holes.map((h) => `${h.set}|${h.member}`)).size;
-  if (drilled) text(`Holes or notches in ${drilled} of ${p.count}: see the list.`, true);
+  for (const { h, s } of holes) text(`${holeWords(h, (mm) => fineLengthText(mm, units))}: ${fineLengthText(s - lo, units)} from the first end, ${fineLengthText(h.upMm, units)} to its middle from the ${h.fromEdge} edge, drawn at the bottom.`);
+  if (drilled && !holes.length) text(`Holes or notches in ${drilled} of ${p.count}: see the list.`, true);
   if (p.revision !== "issued" && p.revision !== "not_issued") text(`${REVISION_LABELS[p.revision]} since the last issue.`, true);
   return down;
 }

@@ -72,7 +72,7 @@ export interface WoodFabricationRead {
   readonly stale: boolean;
   readonly dependsOn: readonly string[];
 }
-export const WOOD_FABRICATION_NOT_COVERED = "Shop tolerances, how much a cut may vary, camber, drying and movement, field conditions, and anything a supplier details (trusses, engineered wood, connectors). Holes and notches are listed where a modelled service passes, the size of the service as drawn, and are not drawn on the piece: which clearance to drill, and services in linked files, are left out. Whether a notch or seat is strong enough is a design check, not this list.";
+export const WOOD_FABRICATION_NOT_COVERED = "Shop tolerances, how much a cut may vary, camber, drying and movement, field conditions, and anything a supplier details (trusses, engineered wood, connectors). Holes and notches are listed where a modelled service passes, the size of the service as drawn, and are drawn on a piece only where every member of its mark has the same ones and the drawing's first end is known. Services in linked files are left out. Whether a notch or seat is strong enough is a design check, not this list.";
 
 const PREFIX: Readonly<Record<string, string>> = {
   rafter: "R", jack_rafter: "J", tail_rafter: "T", trimmer: "TR", header: "HD", hip_rafter: "H", valley_rafter: "V", valley_plate: "VP", purlin: "PU", rafter_tie: "RT", collar_tie: "CT", ridge_board: "RG", ridge_beam: "RB", post: "P", blocking: "BL",
