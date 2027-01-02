@@ -37,7 +37,7 @@ export const CONCEALED_SPACES_GROUP = "group-s623-concealed-spaces";
 export const CONCEALED_SPACES_IDS = {
   floor: "s623-floor", walls: { south: "s623-south", north: "s623-north" }, wallFraming: ["s623-framing-south", "s623-framing-north"], floorFraming: "s623-floor-framing",
   stair: "s623-stair", closet: { side: "s623-closet-side", end: "s623-closet-end", door: "s623-closet-door" },
-  lights: ["s623-light-1", "s623-light-2"],
+  lights: ["s623-light-1", "s623-light-2"], ceiling: "s623-ceiling",
   fireBlocking: "s623-fire-blocking", wrong: "s623-fire-blocking-wrong", plan: "view-s623-plan", wrongPlan: "view-s623-wrong", section: "view-s623-section",
 } as const;
 const ids = CONCEALED_SPACES_IDS;
@@ -69,6 +69,7 @@ export const concealedSpacesValues = (chimneyIn = 24, lined = true): Readonly<Re
     decisions: [
       { at: `${ids.wallFraming[0]}/soffit:K1/underside`, do: "block", source: SYN },
       { at: `chase:V1/${ids.floorFraming}`, do: "block", source: SYN },
+      { at: `chase:V1/${ids.ceiling}`, do: "block", source: SYN },
     ],
     spaces: concealedSpaces(chimneyIn, lined),
   });
@@ -121,6 +122,8 @@ export function showcaseConcealedSpaces(): readonly Command[] {
   return [
     { type: "create_element", elementId: ids.floor, levelId: "L2", kind: "slab", placement: { kind: "area", outline: box(0, 0, W, D), holes: [box(CX - h, CY - h, CX + h, CY + h), box(16, 2, 18, 4), box(STAIR.from + 5, STAIR.y0, STAIR.to, STAIR.y1)] }, size: { thicknessMm: 0.75 * IN }, values: { mark: "S623 DECK" } } as Command,
     wall(south, wallY), wall(north, D - wallY),
+    // A ceiling the chase runs up through, hung a foot and more below the floor over it.
+    { type: "create_ceiling", ceilings: [{ ceilingId: ids.ceiling, levelId: "L1", heightMm: Math.round(9 * FT), form: "flat", outline: box(15, 1, 19, 5) }] } as Command,
     framing(ids.wallFraming[0], south, wallY), framing(ids.wallFraming[1], north, D - wallY),
     record(ids.floorFraming, "L2", FLOOR_FRAMING_CATEGORY, FLOOR_FRAMING_CLASS, W / 2, D / 2, Object.fromEntries(Object.entries(floor.values).flatMap(([k, v]) => (v === null ? [] : [[k, v]]))), { widthMm: Math.round(W * FT), depthMm: Math.round(D * FT) }),
     { type: "create_element", elementId: ids.stair, levelId: "L1", kind: "architecture.stair", placement: { kind: "line", start: at(STAIR.from, (STAIR.y0 + STAIR.y1) / 2), end: at(STAIR.to, (STAIR.y0 + STAIR.y1) / 2) }, size: { widthMm: (STAIR.y1 - STAIR.y0) * FT }, values: { "architecture.top_level": "L2", "architecture.risers": 21, "architecture.arrival_slab": ids.floor } } as Command,
@@ -139,7 +142,7 @@ export function showcaseConcealedSpaces(): readonly Command[] {
     // Inside its own plan's crop, which draws only what stands there.
     record(ids.wrong, "L1", FIRE_BLOCKING_CATEGORY, FIRE_BLOCKING_CLASS, 8, 11, wrongSpacesValues()),
     { type: "create_group", groupId: CONCEALED_SPACES_GROUP, name: "S-623 Concealed Spaces", description: "One synthetic framed bay with a soffit, a chimney, a chase and a stair with a closet under it; shown only on S-623.", defaultVisibility: "hide" },
-    { type: "assign_elements_to_group", groupId: CONCEALED_SPACES_GROUP, ids: [ids.floor, south, north, ...ids.wallFraming, ids.floorFraming, ids.fireBlocking, ids.wrong, ids.stair, ids.closet.side, ids.closet.end, "s623-closet-foot", ids.closet.door, ...ids.lights] },
+    { type: "assign_elements_to_group", groupId: CONCEALED_SPACES_GROUP, ids: [ids.floor, south, north, ...ids.wallFraming, ids.floorFraming, ids.fireBlocking, ids.wrong, ids.stair, ids.ceiling, ids.closet.side, ids.closet.end, "s623-closet-foot", ids.closet.door, ...ids.lights] },
     { type: "create_view", viewId: ids.plan, name: "Concealed Spaces, Level 1", viewType: "floor_plan", crop: { min: at(-3, -3), max: at(W + 3, D + 3) }, props: { ...show, level: "Level 1", scale: 32, detailLevel: "medium", hiddenElementIds: [ids.wrong] } } as Command,
     { type: "create_view", viewId: ids.wrongPlan, name: "The Same Stair, Stated Wrong", viewType: "floor_plan", crop: { min: at(6, 8), max: at(25, D + 1) }, props: { ...show, level: "Level 1", scale: 32, detailLevel: "medium", hiddenElementIds: [ids.fireBlocking] } } as Command,
     { type: "create_view", viewId: ids.section, name: "South Wall, Blocks Behind the Soffit", viewType: "section", crop: { min: { x: -2 * FT, y: -2 * FT }, max: { x: (W + 4) * FT, y: 15 * FT } }, props: { ...show, scale: 32, section: { start: at(-2, 1.2), end: at(W + 2, 1.2), depthMm: 2 * FT, direction: -1, referencingViewId: ids.plan } } } as Command,
@@ -152,7 +155,7 @@ export function showcaseConcealedSpaces(): readonly Command[] {
     {
       type: "create_text_note", itemId: "note-s623-basis", ownerId: sheetId, at: { x: 420, y: 480 }, width: 300, textSize: 2.1,
       paragraphs: [{ runs: [{ text: "WHAT CLOSES WHAT", bold: true }] }, ...[
-        "1. FIREBLOCKING CLOSES THE STUD SPACES BEHIND THE SOFFIT AND THE OPENING ROUND THE CHASE.",
+        "1. FIREBLOCKING CLOSES THE STUD SPACES BEHIND THE SOFFIT AND THE OPENING ROUND THE CHASE, AT THE CEILING IT PASSES AND AT THE FLOOR.",
         "2. THE CHIMNEY TAKES NONCOMBUSTIBLE MATERIAL, NEVER LUMBER. DRAW IT 26 IN. SQUARE AND THE FRAMING INSIDE ITS 2 IN. IS REPORTED.",
         "3. THE CLOSET UNDER THE STAIR HAS A DOOR, SO ITS INSIDE FACES ARE LINED WITH 1/2 IN. GYPSUM BOARD (R302.7). THE BLOCKS BETWEEN THE STRINGERS ARE A SEPARATE RULE.",
         "4. NOTHING HERE IS A FIRE-RESISTANCE RATING OR A LISTED PENETRATION FIRESTOP.",
