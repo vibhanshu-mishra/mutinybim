@@ -30823,6 +30823,36 @@ export default defineScript({
 });
 ```
 
+## A numbered detail title on a sheet
+
+One civil detail placed on a sheet. Its title prints its number in a circle, the name beside it, a rule under the name and the scale under the rule, with no text style or graphics profile set.
+
+Run it: `npm run example -- detail-titles`, or paste it to an assistant connected to the tool server. Source: [`packages/bim-script/examples/detail-titles.ts`](../../packages/bim-script/examples/detail-titles.ts).
+
+```ts
+/**
+ * A civil detail placed on a sheet. It prints its number in a circle, its name, a rule under the name and
+ * the scale under the rule. Architectural and MEP details keep the standard title.
+ */
+import { defineScript, documents, drafting, units } from "@permitzip/bim-script";
+
+const { mm } = units;
+
+export default defineScript({
+  kind: "view",
+  notes: { publicNote: "Place one civil detail on a sheet to show the numbered title." },
+  reads: { all: true },
+  parameters: {},
+  run(ctx) {
+    const detail = drafting.view(ctx, { name: "Bollard base", scale: 16, discipline: "civil" });
+    drafting.line(ctx, { view: detail, from: { x: mm(0), y: mm(0) }, to: { x: mm(1200), y: mm(0) } });
+    const sheet = documents.sheet(ctx, { number: "S-902", name: "Typical details" });
+    documents.place(ctx, sheet, detail, { x: mm(300), y: mm(300) });
+    ctx.label("Placed a civil detail: its title carries the number in a circle.");
+  },
+});
+```
+
 ## Move a viewport, edit a table's rows and note the sheet frame
 
 One sheet with a borderless custom title block strip. A key plan is placed by its centre (paper mm from the sheet's top-left corner, y down), then moved 40 mm right and 60 mm down with documents.moveViewport; a design criteria static table gets one row updated by a cell match, one removed and one added with documents.editStaticTable; a sheet note (drafting.note on the sheet) states the frame; documents.inspectSheet reports the custom title block it prints with.
