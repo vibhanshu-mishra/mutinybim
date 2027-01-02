@@ -30853,6 +30853,39 @@ export default defineScript({
 });
 ```
 
+## Arrange a sheet of details from the bottom right
+
+Five civil details on one sheet, arranged by documents.packSheet with mode details: numbers run leftwards along the bottom row then upwards, title rules are level in each row, and no scale changes.
+
+Run it: `npm run example -- detail-sheet-layout`, or paste it to an assistant connected to the tool server. Source: [`packages/bim-script/examples/detail-sheet-layout.ts`](../../packages/bim-script/examples/detail-sheet-layout.ts).
+
+```ts
+/**
+ * Five civil details on one sheet, arranged from the bottom right: 1, 2 and 3 along the bottom, 4 and 5 above,
+ * title rules level in each row. Scales and numbers stay as they are.
+ */
+import { defineScript, documents, drafting, units } from "@permitzip/bim-script";
+
+const { mm } = units;
+
+export default defineScript({
+  kind: "view",
+  notes: { publicNote: "Place five civil details and arrange them from the bottom right." },
+  reads: { all: true },
+  parameters: {},
+  run(ctx) {
+    const sheet = documents.sheet(ctx, { number: "C-901", name: "Site details" });
+    for (const [i, height] of [1800, 900, 1200, 1500, 900].entries()) {
+      const detail = drafting.view(ctx, { name: `Site detail ${i + 1}`, scale: 16, discipline: "civil" });
+      drafting.line(ctx, { view: detail, from: { x: mm(0), y: mm(0) }, to: { x: mm(3600), y: mm(height) } });
+      documents.place(ctx, sheet, detail, { x: mm(200), y: mm(200) });
+    }
+    const { moved } = documents.packSheet(ctx, sheet, { mode: "details" });
+    ctx.label(`Arranged ${moved} details from the bottom right.`);
+  },
+});
+```
+
 ## Move a viewport, edit a table's rows and note the sheet frame
 
 One sheet with a borderless custom title block strip. A key plan is placed by its centre (paper mm from the sheet's top-left corner, y down), then moved 40 mm right and 60 mm down with documents.moveViewport; a design criteria static table gets one row updated by a cell match, one removed and one added with documents.editStaticTable; a sheet note (drafting.note on the sheet) states the frame; documents.inspectSheet reports the custom title block it prints with.

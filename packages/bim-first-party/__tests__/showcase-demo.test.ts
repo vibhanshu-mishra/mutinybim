@@ -2379,6 +2379,7 @@ describe("createShowcaseDemoModel", () => {
       "S-704",
       "S-705",
       "S-970",
+      "S-971",
       sweepPrecisionSheet,
       "A-1195",
       "A-1196",

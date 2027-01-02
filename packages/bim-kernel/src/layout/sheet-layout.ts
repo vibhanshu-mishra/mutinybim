@@ -3,7 +3,7 @@ import { documentIndex, viewportAnchorSize, viewportFrameSize } from "../command
 import { STANDARD_SCALES, PAPER_SIZES, sheetPaperSize, viewportHasTitle } from "../documents";
 import { DEFAULT_ALIGNMENT_GUIDES } from "../drawing/title-block-definition";
 import type { ModelState, Sheet, Vec2, ViewElement } from "../types";
-import { viewTitleInk, viewTitleLook, viewTitleNeedsRoom } from "../annotation/callouts";
+import { takesNumberedTitle, viewTitleInk, viewTitleLook, viewTitleNeedsRoom, viewportTitleLayout } from "../annotation/callouts";
 import { detailItemBounds } from "../annotation/detailing";
 import { textBlockFor } from "../annotation/text-note";
 import { noteLineBoxes } from "../drawing/annotation-geometry";
@@ -46,6 +46,8 @@ export interface LayoutItem {
   readonly scale: number;
   /** Frame size at `scale`, paper mm. */
   readonly size: Vec2;
+  /** How far under the frame its title rule prints, paper mm: what "details" lines up along a row. */
+  readonly ruleMm?: number;
 }
 
 export interface LayoutMove {
@@ -64,7 +66,11 @@ export interface SheetLayout {
 }
 
 export interface SheetLayoutOptions {
-  readonly mode: "pack" | "grid";
+  /**
+   * "details": detail views in rows from the bottom right of the drawing area, leftwards, then upwards,
+   * with the title rules of a row on one line. Scales are kept.
+   */
+  readonly mode: "pack" | "grid" | "details";
   /** Grid only: columns (default: as many as fit the widest frame). */
   readonly columns?: number;
   readonly gapMm?: number;
@@ -263,6 +269,8 @@ function items(model: ModelState, sheet: Sheet, order: readonly string[] | undef
       ...titleReach(model, sheet, vp.id, vp.scale, size),
       scale: vp.scale,
       size,
+      // A viewport with no title still lines up with where its rule would be.
+      ruleMm: viewportTitleLayout({ center: { x: size.x / 2, y: size.y / 2 }, size }, { ...vp, title: undefined }, view.name, false, viewTitleLook(model, view)).ruleY - size.y,
     });
   }
   const rank = (i: LayoutItem) => {
@@ -286,6 +294,7 @@ export function layoutSheet(model: ModelState, sheetId: string, opts: SheetLayou
   const unplaced: Array<{ viewportId: string; viewName: string; reason: string }> = [];
   const placed: LayoutItem[] = [];
   const all = items(model, sheet, opts.order);
+  if (opts.mode === "details") assertDetailSheet(model, sheet, all, opts);
   const originalScale = new Map(all.map((i) => [i.viewportId, i.scale]));
   for (const item of all) {
     let it = item;
@@ -310,7 +319,7 @@ export function layoutSheet(model: ModelState, sheetId: string, opts: SheetLayou
     }
     placed.push(it);
   }
-  const centers = opts.mode === "grid" ? grid(placed, area, gap, opts.columns) : pack(placed, area, gap);
+  const centers = opts.mode === "details" ? detailRows(placed, area, gap) : opts.mode === "grid" ? grid(placed, area, gap, opts.columns) : pack(placed, area, gap);
   const moves: LayoutMove[] = [];
   placed.forEach((it, i) => {
     const spot = centers[i];
@@ -320,7 +329,8 @@ export function layoutSheet(model: ModelState, sheetId: string, opts: SheetLayou
       ? { x: round2(spot.x + (vp.size.x - it.size.x) / 2), y: round2(spot.y + (vp.size.y - it.size.y) / 2) }
       : spot;
     if (!center) {
-      unplaced.push({ viewportId: it.viewportId, viewName: it.name, reason: "There is no room left on the sheet for it. Move it to another sheet or use a smaller scale." });
+      const stays = opts.mode === "details" ? " It stays where it was, so check that no other view now covers it." : "";
+      unplaced.push({ viewportId: it.viewportId, viewName: it.name, reason: `There is no room left on the sheet for it. Move it to another sheet or use a smaller scale.${stays}` });
       return;
     }
     moves.push({ viewportId: it.viewportId, viewName: it.name, center, ...(originalScale.get(it.viewportId) !== it.scale ? { scale: it.scale } : {}) });
@@ -443,6 +453,58 @@ export function scheduleSectionSpot(model: ModelState, view: ViewElement, sheetI
 }
 
 /** Shelves left to right, top to bottom; each shelf as tall as its tallest frame. Null where nothing fits. */
+/**
+ * "details" arranges only a sheet of trade details, the views that take the numbered title: on any other
+ * sheet it would move building design and MEP drawings, so it says which views are in the way and moves nothing.
+ */
+function assertDetailSheet(model: ModelState, sheet: Sheet, list: readonly LayoutItem[], opts: SheetLayoutOptions): void {
+  if (opts.fitScales) throw new Error("A detail arrangement keeps every detail's scale. Leave fitScales off, or arrange in rows or a grid.");
+  const other = list.filter((i) => {
+    const view = model.elements[i.viewId];
+    return view?.kind !== "view" || !takesNumberedTitle(model, view);
+  });
+  if (other.length === 0) return;
+  throw new Error(`Sheet ${sheet.number} also holds ${other.map((i) => `"${i.name}"`).join(", ")}. A detail arrangement is for detail views of a trade such as structural or civil: set each detail's discipline, or move the other views to another sheet.`);
+}
+
+/**
+ * Rows from the bottom right, in the order given: leftwards while they fit, then the next row above. Each
+ * row takes as many as its width and the height left allow, and its title rules share one line. Once a
+ * detail has no room, it and those after it are not placed, so no number jumps the queue.
+ */
+function detailRows(list: readonly LayoutItem[], area: Rect, gap: number): Array<Vec2 | null> {
+  const out: Array<Vec2 | null> = list.map(() => null);
+  const above = (i: LayoutItem) => reachOf(i).top + i.size.y + (i.ruleMm ?? 0);
+  const below = (i: LayoutItem) => reachOf(i).bottom - (i.ruleMm ?? 0);
+  let floor = area.max.y;
+  for (let start = 0; start < list.length; ) {
+    let count = 0;
+    let width = -gap;
+    for (const next of list.slice(start)) {
+      const wider = width + gap + footprint(next).x;
+      if (wider > area.max.x - area.min.x + 1e-6) break;
+      width = wider;
+      count++;
+    }
+    let row = list.slice(start, start + count);
+    const up = () => Math.max(...row.map(above));
+    const down = () => Math.max(...row.map(below));
+    // A tall detail further along can make a row too high: end the row before it.
+    while (row.length > 0 && floor - down() - up() < area.min.y - 1e-6) row = row.slice(0, -1);
+    if (row.length === 0) break;
+    const rule = floor - down();
+    let right = area.max.x;
+    row.forEach((it, i) => {
+      const left = right - footprint(it).x;
+      out[start + i] = { x: round2(left + reachOf(it).left + it.size.x / 2), y: round2(rule - (it.ruleMm ?? 0) - it.size.y / 2) };
+      right = left - gap;
+    });
+    floor = rule - up() - gap;
+    start += row.length;
+  }
+  return out;
+}
+
 function pack(list: readonly LayoutItem[], area: Rect, gap: number): Array<Vec2 | null> {
   const only = list.length === 1 ? list[0] : undefined;
   if (only) {
