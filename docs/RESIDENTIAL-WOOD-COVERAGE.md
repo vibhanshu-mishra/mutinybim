@@ -27,6 +27,37 @@ listed apart.
 | NDS 2024 | `nds-cite.ts`, `nds-edition.ts`; `wood-beam`, `wood-design-calcs`, `wood-connection` | Complete | `struct.wood_beam` run with no edition stated uses 2018 and says so | Each edition cites its own clauses, in every wood calculation. Neither stands in for the other |
 | Product library | `wood-products/`; `wood-products`, `wood-products-model`, `showcase-wood-products-s626`. A catalog keeps lumber and engineered wood values with their document, revision and terms | Complete | Every value is entered by the project; none is in the code. A new revision marks each design that used it stale and changes none | A design keeps its own copy of a record, so a catalog edit can't change a finished calculation |
 
+## What each wood member check covers
+
+Ids are `struct.*` calcs in `packages/bim-pack-structural/src`. "18/24" is NDS
+2018 or 2024, as stated. "Sawn" is lumber by nominal size, "timber" solid sawn
+5 in. and thicker, "SCL" LVL, PSL or LSL. Each row lists the main checks and
+gaps; the calc's own notes say more.
+
+| Member and role | Calc | Method, NDS | Checked | Not checked | Values from |
+| --- | --- | --- | --- | --- | --- |
+| Sawn, timber, SCL or glulam beam, one simple span | `wood_beam` | ASD; 18/24, 2018 if none stated | Bending with beam stability, shear, end bearing, live and total deflection | Axial load, uplift, notches, holes, connections, vibration, fire, sloped, continuous or overhanging members | Stated |
+| Sawn or SCL header, with size selection | `wood_header_design` | ASD; 18/24 | As `wood_beam`, for each candidate size | Glulam, wind or seismic load, uplift, jacks and kings, connections | Stated |
+| Floor joist, trimmer, header or girder: sawn, timber, SCL or glulam | `wood_floor_member` | ASD; 18/24 | As `wood_beam` | Continuous or cantilevered members, hangers, notches, holes, vibration, rims and posts | Stated; geometry from the floor framing |
+| I-joist as a floor member, single | `wood_floor_member` | ASD; 18/24 | Moment, shear, end reaction, shear at stated web holes, deflection with shear. Dry, top flange held | Point loads, walls above, what it bears on, stiffener and hanger fastening, vibration | Stated maker's values |
+| Rafter, tail, trimmer, header or ridge beam piece, simple span | `wood_roof_member` | ASD; 18/24 | As `wood_beam`, along the slope | Axial force, rafters on a ridge board, hips, valleys, jacks, uplift, overhangs | Stated; geometry from the roof framing |
+| Sawn, SCL, glulam or I-joist beam, any supports and overhangs | `wood_member` (ASCE 7-16/22 combinations) | ASD or LRFD (I-joist ASD only); 18/24 | Bending with either edge in compression, shear, end notches, bearing or reaction, unheld uplift, deflection | Timbers, axial load, weak-axis bending, connections, other notches and holes, vibration, ponding, fire | Stated |
+| Stud or jacks, sawn or SCL, axial only | `wood_stud` | ASD; 18/24 | Compression with column stability, slenderness, plate bearing | Bending, tension, a group free on its weak axis, notches, holes, fire | Stated |
+| Stud, post or pack: sawn, timber, SCL or glulam | `wood_beam_column` (ASCE 7-16/22) | ASD or LRFD; 18/24 | Compression, bending with compression or tension, beam and column slenderness, shear, end bearing, built-up fastening limits, bow against a stated limit | Notches and bored holes (a stated net area is used), uplift ties, sheathed plies' fastening, fire | Stated |
+| Post or column, stated force and moments: sawn, timber, glulam or SCL | `nds_timber_column` | ASD or LRFD; 2024 only | Column and beam stability, slenderness, biaxial bending with compression. End bearing is a warning only | Load combinations, built-up, spaced, tapered or notched columns, net tension, shear, connections, fire | Built-in presets (sawn, glulam, one generic PSL) or stated |
+| One bearing surface, any member | `wood_bearing` | ASD; 18/24 | Bearing across, along or at an angle to grain | The joint's other surface, the rest of the member | Stated |
+| Sawn, SCL or glulam at a connection | `wood_connected_member` | ASD or LRFD; 18/24 | Net section, row and group tear-out, or shear at the connection. Fasteners against a stated capacity | End, edge and row distances, load at an angle to grain, the member away from the joint | Stated |
+| Sawn dimension lumber at holes and notches | `wood_cut_section` | ASD or LRFD; 18/24 | Bending on the net section, shear, notch limits | Splitting beside a hole, deflection, bearing, the uncut member, engineered wood | Stated; the saved check reads cuts from the model |
+| Sawn or SCL rafter pair, rafter, hip or valley, with ties | `wood_sloped_member` | ASD or LRFD; 18/24 | Axial force with bending, shear, slenderness, rafter tie, tie connections against stated capacity | Deflection, bearing, seat cut, ridge board, tie splices, glulam | Stated |
+| Splice: lapped tie or chord, or one ply of a built-up beam | `wood_member_splice` | ASD; 18/24 | Fasteners; splice piece and through plies against stated capacities | The member's own section and tear-out, joint position, slip, added sag | Stated |
+| Truss chords and webs, sawn or SCL | `wood_truss_analysis` (`wood_truss_fabrication` reruns it) | ASD or LRFD; 18/24 | Axial force with bending, shear, slenderness, plate force against stated capacity, sag against a stated limit | Plate teeth and size, bearing, joint slip, bracing design, handling | Stated |
+| Supplier's truss (`struct.wood_truss` element) | None | | Nothing: it holds the shop drawing | Members, plates, reactions | The supplier |
+| Shear wall end posts | `wood_shear_wall` (SDPWS 2021) | ASD or LRFD | The chord force, not the post | Post compression and tension | Stated |
+
+Where a row says "stated", the engineer enters the values with their source. A
+saved wood design can hold a copy of a
+[product catalog](#loads-and-members) record.
+
 ## Framing
 
 | Capability | What there is, and its tests | Status | Limits | Decision and why |
