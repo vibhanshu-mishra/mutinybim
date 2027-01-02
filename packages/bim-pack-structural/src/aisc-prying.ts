@@ -40,7 +40,12 @@ export interface PryingResult {
 // φ = 0.90, Ω = 1.67.
 const factor = (basis: DesignBasis): number => (basis === "lrfd" ? 4 / 0.9 : 4 * 1.67);
 
-function shape(g: Pick<PryingGeometry, "a" | "b" | "db" | "dHole" | "p">) {
+function positive(values: Record<string, number>): void {
+  for (const [name, v] of Object.entries(values)) if (!(v > 0) || !Number.isFinite(v)) throw new RangeError(`Prying needs ${name} to be a positive number.`);
+}
+
+function shape(g: Pick<PryingGeometry, "a" | "b" | "db" | "dHole" | "p" | "fuKsi" | "boltAvailableKip">) {
+  positive({ a: g.a, b: g.b, db: g.db, dHole: g.dHole, p: g.p, fuKsi: g.fuKsi, boltAvailableKip: g.boltAvailableKip });
   const bPrime = g.b - g.db / 2;
   const aPrime = Math.min(g.a, 1.25 * g.b) + g.db / 2;
   const delta = 1 - g.dHole / g.p;
@@ -50,6 +55,7 @@ function shape(g: Pick<PryingGeometry, "a" | "b" | "db" | "dHole" | "p">) {
 
 /** Available tension per bolt in a fitting of known thickness, Eq. 9-26 to 9-28. */
 export function pryingStrength(g: PryingGeometry): PryingResult {
+  positive({ t: g.t });
   const { bPrime, aPrime, rho, delta } = shape(g);
   const tc = Math.sqrt((factor(g.basis) * g.boltAvailableKip * bPrime) / (g.p * g.fuKsi));
   const alphaPrime = (1 / (delta * (1 + rho))) * ((tc / g.t) ** 2 - 1);
@@ -60,8 +66,9 @@ export function pryingStrength(g: PryingGeometry): PryingResult {
 
 /** tmin for a required tension per bolt, Eq. 9-19. null where no thickness helps: the bolt itself is short. */
 export function pryingMinThicknessIn(g: Omit<PryingGeometry, "t"> & { readonly requiredKip: number }): number | null {
-  if (g.requiredKip > g.boltAvailableKip) return null;
   const { bPrime, rho, delta } = shape(g);
+  if (!Number.isFinite(g.requiredKip)) throw new RangeError("Prying needs a finite required tension.");
+  if (g.requiredKip > g.boltAvailableKip) return null;
   if (g.requiredKip <= 0) return 0;
   const beta = (1 / rho) * (g.boltAvailableKip / g.requiredKip - 1);
   const alpha = beta >= 1 ? 1 : Math.min(1, beta / (delta * (1 - beta)));

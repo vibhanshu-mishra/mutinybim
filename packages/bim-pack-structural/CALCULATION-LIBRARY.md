@@ -44,7 +44,7 @@ A passing test or a PASS from a calculation is not engineering approval.
 
 ## Duplicates removed
 
-Two Fnv tables, two pretension copies of the same bolt data, three block-shear
+Two Fnv tables, three block-shear
 area calculations, four bearing-and-tearout expressions, three fillet strength
 expressions, two concrete bearing expressions and a second, inline copy of much
 of ACI Chapter 17 in the anchor bolt calculation.
@@ -54,6 +54,9 @@ Still duplicated, on purpose or not yet:
 - The anchor bolt calculation assembles its own breakout areas, because it
   handles eccentricity, unequal edges and reinforcement cases that
   `breakoutTension` does not.
+- The bolt group keeps its bearing and tearout expression inline.
+- The footing engine, spread footing and corbel bracket keep their own concrete
+  bearing expressions.
 - The gusset's compression check and the wood and pad calculations keep some
   expressions inline.
 - The gusset keeps its own E3 column curve. `compressionCriticalStressKsi` is
@@ -71,6 +74,11 @@ except 6 gusset cases, where a capacity of exactly 307.125 kip now prints as
 
 The pad footing, sill anchor and wood anchorage calculations were not in that
 run. Their existing tests pass.
+
+One gap found and not changed: the gusset accepts a bolt layout whose holes
+overlap each other (for example a 0.5 in. gage) and computes block shear from a
+negative net area. The library reports this as `fits: false`; the gusset does not
+read it yet, because refusing would change its results.
 
 ## Verification
 

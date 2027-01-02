@@ -75,6 +75,6 @@ export const slipNominalKip = (s: { readonly mu: number; readonly tbKip: number;
 
 /** ksc, Eq. J3-5a/b: what an applied tension leaves of the slip resistance. `tensionKip` is on all `bolts` together. */
 export function slipTensionFactor(t: { readonly tensionKip: number; readonly tbKip: number; readonly bolts: number; readonly basis: DesignBasis; readonly du?: number }): number {
-  const used = ((t.basis === "lrfd" ? 1 : 1.5) * t.tensionKip) / ((t.du ?? SLIP_DU) * t.tbKip * t.bolts);
+  const used = ((t.basis === "lrfd" ? 1 : 1.5) * Math.max(0, t.tensionKip)) / ((t.du ?? SLIP_DU) * t.tbKip * t.bolts);
   return Math.max(0, 1 - used);
 }

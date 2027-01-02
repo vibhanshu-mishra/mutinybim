@@ -45,8 +45,13 @@ export interface BoltBlock {
   readonly plies?: number;
 }
 
-/** Block shear areas of a rectangular bolt pattern, any number of lines. Staggered holes are not covered. */
-export function boltBlockShearAreas(b: BoltBlock): { readonly agv: number; readonly anv: number; readonly ant: number } {
+/**
+ * Block shear areas of a rectangular bolt pattern, any number of lines. Staggered
+ * holes are not covered. A U on one line has no tension face, so Ant is 0. `fits`
+ * is false when holes overlap each other or an edge: do not use those areas.
+ */
+export function boltBlockShearAreas(b: BoltBlock): { readonly agv: number; readonly anv: number; readonly ant: number; readonly fits: boolean } {
+  if (b.lines >= 2 && b.gage === undefined) throw new RangeError("Two or more lines of bolts need the gage between them.");
   const plies = b.plies ?? 1;
   const planes = b.pattern === "U" ? 2 : 1;
   const lgv = (b.rows - 1) * b.pitch + b.endDist;
@@ -54,11 +59,8 @@ export function boltBlockShearAreas(b: BoltBlock): { readonly agv: number; reado
   const gage = b.gage ?? 0;
   let lnt: number;
   if (b.pattern === "L") lnt = b.edgeDist + (b.lines - 1) * gage - (b.lines - 0.5) * b.holeEff;
-  else {
-    if (b.lines < 2) throw new RangeError("A U-shaped block needs at least two lines of bolts.");
-    lnt = Math.min((b.lines - 1) * (gage - b.holeEff), 2 * (b.edgeDist - 0.5 * b.holeEff));
-  }
-  return { agv: plies * planes * lgv * b.t, anv: plies * planes * lnv * b.t, ant: plies * lnt * b.t };
+  else lnt = b.lines < 2 ? 0 : Math.min((b.lines - 1) * (gage - b.holeEff), 2 * (b.edgeDist - 0.5 * b.holeEff));
+  return { agv: plies * planes * lgv * b.t, anv: plies * planes * lnv * b.t, ant: plies * lnt * b.t, fits: lnv > 0 && lnt >= 0 };
 }
 
 /** Whitmore width: the gage the load enters over, spread at 30° each side along the connection. */

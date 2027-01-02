@@ -82,6 +82,23 @@ describe("plates and members (D, J4)", () => {
   });
 });
 
+describe("bad input", () => {
+  const block = { rows: 2, pitch: 3, endDist: 1.5, edgeDist: 1.5, holeEff: 0.875, t: 0.5 };
+
+  it("gives a one-line U no tension face, needs the gage, and says when holes do not fit", () => {
+    expect(boltBlockShearAreas({ ...block, lines: 1, pattern: "U" })).toMatchObject({ ant: 0, fits: true });
+    expect(() => boltBlockShearAreas({ ...block, lines: 2, pattern: "U" })).toThrow(RangeError);
+    expect(boltBlockShearAreas({ ...block, lines: 2, gage: 0.5, pattern: "U" }).fits).toBe(false);
+    expect(boltBlockShearAreas({ ...block, lines: 1, edgeDist: 0.2, pattern: "L" }).fits).toBe(false);
+  });
+
+  it("refuses a fitting that cannot exist, and never lets compression add slip resistance", () => {
+    const tee = { b: 1.82, a: 2.04, db: 0.75, dHole: 0.8125, p: 4, fuKsi: 65, boltAvailableKip: 29.8, basis: "lrfd" as const };
+    for (const bad of [{ t: -0.3 }, { t: 0 }, { t: 0.5, a: -3 }, { t: Number.NaN }]) expect(() => pryingStrength(Object.assign({ ...tee, t: 0.5 }, bad))).toThrow(RangeError);
+    expect(slipTensionFactor({ tensionKip: -72, tbKip: 28, bolts: 8, basis: "lrfd" })).toBe(1);
+  });
+});
+
 describe("welds (J2)", () => {
   it("gives 1.392 kip/in per sixteenth for E70 (Example II.D-1, v15.1)", () => {
     expect(0.75 * filletNominalKip(70, 0.25, 1)).toBeCloseTo(4 * 1.392, 1);
