@@ -24,9 +24,10 @@ describe("Showcase S-623: concealed spaces", () => {
   it("closes every space it states, each with its own kind of closure", () => {
     const r = read(model);
     expect(r.findings.filter((f) => f.severity !== "info").map((f) => f.message)).toEqual([]);
-    expect(r.places.filter((p) => p.status === "blocked").map((p) => [p.kind, p.closure, p.spaces]).sort()).toEqual([["chase", "fireblocking", 1], ["chimney", "noncombustible", 1], ["soffit", "fireblocking", 8], ["stairs", "fireblocking", 6]]);
+    expect(r.places.filter((p) => p.status === "blocked").map((p) => [p.kind, p.closure, p.spaces]).sort()).toEqual([["chase", "fireblocking", 1], ["chase", "fireblocking", 1], ["chimney", "noncombustible", 1], ["soffit", "fireblocking", 8], ["stairs", "fireblocking", 6]]);
     // 28 in. square opening less a 24 in. square chimney: 208 sq in.
     expect(r.chimneyRings.map((c) => Math.round(c.areaMm2 / 645.16))).toEqual([208]);
+    expect(r.places.filter((p) => p.kind === "chase").map((p) => p.ids).flat().sort()).toEqual([ids.ceiling, ids.floorFraming].sort());
     expect(lint(model)).toEqual([]);
   });
   it("lines the closet under its stair on the inside faces, and asks again when nothing is stated or its door goes", () => {
@@ -58,7 +59,8 @@ describe("Showcase S-623: concealed spaces", () => {
     const gaps = r.underStairs[0]!.regions.flatMap((x) => x.gaps);
     expect(gaps.map((g) => [g.kind, g.side, Math.round(g.lengthMm / 25.4 * 100) / 100])).toEqual([["no_wall", "south", 45.75], ["no_wall", "west", 48]]);
     expect(said("under_stair").text).toMatch(/3\/8" .* thick, under the 1\/2".*16" .* apart, over the 12"/);
-    expect(r.findings.find((f) => f.code === "input-chase")?.message).toMatch(/ran out on 2026-06-30, before 2026-12-26/);
+    for (const f of r.findings.filter((x) => x.code === "input-chase")) expect(f.message).toMatch(/ran out on 2026-06-30, before 2026-12-26|no listed assembly is stated/);
+    expect(r.findings.some((f) => /ran out on 2026-06-30/.test(f.message))).toBe(true);
     const svg = withModelStatePacks(model, () => sceneToSvg(buildSheetSceneFor(model, CONCEALED_SPACES_SHEET, { projectName: "Showcase" })));
     expect(["GAP 1", "GAP 2", "LINING TO DECIDE"].map((t) => svg.split(`>${t}<`).length - 1)).toEqual([1, 1, 1]);
   });
