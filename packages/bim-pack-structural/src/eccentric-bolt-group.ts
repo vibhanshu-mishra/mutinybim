@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { BOLT_GRADE_FNV_KSI, BOLT_PRETENSION_TB_KIPS, boltAreaIn2, boltShearNominalKip, slipNominalKip } from "./aisc-bolts";
 import { bearingFactors, solveIcr2D } from "./bolt-group-mechanics";
 export { ICR_DELTA_MAX_IN, ICR_MU, ICR_LAMBDA } from "./bolt-group-mechanics";
 import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
@@ -65,36 +66,8 @@ export type BoltDesignMethod = (typeof DESIGN_METHODS)[number];
 export type BoltGoverningLimitState = "bolt_shear" | "plate_bearing" | "plate_tearout" | "slip_critical";
 export type EccentricBoltGroupStatus = "PASS" | "FAIL" | "INCOMPLETE";
 
-/** AISC 360-22 Table J3.2 nominal shear stress Fnv (ksi) for Group 120 (A325) and Group 150 (A490). */
-export const BOLT_FNV_KSI: Readonly<Record<BoltGrade, number>> = {
-  "A325-N": 54,
-  "A325-X": 68,
-  "A490-N": 68,
-  "A490-X": 84,
-};
-
-/**
- * AISC 360-22 Table J3.1 minimum bolt pretension Tb (kips) for Group 120 (A325)
- * and Group 150 (A490) structural bolts (0.70 × Fu × At rounded to nearest kip).
- */
-export const BOLT_PRETENSION_TB_KIPS: Readonly<Record<"A325" | "A490", Readonly<Record<BoltDiameterIn, number>>>> = {
-  A325: {
-    0.625: 19,
-    0.75: 28,
-    0.875: 39,
-    1.0: 51,
-    1.125: 64,
-    1.25: 81,
-  },
-  A490: {
-    0.625: 24,
-    0.75: 35,
-    0.875: 49,
-    1.0: 64,
-    1.125: 80,
-    1.25: 102,
-  },
-};
+/** The shared tables, under the names this calc has always exported. */
+export { BOLT_GRADE_FNV_KSI as BOLT_FNV_KSI, BOLT_PRETENSION_TB_KIPS };
 
 /** AISC 360-22 §J3.9 mean slip coefficient μ by faying surface class. */
 export const SLIP_MU_BY_CLASS: Readonly<Record<SlipSurfaceClass, number>> = {
@@ -478,9 +451,9 @@ export function eccentricBoltGroup(i: EccentricBoltGroupParsed): EccentricBoltGr
   // 3. Single-bolt available strength (AISC 360-22 Chapter J)
   const isLrfd = i.design_method === "LRFD";
   const db = i.bolt_diameter_in;
-  const boltAreaIn2 = (Math.PI * db * db) / 4;
-  const fnvKsi = BOLT_FNV_KSI[i.bolt_grade];
-  const rnShearKips = fnvKsi * boltAreaIn2 * i.shear_planes;
+  const areaIn2 = boltAreaIn2(db);
+  const fnvKsi = BOLT_GRADE_FNV_KSI[i.bolt_grade];
+  const rnShearKips = boltShearNominalKip(db, fnvKsi, i.shear_planes);
   const availShearKips = isLrfd ? PHI_BOLT_SHEAR_BEARING * rnShearKips : rnShearKips / OMEGA_BOLT_SHEAR_BEARING;
 
   let rnBearingKips: number | null = null;
@@ -528,7 +501,7 @@ export function eccentricBoltGroup(i: EccentricBoltGroupParsed): EccentricBoltGr
     muSlip = SLIP_MU_BY_CLASS[sc.mu_class];
     duSlip = sc.du;
     hfSlip = sc.hf;
-    rnSlipKips = muSlip * duSlip * hfSlip * tbKips * i.shear_planes;
+    rnSlipKips = slipNominalKip({ mu: muSlip, du: duSlip, hf: hfSlip, tbKip: tbKips, planes: i.shear_planes });
     const factors = SLIP_FACTORS_BY_HOLE[sc.hole_type];
     slipFactor = isLrfd ? factors.phi : factors.omega;
     availSlipKips = isLrfd ? factors.phi * rnSlipKips : rnSlipKips / factors.omega;
@@ -566,7 +539,7 @@ export function eccentricBoltGroup(i: EccentricBoltGroupParsed): EccentricBoltGr
     cElastic,
     icrToElasticRatio,
     maxElasticBoltForceKips,
-    boltAreaIn2,
+    areaIn2,
     rnShearKips,
     availShearKips,
     singleBoltAvailKips,
@@ -629,7 +602,7 @@ export function eccentricBoltGroup(i: EccentricBoltGroupParsed): EccentricBoltGr
     boltDiameterIn: db,
     boltGrade: i.bolt_grade,
     shearPlanes: i.shear_planes,
-    boltAreaIn2,
+    boltAreaIn2: areaIn2,
     fnvKsi,
     puKips: i.pu_kips,
     loadAngleDeg: i.load_angle_deg,
