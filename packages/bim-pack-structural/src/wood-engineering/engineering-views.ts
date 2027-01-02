@@ -67,8 +67,8 @@ export function woodEngineeringSheet(model: ModelState, request: CalcSheetBuildR
           ["Input digest, first 16", fabrication.basisDigest.slice(7, 23)],
           ["Basis", "Cuts and plates as stated; external design record required"],
         ] },
-        { title: "Straight member cuts", headers: ["Member", "Size", "Stock length", "Start angle", "End angle"], rows: fabrication.cuts.slice(0, 40).map((c) => [
-          print(c.member), print(c.size), length(c.stockLengthIn), String(c.startAngleDeg), String(c.endAngleDeg),
+        { title: "Straight member cuts", headers: ["Member", "Size", "Stock length", "Start angle", "End angle", "Same cut as"], rows: fabrication.cuts.slice(0, 40).map((c) => [
+          print(c.member), print(c.size), length(c.stockLengthIn), String(Math.round(c.startAngleDeg * 100) / 100), String(Math.round(c.endAngleDeg * 100) / 100), c.sameCutAs ? print(c.sameCutAs) : "-",
         ]) },
         ...(fabrication.bracing.length ? [{ title: "Bracing the lumber check counts on, put on where the truss stands", headers: ["Member", "Between", "Rows", "No further apart than", "From the member's first joint", "Force on each row"], rows: fabrication.bracing.slice(0, 40).map((b) => [print(b.member), `${print(b.from)} and ${print(b.to)}`, String(b.rows), length(b.atMostIn), b.atIn.map((x) => length(x)).join(", "), b.forceLb === null ? "not stated" : lb(b.forceLb)]) }] : []),
         { title: "Plate placement", headers: ["Joint", "Face", "Product", "Width", "Height"], rows: fabrication.plates.slice(0, 40).map((p) => [

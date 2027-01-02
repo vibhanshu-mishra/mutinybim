@@ -16,6 +16,15 @@ describe("wood truss fabrication handoff", () => {
     });
     expect(r).toMatchObject({ centreLengthIn: 96, stockLengthIn: 102 });
   });
+  it("names the members that are the same piece, turned over or end for end", () => {
+    const s = sample();
+    const cuts = runWoodTrussFabrication(s).detail!.cuts;
+    const same = Object.fromEntries(cuts.map((c) => [c.member, c.sameCutAs]));
+    // The sample is symmetrical: each chord and web has a mirror image on the other side of the ridge.
+    expect(same).toEqual({ TC1: undefined, TC2: "TC1", BC: undefined, W1: undefined, W2: undefined, W3: "W1" });
+    const csv = woodTrussFabricationCsv(s);
+    expect(csv).toHaveProperty("cuts", expect.stringMatching(/Same cut as[\s\S]*\nTC2,.*,TC1\n/));
+  });
   it("refuses crossed cuts, including a short edge hidden by a long stock envelope", () => {
     expect(trussCutGeometry("M", "2x6", "A", "B", 5, 6, {
       start_inset_in: 0, end_inset_in: 0, start_angle_deg: -45, end_angle_deg: 45,
