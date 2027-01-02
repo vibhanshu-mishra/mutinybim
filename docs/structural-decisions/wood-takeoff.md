@@ -9,6 +9,7 @@ What a quantity is counted for, and how it is counted once. The code is in `pack
 | TK-3, 2026-12-31 | A connector or anchor on framing that another set frames is left to that framing's list | A connector set usually covers a whole house | One on framing that no set frames is still counted | Proposed | - |
 | TK-4, 2026-12-31 | A roof member's end is a seat where it has a seat length. With none it is nailed to a ridge board or another rafter, and hangs from anything else | A rafter on a ridge beam was nailed twice as a seat, and its hanger's nails came on top | Fewer rafter nails where there is a ridge beam. Nails at a ridge board stay in rows counted per end | Proposed | A ridge beam connection other than a hanger is stated in the model |
 | TK-5, 2026-12-31 | A truss line is told apart by mark, supplier, span and plies | A quotation held after the truss changed span or plies | Prices stored against the old keys read as for nothing in the list, and have to be entered again | Proposed | The truss drawing's revision is wanted in the key |
+| TK-6, 2027-01-01 | A truss line also carries the drawing's revision and date, where the truss states them | A reissued drawing with the same mark, span and plies left the line, and a held quotation, unchanged | A price stored against a truss that states either reads as for nothing once, and has to be entered again. A drawing changed without a new revision or date is not noticed | Proposed | The supplier issues drawings with no revision or date |
 
 ## What was compared
 

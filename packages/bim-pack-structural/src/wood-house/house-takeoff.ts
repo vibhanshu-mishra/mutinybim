@@ -100,7 +100,10 @@ export function woodTakeoffOf(elements: Elements, framing: readonly string[], un
       face("roof", roof.roofId, "qto.area_surface");
       for (const t of roof.trusses) {
         placedTrusses.add(t.partId);
-        const who = `${t.mark}, ${t.supplier ?? "no supplier stated"}`, plies = plural(t.plies, "ply").replace("plys", "plies");
+        // A new revision or date of the drawing is a new line, so a quotation for the old one is seen as out of date.
+        const { revision, date } = t.data.supplier ?? {};
+        const issue = [revision && `revision ${revision}`, date && `dated ${date}`].filter(Boolean).join(", ");
+        const who = `${t.mark}, ${t.supplier ?? "no supplier stated"}${issue ? `, ${issue}` : ""}`, plies = plural(t.plies, "ply").replace("plys", "plies");
         const k = JSON.stringify([who, Math.round(t.spanMm), t.plies]);
         const row = trusses.get(k) ?? { n: 0, item: `${who}, span ${lengthText(t.spanMm, units)}, ${plies}`, from: new Set<string>() };
         row.n += 1; row.from.add(id); trusses.set(k, row);
