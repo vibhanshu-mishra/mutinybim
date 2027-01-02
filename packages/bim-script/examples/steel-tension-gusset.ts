@@ -44,8 +44,10 @@ export default defineScript({
       d_bolt_in: 0.75,
       bolt_grade: "A325-N" as const,
       n_shear_planes: 2 as const,
+      n_brace_plies: 2 as const,
       n_rows: 4,
       n_lines: 1,
+      gusset_lv_in: 6,
       s_in: 3.0,
       le_in: 1.5,
       lv_in: 1.5,
@@ -69,6 +71,7 @@ export default defineScript({
       n_weld_lines: 4,
       weld_width_in: 6.0,
       weld_sides: 2 as const,
+      brace_is_hss: true,
     };
 
     const bolted = structural.steelTensionGussetCheck(ctx, boltedSpec);

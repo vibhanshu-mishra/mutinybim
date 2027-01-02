@@ -18,7 +18,7 @@ import { STEEL_TENSION_GUSSET_CALC_ID } from "./steel-tension-gusset-id";
 export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
   {
     calc: STEEL_TENSION_GUSSET_CALC_ID,
-    version: "1.0.0",
+    version: "1.1.0",
     label: "Bolted double-angle brace (2L4x4x3/8) + 1/2 in A572-50 gusset (PASS)",
     inputs: {
       connection_type: "bolted",
@@ -36,8 +36,10 @@ export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
       d_bolt_in: 0.75,
       bolt_grade: "A325-N",
       n_shear_planes: 2,
+      n_brace_plies: 2,
       n_rows: 4,
       n_lines: 1,
+      gusset_lv_in: 6,
       s_in: 3.0,
       le_in: 1.5,
       lv_in: 1.5,
@@ -77,7 +79,7 @@ export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
   },
   {
     calc: STEEL_TENSION_GUSSET_CALC_ID,
-    version: "1.0.0",
+    version: "1.1.0",
     label: "Bolted single-angle brace (L3x3x1/4) failing block shear & net rupture with L/r > 300 (FAIL)",
     inputs: {
       connection_type: "bolted",
@@ -97,6 +99,7 @@ export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
       n_shear_planes: 1,
       n_rows: 3,
       n_lines: 1,
+      gusset_lv_in: 6,
       s_in: 2.5,
       le_in: 1.25,
       lv_in: 1.25,
@@ -128,7 +131,7 @@ export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
   },
   {
     calc: STEEL_TENSION_GUSSET_CALC_ID,
-    version: "1.0.0",
+    version: "1.1.0",
     label: "Welded slotted HSS6x6x1/2 brace + 3/4 in A572-50 gusset with truncated Whitmore width (PASS)",
     inputs: {
       connection_type: "welded",
@@ -148,6 +151,7 @@ export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
       n_weld_lines: 4,
       weld_width_in: 6.0,
       weld_sides: 2,
+      brace_is_hss: true,
     },
     expect: {
       connection_length_in: { value: 14.0, unit: "in", tol: 1e-4 },
@@ -180,7 +184,7 @@ export const STEEL_TENSION_GUSSET_REFERENCES: readonly CalcReferenceCase[] = [
   },
   {
     calc: STEEL_TENSION_GUSSET_CALC_ID,
-    version: "1.0.0",
+    version: "1.1.0",
     edge: true,
     label: "Bolted 2-line reversible brace failing Thornton gusset compression buckling (AISC §J4.4 & §E3, FAIL)",
     inputs: {
