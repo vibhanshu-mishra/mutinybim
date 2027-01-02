@@ -281,7 +281,7 @@ export function eccentricWeldGroupSheetSpec(request: CalcSheetBuildRequest): Cal
       text(mark ?? "Weld Group"),
       text(r.shapeLabel),
       `${demandSym} = ${fmt(r.puKips, 2)} kip vs ${availSym},icr = ${fmt(r.phiRnIcrKips, 2)} kip`,
-      r.failedChecks.length === 0 ? "All checks satisfied" : text(`Failed: ${r.failedChecks.join(", ")}`),
+      r.failedChecks.length > 0 ? text(`Failed: ${r.failedChecks.join(", ")}`) : r.unverified.length > 0 ? text(r.unverified.join(" ")) : "All checks satisfied",
       r.status.toUpperCase(),
     ],
   ];
