@@ -64,6 +64,7 @@ export const STEEL_TENSION_GUSSET_PLAIN_KEYS = [
   "weld_width_in",
   "weld_sides",
   "brace_is_hss",
+  "hss_slot_width_in",
 ] as const;
 
 const KNOWN = new Set<string>([

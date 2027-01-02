@@ -4275,6 +4275,7 @@ export interface SteelTensionGussetCheckSpec {
   readonly n_weld_lines?: number;
   readonly weld_width_in?: number;
   readonly brace_is_hss?: boolean;
+  readonly hss_slot_width_in?: number;
   readonly weld_sides?: 1 | 2;
 }
 export interface TensionGussetCheckRow {

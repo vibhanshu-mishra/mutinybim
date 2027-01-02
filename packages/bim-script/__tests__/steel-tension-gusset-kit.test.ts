@@ -82,8 +82,8 @@ describe("structural.steelTensionGussetCheck & structural.steelTensionGussetBloc
       whitmore_truncated: boolean;
     };
     expect(weldedRep.passes).toBe(true);
-    expect(weldedRep.governing_limit_state).toBe("fillet_weld_shear");
-    expect(weldedRep.governing_dcr).toBeCloseTo(0.7698, 3);
+    expect(weldedRep.governing_limit_state).toBe("brace_tensile_rupture");
+    expect(weldedRep.governing_dcr).toBeCloseTo(0.8095, 3);
     expect(weldedRep.whitmore_truncated).toBe(true);
 
     const steps = answer.batches.flatMap((b) => b.commands);

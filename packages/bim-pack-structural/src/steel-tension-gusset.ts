@@ -126,6 +126,7 @@ const WELDED_ONLY_KEYS = [
   "weld_width_in",
   "weld_sides",
   "brace_is_hss",
+  "hss_slot_width_in",
 ] as const;
 
 export const steelTensionGussetInputSchema = z
@@ -224,6 +225,8 @@ export const steelTensionGussetInputSchema = z
     weld_width_in: z.number().finite().positive().max(200).optional(),
     /** Welded slotted HSS brace: U = 1 - x_bar/l (Table D3.1 Cases 5 and 6). Otherwise longitudinal welds take Case 4. */
     brace_is_hss: z.boolean().optional(),
+    /** Total width of the slot cut in each HSS wall (§D3.2), in. */
+    hss_slot_width_in: z.number().finite().positive().max(10).optional(),
     /** Number of gusset faces welded (1 = single-sided, 2 = double-sided). Defaults to 2 when n_weld_lines >= 4 and even, else 1. */
     weld_sides: z.union([z.literal(1), z.literal(2)]).optional(),
   })
@@ -362,7 +365,10 @@ export const steelTensionGussetInputSchema = z
         };
         tooClose("s_in", i.s_in, minSpacing, "§J3.3 minimum spacing");
         if (i.n_lines >= 2) tooClose("g_in", i.g_in, minSpacing, "§J3.3 minimum spacing");
-        for (const key of ["le_in", "lv_in", "gusset_le_in", "gusset_lv_in"] as const) tooClose(key, i[key], minEdge, "Table J3.4 minimum edge distance");
+        // Table J3.5: an oversized hole needs the edge increment C2.
+        const c2 = dHole > defaultStandardHoleDiameterIn(i.d_bolt_in) + 1e-9 ? (i.d_bolt_in <= 0.875 ? 1 / 16 : 1 / 8) : 0;
+        const edgeRule = c2 > 0 ? "Table J3.4 edge distance plus the Table J3.5 increment" : "Table J3.4 minimum edge distance";
+        for (const key of ["le_in", "lv_in", "gusset_le_in", "gusset_lv_in"] as const) tooClose(key, i[key], minEdge + c2, edgeRule);
         const dHoleEff = dHole + HOLE_DAMAGE_ALLOWANCE_IN;
 
         if (i.d_hole_in !== undefined && i.d_hole_in < i.d_bolt_in) {
@@ -489,6 +495,8 @@ export const steelTensionGussetInputSchema = z
         }
       }
       if (i.brace_is_hss === true) {
+        if (i.hss_slot_width_in === undefined) ctx.addIssue({ code: "custom", path: ["hss_slot_width_in"], message: "A slotted HSS brace needs hss_slot_width_in, the width cut from each wall (§D3.2)." });
+        else if (i.hss_slot_width_in < i.t_gusset_in) ctx.addIssue({ code: "custom", path: ["hss_slot_width_in"], message: "hss_slot_width_in cannot be narrower than the gusset (t_gusset_in)." });
         if (i.x_bar_in <= 0) ctx.addIssue({ code: "custom", path: ["x_bar_in"], message: "A slotted HSS brace needs its x_bar_in (Table D3.1 Cases 5 and 6)." });
         if (i.weld_length_in !== undefined && i.weld_width_in !== undefined && i.weld_length_in < i.weld_width_in) {
           ctx.addIssue({ code: "custom", path: ["weld_length_in"], message: "Table D3.1 Case 6 needs weld_length_in of at least the HSS dimension H; it is less than weld_width_in." });
@@ -638,7 +646,8 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
     whitmoreOuterWidthIn = (nLines - 1) * g;
   } else {
     connectionLengthIn = req(i.weld_length_in, "weld_length_in");
-    braceAnIn2 = i.ag_in2;
+    // §D3.2: a slotted HSS loses the slot from both walls.
+    braceAnIn2 = i.ag_in2 - (i.brace_is_hss === true ? 2 * i.t_brace_in * req(i.hss_slot_width_in, "hss_slot_width_in") : 0);
     whitmoreOuterWidthIn = req(i.weld_width_in, "weld_width_in");
     const nWeldLines = req(i.n_weld_lines, "n_weld_lines");
     const weldSides = i.weld_sides ?? (nWeldLines >= 4 && nWeldLines % 2 === 0 ? 2 : 1);
@@ -1326,6 +1335,9 @@ export const STEEL_TENSION_GUSSET_EXAMPLE: SteelTensionGussetInput = {
   s_in: 3.0,
   le_in: 1.5,
   lv_in: 1.5,
+  gusset_lv_in: 1.5,
+  // A pair of angles, one each side of the gusset.
+  n_brace_plies: 2,
 };
 
 export const STEEL_TENSION_GUSSET_CALC = defineCalc({

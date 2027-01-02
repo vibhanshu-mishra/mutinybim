@@ -914,6 +914,7 @@ export interface SteelTensionGussetCheckSpec {
   readonly weld_width_in?: number;
   readonly weld_sides?: 1 | 2;
   readonly brace_is_hss?: boolean;
+  readonly hss_slot_width_in?: number;
 }
 
 export interface SteelTensionGussetCheckResult {
@@ -984,6 +985,7 @@ const TENSION_GUSSET_CHECK_KEYS = knownOptionKeys<SteelTensionGussetCheckSpec>({
   weld_width_in: true,
   weld_sides: true,
   brace_is_hss: true,
+  hss_slot_width_in: true,
 });
 const TENSION_GUSSET_BLOCK_KEYS = knownOptionKeys<SteelTensionGussetBlockSpec>({
   connection_type: true,
@@ -1030,6 +1032,7 @@ const TENSION_GUSSET_BLOCK_KEYS = knownOptionKeys<SteelTensionGussetBlockSpec>({
   weld_width_in: true,
   weld_sides: true,
   brace_is_hss: true,
+  hss_slot_width_in: true,
   mark: true,
   title: true,
 });

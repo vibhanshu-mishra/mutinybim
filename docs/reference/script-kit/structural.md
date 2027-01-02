@@ -3673,6 +3673,7 @@ export default defineScript({
       weld_width_in: 6.0,
       weld_sides: 2 as const,
       brace_is_hss: true,
+      hss_slot_width_in: 0.875,
     };
 
     const bolted = structural.steelTensionGussetCheck(ctx, boltedSpec);
@@ -3797,6 +3798,7 @@ export default defineScript({
       weld_width_in: 6.0,
       weld_sides: 2 as const,
       brace_is_hss: true,
+      hss_slot_width_in: 0.875,
     };
 
     const bolted = structural.steelTensionGussetCheck(ctx, boltedSpec);
