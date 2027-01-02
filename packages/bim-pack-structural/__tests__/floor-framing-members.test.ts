@@ -385,7 +385,7 @@ describe("joists that cantilever", () => {
     near(near5[1]!.spanMm!, 66 * IN);
     const far = over(120, { girders: [g1] }).members.filter((m) => m.key.startsWith("J1:"));
     expect(far.map((m) => m.key)).toEqual(["J1:wW>wC>free"]);
-    expect(far[0]!.between).toEqual([{ on: "G1", atMm: r1(64.5 * IN) }]);
+    expect(far[0]!.between).toEqual([{ on: "G1", atMm: r1(64.5 * IN), seatMm: r1(4.5 * IN) }]);
   });
 
   it("refuses a backspan the floor doesn't have, and a free end nobody stated", () => {
