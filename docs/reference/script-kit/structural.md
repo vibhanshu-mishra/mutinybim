@@ -2726,7 +2726,7 @@ export default defineScript({
 
 ## structural.steelShearTabCheck
 
-Check a conventional AISC 360-22 Chapter J single-plate bolted shear connection (steel shear tab) in LRFD or ASD via `struct.steel_shear_tab`. Uses the instantaneous center bolt coefficient at half the connection eccentricity. Evaluates bolt shear (§J3.7, Eq. J3-1), plate bolt bearing and tearout (§J3.11, Eq. J3-6a/b), plate shear yielding (§J4.2(a), Eq. J4-3), plate shear rupture (§J4.2(b), Eq. J4-4 with §B4.3b dh + 1/16 in), plate block shear rupture (§J4.3, Eq. J4-5), optional double-sided fillet weld shear (§J2.4, Eq. J2-4), and optional beam web bearing/tearout (§J3.11), plus AISC Manual Part 10 ductility (tp <= db/2 + 1/16 in) and eccentricity (a <= 3.5 in) checks. Missing eccentricity returns INCOMPLETE. Exceeding the conventional connection limits prevents a pass. Material and fastener strengths require `{ value, source }` provenance; omitted optional checks return null with explicit Not checked warnings. Read only.
+Check a conventional AISC 360-22 Chapter J single-plate bolted shear connection (steel shear tab) in LRFD or ASD via `struct.steel_shear_tab`. Standard holes. Bolt shear uses the instantaneous center coefficient at e = a/2 for 2 to 5 bolts and e = a for 6 to 12; plate and web bearing are concentric. OUTSIDE LIMITS when both tp and tw exceed db/2 + 1/16 in (db/2 - 1/16 in for 6 or more bolts) or leh is below 2 db (AISC Manual 15th Ed. Table 10-9; not checked against the 16th). Also OUTSIDE LIMITS for a weld under 5/8 tp, a non-standard hole or Fy above 50 ksi. INCOMPLETE, never PASS, until eccentricity_in, the weld, beam_web_thickness_in with beam_fu_ksi, and beam_edge_horizontal_in are all given. Evaluates bolt shear (§J3.7, Eq. J3-1), plate bolt bearing and tearout (§J3.11, Eq. J3-6a/b), plate shear yielding (§J4.2(a), Eq. J4-3), plate shear rupture (§J4.2(b), Eq. J4-4 with §B4.3b dh + 1/16 in), plate block shear rupture (§J4.3, Eq. J4-5), optional double-sided fillet weld shear (§J2.4, Eq. J2-4), and optional beam web bearing/tearout (§J3.11), plus AISC Manual Part 10 ductility (tp <= db/2 + 1/16 in) and eccentricity (a <= 3.5 in) checks. Missing eccentricity returns INCOMPLETE. Exceeding the conventional connection limits prevents a pass. Material and fastener strengths require `{ value, source }` provenance; omitted optional checks return null with explicit Not checked warnings. Read only.
 
 ```ts
 steelShearTabCheck(ctx: ScriptContext, spec: SteelShearTabCheckSpec): SteelShearTabCheckResult
@@ -2759,6 +2759,9 @@ export default defineScript({
       plate_fu_ksi: { value: 58, source: "ASTM A36 (example)" },
       weld_size_in: 0.25,
       weld_fexx_ksi: { value: 70, source: "AWS E70XX (example)" },
+      beam_web_thickness_in: 0.355,
+      beam_fu_ksi: { value: 65, source: "ASTM A992 (example)" },
+      beam_edge_horizontal_in: 1.5,
     });
     ctx.report("Steel shear tab check", { governing: check.governingLimitState, capacityKip: check.governingAvailableKip, utilization: check.utilization, passes: check.passes });
   },

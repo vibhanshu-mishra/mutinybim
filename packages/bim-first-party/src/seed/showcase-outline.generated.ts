@@ -596,6 +596,7 @@ export const SHOWCASE_OUTLINE_ROWS: {
     ["S-704","CONCRETE BEAM STIRRUPS"],
     ["S-705","CONCRETE BEAM TORSION"],
     ["S-707","ANCHOR EDGE SHEAR"],
+    ["S-706","SHEAR TAB SIX BOLTS"],
   ],
   pins: [],
 };

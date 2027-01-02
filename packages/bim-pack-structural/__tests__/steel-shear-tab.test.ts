@@ -16,6 +16,8 @@ import {
   STEEL_SHEAR_TAB_REFERENCES,
   STEEL_SHEAR_TAB_SCOPE_NOTE,
   defaultStandardHoleDiameterIn,
+  steelShearTab,
+  steelShearTabInputSchema,
   minEdgeDistanceIn,
   steelShearTabSheetOptions,
   steelShearTabSheetSpec,
@@ -74,7 +76,7 @@ describe("struct.steel_shear_tab (AISC 360-22 Chapter J)", () => {
     expect(val(r, "governing_limit_state")).toBe("bolt_shear");
     expect(val(r, "governing_available")).toBeCloseTo(44.39, 2);
     expect(val(r, "utilization")).toBeCloseTo(0.9010, 4);
-    expect(val(r, "status")).toBe("PASS");
+    expect(val(r, "status")).toBe("INCOMPLETE"); // no beam web given
     expect(r.issues.some((i) => i.severity === "warning" && i.message.startsWith("Not checked: Supported beam web"))).toBe(true);
     expect(r.issues.some((i) => i.severity === "info" && i.message === STEEL_SHEAR_TAB_INPUTS_NOTE)).toBe(true);
     expect(r.issues.some((i) => i.severity === "info" && i.message === STEEL_SHEAR_TAB_SCOPE_NOTE)).toBe(true);
@@ -87,6 +89,7 @@ describe("struct.steel_shear_tab (AISC 360-22 Chapter J)", () => {
       shear_kip: 50,
       bolt_count: 4,
       bolt_diameter_in: 0.875,
+      edge_horizontal_in: 1.75,
       bolt_fnv_ksi: s(68),
       plate_thickness_in: 0.25,
       plate_length_in: 12.0,
@@ -97,11 +100,11 @@ describe("struct.steel_shear_tab (AISC 360-22 Chapter J)", () => {
     expect(val(r, "plate_bearing_available")).toBeCloseTo(81.97, 2);
     expect(val(r, "plate_shear_yielding_available")).toBe(64.8);
     expect(val(r, "plate_shear_rupture_available")).toBe(52.2);
-    expect(val(r, "plate_block_shear_available")).toBe(53.4);
+    expect(val(r, "plate_block_shear_available")).toBe(56.12);
     expect(val(r, "weld_shear_available")).toBeCloseTo(100.22, 2);
     expect(val(r, "governing_limit_state")).toBe("plate_shear_rupture");
     expect(val(r, "governing_available")).toBe(52.2);
-    expect(val(r, "status")).toBe("PASS");
+    expect(val(r, "status")).toBe("INCOMPLETE"); // no beam web given
   });
 
   it("Case 3: 3-bolt connection in ASD applies exact Omega factors", () => {
@@ -224,6 +227,68 @@ describe("struct.steel_shear_tab (AISC 360-22 Chapter J)", () => {
     );
   });
 
+  // AISC Manual 15th Ed. Table 10-9, standard holes (not checked against the 16th).
+  const SIX_BOLT = { ...BASE_LRFD, bolt_count: 6, edge_vertical_in: 1.25, plate_length_in: 17.5, plate_thickness_in: 0.3125 };
+  const detail = (input: object) => steelShearTab(steelShearTabInputSchema.parse(input));
+
+  it("takes e = a from six bolts up, and e = a/2 below", () => {
+    // C(e = 3) x 0.75 x 54 x 0.4418 = 89.2 kip; C(e = 1.5) would give more than plate block shear, 96.7.
+    const six = detail({ ...SIX_BOLT, shear_kip: 92 });
+    expect(six.designEccentricityIn).toBe(3);
+    expect(six.boltShear.availableKip).toBeCloseTo(89.2, 0);
+    expect(six.governingLimitState).toBe("bolt_shear");
+    expect(six.status).toBe("FAIL");
+    expect(detail({ ...SIX_BOLT, bolt_count: 5, plate_length_in: 14.5, shear_kip: 1 }).designEccentricityIn).toBe(1.5);
+    // Bearing stays concentric: six bolts' own strengths, with no bolt group coefficient.
+    const { edgeBoltNominalKip, interiorBoltNominalKip, nominalKip } = six.plateBearing;
+    expect(nominalKip).toBeCloseTo(edgeBoltNominalKip + 5 * interiorBoltNominalKip, 6);
+  });
+
+  it("lets either the plate or the beam web meet the maximum thickness", () => {
+    const thick = { ...SIX_BOLT, shear_kip: 1, plate_thickness_in: 0.375 };
+    const web = (tw: number) => ({ ...thick, beam_web_thickness_in: tw, beam_fu_ksi: s(65), beam_edge_horizontal_in: 1.5 });
+    expect(detail(thick)).toMatchObject({ plateDuctilityLimitIn: 0.3125, plateDuctilityOk: false, status: "OUTSIDE LIMITS" });
+    expect(detail(web(0.3))).toMatchObject({ plateDuctilityOk: true, status: "PASS" });
+    expect(detail(web(0.4))).toMatchObject({ plateDuctilityOk: false, status: "OUTSIDE LIMITS" });
+  });
+
+  it("requires 2 db of horizontal edge distance on the plate and the beam web", () => {
+    const WITH_WEB = { ...BASE_LRFD, shear_kip: 1, beam_web_thickness_in: 0.375, beam_fu_ksi: s(65) };
+    expect(detail({ ...BASE_LRFD, shear_kip: 1, edge_horizontal_in: 1.25 })).toMatchObject({ horizontalEdgeOk: false, status: "OUTSIDE LIMITS" });
+    expect(detail({ ...WITH_WEB, beam_edge_horizontal_in: 1.25 })).toMatchObject({ horizontalEdgeOk: false, status: "OUTSIDE LIMITS" });
+    expect(detail({ ...WITH_WEB, beam_edge_horizontal_in: 1.5 })).toMatchObject({ horizontalEdgeOk: true, status: "PASS" });
+    const omitted = run({ ...BASE_LRFD, shear_kip: 1 }).issues.map((i) => i.message);
+    expect(omitted.some((m) => m.includes("beam_edge_horizontal_in"))).toBe(true);
+  });
+
+  const WEB = { beam_web_thickness_in: 0.375, beam_fu_ksi: s(65), beam_edge_horizontal_in: 1.5 };
+
+  it("reads INCOMPLETE, not PASS, until the weld and the beam web are given", () => {
+    const all = { ...BASE_LRFD, ...WEB, shear_kip: 1 };
+    expect(detail(all).status).toBe("PASS");
+    for (const left of [["weld_size_in", "weld_fexx_ksi"], ["beam_web_thickness_in", "beam_fu_ksi", "beam_edge_horizontal_in"], ["beam_edge_horizontal_in"]]) {
+      const part = Object.fromEntries(Object.entries(all).filter(([key]) => !left.includes(key)));
+      expect(detail(part).status).toBe("INCOMPLETE");
+    }
+    // A failure or a broken limit still says so.
+    expect(detail({ ...BASE_LRFD, shear_kip: 500 }).status).toBe("FAIL");
+    expect(detail({ ...BASE_LRFD, shear_kip: 1, edge_horizontal_in: 1.25 }).status).toBe("OUTSIDE LIMITS");
+  });
+
+  it("asks for a 5/8 tp weld, on 36 and on 50 ksi plate", () => {
+    const at = (weld: number, fy: number) => detail({ ...BASE_LRFD, ...WEB, shear_kip: 1, plate_fy_ksi: s(fy), plate_fu_ksi: s(fy === 36 ? 58 : 65), weld_size_in: weld });
+    // 5/8 x 3/8 = 0.234 in.
+    expect(at(0.1875, 36)).toMatchObject({ weldSizeOk: false, status: "OUTSIDE LIMITS" });
+    expect(at(0.25, 36)).toMatchObject({ weldSizeOk: true, status: "PASS" });
+    // A 1/4 in weld meets it on 50 ksi plate too, though it is weaker than that plate's shear yield.
+    expect(at(0.25, 50)).toMatchObject({ weldSizeOk: true, status: "PASS" });
+  });
+
+  it("refuses to pass a non-standard hole or Fy above 50 ksi", () => {
+    expect(detail({ ...BASE_LRFD, shear_kip: 1, hole_diameter_in: 1.0 })).toMatchObject({ holeTypeOk: false, status: "OUTSIDE LIMITS" });
+    expect(detail({ ...BASE_LRFD, shear_kip: 1, plate_fy_ksi: s(65), plate_fu_ksi: s(80) })).toMatchObject({ materialOk: false, status: "OUTSIDE LIMITS" });
+  });
+
   it("flags FAIL with an error issue when required shear exceeds capacity", () => {
     const r = run({ ...BASE_LRFD, shear_kip: 60 });
     expect(val(r, "status")).toBe("FAIL");
@@ -292,7 +357,7 @@ describe("struct.steel_shear_tab (AISC 360-22 Chapter J)", () => {
 });
 
 describe("its reference cases", () => {
-  it("carries 4 hand-worked reference cases pinned to calc version 1.0.0", () => {
+  it("carries 4 hand-worked reference cases pinned to calc version 1.1.0", () => {
     expect(STEEL_SHEAR_TAB_CALC.references).toEqual(STEEL_SHEAR_TAB_REFERENCES);
     expect(STEEL_SHEAR_TAB_REFERENCES).toHaveLength(4);
     for (const c of STEEL_SHEAR_TAB_REFERENCES) {
@@ -310,7 +375,7 @@ describe("the live calculation sheet block", () => {
     expect(spec.title).toBe("Steel single-plate shear connection (LRFD) — ST-1");
     expect(spec.sections?.[0]?.title).toBe("Limit states (LRFD)");
     expect(spec.sections?.[0]?.rows).toHaveLength(7);
-    expect(spec.sections?.[0]?.rows[0]?.[6]).toBe("GOVERNS (PASS)");
+    expect(spec.sections?.[0]?.rows[0]?.[6]).toBe("GOVERNS (INCOMPLETE)");
     expect(spec.sections?.[0]?.rows[6]?.[4]).toBe("NOT CHECKED");
 
     const evaluated = evaluateCalcSheet({ elements: {} }, spec, { tables: { table: () => null }, limits: {} });
@@ -338,4 +403,14 @@ it("checks eccentric bolt shear and conventional limits independently of shear c
   for (const changed of [{ eccentricity_in: 4 }, { plate_thickness_in: 0.5 }, { weld_size_in: 0.125 }]) {
     expect(val(run({ ...BASE_LRFD, shear_kip: 1, ...changed }), "status")).toBe("OUTSIDE LIMITS");
   }
+});
+
+describe("steel shear tab weld with a weak electrode", () => {
+  it("asks for more than 5/8 tp below 70 ksi", () => {
+    // 5/8 tp = 0.2344 in at E70 and 0.2734 in at 60 ksi; the weld is 1/4 in.
+    const tooSmall = (fexx: number) => run({ ...BASE_LRFD, weld_fexx_ksi: s(fexx) }).issues.some((i) => i.message.includes("5/8 tp"));
+    expect(tooSmall(70)).toBe(false);
+    expect(tooSmall(80)).toBe(false);
+    expect(tooSmall(60)).toBe(true);
+  });
 });
