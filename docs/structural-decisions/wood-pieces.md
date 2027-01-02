@@ -9,6 +9,7 @@ What a shop is given to cut, and what counts as a change to it. The code is in `
 | WP-3, 2026-12-31 | An issue made before this says it kept no holes, and isn't called out of date for it | Rejected: calling every older issue out of date, or saying nothing | Issue it again to start tracking holes | Proposed | - |
 | WP-4, 2026-12-31 | A hole is measured to its middle, from a named end and edge: the bottom, the low end, or a side of the plan with north up the page | "Along from its start" can't be found on a square joist. Rejected: distances from both ends | The end and edge are words to find the piece by where it goes, not a mark on the wood | Proposed | Pieces get a printed end mark |
 | WP-5, 2026-12-31 | The size is the service's own | The clearance round a pipe or cable is the trade's to give. Rejected: a built-in allowance | Not a drill size | Proposed | Clearances are stated in the model |
+| WP-6, 2027-01-01 | A framing set can state the clearance round a run in a hole. Holes are then judged, spaced and listed at the run's size and that on every side (replaces WP-5 where stated) | A drilled hole is bigger than the pipe, so one just under a limit passed and failed once drilled | Issued pieces read as changed once it is stated. Fittings and flexible runs keep their own size | Proposed | One clearance for each kind of service is wanted |
 
 ## What was compared
 

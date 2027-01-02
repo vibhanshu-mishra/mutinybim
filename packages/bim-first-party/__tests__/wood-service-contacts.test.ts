@@ -241,6 +241,19 @@ describe("in the model", () => {
     expect(found(moved, [hit]).map((f) => f.rule)).toEqual(["clash-hard"]);
   }, 60_000);
 
+  it("judges the hole at the size drilled, where the framing states a clearance", async () => {
+    // A 2x10 joist is 9.25 in deep: D/3 is 3.08 in. A 2-1/2 in copper pipe is 2.625 in outside, and 3.125 in with 1/4 in round it.
+    const piped = await run(house, (ctx) => { pipe(ctx, "R", 2.5, 6, MID); });
+    const read = (m: ModelState) => contacts(m, [ids.floor!]).contacts;
+    expect(new Set(read(piped).map((c) => c.class))).toEqual(new Set(["permitted"]));
+    const eased = await run(piped, (ctx) => { structural.holeClearance(ctx, ids.floor!, inch(0.25)); });
+    expect(new Set(read(eased).map((c) => c.class))).toEqual(new Set(["prohibited_cut"]));
+    expect(read(eased)[0]!.cut!.inMember.bore!.diameterIn).toBeCloseTo(3.125, 3);
+    const cleared = await run(eased, (ctx) => { structural.holeClearance(ctx, ids.floor!, null); });
+    expect(new Set(read(cleared).map((c) => c.class))).toEqual(new Set(["permitted"]));
+    await expect(run(piped, (ctx) => { structural.holeClearance(ctx, ids.floor!, inch(12)); })).rejects.toThrow(/state a clearance from 0 to/);
+  });
+
   const rows: HoleRuleSpec[] = [{ members: [JOIST], shape: "round", max: inch(6), fromSupport: inch(12), spacing: inch(8), flange: inch(1.5), source: "SAMPLE hole chart", revision: "A" }];
   it("keeps the other holes on a joist in the spacing check when one service is selected", async () => {
     const m = await run(house, (ctx) => {

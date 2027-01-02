@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { canonicalJson, sha256HexOf, unitSystemOf, type LinkedSurfaceSource } from "@permitzip/bim-kernel";
+import { canonicalJson, lengthText, sha256HexOf, unitSystemOf, type LinkedSurfaceSource } from "@permitzip/bim-kernel";
 import {
-  classOfCut, contactHostState, framingCutsOf, holeRowsFromCatalog, holeRulesOf, holeRulesSchema, holeRuleValues, isContactHost, isWoodFramingSet, linkedServiceContactsOf, serviceContactsOf,
+  classOfCut, contactHostState, framingCutsOf, holeRowsFromCatalog, holeRulesOf, holeRulesSchema, HOLE_CLEARANCE_KEY, HOLE_CLEARANCE_MAX_MM, holeRuleValues, isContactHost, isWoodFramingSet, linkedServiceContactsOf, serviceContactsOf,
   type FramingCutGroup, type FramingService, type HoleRule, type LinkedServiceContact, type ServiceContact, type ServiceContactClass,
 } from "@permitzip/bim-pack-structural";
 import { measure, measureIn, type Measure } from "@permitzip/bim-units";
@@ -252,6 +252,14 @@ export const framingCuts = {
     const stored = holeRuleValues(holeRuleRows("structural.holeRules", rules));
     if ("refused" in stored) throw new ScriptRunError(`structural.holeRules: ${stored.refused}`);
     ctx.edit({ type: "set_element_values", elementIds: [framing], values: stored.values });
+  },
+  /** States the clear space round a run in a hole on a framing set; null clears it. Holes are then judged and listed at the run's size and this. */
+  holeClearance(ctx: ScriptContext, framing: string, clearance: Measure | null): void {
+    const el = elementsOf(ctx)[framing];
+    if (!el || !isWoodFramingSet(el)) throw new ScriptRunError(`structural.holeClearance: ${framing} is not a wood wall, floor or roof framing set in what this script reads.`);
+    const mm = clearance === null ? null : lengthMm(clearance);
+    if (mm !== null && !(mm >= 0 && mm <= HOLE_CLEARANCE_MAX_MM)) throw new ScriptRunError(`structural.holeClearance: state a clearance from 0 to ${lengthText(HOLE_CLEARANCE_MAX_MM, onWorkingIfAny(ctx, unitSystemOf))}, or null to clear it.`);
+    ctx.edit({ type: "set_element_values", elementIds: [framing], values: { [HOLE_CLEARANCE_KEY]: mm } });
   },
   /** A catalog record's hole table as the rows `holeRules` takes. Refused, in words, when there is no table, it is stale, or it can't be measured. */
   catalogHoleRules(ctx: ScriptContext, values: unknown, member: CatalogHoleRulesSpec): { readonly rules: readonly HoleRuleSpec[]; readonly notes: readonly string[] } {
