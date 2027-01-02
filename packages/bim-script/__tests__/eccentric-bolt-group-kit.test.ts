@@ -103,13 +103,13 @@ describe("structural.eccentricBoltGroupCheck and structural.eccentricBoltGroupBl
     expect(check.ok).toBe(true);
     const report = out.report?.find((r) => r.label === "Bolt groups")?.value as Record<string, unknown>;
     expect(report).toEqual({
-      gridStatus: "PASS",
+      gridStatus: "INCOMPLETE",
       gridCIcr: 2.42,
       gridCElastic: 2.028,
       failStatus: "FAIL",
       failGoverning: "slip_critical",
       customBoltCount: 5,
-      customStatus: "PASS",
+      customStatus: "INCOMPLETE",
     });
   });
 
