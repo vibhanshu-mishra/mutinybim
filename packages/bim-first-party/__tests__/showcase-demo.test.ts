@@ -1876,6 +1876,7 @@ describe("createShowcaseDemoModel", () => {
       "A-1181",
       "A-1185",
       "A-1190",
+      "A-1198",
       "A-1260",
       "A-1263",
       "A-151",
@@ -3952,6 +3953,10 @@ describe("createShowcaseDemoModel", () => {
         const printed = sceneToSvg(scene).replace(/\u00a0/g, " ");
         for (const text of ["PASS", "FAIL", "NOT CHECKED", "D-RENO-B", "RS1", "RS2", "Uniclass 2015"]) expect(printed).toContain(drawingCaps(text));
         expect(scene.textBlocks?.some((block) => block.itemId === "note-g944-ids-check")).toBe(true);
+        expect(sheetProof(model, sh.id).findings).toEqual([]);
+      } else if (sh.number === "A-1198") {
+        // #533: five notes beside one wall base, with the usual leaders and with square ones.
+        expect(scene.primitives.length).toBeGreaterThan(70);
         expect(sheetProof(model, sh.id).findings).toEqual([]);
       } else if (sh.number !== "Q-211") {
         expect(scene.primitives.length).toBeGreaterThan(200);

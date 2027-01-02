@@ -9315,10 +9315,10 @@ export default defineScript({
   },
   {
     name: "drafting.calloutStack",
-    summary: "Places a vertically aligned left or right margin column of callout notes auto-spaced by wrapped line height with horizontal-shoulder leaders to each target. Give text as a string, or mix words with measured sizes like [\"COVER \", units.in(3)] so the size follows the model display units.",
+    summary: "Places a vertically aligned left or right margin column of callout notes auto-spaced by wrapped line height with horizontal-shoulder leaders to each target. `leaders: \"square\"` runs each one level and upright only, instead of a level landing and then a diagonal; in a view it is routed when drawn, clear of the other notes and leaders where a square path is (check with `drafting.leaderRoutes`). Give text as a string, or mix words with measured sizes like [\"COVER \", units.in(3)] so the size follows the model display units.",
     signature: "calloutStack(ctx: ScriptContext, spec: DraftCalloutStackSpec): string[]",
     example: layout(`    const detail = drafting.view(ctx, { name: "RTU Detail", scale: 16 });\n    drafting.rect(ctx, { view: detail, at: { x: units.in(0), y: units.in(0) }, width: units.in(48), height: units.in(30), lineStyle: "wide" });\n    drafting.calloutStack(ctx, { view: detail, side: "right", x: units.in(58), topY: units.in(28), notes: [{ text: "ROOFTOP UNIT (RTU-1)", to: { x: units.in(48), y: units.in(24) } }, { text: "14\\" INSULATED ROOF CURB", to: { x: units.in(48), y: units.in(8) } }] });`),
-    topics: ["callout stack", "aligned callouts", "leader column", "detail notes", "no overlap", "clean detail"],
+    topics: ["callout stack", "aligned callouts", "leader column", "detail notes", "no overlap", "clean detail", "square leaders", "orthogonal leaders", "right-angle leader", "long diagonal leader", "short leaders"],
   },
   {
     name: "drafting.detailTitle",
@@ -9418,8 +9418,8 @@ export default defineScript({
   },
   {
     name: "drafting.leaderRouting",
-    summary: "Turns automatic routing on or off for a note's leaders (all of them, or the positions in `leaders`). With `route: \"auto\"` each leader's path is chosen when the view draws: straight, or with one or two bends, around the view's other notes, leaders and dimensions, and chosen again when anything moves. The tip, and what the leader follows (`drafting.follow`), never change, and the note never moves. With `route: \"manual\"` the leader goes back to a placed one, straight to its tip or through `elbow`. To route from the start, give a leader `route: \"auto\"` in `drafting.note`. Plans, sections, elevations and details only.",
-    signature: 'leaderRouting(ctx: ScriptContext, spec: { view: string; note: string; route: "auto" | "manual"; leaders?: number[]; elbow?: PlanPoint }): void',
+    summary: "Turns automatic routing on or off for a note's leaders (all of them, or the positions in `leaders`). With `route: \"auto\"` each leader's path is chosen when the view draws: straight, or with one or two bends, around the view's other notes, leaders and dimensions, and chosen again when anything moves. `route: \"square\"` is the same with level and upright legs only. The tip, and what the leader follows (`drafting.follow`), never change, and the note never moves. With `route: \"manual\"` the leader goes back to a placed one, straight to its tip or through `elbow`. To route from the start, give a leader `route: \"auto\"` or `\"square\"` in `drafting.note`, or `leaders: \"square\"` in `drafting.calloutStack`. Plans, sections, elevations and details only.",
+    signature: 'leaderRouting(ctx: ScriptContext, spec: { view: string; note: string; route: "auto" | "square" | "manual"; leaders?: number[]; elbow?: PlanPoint }): void',
     example: layout(`    const detail = drafting.view(ctx, { name: "Routing Demo", scale: 16 });
     const sill = drafting.line(ctx, { view: detail, from: { x: units.in(0), y: units.in(0) }, to: { x: units.in(36), y: units.in(0) }, lineStyle: "wide" });
     drafting.note(ctx, { view: detail, at: { x: units.in(20), y: units.in(4) }, text: "IN THE WAY", width: units.in(1.2) });

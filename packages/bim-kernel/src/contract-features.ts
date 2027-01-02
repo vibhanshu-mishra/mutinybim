@@ -56,6 +56,12 @@ export const NOTE_LEADER_REFS_FEATURE = "annotation:leader_refs";
 export const LEADER_ROUTING_FEATURE = "annotation:leader_routing";
 
 /**
+ * A routed note leader drawn only along and across its note (`NoteLeader.route: "square"`). A peer without it refuses or
+ * drops the setting, so it is sent none, and an edit that would drop it is refused.
+ */
+export const SQUARE_LEADERS_FEATURE = "annotation:square_leaders";
+
+/**
  * A text note's list of elements it speaks for (`DrawingItem.aboutElementIds`, up to 50). Draws nothing; lint warns if
  * any named element is deleted. A peer without it would drop the field, so writers refuse while one is connected.
  */

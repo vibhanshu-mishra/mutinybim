@@ -994,7 +994,7 @@ drafting.group :: group(ctx: ScriptContext, spec: { view: string; items: readonl
 drafting.groups :: groups(ctx: ScriptContext, view: string): readonly DraftGroupInfo[]
 drafting.groutBed :: groutBed(ctx: ScriptContext, spec: DraftStyleSpec & { view: string; from: PlanPoint; to: PlanPoint; thickness: Measure; projection?: Measure; id?: string }): string
 drafting.leaderRoutes :: leaderRoutes(ctx: ScriptContext, view: string): LeaderRouteInView[]
-drafting.leaderRouting :: leaderRouting(ctx: ScriptContext, spec: { view: string; note: string; route: "auto" | "manual"; leaders?: number[]; elbow?: PlanPoint }): void
+drafting.leaderRouting :: leaderRouting(ctx: ScriptContext, spec: { view: string; note: string; route: "auto" | "square" | "manual"; leaders?: number[]; elbow?: PlanPoint }): void
 drafting.line :: line(ctx: ScriptContext, spec: DraftStyleSpec & { view: string; from: PlanPoint; to: PlanPoint; id?: string }): string
 drafting.modify :: modify(ctx: ScriptContext, spec: { view: string; items: readonly string[]; op: DraftModifyOp }): void
 drafting.note :: note(ctx: ScriptContext, spec: DraftNoteSpec): string

@@ -168,9 +168,10 @@ export interface NoteLeader {
   /**
    * On a 2D model view or detail: `"auto"` chooses the path when the leader is drawn (straight, or with one or two bends,
    * around the view's other annotation; `annotation/leader-routing.ts`), and `elbow` is ignored. Absent: drawn as stored.
+   * `"square"` does the same with legs only along and across the note, so every bend is a right angle.
    * The tip is unchanged either way (`to`, or where `ref` resolves).
    */
-  readonly route?: "auto";
+  readonly route?: "auto" | "square";
 }
 
 export interface RichTextNote {
@@ -255,7 +256,7 @@ export const noteBoxSchema = z
 
 const leaderPoint = z.object({ x: z.number().finite(), y: z.number().finite() });
 export const noteLeaderRefSchema = z.object({ elementId: z.string().min(1).max(200), anchor: z.string().min(1).max(40), index: z.number().int().min(0).max(49).optional() }).strict();
-export const noteLeaderSchema = z.object({ to: leaderPoint, elbow: leaderPoint.optional(), arrow: z.enum(NOTE_LEADER_ARROWS).optional(), anchor: anchor3dSchema.optional(), ref: noteLeaderRefSchema.optional(), route: z.literal("auto").optional() }).strict();
+export const noteLeaderSchema = z.object({ to: leaderPoint, elbow: leaderPoint.optional(), arrow: z.enum(NOTE_LEADER_ARROWS).optional(), anchor: anchor3dSchema.optional(), ref: noteLeaderRefSchema.optional(), route: z.enum(["auto", "square"]).optional() }).strict();
 
 export const lineSpacingSchema = z.number().finite().min(NOTE_LIMITS.minLineSpacing).max(NOTE_LIMITS.maxLineSpacing);
 

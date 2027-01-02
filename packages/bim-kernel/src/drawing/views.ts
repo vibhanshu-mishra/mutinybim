@@ -4407,7 +4407,7 @@ interface PendingRoute {
 let pendingRoutes: PendingRoute[] | null = null;
 
 /** Leaders the view routes: the automatic ones, and on a profiled view any with no elbow placed, which would draw straight. */
-const routesLeader = (l: { readonly route?: string; readonly elbow?: unknown }, profile: unknown): boolean => l.route === "auto" || (profile !== null && l.elbow === undefined);
+const routesLeader = (l: { readonly route?: string; readonly elbow?: unknown }, profile: unknown): boolean => l.route !== undefined || (profile !== null && l.elbow === undefined);
 
 function drawItemsInModel(p: Painter, items: readonly DrawingItem[], model: ModelState, view: ViewElement, hostsDrawn: ReadonlySet<string> | null = null): void {
   const outerRoutes = pendingRoutes;
@@ -4454,7 +4454,7 @@ function routeViewLeaders(p: Painter, model: ModelState, view: ViewElement, rout
       const tip = p.toPaper(l.to);
       if (!routesLeader(l, profile)) continue;
       // A profiled view's leaders turn: a level landing off the words, then an angled leg.
-      const route = routeLeader(r.block, tip, obstacles, undefined, profile !== null);
+      const route = routeLeader(r.block, tip, obstacles, undefined, profile !== null, l.route === "square");
       paths.set(i, route.path);
       for (let k = 1; k < route.path.length; k++) obstacles.addSegment({ seg: { a: route.path[k - 1] as Vec2, b: route.path[k] as Vec2 }, kind: "leader", owner: r.item.id });
       reportLeaderRoute({ ...route, viewId: view.id, itemId: r.item.id, leader: i, tip: { x: Math.round(tip.x * 1000) / 1000, y: Math.round(tip.y * 1000) / 1000 } });
