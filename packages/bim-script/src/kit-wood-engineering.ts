@@ -23,6 +23,8 @@ export interface WoodEngineeringSpec {
   readonly name: string;
   /** cut_section, and optionally member_splice: the framing set and the member's key in it. */
   readonly member?: { readonly framing: string; readonly key: string };
+  /** member_splice: draw its fasteners where the record stands, for a detail view. */
+  readonly draw?: boolean;
   /** The calc's input without what the model gives: `nds`, and for a cut the size, the length and the services' cuts. `cuts` then adds the ones the model hasn't got. */
   readonly input: Readonly<Record<string, unknown>>;
 }
@@ -50,7 +52,7 @@ export interface TrussReactionsSpec {
   readonly replace?: boolean;
 }
 
-const SPEC = knownOptionKeys<WoodEngineeringSpec & { readonly revision: string; readonly level?: string; readonly id?: string }>({ kind: true, name: true, member: true, input: true, revision: true, level: true, id: true });
+const SPEC = knownOptionKeys<WoodEngineeringSpec & { readonly revision: string; readonly level?: string; readonly id?: string }>({ kind: true, name: true, member: true, draw: true, input: true, revision: true, level: true, id: true });
 const FEED = knownOptionKeys<TrussReactionsSpec>({ check: true, truss: true, set: true, bearings: true, replace: true });
 const fail = (call: string, message: string): never => { throw new ScriptRunError(`${call}: ${message}`); };
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -86,7 +88,7 @@ export const woodEngineering = {
     assertKnownOptions(spec, SPEC, call);
     check(call, spec);
     const elements = elementsOf(ctx);
-    const encoded = woodEngineeringValues(elements, { kind: spec.kind, name: spec.name, ...(spec.member ? { member: { framing: spec.member.framing, key: spec.member.key } } : {}), revision: spec.revision, input: spec.input }, unitsOf(ctx));
+    const encoded = woodEngineeringValues(elements, { kind: spec.kind, name: spec.name, ...(spec.member ? { member: { framing: spec.member.framing, key: spec.member.key } } : {}), revision: spec.revision, ...(spec.draw === undefined ? {} : { draw: spec.draw }), input: spec.input }, unitsOf(ctx));
     if ("refused" in encoded) return fail(call, encoded.refused);
     if (spec.member && !elements[spec.member.framing]) fail(call, `${spec.member.framing} is not in the model. Read components in the script's reads.`);
     const had = spec.id === undefined ? undefined : elements[spec.id];

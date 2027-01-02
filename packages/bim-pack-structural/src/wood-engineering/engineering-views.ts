@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { unitSystemOf, type ClassSolidsRow, type ModelState } from "@permitzip/bim-kernel";
+import { levelOf, unitSystemOf, type ClassPlanGraphicsRow, type ClassSolidsRow, type ModelState, type PlanGraphic } from "@permitzip/bim-kernel";
 import type { CalcSheetBuildRequest, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import type { BlockDependencyDef, RuleContext, RuleDef } from "@permitzip/bim-pack/runtime";
 import { metricText, measure, printableCalcText as print } from "../calc-words";
@@ -13,6 +13,43 @@ export const WOOD_ENGINEERING_BODY: ClassSolidsRow = { classId: WOOD_ENGINEERING
 const STANDING = { passes: "EVERY CHECK WITHIN ITS LIMIT", fails: "FAILS", incomplete: "INCOMPLETE", refused: "NOT WORKED OUT" } as const;
 const percent = (v: unknown) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "-");
 
+
+interface DrawnFastener { readonly x_in: number; readonly y_in: number }
+/**
+ * A saved splice's stated fasteners at their true places, for a detail view.
+ * Only the fasteners the engineer stated are drawn: where the joint is and what
+ * the other side holds are not in the record.
+ */
+export const WOOD_ENGINEERING_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
+  classId: WOOD_ENGINEERING_CLASS, label: "Wood splice fasteners",
+  planGraphics(el, ctx) {
+    if (ctx.detail === "coarse" || el.kind !== "component" || el.placement?.kind !== "point") return [];
+    const r = woodEngineeringOf(ctx.elements, el, ctx.unitSystem ?? "imperial");
+    if (!r?.record?.draw) return [];
+    const list = (Array.isArray(r.stated.fasteners) ? (r.stated.fasteners as DrawnFastener[]) : []).filter((q) => Number.isFinite(q.x_in) && Number.isFinite(q.y_in));
+    if (!list.length) return [];
+    const fastener = r.stated.fastener as { type?: string; diameter_in?: number } | undefined;
+    const outline = (r.stated.main as { outline?: { low_in?: number; high_in?: number } } | undefined)?.outline;
+    const o = el.placement.position;
+    const at = (x: number, y: number) => ({ x: o.x + x * 25.4, y: o.y + y * 25.4 });
+    const xs = list.map((q) => q.x_in), ys = list.map((q) => q.y_in);
+    const [x0, x1] = [Math.min(...xs) - 1.5, Math.max(...xs) + 1.5];
+    const [y0, y1] = [outline?.low_in ?? Math.min(...ys) - 1.5, outline?.high_in ?? Math.max(...ys) + 1.5];
+    const radius = Math.max((fastener?.diameter_in ?? 0.25) * 12.7, 1);
+    const out: PlanGraphic[] = [];
+    // The edges along the member are the stated ones where they are stated; the ends are where the drawing stops.
+    for (const y of [y0, y1]) out.push({ form: "line", a: at(x0, y), b: at(x1, y), pen: "medium", ...(outline ? {} : { dash: "dashed" }) });
+    for (const q of list) out.push({ form: "arc", center: at(q.x_in, q.y_in), radiusMm: radius, startDeg: 0, sweepDeg: 360, pen: "medium" });
+    const words = [
+      `${r.record.name}: ${list.length} ${fastener?.type ?? "fastener"}${list.length === 1 ? "" : "s"}${fastener?.diameter_in ? ` ${fastener.diameter_in} in dia.` : ""}`,
+      `At ${[...new Set(xs)].sort((a, b) => a - b).join(", ")} in along, ${[...new Set(ys)].sort((a, b) => a - b).join(", ")} in across.`,
+      `${STANDING[r.status]}. Only the stated fasteners are drawn.`,
+    ];
+    words.forEach((text, k) => out.push({ form: "text", at: at(x0, y0), text, heightMm: 2, rotationDeg: 0, anchor: "start", paperOffsetMm: { x: 0, y: 4 + k * 3.5 }, ...(k === 0 ? { bold: true } : {}) }));
+    return out;
+  },
+  onLevels: (el, elements) => { const level = levelOf(elements, el); return level ? [level.id] : []; },
+};
 
 const clauses = (r: WoodEngineeringRead, key: string) => [...new Set((r.output?.values.find((v) => v.key === key)?.cite ?? []).map((c) => `${c.code} ${c.clause}`))].join("; ");
 
