@@ -74,6 +74,16 @@ describe("a joint in one ply", () => {
   });
 });
 
+it("hands a side load past the loaded ply in a built-up beam", () => {
+  const { ply_joint: _p, ...shared } = PLY;
+  const side: WoodMemberSpliceInput = { ...shared, kind: "side_load", fasteners: [{ x_in: 0, y_in: -4 }, { x_in: 0, y_in: 4 }], side_load: { plies: 3, plf: 300, spacing_in: 16 } };
+  // 300 plf x 16 in / 12 x 2 / 3.
+  expect(run(side).value("transfer_lb")).toBeCloseTo(266.7, 1);
+  expect(run({ ...side, side_load: { ...side.side_load!, plies: 2 } }).value("transfer_lb")).toBe(200);
+  expect(run({ ...side, side_load: { ...side.side_load!, plf: 5_000 } }).status).toBe("fails");
+  expect(run({ ...side, fasteners: nails, side_load: { ...side.side_load!, spacing_in: 12 } }).errors).toMatch(/one spacing length/);
+});
+
 it("names what was given for the other kind", () => {
   expect(run({ ...EX, kind: "ply_joint" }).errors).toMatch(/State ply_joint.*|Leave this out/);
   expect(run({ ...EX, nds: { edition: "2024", source_reference: "SAMPLE" } }).out.values.find((v) => v.key === "nds_edition")?.value).toBe("2024");

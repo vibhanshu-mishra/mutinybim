@@ -20,26 +20,30 @@ import { n0, n2, needed, positive, runToNds, stated, statics, words, WorstChecks
  * across the grain, and M / N as a twist of the group. A member of N alike plies
  * is taken to share by stiffness, so each carries 1 / N.
  *
+ * `side_load` is not a joint: a built-up beam loaded on one outer ply (a ledger
+ * or joists hung on its face). Each of the N plies takes 1 / N, so the fasteners
+ * next to the loaded ply hand on (N - 1) / N of the load on each spacing length.
+ *
  * Each fastener is checked by `struct.wood_fastener_group`. The strength of the
  * plies that run through, and of a splice piece, is stated with its source. A
  * lap that is only drawn has no strength here.
  */
 
 export const WOOD_MEMBER_SPLICE_CALC_ID = "struct.wood_member_splice";
-export const WOOD_MEMBER_SPLICE_VERSION = "1.0.0";
+export const WOOD_MEMBER_SPLICE_VERSION = "1.1.0";
 
 const group = woodFastenerGroupInputSchema.shape;
 type Load = z.input<typeof woodFastenerGroupInputSchema>["loads"][number];
 /** The same fasteners as a group under stated loads, both members along x. */
 const asGroup = (v: { readonly main: object; readonly side: object }, loads: readonly Load[]): unknown => {
-  const { mark: _m, kind: _k, lap_tension: _l, ply_joint: _p, load_duration_factor: _d, load_source: _s, ...rest } = v as Record<string, unknown>;
+  const { mark: _m, kind: _k, lap_tension: _l, ply_joint: _p, side_load: _o, load_duration_factor: _d, load_source: _s, ...rest } = v as Record<string, unknown>;
   return { ...rest, main: { ...v.main, grain_deg: 0 }, side: { ...v.side, grain_deg: 0 }, loads };
 };
 const force = (what: string) => z.number(needed(what)).finite().nonnegative().max(1_000_000);
 
 export const woodMemberSpliceInputSchema = z.strictObject({
   mark: group.mark, nds: group.nds,
-  kind: z.enum(["lap_tension", "ply_joint"], needed("what the splice is: lap_tension for a tie, plate or chord in tension, or ply_joint for one ply of a built-up beam")),
+  kind: z.enum(["lap_tension", "ply_joint", "side_load"], needed("what the fasteners carry: lap_tension for a tie, plate or chord in tension, ply_joint for a joint in one ply of a built-up beam, or side_load for a built-up beam loaded on one face")),
   fastener: group.fastener,
   /** Both run along x. For ply_joint `main` is the cut ply, or the one beside it that holds the points. */
   main: group.main.omit({ grain_deg: true }), side: group.side.omit({ grain_deg: true }),
@@ -61,8 +65,18 @@ export const woodMemberSpliceInputSchema = z.strictObject({
     /** The plies that run through the joint, together. */
     through: z.strictObject({ moment_lbft: positive("the moment the other plies can carry", 10_000_000), shear_lb: positive("the shear the other plies can carry", 1_000_000), source: words("where those capacities come from") }).optional(),
   }).optional(),
+  side_load: z.strictObject({
+    plies: z.number(needed("side_load.plies: how many alike plies the beam has")).int().min(2).max(6),
+    plf: positive("side_load.plf: the load put on one outer ply, per foot of beam", 100_000),
+    /** How far apart along the beam the stated fasteners repeat. */
+    spacing_in: positive("side_load.spacing_in: how far apart along the beam the stated fasteners repeat", 96),
+  }).optional(),
 }).superRefine((v, ctx) => {
-  for (const k of ["lap_tension", "ply_joint"] as const) if ((v.kind === k) !== (v[k] !== undefined)) ctx.addIssue({ code: "custom", path: [k], message: v.kind === k ? `State ${k}: what the splice carries` : `Leave this out of a ${v.kind}` });
+  if (v.side_load) {
+    const xs = v.fasteners.map((f) => f.x_in);
+    if (Math.max(...xs) - Math.min(...xs) >= v.side_load.spacing_in) ctx.addIssue({ code: "custom", path: ["fasteners"], message: "State only the fasteners of one spacing length: these span more than side_load.spacing_in" });
+  }
+  for (const k of ["lap_tension", "ply_joint", "side_load"] as const) if ((v.kind === k) !== (v[k] !== undefined)) ctx.addIssue({ code: "custom", path: [k], message: v.kind === k ? `State ${k}: what the splice carries` : `Leave this out of a ${v.kind}` });
   // What the group itself asks for: an outline for larger fasteners, two fasteners in one place.
   const g = woodFastenerGroupInputSchema.safeParse(asGroup(v, [{ name: "Splice", kind: "other", x_lb: 1, at: { x_in: 0, y_in: 0 }, load_duration_factor: v.load_duration_factor, source: v.load_source }]));
   if (!g.success) for (const x of g.error.issues) ctx.addIssue({ code: "custom", path: [...x.path], message: x.message });
@@ -70,7 +84,7 @@ export const woodMemberSpliceInputSchema = z.strictObject({
 });
 export type WoodMemberSpliceInput = z.input<typeof woodMemberSpliceInputSchema>;
 export interface WoodMemberSpliceResult {
-  readonly kind: "lap_tension" | "ply_joint";
+  readonly kind: "lap_tension" | "ply_joint" | "side_load";
   /** What the fasteners on one side of the joint take. */
   readonly alongLb: number;
   readonly acrossLb: number;
@@ -83,19 +97,20 @@ export function woodMemberSplice(i: z.output<typeof woodMemberSpliceInputSchema>
   const xs = i.fasteners.map((f) => f.x_in);
   const middle = { x_in: xs.reduce((a, b) => a + b, 0) / n, y_in: i.fasteners.reduce((a, f) => a + f.y_in, 0) / n };
   const half = Math.max(...xs.map((x) => Math.abs(x - middle.x_in)));
-  const { kind, lap_tension: lap, ply_joint: ply, load_duration_factor, load_source } = i;
+  const { kind, lap_tension: lap, ply_joint: ply, side_load: side, load_duration_factor, load_source } = i;
   const along = lap?.tension_lb ?? 0;
-  const across = ply ? ply.shear_lb / ply.plies : 0;
+  // A side load: what one spacing length hands past the interface next to the loaded ply.
+  const across = ply ? ply.shear_lb / ply.plies : side ? (side.plf * (side.spacing_in / 12) * (side.plies - 1)) / side.plies : 0;
   // The share past the last fastener: its moment, and the shear's moment about the group's middle, taken as adding.
   const twist = ply ? (ply.moment_lbft * 12) / ply.plies + across * half : 0;
   // Either sign can hold the load, and an edge near one row is far from another, so each is asked.
-  const ways = lap ? [{ x: along, y: 0, t: 0 }, { x: -along, y: 0, t: 0 }] : [1, -1].flatMap((s) => [1, -1].map((r) => ({ x: 0, y: s * across, t: r * twist })));
+  const ways = lap ? [{ x: along, y: 0, t: 0 }, { x: -along, y: 0, t: 0 }] : ply ? [1, -1].flatMap((s) => [1, -1].map((r) => ({ x: 0, y: s * across, t: r * twist }))) : [{ x: 0, y: -across, t: 0 }, { x: 0, y: across, t: 0 }];
   const parsed = woodFastenerGroupInputSchema.safeParse(asGroup(i, ways.map((w): Load => ({ name: "Splice", kind: "other", x_lb: w.x, y_lb: w.y, at: middle, twist_lb_in: w.t, load_duration_factor, source: load_source }))));
   if (!parsed.success) return [...new Set(parsed.error.issues.map((x) => x.message))].join("; ");
   const worked = woodFastenerGroup(parsed.data);
   if (typeof worked === "string") return worked;
   const checks = new WorstChecks();
-  for (const c of worked.checks) checks.add({ ...c, key: c.key.replace(/_\d+$/, ""), label: c.label.replace(/^Splice: /, "Each side of the joint: ") });
+  for (const c of worked.checks) checks.add({ ...c, key: c.key.replace(/_\d+$/, ""), label: c.label.replace(/^Splice: /, side ? "Each spacing length: " : "Each side of the joint: ") });
   const open = [...worked.open];
   const lb = (v: number) => measure(v, "lb", 0);
   const by = statics("the forces that cross the joint");
@@ -112,17 +127,20 @@ export function woodMemberSplice(i: z.output<typeof woodMemberSpliceInputSchema>
     }
   }
   const v = (key: string, label: string, value: number, unit: CalcValue["unit"]): CalcValue => ({ key, label, value: Math.round(value * 10) / 10, unit, cite: [by] });
-  const steps: CalcStep[] = lap
+  const steps: CalcStep[] = side
+    ? [{ label: "What the fasteners take", detail: `${n0(side.plf)} plf on one ply of ${side.plies}, every ${n2(side.spacing_in)} in: ${n0(side.plf)} x ${n2(side.spacing_in)} / 12 x ${side.plies - 1} / ${side.plies} = ${n0(across)} lb across the grain on the ${n} fasteners of each spacing length (${load_source})`, cite: [by] }]
+    : lap
     ? [{ label: "What the fasteners take", detail: `${n0(along)} lb along the grain on the ${n} fasteners on one side of the joint (${load_source})`, cite: [by] }]
     : [{ label: "What the fasteners take", detail: `One ply in ${ply?.plies}: ${n0(ply?.shear_lb ?? 0)} / ${ply?.plies} = ${n0(across)} lb across the grain, and ${n0(ply?.moment_lbft ?? 0)} x 12 / ${ply?.plies} + ${n0(across)} x ${n2(half)} = ${n0(twist)} lb-in of twist, on the ${n} fasteners on one side of the joint (${load_source})`, cite: [by] }];
   return {
     name: i.mark ?? "Splice", checks: checks.list(), open: [...new Set(open)],
     notes: [
       ...(worked.notes ?? []),
-      ...(lap ? ["The pull is taken through the middle of the fasteners. A lap on one side pulls off the member's own line, and that bending is not worked out."] : ["The plies are taken as alike and sharing by stiffness. Slip in the fasteners hands the cut ply less than its share, and the plies that run through more, beside the joint. Keep the joint where the moment is small."]),
+      ...(side ? ["The plies are taken as alike and sharing by stiffness, and the fasteners as reaching every ply. The twist of a load off the beam's centre, and what holds the loaded ply to what hangs on it, are not checked."] : []),
+      ...(side ? [] : lap ? ["The pull is taken through the middle of the fasteners. A lap on one side pulls off the member's own line, and that bending is not worked out."] : ["The plies are taken as alike and sharing by stiffness. Slip in the fasteners hands the cut ply less than its share, and the plies that run through more, beside the joint. Keep the joint where the moment is small."]),
     ],
     values: [
-      ...(lap ? [v("splice_pull_lb", "Pull across the joint", along, "lbf")] : [v("ply_shear_lb", "Shear handed to the cut ply, each side", across, "lbf"), v("ply_twist_lbin", "Twist of the fasteners, each side", twist, "lbf.in")]),
+      ...(side ? [v("transfer_lb", "Load handed past the loaded ply, each spacing length", across, "lbf")] : lap ? [v("splice_pull_lb", "Pull across the joint", along, "lbf")] : [v("ply_shear_lb", "Shear handed to the cut ply, each side", across, "lbf"), v("ply_twist_lbin", "Twist of the fasteners, each side", twist, "lbf.in")]),
     ],
     steps: [...steps, ...(worked.steps ?? []).slice(0, 1)],
     detail: { kind, alongLb: along, acrossLb: across, twistLbIn: twist, group: worked.detail },
@@ -146,7 +164,7 @@ export const WOOD_MEMBER_SPLICE_EXAMPLE: WoodMemberSpliceInput = {
 export const WOOD_MEMBER_SPLICE_CALC = defineCalc({
   id: WOOD_MEMBER_SPLICE_CALC_ID, version: WOOD_MEMBER_SPLICE_VERSION, domain: "struct",
   title: "Splice in a wood member (NDS 2018 or 2024)",
-  summary: "The fasteners that carry a member past a joint: a tie, plate or chord lapped or spliced in tension, or a joint in one ply of a built-up beam, where the other plies carry the whole moment and shear and the cut ply is handed its share back by a twisted group. Each fastener is checked at its own angle to the grain. The splice piece and the plies that run through are compared with stated capacities. A lap with no fasteners stated has no strength.",
+  summary: "The fasteners that carry a member past a joint: a tie, plate or chord lapped or spliced in tension, or a joint in one ply of a built-up beam, or a built-up beam loaded on one face, where the other plies carry the whole moment and shear and the cut ply is handed its share back by a twisted group. Each fastener is checked at its own angle to the grain. The splice piece and the plies that run through are compared with stated capacities. A lap with no fasteners stated has no strength.",
   codeFamily: null, needsModel: false, input: woodMemberSpliceInputSchema, example: WOOD_MEMBER_SPLICE_EXAMPLE,
   run: (input) => runWoodMemberSplice(input),
 });
