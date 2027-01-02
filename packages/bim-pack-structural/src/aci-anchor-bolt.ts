@@ -123,7 +123,7 @@ const CITE_HEAVY_HEX = astm("ASME B18.2.2", "heavy hex nut/head bearing area", "
 
 /** Said on every run: scope boundaries and verification reminder. */
 export const ACI_ANCHOR_BOLT_SCOPE_NOTE =
-  "Cast-in-place headed anchor bolts/studs per ACI 318-19 Chapter 17 (US customary units). Member thickness, anchorage zone splitting reinforcement, base plate bending/bearing, weld design, attachment ductility/overstrength qualification (§17.10.5.3/§17.10.6.3), and post-installed adhesive/expansion anchors are outside this calc. Shear is taken toward +x, and breakout is also checked parallel to the ±y side edges; other shear directions and torsion are not checked. Edge distance and cover are screened only against the least cover of 3/4 in: check the exposure cover of §20.5.1.3 and, for torqued anchors, the 6 d_a of §17.9.2.";
+  "Cast-in-place headed anchor bolts/studs per ACI 318-19 Chapter 17 (US customary units). Member thickness, anchorage zone splitting reinforcement, base plate bending/bearing, weld design, attachment ductility/overstrength qualification (§17.10.5.3/§17.10.6.3), and post-installed adhesive/expansion anchors are outside this calc. Shear is taken toward +x, and breakout is also checked parallel to the ±y side edges; other shear directions and torsion are not checked. Edge distance and cover are screened only against the least cover of 3/4 in: check the exposure cover of §20.5.1.3 and, for torqued anchors, the 6 d_a spacing and edge distance of §17.9.2.";
 
 export const ANCHOR_STEEL_GRADES = Object.freeze({
   "F1554-36": { label: "ASTM F1554 Gr. 36", f_ya_ksi: 36, f_uta_ksi: 58, ductile: true, standard: "ASTM F1554 Grade 36" },
@@ -319,7 +319,7 @@ export const aciAnchorBoltInputSchema = z
     const grossIn2 = (Math.PI * i.d_a_in ** 2) / 4;
     for (const key of ["a_se_n_in2", "a_se_v_in2"] as const) {
       const area = i[key];
-      if (area !== undefined && area > grossIn2 + 1e-6) refuse(key, `${key} (${area} in²) exceeds the gross area of a ${i.d_a_in} in anchor.`);
+      if (area !== undefined && area > grossIn2 * 1.005) refuse(key, `${key} (${area} in²) exceeds the gross area of a ${i.d_a_in} in anchor.`);
     }
     for (const key of ["c_a1_in", "c_a2_in", "c_a1_neg_in", "c_a2_neg_in"] as const) {
       const edge = i[key];
@@ -693,17 +693,22 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
   // §17.7.2.1(c), (d): the same shear runs along the ±y side edges. Take all of
   // it on the row nearest that edge, as the perpendicular check does with its
   // front row. Edge reinforcement is not credited toward these edges.
+  const xEdges: [number, number] = [edgeXPos, edgeXNeg];
+  const sideShear = (ca1: number, ca2: [number, number], sPerp: number, count: number) =>
+    breakoutShear({ fcPsi: i.fc_psi, lambda: i.lambda_a, cracked: i.cracked }, { ca1, ca2, sPerp, count, ha: i.h_a_in, da: i.d_a_in, hef: i.h_ef_in, parallel: true });
   const vCbgParallelKip = Math.min(
-    ...[edgeYPos, edgeYNeg]
-      .filter(Number.isFinite)
-      .map((ca1) =>
-        breakoutShear(
-          { fcPsi: i.fc_psi, lambda: i.lambda_a, cracked: i.cracked },
-          { ca1, ca2: [edgeXPos, edgeXNeg], sPerp: (i.nx - 1) * sx, count: i.nx, ha: i.h_a_in, da: i.d_a_in, hef: i.h_ef_in, parallel: true },
-        ).vcbg / 1000,
-      ),
+    ...[edgeYPos, edgeYNeg].filter(Number.isFinite).map((ca1) => {
+      // 17.7.2.1.2: a narrow, thin member, from the largest adjacent spacing.
+      const farX = Math.max(...xEdges);
+      const c1 = farX < 1.5 * ca1 && i.h_a_in < 1.5 * ca1 ? Math.min(ca1, Math.max(farX / 1.5, i.h_a_in / 1.5, sx / 3)) : ca1;
+      // 17.5.1.3.1: anchors further apart than 3ca1 are not a group, so the
+      // weakest one limits each equal share.
+      if (i.nx > 1 && sx > 3 * c1) return (i.nx * sideShear(c1, [Math.min(...xEdges, sx), Number.POSITIVE_INFINITY], 0, 1).vcbg) / 1000;
+      return sideShear(c1, xEdges, (i.nx - 1) * sx, i.nx).vcbg / 1000;
+    }),
   );
-  const phiVCbgParallelKip = phiBreakoutShear * seismicConcreteFactor * vCbgParallelKip;
+  // No reinforcement toward a side edge is declared, so Condition B.
+  const phiVCbgParallelKip = PHI_CONCRETE * seismicConcreteFactor * vCbgParallelKip;
   const shearBreakoutDirection = phiVCbgParallelKip < phiVCbgKip ? "parallel" : "perpendicular";
 
   // 3. Concrete pryout strength in shear (§17.7.3)
@@ -740,11 +745,14 @@ export function aciAnchorBolt(i: AciAnchorBoltParsed): AciAnchorBoltResult {
   if ((i.nx > 1 && sx < minSpacing) || (i.ny > 1 && sy < minSpacing)) {
     unverified.push(`Anchor spacing is below the 4 d_a (${roundTo(minSpacing, 2)} in) minimum of §17.9.2; splitting reinforcement is not an input.`);
   }
-  if (Math.min(...allEdges) - i.d_a_in / 2 < LEAST_COVER_IN) {
+  // Cover is to the head: a heavy hex across its corners, and about d_a thick
+  // past the bearing face that h_ef is measured to. An assumption, on the safe side.
+  const headRadius = (1.5 * i.d_a_in + 0.125) / Math.sqrt(3);
+  if (Math.min(...allEdges) - headRadius < LEAST_COVER_IN) {
     unverified.push(`An edge leaves less than ${LEAST_COVER_IN} in cover (§17.9.2, §20.5.1.3).`);
   }
-  if (i.h_a_in - i.h_ef_in < LEAST_COVER_IN) {
-    unverified.push(`h_a - h_ef leaves less than ${LEAST_COVER_IN} in cover beyond the anchor head (§20.5.1.3).`);
+  if (i.h_a_in - i.h_ef_in - i.d_a_in < LEAST_COVER_IN) {
+    unverified.push(`h_a - h_ef, less a head or nut about d_a thick, leaves less than ${LEAST_COVER_IN} in cover (§20.5.1.3).`);
   }
   if (i.e_vy_in > 0 && nShear < anchorCount) {
     unverified.push("Eccentric shear with n_shear below the anchor count: which anchors resist it is not known.");

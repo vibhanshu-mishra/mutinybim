@@ -14,6 +14,18 @@ describe("anchor bolt check does not pass what it has not verified", () => {
     expect(solve({ ...single, c_a2_in: 12, v_ua_kip: 6 }).status).toBe("PASS");
   });
 
+  it("does not group side-edge prisms further apart than 3 c_a1", () => {
+    // c = 4: prisms of 72 and 45 in2 on A_Vco 72, V_b 4554 lb: 2 x 0.7 x (117/72) x 4554 = 10.36 kip as a union;
+    // as separate anchors the 1.5 in end governs, 2 x 2 x 0.7 x (45/72) x 4554 = 7.97 kip.
+    const r = solve({ ...single, nx: 2, sx_in: 30, c_a2_in: 4, c_a1_neg_in: 1.5, v_ua_kip: 11 });
+    expect(r.phiVCbgParallelKip).toBeCloseTo(7.97, 2);
+    expect(r.status).toBe("FAIL");
+  });
+
+  it("accepts a stud's rounded gross area", () => {
+    expect(aciAnchorBoltInputSchema.safeParse({ ...single, a_se_n_in2: 0.4418 }).success).toBe(true);
+  });
+
   it("puts eccentric shear on the most stressed anchor's steel", () => {
     const r = solve({ ...single, ny: 2, sy_in: 8, e_vy_in: 4, v_ua_kip: 13 });
     expect(r.shearPeakFactor).toBeCloseTo(2, 6);
@@ -34,6 +46,8 @@ describe("anchor bolt check does not pass what it has not verified", () => {
     ["both demands zero", { v_ua_kip: 0 }],
     ["an edge without cover", { c_a2_neg_in: 1, v_ua_kip: 0.5 }],
     ["an anchor through the far face", { h_a_in: 8.5 }],
+    ["a head through the far face", { d_a_in: 2, h_ef_in: 20, h_a_in: 20.75, c_a1_in: 40, c_a2_in: 40 }],
+    ["a head without side cover", { d_a_in: 2, c_a2_neg_in: 1.75, v_ua_kip: 0.05 }],
     ["spacing under 4 d_a", { ny: 2, sy_in: 2 }],
     ["eccentric shear on unknown anchors", { ny: 2, sy_in: 8, e_vy_in: 1, n_shear: 1 }],
   ])("reads INCOMPLETE with a reason for %s", (_name, change) => {

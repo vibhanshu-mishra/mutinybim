@@ -20,7 +20,7 @@ export const ANCHOR_EDGE_SHOWCASE_OPTIONS = {
 
 export function showcaseAnchorEdgeShearSheet(): readonly Command[] {
   return [
-    { type: "create_sheet", sheetId: ANCHOR_EDGE_SHOWCASE_SHEET, number: "S-706", name: "ANCHOR SHEAR AT A SIDE EDGE", discipline: "structure", group: "Structural", sortOrder: 379.95, titleBlock: "ansi_b_mutinybim" },
+    { type: "create_sheet", sheetId: ANCHOR_EDGE_SHOWCASE_SHEET, number: "S-706", name: "ANCHOR EDGE SHEAR", discipline: "structure", group: "Structural", sortOrder: 379.95, titleBlock: "ansi_b_mutinybim" },
     {
       type: "create_text_note", itemId: ANCHOR_EDGE_SHOWCASE_NOTE, ownerId: ANCHOR_EDGE_SHOWCASE_SHEET, at: { x: 19, y: 20 }, width: 112, textSize: 2.4,
       paragraphs: [
