@@ -4,12 +4,7 @@ export const ICR_DELTA_MAX_IN = 0.34;
 export const ICR_MU = 10;
 export const ICR_LAMBDA = 0.55;
 
-/** AISC 360-22 J3.11. For an eccentric group, use the transverse
- * long-slot envelope since each bolt has its own reaction direction. */
-export function bearingFactors(deformationConsidered: boolean, longSlot = false) {
-  const tearout = longSlot ? 1 : deformationConsidered ? 1.2 : 1.5;
-  return { tearout, bearing: 2 * tearout };
-}
+export { bearingFactors } from "./aisc-bolts";
 
 interface IcrSolution {
   readonly cIcr: number;

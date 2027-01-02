@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { filletDirectionalFactor, maxEdgeFilletWeldSizeIn, tableJ24MinWeldSizeSixteenths } from "./aisc-welds";
 import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
 import { demandRecordOutput, demandRecordShape, refineDemandRecord } from "./calc-contract";
@@ -408,20 +409,7 @@ function describeShape(shape: WeldGroupShape, lIn: number | null, klIn: number |
   }
 }
 
-/** AISC 360-22 Table J2.4 minimum fillet weld size in sixteenths of an inch (capped by thinner part thickness per Note [a]). */
-export function tableJ24MinWeldSizeSixteenths(tMinIn: number): number {
-  let reqSixteenths: number;
-  if (tMinIn <= 0.25 + 1e-12) reqSixteenths = 2; // 1/8 in
-  else if (tMinIn <= 0.5 + 1e-12) reqSixteenths = 3; // 3/16 in
-  else if (tMinIn <= 0.75 + 1e-12) reqSixteenths = 4; // 1/4 in
-  else reqSixteenths = 5; // 5/16 in
-  return reqSixteenths;
-}
-
-/** AISC 360-22 §J2.2b maximum fillet weld size along edges of connected material. */
-export function maxEdgeFilletWeldSizeIn(tMinIn: number): number {
-  return tMinIn < 0.25 - 1e-12 ? tMinIn : tMinIn - 0.0625;
-}
+export { tableJ24MinWeldSizeSixteenths, maxEdgeFilletWeldSizeIn };
 
 function lesikKennedyFactor(p: number): number {
   if (p <= 0) return 0;
@@ -448,7 +436,7 @@ function solveConcentricIcr(
     const thetaDeg = (Math.acos(cosT) * 180) / Math.PI;
     const deltaU = Math.min(0.17 * w, 1.087 * Math.pow(thetaDeg + 6, -0.65) * w);
     const deltaM = 0.209 * Math.pow(thetaDeg + 2, -0.32) * w;
-    const fnw = 0.6 * fExx * (1 + 0.5 * Math.pow(sinT, 1.5));
+    const fnw = 0.6 * fExx * filletDirectionalFactor(sinT);
     const rn = fnw * te * e.ds;
     return { deltaU, deltaM, rn, ds: e.ds };
   });
@@ -538,7 +526,7 @@ function solveEccentricIcr(params: {
       const thetaDeg = (Math.acos(cosT) * 180) / Math.PI;
       const deltaU = Math.min(0.17 * w, 1.087 * Math.pow(thetaDeg + 6, -0.65) * w);
       const deltaM = 0.209 * Math.pow(thetaDeg + 2, -0.32) * w;
-      const fnw = 0.6 * fExx * (1 + 0.5 * Math.pow(sinT, 1.5));
+      const fnw = 0.6 * fExx * filletDirectionalFactor(sinT);
       const rn = fnw * te * e.ds;
       const ratio = deltaU / r;
       if (ratio < minRatio) minRatio = ratio;

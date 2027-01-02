@@ -2,9 +2,7 @@
 import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
 import { fmt, passes, ratio, round, type CalcIssue, type CalcStep, type CalcValue, type Check } from "../aci-concrete";
-import {
-  anchorFuta, anchorInteraction, bondStrength, breakoutShear, breakoutTension, eccentricityFactor, effectiveEmbedment, HEF_LIMIT_IN, PHI_BRITTLE_SHEAR, PHI_BRITTLE_TENSION, PHI_CONCRETE, PHI_POST_INSTALLED, PHI_STEEL_SHEAR, PHI_STEEL_TENSION, pryoutFactor, pulloutHeaded, pulloutHooked, SEISMIC_TENSION, sideFaceBasic, sideFaceCorner, type AnchorConcrete,
-} from "../aci-anchors";
+import { HEF_LIMIT_IN, PHI_BRITTLE_SHEAR, PHI_BRITTLE_TENSION, PHI_CONCRETE, PHI_POST_INSTALLED, PHI_STEEL_SHEAR, PHI_STEEL_TENSION, SEISMIC_TENSION, anchorFuta, anchorInteraction, anchorSteelShear, bondStrength, breakoutShear, breakoutTension, eccentricityFactor, effectiveEmbedment, pryoutFactor, pulloutHeaded, pulloutHooked, sideFaceBasic, sideFaceCorner, type AnchorConcrete } from "../aci-anchors";
 import { measure, say, type Words } from "../calc-words";
 import { methodCite, type PadMethodId } from "../pad-assembly-basis";
 import { refusedOutput } from "../wood-connection/connection-calc";
@@ -344,7 +342,7 @@ export function woodAnchorage(i: WoodAnchorageParsed): WoodAnchorageResult {
       const topShare = (l: (typeof loads)[number]) => (l.e !== 0 && l.other.count > 1 && l.own.count === 1 && a.in_shear === n ? Math.max(...lineShares(l.other, l.e)) : 1 / a.in_shear);
       const each = Math.hypot(...loads.map((l) => l.load * topShare(l)));
       const reported = q ? (resistsQuakes && given.kind === "seismic" ? q.seismic?.steel_shear_lb : q.steel_shear_lb) : undefined;
-      const steel = phiSteelV * (reported ?? 0.6 * a.stress_area_in2 * futa) * (a.grout_pad ? 0.8 : 1);
+      const steel = phiSteelV * (reported ?? anchorSteelShear(a.stress_area_in2, futa)) * (a.grout_pad ? 0.8 : 1);
       v = Math.max(v, each / steel);
       if (reported !== undefined) add("steel_shear", "Anchor steel in shear", each, steel, shearBy(steelMethods("aci17_post_installed")), d.name, () => `each of ${a.in_shear} in shear, ${phiSteelV} x Vsa of report ${q?.report.id ?? ""}${a.grout_pad ? " x 0.80 for the grout pad" : ""}`);
       else { add("steel_shear", "Anchor steel in shear", each, steel, shearBy(steelMethods("aci17_steel_shear")), d.name, (w) => w`${twisted.length ? "the most loaded" : "each"} of ${a.in_shear} in shear, ${phiSteelV} x 0.6 x ${measure(a.stress_area_in2, "in²", 3)} in² x futa ${measure(futa, "psi", 0)} psi${a.grout_pad ? " x 0.80 for the grout pad" : ""}`); }

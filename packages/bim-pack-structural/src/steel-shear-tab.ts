@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { bearingFactors, solveIcr2D } from "./bolt-group-mechanics";
+import { bearingFactors, boltAreaIn2, HOLE_DAMAGE_ALLOWANCE_IN, holeStrengthNominalKip, minEdgeDistanceIn, standardHoleDiameterIn } from "./aisc-bolts";
+import { blockShear, boltBlockShearAreas, shearRuptureNominalKip, shearYieldNominalKip } from "./aisc-elements";
+import { FILLET_THROAT, filletNominalKip } from "./aisc-welds";
+import { solveIcr2D } from "./bolt-group-mechanics";
 import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
 import { demandRecordOutput, demandRecordShape, refineDemandRecord } from "./calc-contract";
@@ -76,25 +79,9 @@ const CITE_MANUAL_P10 = aiscManual("Part 10", "conventional single-plate shear c
 const CITE_MANUAL_T109 = aiscManual("Table 10-9", "conventional single plate, standard holes: e = a/2 and tp or tw <= db/2 + 1/16 in for 2 to 5 bolts; e = a and tp or tw <= db/2 - 1/16 in for 6 to 12; leh >= 2 db on plate and beam web", "15th Ed.");
 const CITE_MANUAL_SINGLE_PLATE = aiscManual("Part 10, Single-Plate Connections", "plate welded both sides with w >= 5/8 tp; standard or short-slotted holes; plate and beam web Fy of 36 or 50 ksi", "15th Ed.");
 
-const EFFECTIVE_HOLE_ADD_IN = 1 / 16; // 0.0625 in per AISC 360-22 §B4.3b
 const EPS = 1e-9;
 
-/** Default standard hole diameter per AISC 360-22 Table J3.3 convention: db + 1/16 in for db < 1 in, db + 1/8 in for db >= 1 in. */
-export function defaultStandardHoleDiameterIn(boltDiameterIn: number): number {
-  return boltDiameterIn < 1 ? boltDiameterIn + 1 / 16 : boltDiameterIn + 1 / 8;
-}
-
-/** Minimum edge distance from center of standard hole to edge of connected part per AISC 360-22 Table J3.4 (in). */
-export function minEdgeDistanceIn(boltDiameterIn: number): number {
-  if (boltDiameterIn <= 0.5 + EPS) return 0.75;
-  if (boltDiameterIn <= 0.625 + EPS) return 0.875;
-  if (boltDiameterIn <= 0.75 + EPS) return 1.0;
-  if (boltDiameterIn <= 0.875 + EPS) return 1.125;
-  if (boltDiameterIn <= 1.0 + EPS) return 1.25;
-  if (boltDiameterIn <= 1.125 + EPS) return 1.5;
-  if (boltDiameterIn <= 1.25 + EPS) return 1.625;
-  return 1.25 * boltDiameterIn;
-}
+export { standardHoleDiameterIn as defaultStandardHoleDiameterIn, minEdgeDistanceIn };
 
 /** AISC Manual 15th Ed. Table 10-9, standard holes. Past 12 bolts the stricter row is kept. */
 export function conventionalShearTabRules(boltCount: number, boltDiameterIn: number) {
@@ -168,8 +155,8 @@ export const steelShearTabInputSchema = z
   .strict()
   .superRefine((i, ctx) => {
     refineDemandRecord(i, i.basis, ctx);
-    const dh = i.hole_diameter_in ?? defaultStandardHoleDiameterIn(i.bolt_diameter_in);
-    const dhEff = dh + EFFECTIVE_HOLE_ADD_IN;
+    const dh = i.hole_diameter_in ?? standardHoleDiameterIn(i.bolt_diameter_in);
+    const dhEff = dh + HOLE_DAMAGE_ALLOWANCE_IN;
     const minSpacing = (8 / 3) * i.bolt_diameter_in;
     const minEdge = minEdgeDistanceIn(i.bolt_diameter_in);
     const minPlateLen = (i.bolt_count - 1) * i.bolt_spacing_in + 2 * i.edge_vertical_in;
@@ -442,8 +429,8 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
   const n = i.bolt_count;
   const db = i.bolt_diameter_in;
   const holeDiameterDefaulted = i.hole_diameter_in === undefined;
-  const dh = i.hole_diameter_in ?? defaultStandardHoleDiameterIn(db);
-  const dhEff = dh + EFFECTIVE_HOLE_ADD_IN;
+  const dh = i.hole_diameter_in ?? standardHoleDiameterIn(db);
+  const dhEff = dh + HOLE_DAMAGE_ALLOWANCE_IN;
   const tp = i.plate_thickness_in;
   const lp = i.plate_length_in;
   const fy = i.plate_fy_ksi.value;
@@ -451,7 +438,7 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
   const fnv = i.bolt_fnv_ksi.value;
 
   // 1. Bolt Shear (§J3.7, Eq. J3-1)
-  const boltAreaIn2 = (Math.PI * db * db) / 4;
+  const areaIn2 = boltAreaIn2(db);
   // AISC Manual Part 10 conventional connection. The design eccentricity depends
   // on the bolt count (Table 10-9). It reduces bolt shear only: plate and web
   // bearing and tearout are taken as concentric in this configuration.
@@ -464,7 +451,7 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
   if (icr && !icr.converged) throw new CalcRangeError();
   const boltCoefficient = icr?.cIcr ?? null;
   // Only a concentric upper bound when a is missing, never a pass.
-  const rnBoltShear = (boltCoefficient ?? n) * fnv * boltAreaIn2;
+  const rnBoltShear = (boltCoefficient ?? n) * fnv * areaIn2;
   const boltShear = makeCheck(
     "bolt_shear",
     "Bolt shear",
@@ -477,13 +464,14 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
   );
 
   // 2. Bolt Bearing & Tearout on Plate (§J3.11, Eq. J3-6a/b)
-  const { tearout: cTear, bearing: cBear } = bearingFactors(i.deformation_considered);
+  const { bearing: cBear } = bearingFactors(i.deformation_considered);
+  const hole = (lc: number, t: number, fuKsi: number) => holeStrengthNominalKip({ lc, db, t, fuKsi, deformationConsidered: i.deformation_considered });
   const bearingEq = i.deformation_considered ? EQ.bearingDeform : EQ.bearingNoDeform;
   const bearingClause = `§J3.11a(1), Eq. ${bearingEq}`;
   const lcEdge = i.edge_vertical_in - dh / 2;
   const lcInt = i.bolt_spacing_in - dh;
-  const edgeBoltNominalKip = Math.min(cTear * lcEdge * tp * fu, cBear * db * tp * fu);
-  const interiorBoltNominalKip = Math.min(cTear * lcInt * tp * fu, cBear * db * tp * fu);
+  const edgeBoltNominalKip = hole(lcEdge, tp, fu);
+  const interiorBoltNominalKip = hole(lcInt, tp, fu);
   const rnPlateBearing = edgeBoltNominalKip + (n - 1) * interiorBoltNominalKip;
   const plateBearing = {
     ...makeCheck("plate_bearing", "Plate bolt bearing and tearout", bearingClause, rnPlateBearing, 0.75, 2.0, basis, i.shear_kip),
@@ -495,7 +483,7 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
 
   // 3. Plate Shear Yielding (§J4.2(a), Eq. J4-3)
   const agvPlate = lp * tp;
-  const rnPlateYield = 0.6 * fy * agvPlate;
+  const rnPlateYield = shearYieldNominalKip(fy, agvPlate);
   const plateShearYielding = {
     ...makeCheck("plate_shear_yielding", "Plate shear yielding", `§J4.2(a), Eq. ${EQ.plateShearYield}`, rnPlateYield, 1.0, 1.5, basis, i.shear_kip),
     agvIn2: agvPlate,
@@ -503,20 +491,18 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
 
   // 4. Plate Shear Rupture (§J4.2(b), Eq. J4-4 with §B4.3b effective hole diameter)
   const anvPlate = (lp - n * dhEff) * tp;
-  const rnPlateRupture = 0.6 * fu * anvPlate;
+  const rnPlateRupture = shearRuptureNominalKip(fu, anvPlate);
   const plateShearRupture = {
     ...makeCheck("plate_shear_rupture", "Plate shear rupture", `§J4.2(b), Eq. ${EQ.plateShearRupture}`, rnPlateRupture, 0.75, 2.0, basis, i.shear_kip),
     anvIn2: anvPlate,
   };
 
   // 5. Plate Block Shear Rupture (§J4.3, Eq. J4-5, Ubs = 1.0)
-  const agvBlock = ((n - 1) * i.bolt_spacing_in + i.edge_vertical_in) * tp;
-  const anvBlock = ((n - 1) * i.bolt_spacing_in + i.edge_vertical_in - (n - 0.5) * dhEff) * tp;
-  const antBlock = (i.edge_horizontal_in - 0.5 * dhEff) * tp;
+  const { agv: agvBlock, anv: anvBlock, ant: antBlock } = boltBlockShearAreas({
+    rows: n, lines: 1, pitch: i.bolt_spacing_in, endDist: i.edge_vertical_in, edgeDist: i.edge_horizontal_in, holeEff: dhEff, t: tp, pattern: "L",
+  });
   const ubs = 1 as const;
-  const shearRupturePathKip = 0.6 * fu * anvBlock + ubs * fu * antBlock;
-  const shearYieldPathKip = 0.6 * fy * agvBlock + ubs * fu * antBlock;
-  const rnBlockShear = Math.min(shearRupturePathKip, shearYieldPathKip);
+  const { rupturePathKip: shearRupturePathKip, yieldPathKip: shearYieldPathKip, nominalKip: rnBlockShear } = blockShear({ fyKsi: fy, fuKsi: fu, agv: agvBlock, anv: anvBlock, ant: antBlock, ubs });
   const plateBlockShear = {
     ...makeCheck("plate_block_shear", "Plate block shear rupture", `§J4.3, Eq. ${EQ.plateBlockShear}`, rnBlockShear, 0.75, 2.0, basis, i.shear_kip),
     agvIn2: agvBlock,
@@ -532,9 +518,9 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
   if (i.weld_size_in !== undefined && i.weld_fexx_ksi !== undefined) {
     const w = i.weld_size_in;
     const fexx = i.weld_fexx_ksi.value;
-    const te = 0.707 * w;
-    const rnWeld = 2 * (0.6 * fexx) * te * lp;
-    const baseMetalRuptureNominal = 0.6 * fu * lp * tp;
+    const te = FILLET_THROAT * w;
+    const rnWeld = 2 * filletNominalKip(fexx, w, lp);
+    const baseMetalRuptureNominal = shearRuptureNominalKip(fu, lp * tp);
     const baseMetalRuptureAvailable = availableStrength(baseMetalRuptureNominal, 0.75, 2.0, basis);
     const minPlateThicknessForWeldIn = (2 * (0.6 * fexx) * te) / (0.6 * fu);
     const check = makeCheck("weld_shear", "Double-sided fillet weld shear", `§J2.4, Eq. ${EQ.filletWeld}`, rnWeld, 0.75, 2.0, basis, i.shear_kip);
@@ -560,9 +546,9 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
     const copedEdge = i.beam_edge_vertical_in;
     const copedEdgeChecked = copedEdge !== undefined;
     const webEdgeNominal = copedEdge !== undefined
-      ? Math.min(cTear * (copedEdge - dh / 2) * tw * fuBeam, cBear * db * tw * fuBeam)
+      ? hole(copedEdge - dh / 2, tw, fuBeam)
       : cBear * db * tw * fuBeam;
-    const webIntNominal = Math.min(cTear * lcInt * tw * fuBeam, cBear * db * tw * fuBeam);
+    const webIntNominal = hole(lcInt, tw, fuBeam);
     const rnWebBearing = webEdgeNominal + (n - 1) * webIntNominal;
     const check = makeCheck("beam_web_bearing", "Beam web bolt bearing and tearout", bearingClause, rnWebBearing, 0.75, 2.0, basis, i.shear_kip);
     beamWebBearing = {
@@ -605,7 +591,7 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
   // 5/8 tp assumes E70; a weaker electrode needs proportionally more leg.
   const minWeldSizeIn = (5 / 8) * tp * Math.max(1, 70 / (i.weld_fexx_ksi?.value ?? 70));
   const weldSizeOk = i.weld_size_in === undefined ? null : i.weld_size_in >= minWeldSizeIn - EPS;
-  const holeTypeOk = Math.abs(dh - defaultStandardHoleDiameterIn(db)) <= 1e-3;
+  const holeTypeOk = Math.abs(dh - standardHoleDiameterIn(db)) <= 1e-3;
   const materialOk = fy <= 50 + EPS && (i.beam_fy_ksi === undefined || i.beam_fy_ksi.value <= 50 + EPS);
   // A connection is not passed on part of it: the support weld and the beam web
   // (bearing and leh) have to be given before the status can read PASS.
@@ -622,7 +608,7 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
     shearKip: i.shear_kip,
     boltCount: n,
     boltDiameterIn: db,
-    boltAreaIn2,
+    boltAreaIn2: areaIn2,
     holeDiameterIn: dh,
     holeDiameterDefaulted,
     effectiveHoleDiameterIn: dhEff,
@@ -803,7 +789,7 @@ export function runSteelShearTab(i: SteelShearTabParsed): Output {
   if (!r.holeTypeOk) {
     issues.push({
       severity: "warning",
-      message: `Hole diameter ${r.holeDiameterIn} in is not the standard hole ${defaultStandardHoleDiameterIn(r.boltDiameterIn)} in. This calc covers standard holes only.`,
+      message: `Hole diameter ${r.holeDiameterIn} in is not the standard hole ${standardHoleDiameterIn(r.boltDiameterIn)} in. This calc covers standard holes only.`,
       cite: [CITE_MANUAL_SINGLE_PLATE],
     });
   }

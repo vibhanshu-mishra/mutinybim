@@ -87,6 +87,12 @@ export { SECTION_DEFINITION_KEY, readSectionDefinition, statedSectionNamed, wide
 export { STRUCT_SECTION_PARAMETER } from "./section-parameter";
 export * from "./steel-catalogue";
 export * from "./steel-catalogue/lookup-table";
+// The connection equations, shared: bolts, welds, plates, prying and bearing. Nominal strengths; the caller applies phi.
+export * from "./aisc-bolts";
+export * from "./aisc-welds";
+export * from "./aisc-elements";
+export * from "./aisc-prying";
+export * from "./concrete-bearing";
 export { PRECAST_FAMILIES, PRECAST_SECTIONS, doubleTeeOfWidth, doubleTeeWidthRange, withFlangeWidth, precastSectionById, precastFamiliesText, profileProperties, sectionKey, type PrecastFamily, type PrecastSection, type ProfilePoint } from "./sections-precast";
 export { LIVE_LOAD_RATES, LIVE_LOAD_RATE_KEY, LIVE_LOAD_RATE_TARGET, ROOF_ORDINARY_USE, STRUCT_RATE_VALUES, STRUCT_SPACE_USES, liveLoadRate, type LiveLoadRate } from "./live-loads";
 export { simpleBeam, simpleBeamCalcInputSchema, SimpleBeamInputError, SIMPLE_BEAM_CALC_ID, SIMPLE_BEAM_CALC_VERSION, type PointLoad, type SimpleBeamInput, type SimpleBeamResult, type SimpleBeamCalcInput } from "./simple-beam";

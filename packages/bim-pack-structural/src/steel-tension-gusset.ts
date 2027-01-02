@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+import { BOLT_GRADE_FNV_KSI, boltShearNominalKip, HOLE_DAMAGE_ALLOWANCE_IN, holeStrengthNominalKip, type BoltGrade } from "./aisc-bolts";
+import { blockShear, boltBlockShearAreas, shearRuptureNominalKip, shearYieldNominalKip, STEEL_E_KSI, whitmoreWidthIn as whitmoreWidthIn2 } from "./aisc-elements";
+import { FILLET_THROAT, filletNominalKip } from "./aisc-welds";
 import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
 import { calcStatus, demandRecordOutput, demandRecordShape, refineDemandRecord, type CalcStatus } from "./calc-contract";
@@ -87,19 +90,9 @@ export const CITE_WHITMORE_RUPTURE = aisc(EQ.whitmoreRupture, "affected element 
 export const CITE_GUSSET_COMP_YIELD = aisc(EQ.gussetCompYield, "compression element yielding for KL/r <= 25, phi*Pn = 0.90*Fy*Agw");
 export const CITE_GUSSET_COMP_BUCKLING = aisc(EQ.gussetCompBuckling, "Thornton gusset flexural buckling for KL/r > 25, phi*Pn = 0.90*Fcr*Agw");
 
-export const STEEL_E_KSI = 29000;
-export const HOLE_DAMAGE_ALLOWANCE_IN = 1 / 16;
-export const WELD_THROAT_FACTOR = 0.707;
+export { STEEL_E_KSI, HOLE_DAMAGE_ALLOWANCE_IN, FILLET_THROAT as WELD_THROAT_FACTOR, BOLT_GRADE_FNV_KSI };
+export type { BoltGrade };
 export const TAN_30_DEG = Math.tan(Math.PI / 6);
-
-/** AISC 360-22 Table J3.2 nominal shear stress F_nv (ksi) for standard ASTM F3125 bolt grades. */
-export const BOLT_GRADE_FNV_KSI = {
-  "A325-N": 54,
-  "A325-X": 68,
-  "A490-N": 68,
-  "A490-X": 84,
-} as const;
-export type BoltGrade = keyof typeof BOLT_GRADE_FNV_KSI;
 
 const BOLTED_ONLY_KEYS = [
   "d_bolt_in",
@@ -703,24 +696,11 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
     const lv = req(i.lv_in, "lv_in");
     const dHoleEff = req(dHoleEffIn, "dHoleEffIn");
     const mode = i.brace_block_shear_mode ?? (nLines >= 2 ? "symmetric_two_plane" : "single_edge_plane");
-    const lGv = (nRows - 1) * s + le;
-    const lNv = lGv - (nRows - 0.5) * dHoleEff;
-    let aGv: number;
-    let aNv: number;
-    let aNt: number;
-    if (mode === "single_edge_plane") {
-      aGv = nPlies * lGv * i.t_brace_in;
-      aNv = nPlies * lNv * i.t_brace_in;
-      const lNt = lv + (nLines - 1) * g - (nLines - 0.5) * dHoleEff;
-      aNt = nPlies * lNt * i.t_brace_in;
-    } else {
-      aGv = nPlies * 2 * lGv * i.t_brace_in;
-      aNv = nPlies * 2 * lNv * i.t_brace_in;
-      const lNtCenter = (nLines - 1) * (req(i.g_in, "g_in") - dHoleEff);
-      const lNtOuter = 2 * (lv - 0.5 * dHoleEff);
-      aNt = nPlies * Math.min(lNtCenter, lNtOuter) * i.t_brace_in;
-    }
-    braceBlockShearRn = Math.min(0.6 * i.fu_brace_ksi * aNv, 0.6 * i.fy_brace_ksi * aGv) + uBs * i.fu_brace_ksi * aNt;
+    const single = mode === "single_edge_plane";
+    const { agv: aGv, anv: aNv, ant: aNt } = boltBlockShearAreas({
+      rows: nRows, lines: nLines, pitch: s, gage: single ? g : req(i.g_in, "g_in"), endDist: le, edgeDist: lv, holeEff: dHoleEff, t: i.t_brace_in, plies: nPlies, pattern: single ? "L" : "U",
+    });
+    braceBlockShearRn = blockShear({ fyKsi: i.fy_brace_ksi, fuKsi: i.fu_brace_ksi, agv: aGv, anv: aNv, ant: aNt, ubs: uBs }).nominalKip;
   } else {
     const nWeldLines = req(i.n_weld_lines, "n_weld_lines");
     const weldSides = i.weld_sides ?? (nWeldLines >= 4 && nWeldLines % 2 === 0 ? 2 : 1);
@@ -729,7 +709,7 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
     const aGv = weldSides * 2 * l * i.t_brace_in;
     const aNv = aGv;
     const aNt = weldSides * w * i.t_brace_in;
-    braceBlockShearRn = Math.min(0.6 * i.fu_brace_ksi * aNv, 0.6 * i.fy_brace_ksi * aGv) + uBs * i.fu_brace_ksi * aNt;
+    braceBlockShearRn = blockShear({ fyKsi: i.fy_brace_ksi, fuKsi: i.fu_brace_ksi, agv: aGv, anv: aNv, ant: aNt, ubs: uBs }).nominalKip;
   }
   const braceBlockShearPhiRnKip = 0.75 * braceBlockShearRn;
   checkFinite(braceYieldPhiPnKip, braceRupturePhiPnKip, braceBlockShearPhiRnKip);
@@ -800,8 +780,7 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
     const leBrace = req(i.le_in, "le_in");
     const leGusset = i.gusset_le_in ?? leBrace;
 
-    const ab = (Math.PI * dBolt * dBolt) / 4;
-    const rnvPerBolt = nPlanes * req(fnvKsi, "fnvKsi") * ab;
+    const rnvPerBolt = boltShearNominalKip(dBolt, req(fnvKsi, "fnvKsi"), nPlanes);
     boltShearRn = req(totalBolts, "totalBolts") * rnvPerBolt;
     boltShearPhiRnKip = 0.75 * boltShearRn;
 
@@ -810,13 +789,13 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
     const lcInt = s - dHole;
 
     const plies = i.n_brace_plies ?? 1;
-    const rnEndBraceBolt = plies * Math.min(1.2 * lcEndBrace * i.t_brace_in * i.fu_brace_ksi, 2.4 * dBolt * i.t_brace_in * i.fu_brace_ksi);
-    const rnIntBraceBolt = plies * Math.min(1.2 * lcInt * i.t_brace_in * i.fu_brace_ksi, 2.4 * dBolt * i.t_brace_in * i.fu_brace_ksi);
+    const rnEndBraceBolt = plies * holeStrengthNominalKip({ lc: lcEndBrace, db: dBolt, t: i.t_brace_in, fuKsi: i.fu_brace_ksi });
+    const rnIntBraceBolt = plies * holeStrengthNominalKip({ lc: lcInt, db: dBolt, t: i.t_brace_in, fuKsi: i.fu_brace_ksi });
     braceBearingRn = nLines * (rnEndBraceBolt + (nRows - 1) * rnIntBraceBolt);
     braceBearingPhiRnKip = 0.75 * braceBearingRn;
 
-    const rnEndGussetBolt = Math.min(1.2 * lcEndGusset * i.t_gusset_in * i.fu_gusset_ksi, 2.4 * dBolt * i.t_gusset_in * i.fu_gusset_ksi);
-    const rnIntGussetBolt = Math.min(1.2 * lcInt * i.t_gusset_in * i.fu_gusset_ksi, 2.4 * dBolt * i.t_gusset_in * i.fu_gusset_ksi);
+    const rnEndGussetBolt = holeStrengthNominalKip({ lc: lcEndGusset, db: dBolt, t: i.t_gusset_in, fuKsi: i.fu_gusset_ksi });
+    const rnIntGussetBolt = holeStrengthNominalKip({ lc: lcInt, db: dBolt, t: i.t_gusset_in, fuKsi: i.fu_gusset_ksi });
     gussetBearingRn = nLines * (rnEndGussetBolt + (nRows - 1) * rnIntGussetBolt);
     gussetBearingPhiRnKip = 0.75 * gussetBearingRn;
 
@@ -885,18 +864,18 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
     const l = req(i.weld_length_in, "weld_length_in");
     const nWeldLines = req(i.n_weld_lines, "n_weld_lines");
 
-    filletWeldRn = 0.6 * fexx * (WELD_THROAT_FACTOR * wSize) * req(totalWeldLengthIn, "totalWeldLengthIn");
+    filletWeldRn = filletNominalKip(fexx, wSize, req(totalWeldLengthIn, "totalWeldLengthIn"));
     filletWeldPhiRnKip = 0.75 * filletWeldRn;
 
     const aBmBrace = nWeldLines * l * i.t_brace_in;
-    const phiBmBraceYield = 1.0 * 0.6 * i.fy_brace_ksi * aBmBrace;
-    const phiBmBraceRupture = 0.75 * 0.6 * i.fu_brace_ksi * aBmBrace;
+    const phiBmBraceYield = 1.0 * shearYieldNominalKip(i.fy_brace_ksi, aBmBrace);
+    const phiBmBraceRupture = 0.75 * shearRuptureNominalKip(i.fu_brace_ksi, aBmBrace);
     const braceBmYieldGov = phiBmBraceYield <= phiBmBraceRupture;
     braceBaseMetalPhiRnKip = Math.min(phiBmBraceYield, phiBmBraceRupture);
 
     const aBmGusset = req(gussetWeldShearPlanes, "gussetWeldShearPlanes") * l * i.t_gusset_in;
-    const phiBmGussetYield = 1.0 * 0.6 * i.fy_gusset_ksi * aBmGusset;
-    const phiBmGussetRupture = 0.75 * 0.6 * i.fu_gusset_ksi * aBmGusset;
+    const phiBmGussetYield = 1.0 * shearYieldNominalKip(i.fy_gusset_ksi, aBmGusset);
+    const phiBmGussetRupture = 0.75 * shearRuptureNominalKip(i.fu_gusset_ksi, aBmGusset);
     const gussetBmYieldGov = phiBmGussetYield <= phiBmGussetRupture;
     gussetBaseMetalPhiRnKip = Math.min(phiBmGussetYield, phiBmGussetRupture);
 
@@ -921,7 +900,7 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
         label: braceBmYieldGov ? "Brace base metal shear yielding" : "Brace base metal shear rupture",
         clause: braceBmYieldGov ? "§J4.2(a), Eq. J4-3" : "§J4.2(b), Eq. J4-4",
         phi: braceBmYieldGov ? 1.0 : 0.75,
-        rnKip: braceBmYieldGov ? 0.6 * i.fy_brace_ksi * aBmBrace : 0.6 * i.fu_brace_ksi * aBmBrace,
+        rnKip: braceBmYieldGov ? shearYieldNominalKip(i.fy_brace_ksi, aBmBrace) : shearRuptureNominalKip(i.fu_brace_ksi, aBmBrace),
         phiRnKip: braceBaseMetalPhiRnKip,
         demandKip: fastenerDemand,
         dcr: fastenerDemand / braceBaseMetalPhiRnKip,
@@ -933,7 +912,7 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
         label: gussetBmYieldGov ? "Gusset base metal shear yielding" : "Gusset base metal shear rupture",
         clause: gussetBmYieldGov ? "§J4.2(a), Eq. J4-3" : "§J4.2(b), Eq. J4-4",
         phi: gussetBmYieldGov ? 1.0 : 0.75,
-        rnKip: gussetBmYieldGov ? 0.6 * i.fy_gusset_ksi * aBmGusset : 0.6 * i.fu_gusset_ksi * aBmGusset,
+        rnKip: gussetBmYieldGov ? shearYieldNominalKip(i.fy_gusset_ksi, aBmGusset) : shearRuptureNominalKip(i.fu_gusset_ksi, aBmGusset),
         phiRnKip: gussetBaseMetalPhiRnKip,
         demandKip: fastenerDemand,
         dcr: fastenerDemand / gussetBaseMetalPhiRnKip,
@@ -944,7 +923,7 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
   }
 
   // Limit State 5: Gusset Plate Whitmore Section Yielding, Rupture & Block Shear
-  const whitmoreWidthRawIn = whitmoreOuterWidthIn + 2 * connectionLengthIn * TAN_30_DEG;
+  const whitmoreWidthRawIn = whitmoreWidthIn2(whitmoreOuterWidthIn, connectionLengthIn);
   const whitmoreTruncated = i.gusset_max_width_in !== undefined && i.gusset_max_width_in < whitmoreWidthRawIn;
   const whitmoreWidthIn = whitmoreTruncated && i.gusset_max_width_in !== undefined ? i.gusset_max_width_in : whitmoreWidthRawIn;
   const gussetAgwIn2 = whitmoreWidthIn * i.t_gusset_in;
@@ -997,19 +976,11 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
     const s = req(i.s_in, "s_in");
     const leGusset = i.gusset_le_in ?? req(i.le_in, "le_in");
     const dHoleEff = req(dHoleEffIn, "dHoleEffIn");
-    const lGvG = (nRows - 1) * s + leGusset;
-    const lNvG = lGvG - (nRows - 0.5) * dHoleEff;
-    if (nLines >= 2) {
-      const aGvG = 2 * lGvG * i.t_gusset_in;
-      const aNvG = 2 * lNvG * i.t_gusset_in;
-      const aNtG = (nLines - 1) * (req(i.g_in, "g_in") - dHoleEff) * i.t_gusset_in;
-      gussetBlockShearRn = Math.min(0.6 * i.fu_gusset_ksi * aNvG, 0.6 * i.fy_gusset_ksi * aGvG) + uBs * i.fu_gusset_ksi * aNtG;
-      gussetBlockShearPhiRnKip = 0.75 * gussetBlockShearRn;
-    } else if (i.gusset_lv_in !== undefined) {
-      const aGvG = lGvG * i.t_gusset_in;
-      const aNvG = lNvG * i.t_gusset_in;
-      const aNtG = (i.gusset_lv_in - 0.5 * dHoleEff) * i.t_gusset_in;
-      gussetBlockShearRn = Math.min(0.6 * i.fu_gusset_ksi * aNvG, 0.6 * i.fy_gusset_ksi * aGvG) + uBs * i.fu_gusset_ksi * aNtG;
+    // Two or more lines tear as a U round the middle (the gusset's sides are far off); one line needs its side distance.
+    const lines = nLines >= 2 ? { edgeDist: Number.POSITIVE_INFINITY, pattern: "U" as const, gage: req(i.g_in, "g_in") } : i.gusset_lv_in === undefined ? null : { edgeDist: i.gusset_lv_in, pattern: "L" as const };
+    if (lines) {
+      const areas = boltBlockShearAreas({ rows: nRows, lines: nLines, pitch: s, endDist: leGusset, holeEff: dHoleEff, t: i.t_gusset_in, ...lines });
+      gussetBlockShearRn = blockShear({ fyKsi: i.fy_gusset_ksi, fuKsi: i.fu_gusset_ksi, ...areas, ubs: uBs }).nominalKip;
       gussetBlockShearPhiRnKip = 0.75 * gussetBlockShearRn;
     }
   } else {
@@ -1018,7 +989,7 @@ export function steelTensionGusset(i: z.output<typeof steelTensionGussetInputSch
     const aGvG = 2 * l * i.t_gusset_in;
     const aNvG = aGvG;
     const aNtG = w * i.t_gusset_in;
-    gussetBlockShearRn = Math.min(0.6 * i.fu_gusset_ksi * aNvG, 0.6 * i.fy_gusset_ksi * aGvG) + uBs * i.fu_gusset_ksi * aNtG;
+    gussetBlockShearRn = blockShear({ fyKsi: i.fy_gusset_ksi, fuKsi: i.fu_gusset_ksi, agv: aGvG, anv: aNvG, ant: aNtG, ubs: uBs }).nominalKip;
     gussetBlockShearPhiRnKip = 0.75 * gussetBlockShearRn;
   }
 
