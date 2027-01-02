@@ -404,7 +404,9 @@ It has **Dimension**, **Detail line**, **Revision cloud**, **Text** (a note;
 drag its grips to re-wrap), **Tag**, **Keynote**, **Callout**, **Tag all**,
 **Tag styles** and **Text styles**.
 
-- **Tag** labels an element with its size, mark or CFM.
+- **Tag** labels an element with its size, mark or CFM. To print words of your
+  own, such as CO on a cleanout, select the tag and type them in **Words**.
+  The tag stays on its element. Clear **Words** to print what the element says.
 - **Tag all** tags every untagged duct, pipe, terminal, fixture and piece of
   equipment in the view. Undo removes them all.
 - **Keynote** gives elements a key and a keynote tag. A sheet's keynote list

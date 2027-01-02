@@ -8,11 +8,11 @@
  * cleanout is PVC like its drain and keeps 18 in. clear in front of its plug (708.1.10). The tub stays vented
  * through the cleanout between its trap and its vent.
  */
-import { asElementId, elementsOfKind, commandSchema, executeCommand, localBounds, resolveGeometry, partClearances, sheetProof, type PartInstance } from "@permitzip/bim-kernel";
+import { asElementId, elementsOfKind, commandSchema, executeCommand, localBounds, resolveGeometry, partClearances, sheetProof, tagLines, type PartInstance } from "@permitzip/bim-kernel";
 import { activeLintRules, DEFAULT_LINT_CONFIG, LintEngine } from "@permitzip/bim-lint";
 import { missingCleanoutFindings, proposeCleanouts } from "@permitzip/bim-pack-plumbing";
 import { createShowcaseDemoModel } from "../src/seed";
-import { CLEANOUT_ID_PREFIX, CLEANOUT_PLAN, CLEANOUT_SANITARY_SYSTEM, CLEANOUT_SHEET, CLEANOUT_TUB } from "../src/seed/showcase-cleanouts";
+import { CLEANOUT_ID_PREFIX, CLEANOUT_PLAN, CLEANOUT_SANITARY_SYSTEM, CLEANOUT_SHEET, CLEANOUT_TAG_PREFIX, CLEANOUT_TUB } from "../src/seed/showcase-cleanouts";
 
 const IN = 25.4;
 
@@ -66,6 +66,13 @@ describe("Showcase P-112: cleanouts and cleanout equivalents", () => {
     // No cleanout, venting (unvented-fixture-trap among them) or clearance finding on P-112.
     expect(onP112.filter((f) => /cleanout|vent|trap|clearance/.test(f.rule)).map((f) => `${f.rule}: ${f.message}`)).toEqual([]);
     expect(engine.check({ config: { ...DEFAULT_LINT_CONFIG, ruleset: "issue" } }).filter((f) => f.rule === "unvented-fixture-trap").map((f) => f.elementIds[0])).toEqual(["p119-lav-f"]); // P-119's capped vent, drawn to be reported.
+  });
+
+  it("tags every cleanout CO, tied to the cleanout (#394)", () => {
+    const tags = elementsOfKind(model.elements, "drawing_item").filter((i) => i.id.startsWith(CLEANOUT_TAG_PREFIX));
+    expect(tags.map((t) => t.tag && tagLines(model, t.tag))).toEqual([["CO"], ["CO"], ["CO"]]);
+    expect(tags.map((t) => t.tag?.elementId)).toEqual(expect.arrayContaining(cleanouts.map((p) => p.id)));
+    expect(tags.every((t) => t.tag && model.elements[t.tag.elementId]?.kind === "part")).toBe(true);
   });
 
   it("prints clean on its sheet, in imperial and metric", () => {

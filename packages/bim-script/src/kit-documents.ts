@@ -136,6 +136,9 @@ import {
   crossCheckUnderlayPair,
   reviewUnderlayOpeningImpacts,
   createTagStyleFromPreset,
+  literalTagStyle,
+  type LiteralTagLook,
+  tagLook,
   defaultCamera,
   detailAssemblies,
   detailAssemblyById,
@@ -1319,6 +1322,13 @@ export interface TagSpec {
   readonly anchor3d?: ModelPoint3 | BodySpot;
   /** What it says; absent: the right text for the element ("auto"). */
   readonly template?: TagSpecOf["template"];
+  /**
+   * Words it prints exactly as typed (`"CO"`), whatever the element holds; a line break starts a new line. The tag stays
+   * on its element. The words are stored as a project tag style of only those words, shared by tags that say the same.
+   * Give this, or `template` / `fields` / `styleId`. For words mixed with values make a style: `documents.tagStyle` with
+   * `lines: ["CO {mark}"]`.
+   */
+  readonly text?: string;
   /** With template "fields": the field paths it prints, one per line ("pipe.size", "pipe.slope", "pipe.carries.dfu"). */
   readonly fields?: readonly string[];
   /** A leader line to the element (default yes). On a section or elevation it ends where the view shows the element. */
@@ -1476,6 +1486,14 @@ export interface TagStyleSummary {
   readonly arrow?: CreateTagStyle["arrow"];
   readonly mask?: boolean;
   readonly textStyleId?: string;
+}
+
+/** The project style that prints a tag's typed words, made when no tag says them in this look yet. */
+function typedTagStyle(ctx: ScriptContext, text: string, look: LiteralTagLook, what: string): string {
+  const style = onWorking(ctx, what, (model) => literalTagStyle(model, text, look, ctx.id("tag-words")));
+  if (typeof style === "string") throw new ScriptRunError(`${what}: ${style}`);
+  if (style.create) ctx.edit(style.create);
+  return style.styleId;
 }
 
 function mm(m: Measure, what: string): number {
@@ -3380,7 +3398,7 @@ const FIT_DIAGRAM_OPTIONS = knownOptionKeys<Parameters<typeof documents.fitDiagr
 const VIEWPORT_TITLE_OPTIONS = knownOptionKeys<Parameters<typeof documents.setViewportTitle>[2]>({ offset: true, ruleLength: true, title: true });
 const NORTH_ARROW_OPTIONS = knownOptionKeys<Parameters<typeof documents.setViewportNorthArrow>[2]>({ show: true, offset: true });
 const TAG_OPTIONS = knownOptionKeys<TagSpec>({
-  view: true, element: true, at: true, anchor3d: true, template: true, fields: true, leader: true, leaderOverride: true, mask: true,
+  view: true, element: true, at: true, anchor3d: true, template: true, text: true, fields: true, leader: true, leaderOverride: true, mask: true,
   textSizeMm: true, styleId: true, elbow: true, anchorT: true, anchorPoint: true, freeEnd: true, showDetailRef: true, detailViewId: true, id: true,
 });
 const DIMENSION_KEYS = { view: true, from: true, to: true, offset: true, textMove: true, mask: true, id: true } as const;
@@ -9207,6 +9225,10 @@ export const documents = {
         : spec.elbow
           ? { x: mm(spec.elbow.x, "Tag elbow x"), y: mm(spec.elbow.y, "Tag elbow y") }
           : undefined;
+    if (spec.text !== undefined && (spec.template !== undefined || spec.fields !== undefined || spec.styleId !== undefined))
+      throw new ScriptRunError("documents.tag: text prints words as typed. Give it without template, fields or styleId.");
+    const styleId = spec.text === undefined ? spec.styleId
+      : typedTagStyle(ctx, spec.text, { textSizeMm: spec.textSizeMm ?? 2.4, leader: spec.leader ?? true, box: "none" }, "documents.tag");
     ctx.edit({
       type: "add_drawing_item",
       itemId,
@@ -9221,7 +9243,7 @@ export const documents = {
         ...(spec.leaderOverride !== undefined ? { leaderOverride: spec.leaderOverride } : {}),
         ...(spec.mask !== undefined ? { mask: spec.mask } : {}),
         ...(spec.textSizeMm !== undefined ? { textSizeMm: spec.textSizeMm } : {}),
-        ...(spec.styleId !== undefined ? { styleId: spec.styleId } : {}),
+        ...(styleId !== undefined ? { styleId } : {}),
         ...(elbow !== undefined ? { elbow } : {}),
         ...(spec.freeEnd !== undefined ? { freeEnd: { x: mm(spec.freeEnd.x, "Leader end x"), y: mm(spec.freeEnd.y, "Leader end y") } } : {}),
         ...(spec.anchorT !== undefined ? { anchorT: spec.anchorT } : {}),
@@ -9582,7 +9604,7 @@ export const documents = {
   },
   /**
    * Updates an existing tag in place: reassign its host `element`, swap or clear its
-   * `styleId` (`null` clears), change `template`/`fields`, move `at`/`elbow`/`anchorT`/`anchorPoint`,
+   * `styleId` (`null` clears), print typed words (`text`), change `template`/`fields`, move `at`/`elbow`/`anchorT`/`anchorPoint`,
    * or toggle `leader`, `mask`, `textSizeMm`, and `showDetailRef` (`SEE DETAIL`).
    */
   updateTag(
@@ -9592,6 +9614,8 @@ export const documents = {
       readonly element?: string;
       readonly at?: { readonly x: Measure; readonly y: Measure };
       readonly template?: TagSpecOf["template"];
+      /** Words it prints exactly as typed instead of what it shows now; `styleId: null` goes back to its template. */
+      readonly text?: string;
       readonly fields?: readonly string[] | null;
       readonly styleId?: string | null;
       readonly leader?: boolean;
@@ -9607,12 +9631,14 @@ export const documents = {
       readonly detailViewId?: string | null;
     },
   ): void {
-    const cur = onWorking(ctx, "documents.updateTag", (m) => {
+    if (changes.text !== undefined && (changes.template !== undefined || changes.fields !== undefined || changes.styleId !== undefined))
+      throw new ScriptRunError("documents.updateTag: text prints words as typed. Give it without template, fields or styleId.");
+    const { cur, look } = onWorking(ctx, "documents.updateTag", (m) => {
       const el = m.elements[tagId];
       if (!el || el.kind !== "drawing_item" || el.shape !== "tag" || !el.tag) {
         throw new ScriptRunError(`No tag "${tagId}" on this model.`);
       }
-      return el.tag;
+      return { cur: el.tag, look: tagLook(m, el.tag) };
     });
     const nextTag: Record<string, unknown> = {
       ...cur,
@@ -9625,6 +9651,8 @@ export const documents = {
     else if (changes.fields !== undefined) nextTag.fields = [...changes.fields];
     if (changes.styleId === null) delete nextTag.styleId;
     else if (changes.styleId !== undefined) nextTag.styleId = changes.styleId;
+    else if (changes.text !== undefined)
+      nextTag.styleId = typedTagStyle(ctx, changes.text, { ...look, ...(changes.textSizeMm ? { textSizeMm: changes.textSizeMm } : {}), ...(changes.leader !== undefined ? { leader: changes.leader } : {}) }, "documents.updateTag");
     if (changes.leaderOverride === null) delete nextTag.leaderOverride;
     else if (changes.leaderOverride !== undefined) nextTag.leaderOverride = changes.leaderOverride;
     if (changes.mask === null) delete nextTag.mask;

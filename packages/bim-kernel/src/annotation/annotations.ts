@@ -1940,6 +1940,11 @@ export function tagShape(model: Pick<ModelState, "elements">, spec: TagSpec): Ta
   return t !== "duct_size" && t !== "duct_size_insulation" && t !== "pipe_size" && t !== "pipe_size_insulation" && t !== "gas_pipe" && t !== "name_number" ? "box" : "none";
 }
 
+/** The size, leader and outline a tag is drawn with now, so typed words can keep them (`literalTagStyle`). */
+export function tagLook(model: Pick<ModelState, "elements">, spec: TagSpec): { readonly textSizeMm: number; readonly leader: boolean; readonly box: TagStyleBox } {
+  return { textSizeMm: tagTextSizeMm(model, spec), leader: tagHasLeader(model, spec), box: tagShape(model, spec) };
+}
+
 /** How far a tag's words turn on paper (degrees, clockwise): 0, or along its element's run when its style says so. */
 export function tagRotationDeg(model: Pick<ModelState, "elements">, view: ViewElement | null, spec: TagSpec, toPaper: (p: Vec2) => Vec2): number {
   if (styleOfTag(model, spec)?.orientation !== "along") return 0;

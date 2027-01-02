@@ -12,10 +12,12 @@ import {
   gridCurveOf,
   gridCurveSegments,
   hostAreaOutlinesInView,
+  literalTagStyle,
   organizationOf,
   tagHasLeader,
   tagItemBox,
   tagLines,
+  tagLook,
   tagStyleCategoryOf,
   tagStyleName,
   viewLevelElements,
@@ -24,6 +26,7 @@ import {
   type AnchorName,
   type AnchorRef,
   type BimElement,
+  type Command,
   type DimSpec,
   type DrawingItem,
   type GridCurve,
@@ -405,6 +408,26 @@ export function withLeader(model: ModelState, tag: TagSpec, on: boolean): TagSpe
   if (!tag.styleId || !tagStyleName(model, tag)) return { ...rest, leader: on }
   const styleSays = tagHasLeader(model, rest)
   return styleSays === on ? rest : { ...rest, leaderOverride: on }
+}
+
+/**
+ * One edit that makes a tag print `words` as typed, keeping its size, leader, outline and element: it takes the project
+ * style of those words, made in the same edit when there is none. Blank words take its style off, so it prints what its
+ * element says again. Null when nothing changes; a refusal comes back in words.
+ */
+export function tagWordsCommand(model: ModelState, item: DrawingItem, words: string, newStyleId: string): Command | string | null {
+  const tag = item.tag
+  if (!tag) return 'Pick a tag to type its words.'
+  if (words.trim() === '') {
+    if (tag.styleId === undefined) return null
+    const { styleId: _gone, ...rest } = tag
+    return { type: 'update_drawing_item', itemId: item.id, tag: rest }
+  }
+  const style = literalTagStyle(model, words, tagLook(model, tag), newStyleId)
+  if (typeof style === 'string') return style
+  if (style.styleId === tag.styleId) return null
+  const update = { type: 'update_drawing_item' as const, itemId: item.id, tag: { ...tag, styleId: style.styleId } }
+  return style.create ? { type: 'batch_edits', label: 'Change the words on the tag', commands: [style.create, update] } : update
 }
 
 /** How far one arrow press moves annotations on paper, mm: 1, or 10 with Shift (paper y runs down). */

@@ -3,7 +3,8 @@ import { defineExtensionPoint } from "../packs/contract";
 import { activePackSet } from "../packs/scope";
 import { isResolvableFieldPath } from "../fields/resolver";
 import { parseFieldTemplate } from "../fields/template";
-import { setPackTagStyleDefaults, type PackTagStyleDefaults, type TagLeaderEnd, type TagStyleArrow, type TagStyleBox, type TagStyleCategory, type TagStyleEntry, type TagStyleOrientation, type TagStyleUnits } from "../organization/model";
+import type { ModelState } from "../types";
+import { organizationOf, setPackTagStyleDefaults, type PackTagStyleDefaults, type TagLeaderEnd, type TagStyleArrow, type TagStyleBox, type TagStyleCategory, type TagStyleEntry, type TagStyleOrientation, type TagStyleUnits } from "../organization/model";
 
 /**
  * Tag style presets: ready-made tag looks a trade contributes, that a person
@@ -181,6 +182,65 @@ export function createTagStyleFromPreset(preset: TagStylePreset, styleId: string
     ...(preset.arrow ? { arrow: preset.arrow } : {}),
     ...(preset.columns && preset.columns.length > 0 ? { columns: [...preset.columns] } : {}),
   };
+}
+
+/** One style line that prints `text` exactly as typed: characters a template reads as a field, a group or an escape are escaped. */
+export function literalTagLine(text: string): string {
+  return text.replace(/[\\{}[\]]/g, "\\$&");
+}
+
+/** The words a style of only words prints, one line each; null when any of its lines reads the element. */
+export function literalTagText(style: Pick<TagStyleEntry, "lines" | "columns" | "prefix" | "suffix">): string | null {
+  if (style.columns?.length || style.prefix || style.suffix) return null;
+  const out: string[] = [];
+  for (const line of style.lines) {
+    const parsed = parseFieldTemplate(line);
+    if (!parsed.ok) return null;
+    let words = "";
+    for (const part of parsed.parts) {
+      if (part.kind !== "text") return null;
+      words += part.text;
+    }
+    out.push(words);
+  }
+  return out.join("\n");
+}
+
+/** How a tag of typed words is drawn: the parts of a style's look a single tag can be told. */
+export interface LiteralTagLook {
+  readonly textSizeMm: number;
+  readonly leader: boolean;
+  readonly box: TagStyleBox;
+}
+
+/**
+ * The project style that prints `text` as typed in this look, for a tag that says the same words whatever its element
+ * holds. A tag keeps its element: the words come from its style, so tags with the same words and look share one.
+ * `create` is absent when the project has that style already; `styleId` names a new one otherwise. A refusal comes back in words.
+ */
+export function literalTagStyle(
+  model: Pick<ModelState, "elements">,
+  text: string,
+  look: LiteralTagLook,
+  styleId: string,
+): { readonly styleId: string; readonly create?: Extract<Command, { type: "create_tag_style" }> } | string {
+  const words = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
+  if (words.length === 0) return "Type the words the tag prints.";
+  if (words.length > 6) return "A tag of typed words prints at most six lines.";
+  const lines = words.map(literalTagLine);
+  if (lines.some((line) => line.length > 120)) return "A line of words on a tag is at most 120 characters.";
+  const styles = organizationOf({ elements: model.elements, connections: [] }).tagStyles;
+  const same = styles.find(({ entry: s }) =>
+    s.lines.length === lines.length && s.lines.every((line, i) => line === lines[i])
+    && s.textSizeMm === look.textSizeMm && s.leader === look.leader && s.box === look.box
+    && (s.orientation ?? "horizontal") === "horizontal" && (s.leaderEnd ?? "dot") === "dot"
+    && s.defaultFor.length === 0 && !s.appliesTo?.length && !s.prefix && !s.suffix && !s.arrow && !s.mask && !s.textStyleId && !s.columns?.length);
+  if (same) return { styleId: same.id };
+  const taken = new Set(styles.map((s) => s.entry.name.trim().toLowerCase()));
+  const base = `Words: ${words.join(" / ")}`.slice(0, 60).trimEnd();
+  let name = base;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} (${n})`;
+  return { styleId, create: { type: "create_tag_style", styleId, name, lines, textSizeMm: look.textSizeMm, leader: look.leader, box: look.box } };
 }
 
 /**
