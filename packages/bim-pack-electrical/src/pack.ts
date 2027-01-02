@@ -68,6 +68,7 @@ import { POWER_FACTOR_CAPACITOR_SHEET } from "./calc/power-factor-capacitor-shee
 import { conduitBoxes } from "./library/conduit-boxes";
 import { deviceProducts, earlierDeviceProducts } from "./library/device-products";
 import { gearProducts } from "./library/gear-products";
+import { distributionSections } from "./library/distribution-sections";
 import { fireAlarmProducts } from "./library/fire-alarm-products";
 import { electricalStarterTypes, supersededElectricalStarterTypes } from "./library/electrical";
 import { ELECTRICAL_LINT_RULES } from "./lint";
@@ -384,6 +385,7 @@ const fireAlarmStarters = fireAlarmStarterTypes(BUILTIN_LIBRARY_VERSION);
 
 const PART_TYPES: readonly BuiltinPartTypeRow[] = [
   ...electricalStarters.map((entry) => ({ entry })),
+  ...distributionSections(BUILTIN_LIBRARY_VERSION).map((entry) => ({ entry })),
   ...deviceProducts(productBases).map((entry) => ({ entry })),
   ...gearProducts(productBases).map((entry) => ({ entry })),
   ...conduitBoxes(BUILTIN_LIBRARY_VERSION).map((entry) => ({ entry })),

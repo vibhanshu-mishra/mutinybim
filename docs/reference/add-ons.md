@@ -20,7 +20,7 @@ Panels, circuits, feeders and their loads; dedicated equipment space; electrical
 | Agent tools | 17 |
 | Block dependencies | 1 |
 | Block hops | 1 |
-| Built-in part types | 183 |
+| Built-in part types | 185 |
 | Calculation sheets | 17 |
 | Calculations | 28 |
 | Catalog record types | 6 |

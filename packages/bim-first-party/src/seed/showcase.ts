@@ -306,6 +306,7 @@ import { showcaseEmergencySourcePorts, showcaseEmergencySourceRuns, showcaseEmer
 import { showcaseOpeningsAtEnds, showcaseOpeningsAtEndsSheet } from "./showcase-openings-at-ends";
 import { showcaseSweepPrecision, showcaseSweepPrecisionSheet } from "./showcase-sweep-precision";
 import { showcaseFixtureUnitSources } from "./showcase-fixture-unit-sources";
+import { showcaseSwitchgearFeederRuns, showcaseSwitchgearFeeders, showcaseSwitchgearFeedersSheet } from "./showcase-switchgear-feeders";
 import { airRing, airRingSheet } from "./showcase-compressed-air";
 import { showcaseNozzleSizeParts, showcaseNozzleSizeSheet } from "./showcase-nozzle-size";
 import { RUN_PARTS_STORM_SYSTEM, showcaseRunPartsPipes, showcaseRunPartsPrint, showcaseRunPartsSheet } from "./showcase-run-parts";
@@ -9696,6 +9697,10 @@ function buildShowcase(modelId: string): ModelState {
   // C-143: two flat planting beds against a sloping bank (#256).
   m = runCmds(m, showcaseAreaGround());
   m = runCmds(m, [showcaseAreaGroundNote(m)]);
+  // E-160: two feeders on two connections of one switchboard section (#353).
+  m = runCmds(m, showcaseSwitchgearFeeders());
+  m = runCmds(m, showcaseSwitchgearFeederRuns(m));
+  m = runCmds(m, showcaseSwitchgearFeedersSheet(m));
   m = runCmds(m, airRing());
   m = runCmds(m, airRingSheet(m));
   // P-147: an RPZ, hangers, a balancing valve, a pull box and roof overflow, on runs of their own.
