@@ -27,7 +27,9 @@ export interface AnchorConcrete {
   readonly lambda: number;
   readonly cracked: boolean;
 }
-const rootFc = (c: AnchorConcrete) => Math.sqrt(Math.min(c.fcPsi, 10_000));
+/** f'c a cast-in anchor may count on, 17.3.1. */
+const castInFc = (c: AnchorConcrete) => Math.min(c.fcPsi, 10_000);
+const rootFc = (c: AnchorConcrete) => Math.sqrt(castInFc(c));
 
 /** The steel strength a design may count on, 17.6.1.2. */
 export const anchorFuta = (fuPsi: number, fyPsi: number): number => Math.min(fuPsi, 1.9 * fyPsi, 125_000);
@@ -57,10 +59,10 @@ export function breakoutTension(c: AnchorConcrete, g: { readonly hef: number; re
 }
 
 /** Npn of one headed anchor, 17.6.3. */
-export const pulloutHeaded = (c: AnchorConcrete, abrg: number): number => (c.cracked ? 1 : 1.4) * 8 * abrg * c.fcPsi;
+export const pulloutHeaded = (c: AnchorConcrete, abrg: number): number => (c.cracked ? 1 : 1.4) * 8 * abrg * castInFc(c);
 
 /** Np of a hooked bolt, 17.6.3.2.2(b): `hook` is eh, 3 to 4.5 diameters. */
-export const pulloutHooked = (c: AnchorConcrete, hook: number, da: number): number => (c.cracked ? 1 : 1.4) * 0.9 * c.fcPsi * hook * da;
+export const pulloutHooked = (c: AnchorConcrete, hook: number, da: number): number => (c.cracked ? 1 : 1.4) * 0.9 * castInFc(c) * hook * da;
 
 /** 17.6.2.3 and 17.7.2.3: a load off the middle by `e`, over 1.5 hef in tension or 1.5 ca1 in shear; over cNa for bond. */
 export const eccentricityFactor = (e: number, over: number): number => 1 / (1 + Math.abs(e) / over);
