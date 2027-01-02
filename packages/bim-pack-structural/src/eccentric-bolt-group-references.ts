@@ -12,7 +12,7 @@ export const ECCENTRIC_BOLT_GROUP_REFERENCES: readonly CalcReferenceCase[] = [
   {
     calc: ECCENTRIC_BOLT_GROUP_CALC_ID,
     version: ECCENTRIC_BOLT_GROUP_CALC_VERSION,
-    label: "Case 1: AISC Table 7-6 single vertical line (1x6, s=3 in, ex=12 in, 3/4 in A325-N single shear, vertical PASS)",
+    label: "Case 1: AISC Table 7-6 single vertical line (1x6, s=3 in, ex=12 in, 3/4 in A325-N single shear, vertical, no plate)",
     inputs: {
       mark: "REF-1-T76",
       grid: { rows: 6, cols: 1, pitch_in: 3 },
@@ -39,7 +39,7 @@ export const ECCENTRIC_BOLT_GROUP_REFERENCES: readonly CalcReferenceCase[] = [
       group_avail_elastic_kips: { value: 30.06, unit: "kip", tol: 0.05 },
       max_elastic_bolt_force_kips: { value: 17.857, unit: "kip", tol: 0.01 },
       utilization_icr: { value: 0.836, unit: "ratio", tol: 0.005 },
-      status: { value: "PASS" },
+      status: { value: "INCOMPLETE" },
     },
     source: {
       kind: "hand",
@@ -48,14 +48,14 @@ export const ECCENTRIC_BOLT_GROUP_REFERENCES: readonly CalcReferenceCase[] = [
         "Vertical load (0°) at ex = 12 in → e_perp = 12 in. ICR equilibrium with R_i = R_ult·(1 - exp(-10·delta_i))^0.55 and delta_max = 0.34 in gives r0 = 1.4563 in, C_icr = 2.0049 (AISC Manual Table 7-6 lists 2.00).",
         "Elastic vector method: direct shear R_dy = -30/6 = -5.00 kip, torsional shear on outer bolts R_tx = 30×12×7.5/157.5 = 17.143 kip → R_max = sqrt(5² + 17.143²) = 17.857 kip, C_elastic = 30/17.857 = 1.6800 (C_icr / C_elastic = 1.193).",
         "3/4 in A325-N single shear (AISC 360-22 §J3.7, Table J3.2): Ab = π(0.75)²/4 = 0.4418 in², Fnv = 54 ksi, rn = 54 × 0.4418 = 23.856 kip, φrn = 0.75 × 23.856 = 17.892 kip.",
-        "Group capacity: φRn,icr = 2.0049 × 17.892 = 35.87 kip ≥ Pu = 30 kip (utilization = 0.836) → PASS.",
+        "Group capacity: φRn,icr = 2.0049 × 17.892 = 35.87 kip ≥ Pu = 30 kip (utilization = 0.836) → within capacity; INCOMPLETE because no plate is given.",
       ],
     },
   },
   {
     calc: ECCENTRIC_BOLT_GROUP_CALC_ID,
     version: ECCENTRIC_BOLT_GROUP_CALC_VERSION,
-    label: "Case 2: AISC Table 7-7 two vertical lines (2x4, g=3 in, s=3 in, ex=10 in, 7/8 in A490-X double shear, PASS)",
+    label: "Case 2: AISC Table 7-7 two vertical lines (2x4, g=3 in, s=3 in, ex=10 in, 7/8 in A490-X double shear, no plate)",
     inputs: {
       mark: "REF-2-T77",
       grid: { rows: 4, cols: 2, pitch_in: 3, gage_in: 3 },
@@ -82,7 +82,7 @@ export const ECCENTRIC_BOLT_GROUP_REFERENCES: readonly CalcReferenceCase[] = [
       group_avail_elastic_kips: { value: 153.62, unit: "kip", tol: 0.1 },
       max_elastic_bolt_force_kips: { value: 69.048, unit: "kip", tol: 0.02 },
       utilization_icr: { value: 0.764, unit: "ratio", tol: 0.005 },
-      status: { value: "PASS" },
+      status: { value: "INCOMPLETE" },
     },
     source: {
       kind: "hand",
@@ -91,7 +91,7 @@ export const ECCENTRIC_BOLT_GROUP_REFERENCES: readonly CalcReferenceCase[] = [
         "Vertical load (0°) at ex = 10 in → ICR equilibrium gives r0 = 1.3210 in, C_icr = 2.4199 (AISC Manual Table 7-7 lists 2.42).",
         "Elastic vector method on critical corner bolt (+1.5, +4.5): Rx = 140×10×4.5/108 = 58.333 kip, Ry = -140/8 - 140×10×1.5/108 = -17.5 - 19.444 = -36.944 kip → R_max = 69.048 kip, C_elastic = 2.0276.",
         "7/8 in A490-X double shear (Table J3.2): Ab = 0.60132 in², Fnv = 84 ksi, ns = 2 → rn = 101.022 kip, φrn = 0.75 × 101.022 = 75.766 kip.",
-        "Group capacity: φRn,icr = 2.4199 × 75.766 = 183.35 kip ≥ Pu = 140 kip (utilization = 0.764) → PASS.",
+        "Group capacity: φRn,icr = 2.4199 × 75.766 = 183.35 kip ≥ Pu = 140 kip (utilization = 0.764) → within capacity; INCOMPLETE because no plate is given.",
       ],
     },
   },

@@ -4,4 +4,4 @@
  * reference cases can cite them without a module cycle.
  */
 export const ECCENTRIC_WELD_GROUP_CALC_ID = "struct.eccentric_weld_group";
-export const ECCENTRIC_WELD_GROUP_CALC_VERSION = "1.0.0";
+export const ECCENTRIC_WELD_GROUP_CALC_VERSION = "1.1.0";
