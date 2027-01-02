@@ -1250,6 +1250,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["documents.alignmentGuides", "sheet guides", "column span"],
   },
   {
+    name: "detail-titles",
+    title: "A numbered detail title on a sheet",
+    builds: "One civil detail placed on a sheet. Its title prints its number in a circle, the name beside it, a rule under the name and the scale under the rule, with no text style or graphics profile set.",
+    topics: ["detail title", "view title", "numbered circle", "title bubble", "detail number", "civil detail", "typical details"],
+  },
+  {
     name: "sheet-layout-edits",
     title: "Move a viewport, edit a table's rows and note the sheet frame",
     builds: "One sheet with a borderless custom title block strip. A key plan is placed by its centre (paper mm from the sheet's top-left corner, y down), then moved 40 mm right and 60 mm down with documents.moveViewport; a design criteria static table gets one row updated by a cell match, one removed and one added with documents.editStaticTable; a sheet note (drafting.note on the sheet) states the frame; documents.inspectSheet reports the custom title block it prints with.",

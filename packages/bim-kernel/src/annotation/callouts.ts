@@ -3,8 +3,8 @@ import { elementsOfKind } from "../store";
 import { categoryOverridesWritable } from "../categories/feature";
 import { BUILDING_VIEW_DISCIPLINE } from "../categories/registry";
 import { documentIndex, viewPlacement, type ViewCommand } from "../commands/views";
-import { disciplineListCovers } from "../disciplines/registry";
-import { DEFAULT_ANNOTATION_CROP_OFFSET_MM, dualScaleLabel, resolveViewElement, scaleLabel, viewportHasTitle, viewportTitleShows, type CalloutSpec, type DrawingItem, type ViewProps, type Viewport, type ViewportTitle } from "../documents";
+import { disciplineCovers, disciplineDef, disciplineListCovers } from "../disciplines/registry";
+import { DEFAULT_ANNOTATION_CROP_OFFSET_MM, dualScaleLabel, resolveViewElement, resolveViewProps, scaleLabel, viewportHasTitle, viewportTitleShows, type CalloutSpec, type DrawingItem, type ViewProps, type Viewport, type ViewportTitle } from "../documents";
 import { graphicsProfileOf } from "../drawing/graphics-profile";
 import { cleanPolygon, isAxisAlignedRectPolygon, polygonBounds } from "../drawing/polygon-clip";
 import { NORTH_ARROW_RADIUS_MM, drawNorthArrow, viewportNorthArrow } from "../drawing/north";
@@ -787,11 +787,31 @@ export interface ViewTitleLook {
 
 const STANDARD_VIEW_TITLE: ViewTitleLook = { nameSizeMm: 3.5, scaleSizeMm: 2.2, bold: true, italic: false, uppercase: true, mask: false };
 
+/** The numbered title's shape: the number in a circle at the left and a rule fitted to the words. */
+const NUMBERED_TITLE_FORM: NonNullable<ViewTitleLook["form"]> = { ruleMm: 0.35, circleRadiusMm: 4.75 };
+
+/**
+ * Whether a view is a detail that takes the numbered title by default: a detail of a registered discipline
+ * that is neither building design nor MEP. A detail with no discipline, or a general or documentation
+ * one, says nothing about its trade, so it keeps the standard title.
+ */
+export function takesNumberedTitle(model: Pick<ModelState, "elements">, view: ViewElement): boolean {
+  if (view.viewType !== "detail") return false;
+  const id = resolveViewProps(model.elements, view).props.discipline;
+  if (id === undefined || id === "general" || id === "documentation" || disciplineCovers(BUILDING_VIEW_DISCIPLINE, id)) return false;
+  const row = disciplineDef(id);
+  return row !== null && row.group?.id !== "mep";
+}
+
 /** A view's title look: the project's text style for view titles, else the view's graphics profile's, else the standard one. The scale line keeps its proportion to the name. */
 export function viewTitleLook(model: Pick<ModelState, "elements" | "connections">, view?: ViewElement): ViewTitleLook {
   const style = resolveTextStyle(model, "view_title");
   const title = !style && view ? graphicsProfileOf(model, view)?.viewTitle : undefined;
-  if (!title) return viewTitleLookOf(style);
+  if (!title) {
+    const look = viewTitleLookOf(style);
+    // A project's text style sets the lettering; it does not take the number's circle away from a trade detail.
+    return view && takesNumberedTitle(model, view) ? { ...look, form: NUMBERED_TITLE_FORM } : look;
+  }
   return { ...STANDARD_VIEW_TITLE, nameSizeMm: title.capMm, scaleSizeMm: title.scaleCapMm, bold: title.bold, form: { ruleMm: title.ruleMm, circleRadiusMm: title.circleDiameterMm / 2 } };
 }
 
