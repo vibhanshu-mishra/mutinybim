@@ -89,6 +89,22 @@ describe("services through fireblocked framing", () => {
     expect(pair({ disabled_rules: [SERVICES] })).toHaveLength(1);
     expect(m.elements[riser]).toEqual(piped.elements[riser]);
   });
+  it("names a pipe to pack round where glass fiber batts are the fireblocking, and only there", async () => {
+    const batts = (product: "unfaced_glass_fiber" | "mineral_wool") => (ctx: ScriptContext) => fire(ctx, {
+      material: { kind: "batts", source: "test", batts: { product, heightIn: 16, thicknessIn: 5.5, heldBy: "stapled retainer" } },
+      spaces: [{ kind: "soffit", id: "K1", level: ids.l1!, what: "soffit", outline: [at(1, 0.23), at(5, 0.23), at(5, 2), at(1, 2)], underside: ft(6), source: "test" }],
+      decisions: [{ at: `${ids.wall}/soffit:K1/underside`, do: "block", source: "test" }],
+    }, ids.fb);
+    let riser = "";
+    const piped = await run(house, (ctx) => {
+      riser = routes.along(ctx, { level: ids.l1!, domain: "pipe", size: routes.pipe(inch(1), "copper"), system: { id: "dcw-g", kind: "domestic_cold_water", name: "g" }, height: ft(4), points: [{ ...at(2.6, 0), height: ft(4) }, { ...at(2.6, 0), height: ft(7) }] }).segment(1);
+    });
+    const m = await run(piped, (ctx) => { batts("unfaced_glass_fiber")(ctx); });
+    const hits = found(m, [SERVICES]);
+    expect(hits.map((f) => f.message)).toEqual([expect.stringMatching(/runs through unfaced glass fiber batts/)]);
+    expect(hits[0]?.elementIds).toContain(riser);
+    expect(found(await run(piped, (ctx) => { batts("mineral_wool")(ctx); }), [SERVICES])).toEqual([]);
+  });
   it("reports each pipe once for each thing it passes through, and a stated seal clears only its own", async () => {
     expect(found(house)).toEqual([]);
     const pipes: string[] = [];
