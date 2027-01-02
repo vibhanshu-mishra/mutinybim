@@ -23499,13 +23499,13 @@ export default defineScript({
 
 ## Check how far a trailer folds when it backs up
 
-Replays the three declarations charted on G-477. Pulling forward stays within the limit. Backing up 12 m passes it, and pulling forward again doesn't undo that. Starting exactly at the limit is not proven. Checks the hitch angle only, not what the trailer sweeps, and changes nothing.
+Replays the declarations charted on G-477. Pulling forward stays within the limit. Backing up 12 m passes it, and pulling forward again doesn't undo that. Starting exactly at the limit is not proven. In a tight turn, a hitch 2.2 m behind the axle swings past a limit that a hitch over the axle keeps within. Backing up a wagon folds both its joints, and the second passes its limit. Checks the angles only, not what the trailer sweeps, and changes nothing.
 
 Run it: `npm run example -- check-trailer-hitch`, or paste it to an assistant connected to the tool server. Source: [`packages/bim-script/examples/check-trailer-hitch.ts`](../../packages/bim-script/examples/check-trailer-hitch.ts).
 
 ```ts
 // SPDX-License-Identifier: Apache-2.0
-/** The declared paths on G-477: how far a centered trailer folds at its hitch. The angle only, not what the trailer sweeps. */
+/** The declared paths on G-477: how far a trailer folds at its hitch, and a wagon at both its joints. The angles only, not what the trailer sweeps. */
 import { checks, defineScript, type TrailerHitchInput } from "@permitzip/bim-script";
 
 export default defineScript({
@@ -23518,15 +23518,26 @@ export default defineScript({
       trailerAxleDistanceM: 8, initialAngleRad: [0.1, 0.1], limitRad: 0.3,
       segments: [{ signedLengthM: 10, curvaturePerM: 0 }],
     };
+    // 2.8 m around a 4 m radius is 40 degrees of turn.
+    const turn: TrailerHitchInput = { trailerAxleDistanceM: 4.5, initialAngleRad: [0, 0], limitRad: 0.6, segments: [{ signedLengthM: 2.8, curvaturePerM: 0.25 }] };
+    const wagon: TrailerHitchInput = {
+      trailerAxleDistanceM: 2, hitchSetBackM: 1, initialAngleRad: [0.05, 0.05], limitRad: 0.6,
+      secondJoint: { axleDistanceM: 3, initialAngleRad: [-0.05, -0.05], limitRad: 0.6 },
+      segments: [{ signedLengthM: -4.5, curvaturePerM: 0 }],
+    };
     const cases: readonly (readonly [string, TrailerHitchInput])[] = [
       ["Pull forward", forward],
       ["Back up, then pull forward", { ...forward, segments: [{ signedLengthM: -12, curvaturePerM: 0 }, { signedLengthM: 12, curvaturePerM: 0 }] }],
       ["Start at the limit", { ...forward, initialAngleRad: [0.3, 0.3] }],
+      ["Tight turn, hitch over the axle", turn],
+      ["Tight turn, hitch 2.2 m behind it", { ...turn, hitchSetBackM: 2.2 }],
+      ["Back up a wagon", wagon],
     ];
     for (const [name, input] of cases) {
       const { witness } = await checks.trailerHitch(input);
       const { check } = await checks.trailerHitch(input, { witness });
       ctx.report(name, check.status === "accepted" ? check.verdict : check.reason);
+      if (check.status === "accepted" && check.secondJoint) ctx.report(`${name}, second joint`, check.secondJoint.verdict);
     }
   },
 });
@@ -62506,7 +62517,7 @@ export default defineScript({
       {label:"Both at 15 psi",minimums:[{typeId:"T612-A-type",minimumPsi:15},{typeId:"T612-B-type",minimumPsi:15}]},
     ]});
     ctx.report("Cases",rows.map(row => "refused" in row ? row : {
-      label:row.label,entryPsi:row.report.entryPsi,marginPsi:row.report.audit.supplyCurve?.marginPsi ?? null,
+      label:row.label,entryPsi:row.report.entryPsi,supply:row.report.audit.supplyCurve ?? null,marginPsi:row.report.audit.supplyCurve?.marginPsi ?? null,
       change:row.delta,perPsi:row.sensitivity,withheld:row.withheld,snapshot:row.report.receipt.snapshotDigest,
     }));
     const sheet = documents.sheet(ctx,{id:"sheet-fp615",number:"FP-615",name:"WET PRESSURE CASES",
@@ -62531,7 +62542,7 @@ import { building, defineScript, parts, plumbing, units } from "@permitzip/bim-s
 
 export default defineScript({
   kind: "layout",
-  reads: { all: true },
+  reads: { all: true, calc: ["plumbing.fire_hydraulics"] },
   parameters: {},
   run(ctx) {
     const levelId = ctx.model.levels()[0]?.id ?? building.level(ctx, { name:"Level 1", elevation:units.mm(0) });
@@ -62559,7 +62570,13 @@ export default defineScript({
     if (!pipe) throw Error("Missing listed pipe for the entry run");
     if (!curve || curve.id !== markerId || curve.availablePsi === null || curve.marginPsi === null)
       throw Error("Expected an in-range entry comparison with complete loss coverage");
-    ctx.report("Entry supply", {curve, receipt:result.receipt});
+    // Same branch and pressure minimum. Keep the two methods and their full-precision margins separate.
+    const explicit = plumbing.fireHydraulics(ctx, {
+      design_density_gpm_sqft:0.1, c_factor:120, min_operating_psi:10,
+      branch_heads:[{id,k_factor:5.6,coverage_area_sqft:100,length_to_next_ft:5000/304.8,internal_diameter_in:pipe.listedBoreMm/25.4}],
+      water_supply:{static_psi:curve.staticPsi,residual_psi:curve.residualPsi,test_flow_gpm:curve.residualGpm,source:curve.source},
+    });
+    ctx.report("Entry supply", {curve, explicit:explicit.supply, receipt:result.receipt});
     const sheetId = "sheet-fp605";
     ctx.edit({type:"create_sheet",sheetId,number:"FP-605",name:"WET ENTRY SUPPLY",
       discipline:"fire_protection",group:"Fire protection",titleBlock:"ansi_b_mutinybim"});
@@ -62578,6 +62595,8 @@ export default defineScript({
       "Pressure drop scales with (flow / residual flow) raised to "+curve.exponent+". No extrapolation.",
     ]);
     note("demand",126,3.2,[
+      "Explicit Q^"+explicit.supply.exponent+"   /   "+explicit.supply.marginPsi.toFixed(3)+" psi margin   /   "+
+        (explicit.supply.extrapolated ? "extrapolated beyond " : "within ")+explicit.supply.testFlowGpm+" gpm test   /   "+explicit.status,
       id+"   /   K = 5.6 gpm per square root psi   /   10 psi minimum",
       "5000 mm level run   /   "+pipe.listedBoreMm.toFixed(3)+" mm bore, Schedule 40 black steel   /   Hazen-Williams C = 120",
     ]);
@@ -83578,7 +83597,7 @@ Run it: `npm run example -- scan-overlay`, or paste it to an assistant connected
 import { building, defineScript } from "@permitzip/bim-script";
 
 export default defineScript({
-  kind: "report",
+  kind: "layout",
   reads: { pointClouds: ["showcase-scan"] },
   parameters: {},
   run(ctx) {

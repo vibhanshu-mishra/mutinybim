@@ -16091,14 +16091,25 @@ export interface WheelLoadReport {
   axles: readonly WheelLoadInfo[];
   total: MeasureRange;
 }
+type TrailerHitchVerdict = "within_declared_limit" | "outside_declared_limit" | "not_proven";
 export interface TrailerHitchInput {
+  /** Hitch to axle, or to the front axle when there is a second joint. */
   readonly trailerAxleDistanceM: number;
+  /** Towing axle to hitch: positive behind the axle, negative ahead. Left out, the hitch is over the axle. */
+  readonly hitchSetBackM?: number | undefined;
   readonly initialAngleRad: readonly [number, number];
   readonly limitRad: number;
+  /** A front axle that steers with its tongue. axleDistanceM runs from its pivot to the rear axle. */
+  readonly secondJoint?: { readonly axleDistanceM: number; readonly initialAngleRad: readonly [number, number]; readonly limitRad: number } | undefined;
   readonly segments: readonly { readonly signedLengthM: number; readonly curvaturePerM: number }[];
 }
 export type TrailerHitchCheck =
-  | { readonly status: "accepted"; readonly verdict: "within_declared_limit" | "outside_declared_limit" | "not_proven"; readonly endRad: readonly [number, number]; readonly rangeRad: readonly [number, number] }
+  | {
+    readonly status: "accepted"; readonly verdict: TrailerHitchVerdict; readonly endRad: readonly [number, number]; readonly rangeRad: readonly [number, number];
+    readonly hitchVerdict?: TrailerHitchVerdict;
+    readonly secondJoint?: { readonly verdict: TrailerHitchVerdict; readonly endRad: readonly [number, number]; readonly rangeRad: readonly [number, number] };
+    readonly reason?: string;
+  }
   | { readonly status: "rejected"; readonly reason: string };
 type TierRange = readonly [number, number];
 type TierPoint = readonly [number, number, number];
@@ -21649,6 +21660,7 @@ export interface FireHydraulicsSegmentOutput {
   readonly basis: string;
 }
 export interface FireHydraulicsSupplyOutput {
+  readonly exponent: 1.85;
   readonly staticPsi: number;
   readonly residualPsi: number;
   readonly testFlowGpm: number;
@@ -21661,14 +21673,15 @@ export interface FireHydraulicsSupplyOutput {
   readonly marginPsi: number;
   readonly safetyMarginPsi: number;
   readonly utilization: number | null;
-  readonly status: "PASS" | "FAIL";
+  /** UNVERIFIED when the margin holds only by extrapolating past testFlowGpm. */
+  readonly status: "PASS" | "FAIL" | "UNVERIFIED";
   readonly extrapolated: boolean;
   readonly source: string;
 }
 export interface FireHydraulicsResult {
   readonly runKey: string;
   /** PASS only when the supply margin passes and every head, on the remote branch and on added equivalent branch lines, gets its design density and minimum pressure; supply.status is the supply margin alone. */
-  readonly status: "PASS" | "FAIL";
+  readonly status: FireHydraulicsSupplyOutput["status"];
   readonly remoteHeadPressurePsi: number;
   readonly remoteHeadFlowGpm: number;
   readonly branchFlowGpm: number;
