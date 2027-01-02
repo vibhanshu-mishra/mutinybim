@@ -15,6 +15,14 @@ export function strictCommands<const T extends readonly z.ZodObject[]>(schemas: 
   return strict as { readonly [K in keyof T]: Strict<T[K]> };
 }
 
+/**
+ * How far something moves in plan. A `z` here is a height somebody asked for, and this field has none: it is refused with `advice`, where
+ * it used to vanish and the move went ahead flat. A `z` of 0 asks for nothing and passes.
+ */
+export function planDeltaSchema(advice: string) {
+  return z.object({ x: z.number().finite(), y: z.number().finite(), z: z.literal(0, `this move is in plan only, so its z would be lost. ${advice}`).optional() });
+}
+
 /** For a refused key on `command`: the keys that command does take, from the schema it would have matched. */
 export function acceptedKeys(options: readonly z.ZodObject[], type: unknown): readonly string[] | null {
   const match = options.find((s) => {

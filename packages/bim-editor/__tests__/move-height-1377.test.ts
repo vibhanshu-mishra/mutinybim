@@ -53,3 +53,11 @@ it('keeps openings in the move so the kernel can check the full holes and carry 
     expect(moveCommandFor(view, ids, delta)).toEqual({ type: 'move_elements', ids, delta })
   }
 })
+
+it('raises a hanger on its own, and once with the run it is selected with', () => {
+  const view = { elements: { ...elements, hanger: { id: 'hanger', kind: 'part', supportedRunId: 'run' } } as unknown as ModelState['elements'] }
+  expect(moveCommandFor(view, ['hanger'], delta, 250)).toEqual({ type: 'move_elements', ids: ['hanger'], delta, dzMm: 250 })
+  expect(moveCommandFor(view, ['run', 'hanger'], delta, 250)).toMatchObject({ ids: ['run', 'hanger', 'bend', 'terminal'], dzMm: 250 })
+  // Not picked, so it stays: the selection says what moves.
+  expect(moveCommandFor(view, ['run'], delta, 250)).toMatchObject({ ids: ['run', 'bend', 'terminal'] })
+})

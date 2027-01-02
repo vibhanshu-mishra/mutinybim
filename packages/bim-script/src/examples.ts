@@ -1135,8 +1135,8 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
   {
     name: "hangers-and-pull-box",
     title: "Hangers with rods up to the slab, and a pull box in a conduit run",
-    builds: "A 4 in. pipe hung from the slab above by three clevis hangers and a trapeze whose rods reach the slab, and a 2 in. EMT feeder with a pull box part way, so a fifth 90° bend is allowed past it. Hanger capacity, spacing and anchors, and box fill and angle pulls, aren't checked.",
-    topics: ["pipe hanger", "hanger rod", "threaded rod", "clevis", "trapeze", "strut", "rod length", "support", "pull box", "junction box", "conduit bends", "360 degrees", "conduit tee"],
+    builds: "A 4 in. pipe hung from the slab above by three clevis hangers and a trapeze whose rods reach the slab, then lowered 6 in. with its hangers and their rods made longer to match. And a 2 in. EMT feeder with a pull box part way, so a fifth 90° bend is allowed past it. Hanger capacity, spacing and anchors, and box fill and angle pulls, aren't checked.",
+    topics: ["pipe hanger", "hanger rod", "threaded rod", "clevis", "trapeze", "strut", "rod length", "lower a pipe with its hangers", "support", "pull box", "junction box", "conduit bends", "360 degrees", "conduit tee"],
   },
   {
     name: "grid-dimension-chains",

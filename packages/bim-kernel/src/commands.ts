@@ -84,7 +84,7 @@ import { classificationCommandSchemas, executeClassificationCommand, isClassific
 import { constructionCommandSchemas, executeConstructionCommand, isConstructionCommand } from "./construction/commands";
 import { commissioningCommandSchemas, executeCommissioningCommand, isCommissioningCommand } from "./commissioning/commands";
 
-import { describeCommandIssue, strictCommands } from "./strict-commands";
+import { describeCommandIssue, planDeltaSchema, strictCommands } from "./strict-commands";
 import { executeMountingPlaneCommand, isMountingPlaneCommand, mountingPlaneCommandSchemas } from "./mounting-plane";
 import { executeFlexCommand, flexCommandSchemas, isFlexCommand } from "./routing/flex";
 import { connectIntoCommandSchemas, executeConnectIntoCommand, isConnectIntoCommand, registerConnectIntoExecutor } from "./routing/connect-into";
@@ -152,7 +152,7 @@ const editStepOptions = strictCommands([
   z.object({
     type: z.literal("move_wall"),
     wallId: z.string().min(1),
-    delta: vec2Schema,
+    delta: planDeltaSchema("A wall stands on its level: change its base offset instead."),
     /** Leave the walls joined to it where they are (Revit's Disjoin); absent: their joined ends follow. */
     disjoin: z.boolean().optional(),
   }),

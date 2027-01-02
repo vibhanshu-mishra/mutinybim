@@ -84,6 +84,9 @@ const numberOf = (definition: PartTypeDefinition, name: string, own: PartInstanc
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 };
 
+/** Whether a type's rods can be set to a length (`routes.setRodLength`). */
+export const hasAdjustableRods = (definition: PartTypeDefinition): boolean => definition.instanceParams.some((p) => p.name === ROD_LENGTH);
+
 /** The rod length's own limits on this type, or why the type takes none. */
 function rodParam(definition: PartTypeDefinition, what: string) {
   const param = definition.instanceParams.find((p) => p.name === ROD_LENGTH);

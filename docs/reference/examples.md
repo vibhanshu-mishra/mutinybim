@@ -29861,7 +29861,7 @@ export default defineScript({
 
 ## Hangers with rods up to the slab, and a pull box in a conduit run
 
-A 4 in. pipe hung from the slab above by three clevis hangers and a trapeze whose rods reach the slab, and a 2 in. EMT feeder with a pull box part way, so a fifth 90° bend is allowed past it. Hanger capacity, spacing and anchors, and box fill and angle pulls, aren't checked.
+A 4 in. pipe hung from the slab above by three clevis hangers and a trapeze whose rods reach the slab, then lowered 6 in. with its hangers and their rods made longer to match. And a 2 in. EMT feeder with a pull box part way, so a fifth 90° bend is allowed past it. Hanger capacity, spacing and anchors, and box fill and angle pulls, aren't checked.
 
 Run it: `npm run example -- hangers-and-pull-box`, or paste it to an assistant connected to the tool server. Source: [`packages/bim-script/examples/hangers-and-pull-box.ts`](../../packages/bim-script/examples/hangers-and-pull-box.ts).
 
@@ -29870,7 +29870,7 @@ Run it: `npm run example -- hangers-and-pull-box`, or paste it to an assistant c
 /**
  * Run with npm run example -- hangers-and-pull-box
  * Hangs a pipe from the slab above on clevis hangers and a trapeze, then puts a pull box in a conduit run so its
- * bends count from zero past the box. Hanger capacity, spacing and anchors, and box fill and angle pulls, aren't checked.
+ * bends count from zero past the box. Then lowers the pipe with its hangers and lengthens their rods. Hanger capacity, spacing and anchors, and box fill and angle pulls, aren't checked.
  */
 import { building, defineScript, electrical, routes, units } from "@permitzip/bim-script";
 
@@ -29900,6 +29900,11 @@ export default defineScript({
     // Four 90° bends are all a run may have between pull points. The box makes room for a fifth.
     routes.along(ctx, { ...feeder, from: routes.atRunEnd(run.segment(5), "end"), turnAtStart: true, points: [p(70, 60), p(70, 80)] });
 
+    // The pipe drops 6 in. Its hangers were declared as they were placed, so they can go with it; their rods then reach for the slab again.
+    const lowered = routes.changeHeight(ctx, { ids: [pipe.segment(1)], by: inch(-6), carrySupports: true });
+    const longer = routes.setRodLength(ctx, { hangers: lowered.rodsToCheck, rods: "to_structure" });
+
+    ctx.report("Pipe lowered 6 in.", { hangersCarried: lowered.partIds.length, hangersLeft: lowered.supportsLeft, rodsMm: longer.map((h) => Math.round(h.rodLengthMm)) });
     ctx.report("Hangers and box", { clevisType: clevises[0]?.typeId, rodsMm: [...clevises, trapeze].map((h) => Math.round(h.rodLengthMm)), box: box.typeId });
     ctx.label("Hung pipe and a conduit pull box");
   },
