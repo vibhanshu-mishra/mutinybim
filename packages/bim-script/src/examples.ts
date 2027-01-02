@@ -2542,6 +2542,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["generator", "transfer switch", "ats", "transformer", "secondary", "load side", "emergency power", "fire pump feed", "conduit", "source ports", "E-162"],
   },
   {
+    name: "elevator-controller-feed",
+    title: "Feed an elevator through its controller",
+    builds: "Places a 480 V panel, an elevator controller outside the hoistway and a stand-in elevator machine. The feeder ends at the controller's line side and a second circuit goes on to the machine, each with its own conduit. Reads back both ends and the elevator's load at the panel, counted once.",
+    topics: ["elevator", "lift", "elevator controller", "machine room", "control room", "hoistway", "feeder", "controller", "NEC 620", "E-161"],
+  },
+  {
     name: "standby-sources",
     title: "Standby sources",
     builds: "A one-line tree with a generator and an automatic transfer switch feeding an emergency panel, then reads ctx.read(\"electrical.standby\") for what GEN-1 backs up and the emergency loads (an unfed exit sign, an office light on a normal panel) that no standby source reaches. Try declareInverter on a disposable copy to declare a generic unit with electrical.setStandbyRole and inspect its empty load list.",

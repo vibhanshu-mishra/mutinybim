@@ -134,8 +134,8 @@ test("the 480Y/277 V starter has a matching three-phase diesel option and distin
 
 /**
  * Generic small air terminals (small diffusers, sidewall registers, return
- * filter grilles, wall caps and intake hoods), the shower tray and the
- * condensate pump have no sourced option yet, nor do the generic sprinkler heads. Each product needs a
+ * filter grilles, wall caps and intake hoods), the shower tray, the condensate pump and the generic
+ * elevator controllers have no sourced option yet, nor do the generic sprinkler heads. Each product needs a
  * manufacturer's cut sheet. Remove an id when its product lands.
  */
 const AWAITING_PRODUCT = new Set([
@@ -157,6 +157,8 @@ const AWAITING_PRODUCT = new Set([
   "builtin:fp-sprinkler-pendent@1",
   "builtin:fp-sprinkler-upright@1",
   "builtin:fp-sprinkler-sidewall@1",
+  "builtin:elevator-controller-480@1",
+  "builtin:elevator-controller-208@1",
 ]);
 
 /**
