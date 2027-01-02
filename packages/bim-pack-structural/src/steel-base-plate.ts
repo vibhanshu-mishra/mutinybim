@@ -2,6 +2,7 @@
 import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
 import { to } from "@permitzip/bim-units";
 import { z } from "zod";
+import { demandRecordOutput, demandRecordShape, refineDemandRecord } from "./calc-contract";
 import { CalcRangeError, givenCite, roundTo, sourced, type CalcCitation, type CalcIssueRow, type CalcStepRow, type CalcValueRow } from "./calc-inputs";
 import { WIDE_FLANGE_SECTIONS, sectionById } from "./sections";
 import { STEEL_BASE_PLATE_CALC_ID, STEEL_BASE_PLATE_CALC_VERSION } from "./steel-base-plate-id";
@@ -174,9 +175,11 @@ export const steelBasePlateInputSchema = z
      * including rod steel and anchorage with concurrent shear. */
     anchor_group_available_kip: sourced(z.number().finite().positive().max(1e7)).optional(),
     anchor_edge_distance_in: z.number().finite().positive().max(300).optional(),
+    ...demandRecordShape,
   })
   .strict()
   .superRefine((i, ctx) => {
+    refineDemandRecord(i, i.basis, ctx);
     const col = resolveColumnGeometry(i);
     if (!col.ok) {
       ctx.addIssue({ code: "custom", path: [col.path], message: col.message });
@@ -656,7 +659,8 @@ export function runSteelBasePlate(i: SteelBasePlateParsed): Output {
   issues.push({ severity: "info", message: STEEL_BASE_PLATE_SCOPE_NOTE, cite: [STEEL_BASE_PLATE_J8_CITE, regimeCite] });
   issues.push({ severity: "info", message: STEEL_BASE_PLATE_INPUTS_NOTE, cite: [] });
 
-  return { values, steps, issues, detail: r };
+  const demand = demandRecordOutput(i);
+  return { values: [...values, ...demand.values], steps, issues: [...issues, ...demand.issues], detail: r };
 }
 
 export const STEEL_BASE_PLATE_EXAMPLE: SteelBasePlateInput = {

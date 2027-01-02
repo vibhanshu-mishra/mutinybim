@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { DEMAND_RECORD_KEYS, demandRecordSections } from "./calc-contract";
 import type { CalcSheetBuildRequest, CalcSheetInput, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import { CalcRangeError, roundTo, type Sourced } from "./calc-inputs";
 import { printableCalcText } from "./calc-words";
@@ -52,6 +53,7 @@ export const STEEL_SHEAR_TAB_PLAIN_KEYS = [
   "beam_web_thickness_in",
   "beam_edge_vertical_in",
   "beam_edge_horizontal_in",
+  ...DEMAND_RECORD_KEYS,
 ] as const;
 
 const KNOWN = new Set<string>([
@@ -231,6 +233,7 @@ export function steelShearTabSheetSpec(request: CalcSheetBuildRequest): CalcShee
       { section: "Basis", note: text(STEEL_SHEAR_TAB_INPUTS_NOTE) },
     ],
     sections: [
+      ...demandRecordSections(i),
       {
         title: `Limit states (${basisTag})`,
         headers: ["Limit state", "Clause", "Rn (kip)", factorHeader, capHeader, "V / R", "Status"],

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { DEMAND_RECORD_KEYS, demandRecordSections } from "./calc-contract";
 import type { CalcSheetBuildRequest, CalcSheetInput, CalcSheetSpec, CalcSheetStep, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import { CalcRangeError, roundTo, type Sourced } from "./calc-inputs";
 import { printableCalcText } from "./calc-words";
@@ -65,6 +66,7 @@ export const STEEL_TENSION_GUSSET_PLAIN_KEYS = [
   "weld_sides",
   "brace_is_hss",
   "hss_slot_width_in",
+  ...DEMAND_RECORD_KEYS,
 ] as const;
 
 const KNOWN = new Set<string>([
@@ -164,7 +166,7 @@ export function steelTensionGussetSheetSpec(request: CalcSheetBuildRequest): Cal
       : typed("shear_lag_u", "Shear lag factor U", "1", r.shearLagU, `l = ${fmt(r.connectionLengthIn, 2)} in, x_bar = ${fmt(i.x_bar_in, 3)} in (${r.shearLagBasis})`, 4),
     typed("whitmore_width_in", "Gusset Whitmore width lw", "in", r.whitmoreWidthIn, `t_g = ${i.t_gusset_in} in, Fy = ${i.fy_gusset_ksi} ksi, Fu = ${i.fu_gusset_ksi} ksi${r.whitmoreTruncated ? " (truncated)" : ""}`, 3),
     typed("governing_phi_rn", "Governing available strength phi*Rn", "kip", r.governingPhiRnKip, text(r.governingCheckLabel), 2),
-    typed("governing_dcr", "Governing demand-to-capacity ratio", "1", r.governingDcr, r.passes ? "PASS (DCR <= 1.00)" : "FAIL (DCR > 1.00)", 4),
+    typed("governing_dcr", "Governing demand-to-capacity ratio", "1", r.governingDcr, !r.passes ? "FAIL (DCR > 1.00)" : r.status === "PASS" ? "PASS (DCR <= 1.00)" : "Checked states only: INCOMPLETE", 4),
   ];
 
   const steps: CalcSheetStep[] = [
@@ -208,7 +210,9 @@ export function steelTensionGussetSheetSpec(request: CalcSheetBuildRequest): Cal
     },
   ];
 
-  const overallWord = r.passes
+  const overallWord = r.status === "INCOMPLETE"
+    ? `INCOMPLETE — compression not stated: give pu_comp_kip (0 for tension only). Checked states pass; DCR = ${fmt(r.governingDcr, 3)}`
+    : r.passes
     ? `PASS — governing: ${text(r.governingCheckLabel)} (phi*Rn = ${fmt(r.governingPhiRnKip, 1)} kip, DCR = ${fmt(r.governingDcr, 3)})`
     : `FAIL — governing: ${text(r.governingCheckLabel)} (phi*Rn = ${fmt(r.governingPhiRnKip, 1)} kip, DCR = ${fmt(r.governingDcr, 3)})`;
 
@@ -230,7 +234,7 @@ export function steelTensionGussetSheetSpec(request: CalcSheetBuildRequest): Cal
       { section: "Basis", note: text(STEEL_TENSION_GUSSET_INPUTS_NOTE) },
       { section: "Not checked here", note: "gusset-to-beam/column interface welds or bolts (Uniform Force Method), AISC 341 seismic SCBF ductility rules, and slip-critical serviceability" },
     ],
-    sections,
+    sections: [...demandRecordSections(i), ...sections],
     result: { key: "peak_dcr", label: "Governing demand-to-capacity ratio (DCR)" },
   };
 }

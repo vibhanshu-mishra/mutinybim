@@ -3,6 +3,7 @@ import { bearingFactors, solveIcr2D } from "./bolt-group-mechanics";
 export { ICR_DELTA_MAX_IN, ICR_MU, ICR_LAMBDA } from "./bolt-group-mechanics";
 import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
+import { demandRecordOutput, demandRecordShape, refineDemandRecord } from "./calc-contract";
 import {
   CalcRangeError,
   roundTo,
@@ -212,9 +213,11 @@ export const eccentricBoltGroupInputSchema = z
     eccentricity_y_in: z.number().finite().min(-1000).max(1000).default(0),
     /** Design methodology: LRFD (default) or ASD. */
     design_method: z.enum(DESIGN_METHODS).default("LRFD"),
+    ...demandRecordShape,
   })
   .strict()
   .superRefine((i, ctx) => {
+    refineDemandRecord(i, i.design_method === "ASD" ? "asd" : "lrfd", ctx);
     const hasGrid = i.grid !== undefined;
     const hasBolts = i.bolts !== undefined;
     if (!hasGrid && !hasBolts) {
@@ -870,7 +873,8 @@ export function runEccentricBoltGroup(i: EccentricBoltGroupParsed): Output {
   issues.push({ severity: "info", message: ECCENTRIC_BOLT_GROUP_SCOPE_NOTE, cite: [CITE_ICR, CITE_BOLT_SHEAR] });
   issues.push({ severity: "info", message: ECCENTRIC_BOLT_GROUP_INPUTS_NOTE, cite: [] });
 
-  return { values, steps, issues, detail: r };
+  const demand = demandRecordOutput(i);
+  return { values: [...values, ...demand.values], steps, issues: [...issues, ...demand.issues], detail: r };
 }
 
 export const ECCENTRIC_BOLT_GROUP_EXAMPLE: EccentricBoltGroupInput = {

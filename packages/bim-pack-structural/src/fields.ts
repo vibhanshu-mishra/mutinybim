@@ -257,7 +257,7 @@ export const STRUCTURAL_FIELD_PROVIDER: FieldProvider = {
       const beam = idx.beams.get(el.id);
       return beam ? finite(beam.maxShear) : null;
     }),
-    forceField("end_reaction", "End reaction", ["struct.beam"], (el, idx) => {
+    forceField("end_reaction", "End reaction (service, unfactored)", ["struct.beam"], (el, idx) => {
       const b = idx.beams.get(el.id);
       return b ? Math.max(b.startReaction.total, b.endReaction.total) : null;
     }),

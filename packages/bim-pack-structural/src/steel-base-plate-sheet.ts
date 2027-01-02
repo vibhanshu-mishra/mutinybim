@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { DEMAND_RECORD_KEYS, demandRecordSections } from "./calc-contract";
 import type { CalcSheetBuildRequest, CalcSheetInput, CalcSheetSpec, CalcSheetTemplateRow } from "@permitzip/bim-kernel/calc-sheets";
 import { CalcRangeError, roundTo, type Sourced } from "./calc-inputs";
 import { printableCalcText } from "./calc-words";
@@ -41,6 +42,7 @@ const KNOWN = new Set<string>([
   "basis",
   "section",
   "mark",
+  ...DEMAND_RECORD_KEYS,
   "useBuiltinFallback",
 ]);
 
@@ -75,6 +77,10 @@ export function steelBasePlateSheetOptions(
   }
   if (input.anchor_edge_distance_in !== undefined) out.anchor_edge_distance_in = input.anchor_edge_distance_in;
   if (mark !== undefined && mark.trim()) out.mark = mark.trim();
+  for (const key of DEMAND_RECORD_KEYS) {
+    const value = input[key];
+    if (value !== undefined) out[key] = value;
+  }
   return out;
 }
 
@@ -94,6 +100,9 @@ export function steelBasePlateInputsFromOptions(
     const source = opts[`${key}_source`];
     if (value === undefined && source === undefined) continue;
     inputs[key] = { value, source };
+  }
+  for (const key of DEMAND_RECORD_KEYS) {
+    if (opts[key] !== undefined) inputs[key] = opts[key];
   }
   for (const key of STEEL_BASE_PLATE_NUMBER_KEYS) {
     if (opts[key] !== undefined) inputs[key] = opts[key];
@@ -226,6 +235,7 @@ export function steelBasePlateSheetSpec(request: CalcSheetBuildRequest): CalcShe
       { section: "Not checked here", note: text(STEEL_BASE_PLATE_SCOPE_NOTE) },
     ],
     sections: [
+      ...demandRecordSections(i),
       {
         title: `Design summary (${r.status.toUpperCase()})`,
         headers: ["Check", "Demand", "Capacity", "D/C ratio", "Status"],

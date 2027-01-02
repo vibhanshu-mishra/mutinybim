@@ -1,4 +1,5 @@
 import {
+  type DemandRecordInput,
   SEISMIC_DRIFT_CALC_ID,
   STEEL_TENSION_GUSSET_CALC_ID,
   steelJoistProperties,
@@ -732,7 +733,7 @@ export interface SteelTensionGussetSourcedInput {
   readonly source: string;
 }
 
-export interface SteelShearTabCheckSpec {
+export interface SteelShearTabCheckSpec extends DemandRecordInput {
   readonly basis?: SteelShearTabBasis;
   readonly shear_kip: number;
   readonly bolt_count: number;
@@ -793,6 +794,10 @@ export interface SteelShearTabBlock {
 const STEEL_SHEAR_TAB_CHECK_KEYS = knownOptionKeys<SteelShearTabCheckSpec>({
   basis: true,
   shear_kip: true,
+  demand_basis: true,
+  demand_combination: true,
+  demand_source: true,
+  demand_element_id: true,
   bolt_count: true,
   bolt_diameter_in: true,
   bolt_fnv_ksi: true,
@@ -818,6 +823,10 @@ const STEEL_SHEAR_TAB_CHECK_KEYS = knownOptionKeys<SteelShearTabCheckSpec>({
 const STEEL_SHEAR_TAB_BLOCK_KEYS = knownOptionKeys<SteelShearTabBlockSpec>({
   basis: true,
   shear_kip: true,
+  demand_basis: true,
+  demand_combination: true,
+  demand_source: true,
+  demand_element_id: true,
   bolt_count: true,
   bolt_diameter_in: true,
   bolt_fnv_ksi: true,
@@ -876,7 +885,7 @@ function steelShearTabCheck(ctx: ScriptContext, spec: SteelShearTabCheckSpec): S
   };
 }
 
-export interface SteelTensionGussetCheckSpec {
+export interface SteelTensionGussetCheckSpec extends DemandRecordInput {
   readonly connection_type: "bolted" | "welded";
   readonly tu_kip: number;
   readonly pu_comp_kip?: number;
@@ -927,6 +936,7 @@ export interface SteelTensionGussetCheckSpec {
 export interface SteelTensionGussetCheckResult {
   readonly calc: "struct.steel_tension_gusset";
   readonly passes: boolean;
+  readonly status: SteelTensionGussetResult["status"];
   readonly governingLimitState: string;
   readonly governingDcr: number;
   readonly detail: SteelTensionGussetResult;
@@ -950,6 +960,10 @@ const TENSION_GUSSET_SOURCED_KEYS = knownOptionKeys<SteelTensionGussetSourcedInp
 const TENSION_GUSSET_CHECK_KEYS = knownOptionKeys<SteelTensionGussetCheckSpec>({
   connection_type: true,
   tu_kip: true,
+  demand_basis: true,
+  demand_combination: true,
+  demand_source: true,
+  demand_element_id: true,
   pu_comp_kip: true,
   brace_pn_kip: true,
   ag_in2: true,
@@ -997,6 +1011,10 @@ const TENSION_GUSSET_CHECK_KEYS = knownOptionKeys<SteelTensionGussetCheckSpec>({
 const TENSION_GUSSET_BLOCK_KEYS = knownOptionKeys<SteelTensionGussetBlockSpec>({
   connection_type: true,
   tu_kip: true,
+  demand_basis: true,
+  demand_combination: true,
+  demand_source: true,
+  demand_element_id: true,
   pu_comp_kip: true,
   brace_pn_kip: true,
   ag_in2: true,
@@ -1067,6 +1085,7 @@ function steelTensionGussetCheck(ctx: ScriptContext, spec: SteelTensionGussetChe
   return {
     calc: STEEL_TENSION_GUSSET_CALC_ID,
     passes: detail.passes,
+    status: detail.status,
     governingLimitState: detail.governingCheckId,
     governingDcr: detail.governingDcr,
     detail,
@@ -1178,6 +1197,10 @@ const STEEL_BASE_PLATE_CHECK_KEYS = knownOptionKeys<SteelBasePlateInput>({
   support_area_a2_in2: true,
   axial_kip: true,
   moment_kip_ft: true,
+  demand_basis: true,
+  demand_combination: true,
+  demand_source: true,
+  demand_element_id: true,
   anchor_edge_distance_in: true,
   anchor_group_available_kip: true,
 });
@@ -1194,6 +1217,10 @@ const STEEL_BASE_PLATE_BLOCK_KEYS = knownOptionKeys<SteelBasePlateBlockSpec>({
   support_area_a2_in2: true,
   axial_kip: true,
   moment_kip_ft: true,
+  demand_basis: true,
+  demand_combination: true,
+  demand_source: true,
+  demand_element_id: true,
   anchor_edge_distance_in: true,
   anchor_group_available_kip: true,
   mark: true,

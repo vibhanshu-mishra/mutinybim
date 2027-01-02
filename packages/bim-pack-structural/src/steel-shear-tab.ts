@@ -2,6 +2,7 @@
 import { bearingFactors, solveIcr2D } from "./bolt-group-mechanics";
 import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
+import { demandRecordOutput, demandRecordShape, refineDemandRecord } from "./calc-contract";
 import { CalcRangeError, givenCite, notChecked, roundTo, sourced, type CalcCitation, type CalcIssueRow, type CalcStepRow, type CalcValueRow } from "./calc-inputs";
 import { STEEL_SHEAR_TAB_CALC_ID, STEEL_SHEAR_TAB_CALC_VERSION } from "./steel-shear-tab-id";
 import { STEEL_SHEAR_TAB_REFERENCES } from "./steel-shear-tab-references";
@@ -162,9 +163,11 @@ export const steelShearTabInputSchema = z
     beam_edge_vertical_in: z.number().finite().positive().max(24).optional(),
     /** Optional supported beam web horizontal edge distance leh_beam, bolt line to beam end, in (conventional limit >= 2 db). */
     beam_edge_horizontal_in: z.number().finite().positive().max(24).optional(),
+    ...demandRecordShape,
   })
   .strict()
   .superRefine((i, ctx) => {
+    refineDemandRecord(i, i.basis, ctx);
     const dh = i.hole_diameter_in ?? defaultStandardHoleDiameterIn(i.bolt_diameter_in);
     const dhEff = dh + EFFECTIVE_HOLE_ADD_IN;
     const minSpacing = (8 / 3) * i.bolt_diameter_in;
@@ -606,7 +609,8 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
   const materialOk = fy <= 50 + EPS && (i.beam_fy_ksi === undefined || i.beam_fy_ksi.value <= 50 + EPS);
   // A connection is not passed on part of it: the support weld and the beam web
   // (bearing and leh) have to be given before the status can read PASS.
-  const complete = conventionalEccentricityOk !== null && weldShear !== null && beamWebBearing !== null &&
+  // A zero demand proves nothing about the connection.
+  const complete = i.shear_kip > 0 && conventionalEccentricityOk !== null && weldShear !== null && beamWebBearing !== null &&
     i.beam_edge_horizontal_in !== undefined;
   const status = i.shear_kip > governing.availableKip + EPS ? "FAIL"
     : !plateDuctilityOk || !horizontalEdgeOk || conventionalEccentricityOk === false || !conventionalBoltCountOk ||
@@ -770,6 +774,7 @@ export function runSteelShearTab(i: SteelShearTabParsed): Output {
   ];
 
   const issues: CalcIssueRow[] = [];
+  if (r.shearKip === 0) issues.push(notChecked("The shear demand is zero. Give the connection's required shear."));
   if (r.status === "FAIL") {
     issues.push({
       severity: "error",
@@ -865,7 +870,8 @@ export function runSteelShearTab(i: SteelShearTabParsed): Output {
   issues.push({ severity: "info", message: STEEL_SHEAR_TAB_SCOPE_NOTE, cite: [CITE_MANUAL_P10] });
   issues.push({ severity: "info", message: STEEL_SHEAR_TAB_INPUTS_NOTE, cite: [] });
 
-  return { values, steps, issues, detail: r };
+  const demand = demandRecordOutput(i);
+  return { values: [...values, ...demand.values], steps, issues: [...issues, ...demand.issues], detail: r };
 }
 
 export const STEEL_SHEAR_TAB_EXAMPLE: SteelShearTabInput = {

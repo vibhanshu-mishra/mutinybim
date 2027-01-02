@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { defineCalc, type CalcOutput } from "@permitzip/bim-pack/runtime";
 import { z } from "zod";
+import { demandRecordOutput, demandRecordShape, refineDemandRecord } from "./calc-contract";
 import {
   CalcRangeError,
   roundTo,
@@ -129,9 +130,11 @@ export const eccentricWeldGroupInputSchema = z
     eccentricity_y_in: z.number().finite().min(-600).max(600).default(0),
     /** Design basis: LRFD (phi = 0.75) or ASD (Omega = 2.00). */
     design_method: z.enum(WELD_DESIGN_METHODS).default("LRFD"),
+    ...demandRecordShape,
   })
   .strict()
   .superRefine((i, ctx) => {
+    refineDemandRecord(i, i.design_method === "ASD" ? "asd" : "lrfd", ctx);
     const hasSegments = i.segments !== undefined;
     if (hasSegments) {
       if (i.shape !== undefined && i.shape !== "custom") {
@@ -931,6 +934,7 @@ export function eccentricWeldGroup(i: EccentricWeldGroupParsed): EccentricWeldGr
   const unverified: string[] = [];
   if (!baseMetal) unverified.push("Base metal (Table J2.4, §J2.2b, §J4.2) was not checked: give base_metal.");
   if (solverResidual >= 1e-6) unverified.push("The instantaneous center solver did not converge.");
+  if (i.pu_kips === 0) unverified.push("The load is zero. Give the group's required load.");
   const status: EccentricWeldStatus = failedChecks.length > 0 ? "fail" : unverified.length > 0 ? "incomplete" : "pass";
 
   const finiteNums = [
@@ -1206,7 +1210,8 @@ export function runEccentricWeldGroup(i: EccentricWeldGroupParsed): Output {
   issues.push({ severity: "info", message: ECCENTRIC_WELD_GROUP_SCOPE_NOTE, cite: [CITE_J2_4, CITE_ICR] });
   issues.push({ severity: "info", message: ECCENTRIC_WELD_GROUP_INPUTS_NOTE, cite: [] });
 
-  return { values, steps, issues, detail: r };
+  const demand = demandRecordOutput(i);
+  return { values: [...values, ...demand.values], steps, issues: [...issues, ...demand.issues], detail: r };
 }
 
 export const ECCENTRIC_WELD_GROUP_EXAMPLE: EccentricWeldGroupInput = {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
+  type DemandRecordInput,
   ECCENTRIC_BOLT_GROUP_CALC_ID,
   ECCENTRIC_BOLT_GROUP_SHEET_ID,
   eccentricBoltGroupSheetOptions,
@@ -57,7 +58,7 @@ export interface EccentricBoltPlateBearingSpec {
   readonly deformation_considered?: boolean;
 }
 
-export interface EccentricBoltGroupCheckSpec {
+export interface EccentricBoltGroupCheckSpec extends DemandRecordInput {
   readonly mark?: string;
   readonly grid?: EccentricBoltGridSpec;
   readonly bolts?: readonly EccentricBoltCoordSpec[];
@@ -97,6 +98,10 @@ const ALLOWED_OPTIONS = knownOptionKeys<EccentricBoltGroupCheckSpec>({
   pu_kips: true,
   load_angle_deg: true,
   eccentricity_x_in: true,
+  demand_basis: true,
+  demand_combination: true,
+  demand_source: true,
+  demand_element_id: true,
   eccentricity_y_in: true,
   design_method: true,
 });

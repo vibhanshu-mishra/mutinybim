@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
+  type DemandRecordInput,
   ECCENTRIC_WELD_GROUP_CALC_ID,
   ECCENTRIC_WELD_GROUP_SHEET_ID,
   eccentricWeldGroupSheetOptions,
@@ -38,7 +39,7 @@ export interface EccentricWeldBaseMetalSpec {
   readonly double_sided?: boolean;
 }
 
-export interface EccentricWeldGroupCheckSpec {
+export interface EccentricWeldGroupCheckSpec extends DemandRecordInput {
   readonly mark?: string;
   readonly shape?: EccentricWeldGroupShape;
   readonly l_in?: number;
@@ -78,6 +79,10 @@ const ALLOWED_OPTIONS = knownOptionKeys<EccentricWeldGroupCheckSpec>({
   pu_kips: true,
   load_angle_deg: true,
   eccentricity_x_in: true,
+  demand_basis: true,
+  demand_combination: true,
+  demand_source: true,
+  demand_element_id: true,
   eccentricity_y_in: true,
   design_method: true,
 });
