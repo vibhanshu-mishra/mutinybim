@@ -18,6 +18,8 @@ type Run = "parallel" | "perpendicular";
 type Segment = readonly [Vec2, Vec2];
 /** How near in plan a member comes to the wall's line to be at it. */
 const NEAR_MM = 300;
+/** How far over a wall's height the level it carries may be: the joists' own depth and the plates. */
+const STORY_SLACK_MM = 600;
 
 const sub = (a: Vec2, b: Vec2) => ({ x: a.x - b.x, y: a.y - b.y });
 function distance(p: Vec2, [a, b]: Segment): number {
@@ -57,7 +59,9 @@ export function framingDirectionChecks(elements: Elements, wall: BimElement, sta
   if (!stated || wall.kind !== "wall") return [];
   const here = levelOf(elements, wall);
   if (!here) return [];
-  const above = elementsOfKind(elements, "level").flatMap((l) => (l.kind === "level" && l.elevationMm > here.elevationMm ? [l] : [])).sort((a, b) => a.elevationMm - b.elevationMm)[0];
+  // The floor over the wall need not be on the very next level: a level between them may hold nothing.
+  const reach = here.elevationMm + wall.height + STORY_SLACK_MM;
+  const above = elementsOfKind(elements, "level").flatMap((l) => (l.kind === "level" && l.elevationMm > here.elevationMm && l.elevationMm <= reach ? [l] : [])).sort((a, b) => a.elevationMm - b.elevationMm);
   const components = elementsOfKind(elements, "component");
   const line: Segment = [wall.start, wall.end];
   const joists = (level: string): Segment[] => components.filter((c) => isFloorFraming(c) && levelOf(elements, c)?.id === level).flatMap((c) => {
@@ -73,7 +77,10 @@ export function framingDirectionChecks(elements: Elements, wall: BimElement, sta
     if (framed && framed !== said) out.push({ group: "detailing", key, what, need: "stated as framed", have: `stated ${said}, framed ${framed}`, from: "model", status: "not_met", clause });
   };
   if (stated.bottom?.to === "floor") compare("bottom-framed", "joists under the panel", stated.bottom.joists, runOf(joists(here.id), line), "R602.10.8");
-  if (stated.top?.to === "floor" && above) compare("top-framed", "joists over the panel", stated.top.joists, runOf(joists(above.id), line), "R602.10.8");
+  if (stated.top?.to === "floor") {
+    const over = above.map((l) => joists(l.id)).find((m) => m.some((s) => apart(s, line) <= NEAR_MM)) ?? [];
+    compare("top-framed", "joists over the panel", stated.top.joists, runOf(over, line), "R602.10.8");
+  }
   if (stated.top?.to === "roof") compare("top-framed", "rafters over the panel", stated.top.rafters, runOf(rafters(), line), "R602.10.8.2");
   return out;
 }

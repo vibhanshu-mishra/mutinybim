@@ -341,6 +341,7 @@ import { showcaseWoodTrusses } from "./showcase-wood-trusses";
 import { showcaseWallFraming } from "./showcase-wall-framing";
 import { showcaseWoodDesign, showcaseWoodDesignSheet } from "./showcase-wood-design";
 import { showcaseFloorFraming, showcaseFloorFramingSheet } from "./showcase-floor-framing";
+import { showcaseWoodJoistDirection } from "./showcase-wood-joist-direction";
 import { showcaseRoofFraming, showcaseRoofFramingSheet } from "./showcase-roof-framing";
 import { showcaseGravityTransfer, showcaseGravityTransferSheet } from "./showcase-gravity-transfer";
 import { showcaseRoofUplift, showcaseRoofUpliftConnectors, showcaseRoofUpliftSheet } from "./showcase-roof-uplift";
@@ -9888,6 +9889,8 @@ function buildShowcase(modelId: string): ModelState {
   // S-652 and S-653: a hip roof's pieces drawn to cut, and every schedule of S-613's house in one register.
   m = runCmds(m, showcaseWoodPieces());
   m = runCmds(m, showcaseWoodPiecesSheets(m));
+  // S-670: a stated joist direction the framing contradicts.
+  m = runCmds(m, showcaseWoodJoistDirection());
   // S-654: a made-up maker's connector table kept as a catalog, its hangers compared on S-613's floor, copied and chosen.
   m = runCmds(m, showcaseConnectorCatalog());
   m = runCmds(m, showcaseConnectorCatalogChoices(m));
