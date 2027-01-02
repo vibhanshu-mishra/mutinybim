@@ -343,6 +343,7 @@ import { showcaseWoodDesign, showcaseWoodDesignSheet } from "./showcase-wood-des
 import { showcaseFloorFraming, showcaseFloorFramingSheet } from "./showcase-floor-framing";
 import { showcaseRoofFraming, showcaseRoofFramingSheet } from "./showcase-roof-framing";
 import { showcaseGravityTransfer, showcaseGravityTransferSheet } from "./showcase-gravity-transfer";
+import { showcaseHipBraces, showcaseHipBracesSheet } from "./showcase-hip-braces";
 import { showcaseRoofUplift, showcaseRoofUpliftConnectors, showcaseRoofUpliftSheet } from "./showcase-roof-uplift";
 import { showcaseConnectorCatalog, showcaseConnectorCatalogChoices, showcaseConnectorCatalogSheet } from "./showcase-connector-catalog";
 import { showcaseLateral, showcaseLateralSheet } from "./showcase-lateral";
@@ -9834,6 +9835,8 @@ function buildShowcase(modelId: string): ModelState {
   // S-611: a two-story wood house's gravity load path from the roof to its footings, under stated synthetic loads.
   m = runCmds(m, showcaseGravityTransfer());
   m = runCmds(m, showcaseGravityTransferSheet());
+  m = runCmds(m, showcaseHipBraces());
+  m = runCmds(m, showcaseHipBracesSheet());
   // S-612: a two-story wood house's lateral load path: shear walls, diaphragms, chords, hold-downs and footing reactions.
   m = runCmds(m, showcaseLateral());
   m = runCmds(m, showcaseLateralSheet());
