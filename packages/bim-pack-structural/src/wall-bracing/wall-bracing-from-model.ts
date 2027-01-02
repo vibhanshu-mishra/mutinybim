@@ -9,6 +9,7 @@ import { openingsOf, wallFramingOf } from "../wood-framing/wall-framing-from-mod
 import { headerOf, type FramingOpeningInput } from "../wood-framing/wall-framing-members";
 import { alternatePanel, isAlternate, isContinuous, type AlternatePanel } from "./alternate-panels";
 import { CORNER_HOLD_DOWN_LB, CORNER_PANEL_IN, crippleFactors, isSdcD, isTownhouseC, MAX_BETWEEN_PANELS_FT, MAX_FROM_END_FT, MAX_OFFSET_FT, MAX_WIND_MPH, MIN_TOTAL_IN, panelCredit, seismicFactors, seismicTableApplies, spacingLimit, veneerRule, WIDE_ROOM_SQFT, windFactors, type Factor } from "./bracing-rules";
+import { framingDirectionChecks } from "./framing-direction";
 import { panelConnections } from "./panel-connections";
 import { needsConstruction, notVerified, panelConstruction, type FramedBeside, type PanelCheck, isPortal } from "./panel-construction";
 import { panelDetails, type FootingUnder } from "./panel-details";
@@ -345,7 +346,7 @@ function lay(elements: Elements, spec: WallBracingLine, settings: WallBracingSet
         method, stated: construction, alternate: item.alternate, framed, basis, stories: shared.stories, strict, openingFt: beside.length ? Math.max(...beside.map((o) => o.widthMm)) / FT : null, lengthIn, layout, footing,
         over: wallBelow(elements, settings, levelId, { x: (a.x + e.x) / 2, y: (a.y + e.y) / 2 }), anchor: method === "ABW" || method === "PFH" ? anchorRead(elements, holds?.anchor, [a, e], reads) : NO_ANCHOR, farAnchor: method === "PFH" && layout === "single" ? anchorRead(elements, holds?.farAnchor, beside.map((o) => pt(o.centerMm + o.widthMm / 2 <= p.s0 + 5 ? o.centerMm - o.widthMm / 2 : o.centerMm + o.widthMm / 2)), reads) : NO_ANCHOR,
       });
-      const checks = [...panelConstruction({ strict, layout, footing, method, stated: construction, framed, sdc: basis.seismic.sdc, storyAbove: story ? story.supports !== "roof" : false, legFt, lengthIn, besideOpening: beside.length > 0 }), ...headerTop(item.alternate, framing, beside), ...(method === "BV-WSP" ? veneerHoldDown(item.alternate) : []), ...details, ...panelConnections({ method, stated: item.connection, sdc: basis.seismic.sdc })];
+      const checks = [...panelConstruction({ strict, layout, footing, method, stated: construction, framed, sdc: basis.seismic.sdc, storyAbove: story ? story.supports !== "roof" : false, legFt, lengthIn, besideOpening: beside.length > 0 }), ...headerTop(item.alternate, framing, beside), ...(method === "BV-WSP" ? veneerHoldDown(item.alternate) : []), ...details, ...panelConnections({ method, stated: item.connection, sdc: basis.seismic.sdc }), ...framingDirectionChecks(elements, w, item.connection, reads)];
       const wrong = checks.filter((k) => k.status === "not_met" || (k.status === "missing" && needsConstruction(method)));
       const say = (k: PanelCheck) => (k.status === "missing" ? `${k.what}: ${k.have ?? "not stated"}` : `${k.what}: ${k.have}, and the least is ${k.need}`);
       const built = sized.counted && wrong.length ? { ...none(`its construction: ${wrong.slice(0, 3).map(say).join("; ")}${wrong.length > 3 ? `; and ${wrong.length - 3} more` : ""}`), counted: false } : sized;
