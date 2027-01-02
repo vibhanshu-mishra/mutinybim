@@ -114,6 +114,8 @@ export interface ProposalChecksOptions {
 const PIECE = 500;
 const MEMORY_WATCH_MS = 250;
 const PIPE_CLOSED_MS = 2000;
+/** How long a renderer started ahead of time waits for room. */
+const WARM_UP_WAIT_MS = 5_000;
 
 /** What a job is called, and what to do about one that took too much, in the words its caller reads. */
 interface JobWords {
@@ -131,7 +133,7 @@ interface JobWords {
 }
 const PICTURES: JobWords = {
   drawing: "The drawing",
-  smaller: "Draw less in one picture: a tighter 3D crop box, linkedModels: false, or fewer elements in the view.",
+  smaller: "Draw less in one picture: a tighter crop, less view depth in a section or elevation, linkedModels: false, or fewer elements in the view.",
   waited: (waitedMs, ms) => `These pictures waited ${seconds(waitedMs)} of their ${seconds(ms)} for other scripts and were stopped. Run the script again in a minute.`,
   busy: (ms) => `The server was busy with other pictures for ${seconds(ms)}, so none were drawn. Run the script again in a minute.`,
   full: (running, waiting) => `The server is drawing ${running} other scripts' pictures and ${waiting} more are waiting, as many as it takes. Run the script again in a minute.`,
@@ -150,7 +152,7 @@ const PDFS: JobWords = {
 /** The opt-in drawing tools': no script to run again, and no `linkedModels` setting to offer. */
 const DRAWINGS: JobWords = {
   drawing: "The drawing",
-  smaller: "Show less in the view: a tighter crop box, or fewer elements.",
+  smaller: "Show less in the view: a tighter crop, less view depth in a section or elevation, or fewer elements.",
   waited: (waitedMs, ms) => `This drawing waited ${seconds(waitedMs)} of its ${seconds(ms)} for others and was stopped. Try again in a minute.`,
   busy: (ms) => `The server was busy with other drawings for ${seconds(ms)}, so nothing was drawn. Try again in a minute.`,
   full: (running, waiting) => `The server is making ${running} other drawings and ${waiting} more are waiting, as many as it takes. Try again in a minute.`,
@@ -251,6 +253,7 @@ export class ViewRenderers implements SavedDrawings {
   private readonly queue: Waiting[] = [];
   private running = 0;
   private printing = 0;
+  private closed = false;
 
   /** `start` begins one renderer, `available` reads the machine's free memory and `memory` is the budget they share with other child processes (tests stand in for all three). */
   constructor(limits: Partial<ViewRenderLimits> = {}, private readonly start: (heapMb: number) => ChildProcess = startRenderProcess, private readonly available: () => number | null = availableMb, private readonly memory: ChildMemory = childMemory) {
@@ -418,6 +421,7 @@ export class ViewRenderers implements SavedDrawings {
 
   /** Ends every idle renderer; one that is drawing ends with its job. */
   close(): void {
+    this.closed = true;
     for (const r of this.idle.splice(0)) this.end(r);
   }
 
@@ -581,6 +585,8 @@ export class ViewRenderers implements SavedDrawings {
 
     if (early === null) this.keep(renderer);
     else this.end(renderer);
+    // A drawing stopped for its time is often asked for again. Have the next renderer loading by then, or the second try pays for that too.
+    if (early === late && !checks) void this.warmUp();
     if (signal?.aborted && early === words.stopped) throw new RenderJobError(words.stopped);
     return early;
   }
@@ -679,6 +685,17 @@ export class ViewRenderers implements SavedDrawings {
       if (isOutOfMemory(err)) return null;
       throw err;
     }
+  }
+
+  /** Starts a renderer nobody waits for, when none is idle and there is room. Like any idle one, it ends when other work needs its memory. */
+  private async warmUp(): Promise<void> {
+    if (this.closed || this.idle.length > 0) return;
+    const deadline = Date.now() + WARM_UP_WAIT_MS;
+    const renderer = await this.take({ printing: false, background: true, deadline, late: "", timeoutMs: WARM_UP_WAIT_MS, words: PICTURES, signal: undefined }).catch(() => null);
+    if (!renderer) return;
+    renderer.jobs = 0;
+    if (this.closed) this.end(renderer);
+    else this.keep(renderer);
   }
 
   private keep(renderer: Renderer): void {
