@@ -29,6 +29,7 @@ import {
   type ViewElement,
 } from "../src";
 import { elementSolid } from "../src/drawing/solids";
+import * as areaPieces from "../src/placement/area-pieces";
 import { extractExportScene } from "../src/formats";
 import { travelObstacles } from "../src/part-model/travel-obstacles";
 
@@ -94,6 +95,27 @@ describe("an extrusion stood on its side", () => {
     expect([p.x, p.length]).toEqual([-100, 100]);
     const b = localBounds([p]);
     expect([[...b.min], [...b.max]]).toEqual([oldBox(WEDGE).min, oldBox(WEDGE).max]);
+  });
+
+  it("cuts a cross-section once however many members share it, each with its own length and turn", () => {
+    // A section no other test uses, so the cut starts here.
+    const profile = ELL.map(([x, y]): Q => [x + 0.5, y]);
+    const cut = jest.spyOn(areaPieces, "areaConvexPieces");
+    const p = lying(profile);
+    const turned = { ...p, x: 40, length: 700, frame: { x: [0, 1, 0], y: [-1, 0, 0], z: [0, 0, 1] } } as typeof p;
+    const first = lyingConvexPieces(p);
+    const other = lyingConvexPieces(turned);
+    expect(cut).toHaveBeenCalledTimes(1);
+    cut.mockRestore();
+    // Same pieces, pushed along their own axis: x becomes y, and y becomes -x.
+    expect(other).toEqual(first.map(([a]) => [40, 740].map((along) => a.map(([, y, z]) => [0 - y, along, z]))));
+    // What a caller does to its answer stays its own.
+    first[0]?.[0].splice(0);
+    expect(lyingConvexPieces(turned)).toEqual(other);
+    // A section that crosses itself still falls back to its box, each time.
+    const bow: Q[] = [[0, 0], [100, 100], [100, 0], [0, 100]];
+    expect(lyingConvexPieces(lying(bow))).toEqual(lyingConvexPieces(lying(bow)));
+    expect(lyingConvexPieces({ ...p, length: 0 })).toEqual([]);
   });
 
   it("turned over or as drawn, an extrusion stays an upright extrusion", () => {

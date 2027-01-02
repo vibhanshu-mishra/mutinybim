@@ -4,7 +4,7 @@ import {
   type BimElement, type Stretch, type UnitSystem, type Wall, type WallHeadStation,
 } from "@permitzip/bim-kernel";
 import { activePackSet } from "@permitzip/bim-kernel/packs";
-import { penetration, planarHull, pointsInBand, prismConvex, verticalSpan, type Aabb } from "../../geometry/convex";
+import { penetration, planarHull, pointsInBand, prismConvex, verticalSpan, type Aabb, type Convex } from "../../geometry/convex";
 import { clip, feet } from "../format";
 import type { LintElementKind, RuleContext, RuleDef } from "../registry";
 import { finePositiveLength, ROUND_OFF_MM } from "./junction-measurements";
@@ -70,6 +70,17 @@ function underMember(ctx: RuleContext, wall: Wall, station: WallHeadStation): bo
   return false;
 }
 
+/** How much of a level band a piece's height covers; below zero when it misses the band. */
+function heightWithin(piece: Convex, low: number, high: number): number {
+  let bottom = Infinity;
+  let top = -Infinity;
+  for (const p of piece.points) {
+    if (p.z < bottom) bottom = p.z;
+    if (p.z > top) top = p.z;
+  }
+  return Math.min(top, high) - Math.max(bottom, low);
+}
+
 /**
  * Framing that rests on the wall top beside the station and reaches the
  * structure: a bearing wall stops at the joists it carries. The space between
@@ -104,6 +115,9 @@ function gapBesideFraming(ctx: RuleContext, wall: Wall, station: WallHeadStation
     const member = body.elementId === null ? null : ctx.model.elements[body.elementId];
     if (member === undefined || (member && !phaseCoversOverlap(organizationOf(ctx.model), member, wall, station.structure.element))) continue;
     for (const piece of body.pieces()) {
+      // Both bands are level, so height alone settles a flange or a lip: it can't be in both. Only what reaches
+      // through is worth the full test.
+      if (!(heightWithin(piece, low, low + probeDepth) > ROUND_OFF_MM && heightWithin(piece, high - probeDepth, high) > ROUND_OFF_MM)) continue;
       if (!(penetration(piece, seat) > ROUND_OFF_MM && penetration(piece, underside) > ROUND_OFF_MM)) continue;
       // A column running below the wall top stands beside it. Judge an inclined
       // joist where it crosses the wall, regardless of its remote end heights.

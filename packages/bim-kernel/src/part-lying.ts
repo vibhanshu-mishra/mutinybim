@@ -81,6 +81,27 @@ export function lyingIsConvex(p: LyingExtrusion): boolean {
  */
 export function lyingConvexPieces(p: LyingExtrusion): [Vec3[], Vec3[]][] {
   if (!hasLength(p)) return [];
+  const back = backTo(p);
+  return sectionPieces(p).map((piece) => [piece.map((q) => back(q.x, q.y, p.x)), piece.map((q) => back(q.x, q.y, p.x + p.length))]);
+}
+
+/** Cross-sections already cut, by their corners. A frame repeats a few sections over thousands of members. */
+const cutSections = new Map<string, readonly (readonly Vec2[])[]>();
+const CUT_SECTIONS_MAX = 256;
+
+/** Its cross-section cut into convex pieces. Depends on the section's corners alone, never on its length, place or turn. */
+function sectionPieces(p: LyingExtrusion): readonly (readonly Vec2[])[] {
+  let key = "";
+  for (const q of p.section) key += `${q.y},${q.z};`;
+  const known = cutSections.get(key);
+  if (known) return known;
+  const cut = cutSection(p);
+  if (cutSections.size >= CUT_SECTIONS_MAX) for (const oldest of cutSections.keys()) { cutSections.delete(oldest); break; }
+  cutSections.set(key, cut);
+  return cut;
+}
+
+function cutSection(p: LyingExtrusion): Vec2[][] {
   // The same outline the mesh reads, so clash and sections agree with the 3D view and exports.
   const ring = exactRing(p);
   let plan: Vec2[][] = [];
@@ -98,8 +119,7 @@ export function lyingConvexPieces(p: LyingExtrusion): [Vec3[], Vec3[]][] {
     const [y0, y1, z0, z1] = [Math.min(...ys), Math.max(...ys), Math.min(...zs), Math.max(...zs)];
     plan = [[{ x: y0, y: z0 }, { x: y1, y: z0 }, { x: y1, y: z1 }, { x: y0, y: z1 }]];
   }
-  const back = backTo(p);
-  return plan.map((piece) => [piece.map((q) => back(q.x, q.y, p.x)), piece.map((q) => back(q.x, q.y, p.x + p.length))]);
+  return plan;
 }
 
 /** A mesh's points, each pushed from the ring's frame back to the part's. */
