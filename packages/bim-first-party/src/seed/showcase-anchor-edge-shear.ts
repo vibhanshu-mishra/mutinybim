@@ -3,14 +3,14 @@ import type { Command } from "@permitzip/bim-kernel";
 import { ACI_ANCHOR_BOLT_SHEET_ID } from "@permitzip/bim-pack-structural";
 
 /**
- * S-706: one anchor 3 in from a side edge, with the shear running along that
+ * S-707: one anchor 3 in from a side edge, with the shear running along that
  * edge. ACI 318-19 17.7.2.1(c) governs, far below the edge the shear points at.
  * The inputs are synthetic and describe no building drawn in this model.
  */
 
-export const ANCHOR_EDGE_SHOWCASE_SHEET = "sheet-s706-anchor-edge-shear";
-export const ANCHOR_EDGE_SHOWCASE_BLOCK = "calc-s706-anchor-edge-shear";
-export const ANCHOR_EDGE_SHOWCASE_NOTE = "note-s706-anchor-edge-shear";
+export const ANCHOR_EDGE_SHOWCASE_SHEET = "sheet-s707-anchor-edge-shear";
+export const ANCHOR_EDGE_SHOWCASE_BLOCK = "calc-s707-anchor-edge-shear";
+export const ANCHOR_EDGE_SHOWCASE_NOTE = "note-s707-anchor-edge-shear";
 
 export const ANCHOR_EDGE_SHOWCASE_OPTIONS = {
   mark: "Synthetic anchor by a slab edge",
@@ -20,7 +20,7 @@ export const ANCHOR_EDGE_SHOWCASE_OPTIONS = {
 
 export function showcaseAnchorEdgeShearSheet(): readonly Command[] {
   return [
-    { type: "create_sheet", sheetId: ANCHOR_EDGE_SHOWCASE_SHEET, number: "S-706", name: "ANCHOR EDGE SHEAR", discipline: "structure", group: "Structural", sortOrder: 379.95, titleBlock: "ansi_b_mutinybim" },
+    { type: "create_sheet", sheetId: ANCHOR_EDGE_SHOWCASE_SHEET, number: "S-707", name: "ANCHOR EDGE SHEAR", discipline: "structure", group: "Structural", sortOrder: 379.955, titleBlock: "ansi_b_mutinybim" },
     {
       type: "create_text_note", itemId: ANCHOR_EDGE_SHOWCASE_NOTE, ownerId: ANCHOR_EDGE_SHOWCASE_SHEET, at: { x: 19, y: 20 }, width: 112, textSize: 2.4,
       paragraphs: [
