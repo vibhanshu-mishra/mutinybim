@@ -404,3 +404,13 @@ it("checks eccentric bolt shear and conventional limits independently of shear c
     expect(val(run({ ...BASE_LRFD, shear_kip: 1, ...changed }), "status")).toBe("OUTSIDE LIMITS");
   }
 });
+
+describe("steel shear tab weld with a weak electrode", () => {
+  it("asks for more than 5/8 tp below 70 ksi", () => {
+    // 5/8 tp = 0.2344 in at E70 and 0.2734 in at 60 ksi; the weld is 1/4 in.
+    const tooSmall = (fexx: number) => run({ ...BASE_LRFD, weld_fexx_ksi: s(fexx) }).issues.some((i) => i.message.includes("5/8 tp"));
+    expect(tooSmall(70)).toBe(false);
+    expect(tooSmall(80)).toBe(false);
+    expect(tooSmall(60)).toBe(true);
+  });
+});

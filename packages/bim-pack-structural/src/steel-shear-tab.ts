@@ -599,7 +599,8 @@ export function steelShearTab(i: SteelShearTabParsed): SteelShearTabResult {
   const conventionalBoltCountOk = n <= 12;
   // The single-plate procedure's own limits: weld of 5/8 tp (it develops a 36 or
   // 50 ksi plate), standard holes as checked here, and Fy no higher than 50 ksi.
-  const minWeldSizeIn = (5 / 8) * tp;
+  // 5/8 tp assumes E70; a weaker electrode needs proportionally more leg.
+  const minWeldSizeIn = (5 / 8) * tp * Math.max(1, 70 / (i.weld_fexx_ksi?.value ?? 70));
   const weldSizeOk = i.weld_size_in === undefined ? null : i.weld_size_in >= minWeldSizeIn - EPS;
   const holeTypeOk = Math.abs(dh - defaultStandardHoleDiameterIn(db)) <= 1e-3;
   const materialOk = fy <= 50 + EPS && (i.beam_fy_ksi === undefined || i.beam_fy_ksi.value <= 50 + EPS);
@@ -789,7 +790,7 @@ export function runSteelShearTab(i: SteelShearTabParsed): Output {
     if (r.weldSizeOk === false) {
       issues.push({
         severity: "warning",
-        message: `Weld size w = ${r.weldShear.weldSizeIn} in is below 5/8 tp = ${roundTo(r.minWeldSizeIn, 4)} in. Use a larger fillet weld on both sides of the plate.`,
+        message: `Weld size w = ${r.weldShear.weldSizeIn} in is below the ${roundTo(r.minWeldSizeIn, 4)} in minimum (5/8 tp, increased by 70/FEXX for an electrode under 70 ksi). Use a larger fillet weld on both sides of the plate.`,
         cite: [CITE_MANUAL_SINGLE_PLATE],
       });
     }
