@@ -360,6 +360,7 @@ import { showcaseConcealedSpaces } from "./showcase-concealed-spaces";
 import { showcaseLumberOrder } from "./showcase-lumber-order";
 import { showcaseWoodHouseStatus } from "./showcase-wood-house-status";
 import { showcaseWoodEngineering, showcaseWoodEngineeringChecks, showcaseWoodEngineeringSheets } from "./showcase-wood-engineering";
+import { showcaseWoodSpliceDetail } from "./showcase-wood-splice-detail";
 import { showcaseStructuralVisuals } from "./showcase-structural-visuals";
 import { showcaseComplexFraming, showcaseComplexFramingSheets } from "./showcase-complex-framing";
 import { showcaseWoodPanels, showcaseWoodPanelsSheets } from "./showcase-wood-panels";
@@ -9882,6 +9883,8 @@ function buildShowcase(modelId: string): ModelState {
   m = runCmds(m, showcaseWoodEngineering());
   m = runCmds(m, showcaseWoodEngineeringChecks(m));
   m = runCmds(m, showcaseWoodEngineeringSheets(m));
+  // S-668: a splice's stated fasteners drawn.
+  m = runCmds(m, showcaseWoodSpliceDetail(m));
   // S-646 to S-648: roofs of two pitches, a curved and a sloped floor, and a raked wall with a dormer on the rafters.
   m = runCmds(m, showcaseComplexFraming());
   m = runCmds(m, showcaseComplexFramingSheets(m));
