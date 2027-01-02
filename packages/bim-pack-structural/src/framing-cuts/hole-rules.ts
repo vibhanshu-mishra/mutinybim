@@ -30,6 +30,8 @@ const ROW = z.strictObject({
   max_length_mm: finite.positive().max(3000).optional(),
   /** From the face of the nearer support to the hole's edge. */
   from_support_mm: finite.nonnegative().max(20000),
+  /** From an unsupported end of the member, a cantilever's tip, to the hole's edge, where the maker states one. */
+  from_free_end_mm: finite.nonnegative().max(20000).optional(),
   /** Clear wood to any other hole. */
   spacing_mm: finite.nonnegative().max(20000),
   /** The longest span the row holds for. */
@@ -57,7 +59,7 @@ export const holeRulesSchema: z.ZodType<readonly HoleRule[]> = z.array(ROW).max(
 const CLASSES = [WALL_FRAMING_CLASS, FLOOR_FRAMING_CLASS, ROOF_FRAMING_CLASS];
 export const HOLE_RULES: JsonField<readonly HoleRule[]> = {
   key: "struct.framing_hole_rules", max: 4800, label: "Engineered wood hole rules", property: "HoleRules", schema: holeRulesSchema,
-  description: "Holes the maker allows in the engineered members of this framing, as JSON rows from its hole chart: members, shape, max_mm, max_length_mm, from_support_mm, spacing_mm, max_span_mm, holds_for, flange_mm, web_mm, zone, source, revision, from.",
+  description: "Holes the maker allows in the engineered members of this framing, as JSON rows from its hole chart: members, shape, max_mm, max_length_mm, from_support_mm, from_free_end_mm, spacing_mm, max_span_mm, holds_for, flange_mm, web_mm, zone, source, revision, from.",
 };
 export const holeRuleParameters = (): PackParameterSet["parameters"] => jsonParameters([HOLE_RULES], { classId: FLOOR_FRAMING_CLASS, group: "Holes in engineered wood", pset: "MutinyBIM_FramingHoles" }).map((p) => ({ ...p, classes: CLASSES }));
 
@@ -137,7 +139,7 @@ const EPS = 1e-6; // Numerical noise in mm, not an allowance on a manufacturer l
 const PAST_WORDS = { continuous: "a joist that runs over a support between its ends", backspan: "the span behind an overhang", overhang: "the part past the last support" } as const;
 type Past = keyof typeof PAST_WORDS;
 /** For a hole from `a` to `b` along a member that runs past a support: what a row has to hold for, the nearest support's face and the longest span. */
-function runsPast(m: EngineeredMember, a: number, b: number): { readonly faces: null } | { readonly faces: readonly (readonly [number, number])[]; readonly needs: readonly Past[]; readonly fromFace: number; readonly spanMm: number } {
+function runsPast(m: EngineeredMember, a: number, b: number): { readonly faces: null } | { readonly faces: readonly (readonly [number, number])[]; readonly needs: readonly Past[]; readonly fromFace: number; readonly fromFreeEnd: number; readonly spanMm: number } {
   const faces = m.supportsMm;
   const [first, last] = [faces?.[0], faces?.[faces.length - 1]];
   if (!faces || !first || !last || faces.length < 2) return { faces: null };
@@ -146,8 +148,9 @@ function runsPast(m: EngineeredMember, a: number, b: number): { readonly faces: 
   const needs: Past[] = [...(faces.length > 2 ? ["continuous" as const] : []), ...(outside ? ["overhang" as const] : hangs ? ["backspan" as const] : [])];
   // Over a support it is no distance from it.
   const fromFace = Math.min(...faces.map(([f, t]) => (b <= f ? f - b : a >= t ? a - t : -1)));
+  const fromFreeEnd = Math.min(first[0] > 1 ? a : Infinity, last[1] < m.lengthMm - 1 ? m.lengthMm - b : Infinity);
   const middle = faces.map(([f, t]) => (f + t) / 2);
-  return { faces, needs, fromFace, spanMm: Math.max(...middle.slice(1).map((x, i) => x - (middle[i] ?? x))) };
+  return { faces, needs, fromFace, fromFreeEnd, spanMm: Math.max(...middle.slice(1).map((x, i) => x - (middle[i] ?? x))) };
 }
 
 /** One cut in an engineered member against the maker's stated rows. `others`: the member's other cuts. */
@@ -190,6 +193,7 @@ export function judgeEngineered(m: EngineeredMember, c: MemberCut, others: reado
       ...(shape === "rectangular" && r.max_length_mm === undefined ? ["the row gives no length for a rectangular hole"] : []),
       ...(shape === "rectangular" && r.max_length_mm !== undefined && b - a > r.max_length_mm + EPS ? [`${words(b - a)} long, over ${words(r.max_length_mm)}`] : []),
       ...(fromSupport !== null && fromSupport < r.from_support_mm - EPS ? [`${words(Math.max(0, fromSupport))} from a support: ${words(r.from_support_mm)} is the least`] : []),
+      ...(past && r.from_free_end_mm !== undefined && past.fromFreeEnd < r.from_free_end_mm - EPS ? [`${words(Math.max(0, past.fromFreeEnd))} from a free end: ${words(r.from_free_end_mm)} is the least`] : []),
       ...(m.bearingMm !== null && r.max_span_mm !== undefined && span > r.max_span_mm + EPS ? [`the member spans ${words(span)}: the row holds up to ${words(r.max_span_mm)}`] : []),
       ...(gap < r.spacing_mm - EPS ? [`${words(Math.max(0, gap))} from another hole: ${words(r.spacing_mm)} is the least`] : []),
       ...(within(zone?.depth_from, zone?.depth_to, from, to, m.depthMm) ? [] : ["outside the part of the depth the maker allows"]),

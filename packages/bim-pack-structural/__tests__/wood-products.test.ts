@@ -216,6 +216,12 @@ describe("the maker's hole rules, as the service check reads them", () => {
     expect([293.25, 293.3].map((x) => judge(x).status)).toEqual(["ok", "over"]);
     expect(judge(330)).toMatchObject({ status: "insufficient", why: expect.stringContaining("and the part past the last support"), missing: expect.stringContaining("continuous or cantilevered") });
     expect([326.7, 326.75].map((x) => judge(x, rows("continuous", "overhang")).status)).toEqual(["over", "ok"]);
+    // A least distance from the free end, where the row states one: 12 in. from the tip at 360 in.
+    const tip = rows("continuous", "overhang").map((r) => ({ ...r, from_free_end_mm: 12 * IN }));
+    expect([344, 344.05].map((x) => judge(x, tip).status)).toEqual(["ok", "over"]);
+    expect(judge(350, tip).why).toMatch(/6 in from a free end: 12 in is the least/);
+    // The low end sits on its support and is not free.
+    expect(judge(60, rows("continuous", "backspan").map((r) => ({ ...r, from_free_end_mm: 100 * IN }))).status).toBe("ok");
     // The longest span, 14 ft center to center, is held to the row's own.
     expect(judge(60, rows("continuous", "backspan").map((r) => ({ ...r, max_span_mm: 13.9 * FT }))).why).toMatch(/spans 168 in/);
     // Each thing the joist does has to be covered, and a share of the span is a simple span's.
