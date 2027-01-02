@@ -3,14 +3,16 @@ import { beamTopZ, clipPolygonToConvex, clipSegmentToPolygon, distanceToOutline,
 import { cfsDeckIndex } from "../cfs/cfs-deck-settings";
 import { cfsDeckOf } from "../cfs/cfs-deck-from-model";
 import { FLOOR_ZONE_MM } from "../gravity-transfer/transfer-from-model";
-import { BEARING_TOLERANCE_MM, beamSectionBox, floorFramingOf, type FloorFramingRead } from "../wood-floor/floor-framing-from-model";
-import { FLOOR_FRAMING_CATEGORY, FLOOR_FRAMING_CLASS, FLOOR_KEYS, floorSetsByFloor, floorSettingValues, sawnStock, type FloorGirderSetting } from "../wood-floor/floor-framing-settings";
+import { footingPlanOutline, footingTopMm } from "../bodies";
+import { isWallFooting, overFooting } from "../stem-walls";
+import { BEARING_TOLERANCE_MM, beamSectionBox, floorFrameAt, floorFramingOf, fromFloorFrame, type FloorFramingRead } from "../wood-floor/floor-framing-from-model";
+import { FLOOR_FRAMING_CATEGORY, FLOOR_FRAMING_CLASS, FLOOR_KEYS, floorSetsByFloor, floorSettingValues, isFloorFraming, sawnStock, type FloorGirderSetting } from "../wood-floor/floor-framing-settings";
 import { framingSetsByWall, otherWallMaterial } from "../wall-material";
 import { wallFramingOf } from "../wood-framing/wall-framing-from-model";
 import { FRAMING_KEYS, readFramingSettings, WALL_FRAMING_CATEGORY, WALL_FRAMING_CLASS } from "../wood-framing/wall-framing-settings";
 import { roofFramingOf, type RoofFramingRead } from "../wood-roof/roof-framing-from-model";
 import { isConvex } from "../wood-roof/roof-framing-members";
-import { ROOF_FRAMING_CATEGORY, ROOF_FRAMING_CLASS, roofSetsByRoof, roofSettingValues, type RoofRidgePosts } from "../wood-roof/roof-framing-settings";
+import { ROOF_FRAMING_CATEGORY, ROOF_FRAMING_CLASS, isRoofFraming, roofSetsByRoof, roofSettingValues, type RoofRidgePosts } from "../wood-roof/roof-framing-settings";
 
 /**
  * Wood framing proposed for a whole house: a pure function that changes nothing.
@@ -297,7 +299,7 @@ function floorItem(elements: Elements, slab: Extract<BimElement, { kind: "slab" 
   if (spare.length) because.push(`${spare.length} more wall${spare.length > 1 ? "s" : ""} or beam${spare.length > 1 ? "s" : ""} inside the floor reach${spare.length > 1 ? "" : "es"} the joists and carr${spare.length > 1 ? "y" : "ies"} none here: ${spare.map((x) => nameOf(elements[x.id], x.id)).join(", ")}.`);
   if (best.girders.length) because.push("Each girder and post is a proposal: check that a post can stand there and has a footing.");
   if (best.read.complete && best.spanMm > stock.maxSpanMm + 1) because.push(stock.girder ? "The girders tried do not bring the span under the limit." : "No girder is stated, so the span stays over the limit.");
-  return { ...base, action: good(best) ? "frame" : "manual", because, findings: findingsOf(best.read), supports: used, members: best.read.members.length, values: best.values };
+  return { ...base, action: good(best) ? "frame" : "manual", because, findings: [...findingsOf(best.read), ...unfootedPosts(elements, floorPostFeet(best.read, best.deg), units)], supports: used, members: best.read.members.length, values: best.values };
 }
 
 // ---------------------------------------------------------------- roofs
@@ -442,10 +444,46 @@ function roofItem(elements: Elements, group: readonly RoofShape[], stock: HouseR
   because.push(used.length ? `Rafters sit on ${used.length} walls: ${used.map((id) => nameOf(elements[id], id)).join(", ")}.` : "No wall's top meets the rafters: check the roof's height against the walls.");
   if (stock.ridge === "beam") because.push(...(best.posts.length ? best.posts : ["A ridge beam needs posts: state their size and the longest spacing."]));
   else because.push("The ridge is a board and carries nothing: the rafters push out on the walls, which ties must hold.");
-  return { ...base, key: base.key, elementIds: [best.main.id, ...best.joined], action: best.read.complete ? "frame" : "manual", because, findings: findingsOf(best.read), supports: used, members: best.read.members.length, values: best.values };
+  return { ...base, key: base.key, elementIds: [best.main.id, ...best.joined], action: best.read.complete ? "frame" : "manual", because, findings: [...findingsOf(best.read), ...unfootedPosts(elements, roofPostFeet(best.read), units)], supports: used, members: best.read.members.length, values: best.values };
 }
 
 // ---------------------------------------------------------------- the house
+
+/** Where a post's foot stands, in the world. */
+interface PostFoot { readonly x: number; readonly y: number; readonly z: number }
+/** How near in height the thing under a post must come to its foot. */
+const FOOT_MM = 50;
+
+function floorPostFeet(read: FloorFramingRead, directionDeg: number | null): PostFoot[] {
+  const top = read.joistTopMm;
+  if (top === null || directionDeg === null) return [];
+  const frame = floorFrameAt(directionDeg);
+  return read.members.filter((m) => m.role === "post").map((m) => ({ ...fromFloorFrame(frame, (m.u0 + m.u1) / 2, (m.v0 + m.v1) / 2), z: top + m.z0 }));
+}
+const roofPostFeet = (read: RoofFramingRead): PostFoot[] => read.members.flatMap((m) => (m.role === "post" && m.zBottom !== undefined ? [{ ...m.a, z: m.zBottom }] : []));
+
+/** Posts with no footing, wall, beam or column modeled under their feet. Nothing is sized: whether what is there carries the post is not looked at. */
+function unfootedPosts(elements: Elements, feet: readonly PostFoot[], units: UnitSystem | undefined): HouseFramingItem["findings"] {
+  if (!feet.length) return [];
+  const footings = elementsOfKind(elements, "component").filter(isWallFooting).flatMap((el) => {
+    const outline = footingPlanOutline(el);
+    const top = footingTopMm(elements, el);
+    return outline && top !== null ? [{ outline, top }] : [];
+  });
+  const stands = (p: PostFoot): boolean => footings.some((f) => Math.abs(f.top - p.z) <= FOOT_MM && overFooting(f.outline, p))
+    || elementsOfKind(elements, "wall").some((w) => w.kind === "wall" && pointSegmentDistanceMm(p, w.start, w.end) <= w.thickness / 2 + 25 && levelMm(elements, w) < p.z && wallTopMm(elements, w) >= p.z - FOOT_MM)
+    || elementsOfKind(elements, "beam").some((b) => {
+      if (b.kind !== "beam") return false;
+      const box = beamSectionBox(b);
+      const top = beamTopZ(b, levelMm(elements, b), box?.depth ?? 0);
+      return pointSegmentDistanceMm(p, b.start, b.end) <= (box?.width ?? 0) / 2 + 25 && Math.abs((top.start + top.end) / 2 - p.z) <= FOOT_MM;
+    })
+    || elementsOfKind(elements, "column").some((c) => c.kind === "column" && c.height !== undefined && Math.hypot(c.position.x - p.x, c.position.y - p.y) < 150 && Math.abs(levelMm(elements, c) + c.height - p.z) <= FOOT_MM);
+  const loose = feet.filter((p) => !stands(p));
+  if (!loose.length) return [];
+  const at = loose.slice(0, 4).map((p) => `x ${lengthText(p.x, units)}, y ${lengthText(p.y, units)}`).join("; ");
+  return [{ severity: "warning", code: "post-footing", message: `${loose.length} post${loose.length > 1 ? "s have" : " has"} no footing, wall, beam or column under ${loose.length > 1 ? "their feet" : "its foot"}: ${at}${loose.length > 4 ? ` and ${loose.length - 4} more` : ""}. Model what carries ${loose.length > 1 ? "them" : "it"}, or move where ${loose.length > 1 ? "they stand" : "it stands"}.` }];
+}
 
 export function proposeHouseFraming(elements: Elements, spec: HouseFramingSpec, units?: UnitSystem): readonly HouseFramingItem[] {
   const only = spec.only ? new Set(spec.only) : null;
@@ -484,7 +522,7 @@ export function proposeHouseFraming(elements: Elements, spec: HouseFramingSpec, 
   };
   const keep = (kind: "floor" | "roof" | "wall", ids: readonly string[], set: BimElement, read: { readonly findings: Read["findings"]; readonly complete: boolean; readonly members: readonly object[] } | null, supports: readonly string[]): HouseFramingItem => ({
     key: `${kind}:${ids[0]}`, kind, elementIds: ids, action: "keep", framingId: set.id,
-    because: [`Framed already by ${set.id}${read?.complete === false ? ", which is not complete" : ""}: left as it is.`], findings: read ? findingsOf(read) : [], supports, members: read?.members.length ?? 0, values: null,
+    because: [`Framed already by ${set.id}${read?.complete === false ? ", which is not complete" : ""}: left as it is.`], findings: read ? [...findingsOf(read), ...unfootedPosts(elements, isRoofFraming(set) ? roofPostFeet(read as RoofFramingRead) : isFloorFraming(set) ? floorPostFeet(read as FloorFramingRead, (read as FloorFramingRead).settings.settings.directionDeg) : [], units)] : [], supports, members: read?.members.length ?? 0, values: null,
   });
 
   // A cold-formed deck is framing too. Use its actual bearings, never an assumed support.
