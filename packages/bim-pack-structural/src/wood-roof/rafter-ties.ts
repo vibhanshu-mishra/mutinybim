@@ -26,9 +26,9 @@ import { RAFTER_TIES_REFERENCES } from "./rafter-ties-references";
  */
 
 export const RAFTER_TIES_CALC_ID = "struct.rafter_ties";
-export const RAFTER_TIES_VERSION = "1.2.0";
+export const RAFTER_TIES_VERSION = "1.3.0";
 export const RAFTER_TIES_REVIEW = "A design aid. It works the forces of one rafter pair by statics from the loads you state. Compare the loads, the capacities and the result with the project's own calculation before relying on it.";
-export const RAFTER_TIES_NOT_CHECKED = "Not checked: the rafters themselves under this moment and thrust, their bending at a collar tie under uplift, the rafter tie pushed under uplift, splices in the ties, the plates between tied pairs, wind across the building, and unbalanced loads other than those stated for each side.";
+export const RAFTER_TIES_NOT_CHECKED = "Not checked: the rafters themselves under this moment and thrust, their bending at a collar tie under uplift, the rafter tie pushed under uplift unless its compression capacity is stated, the reversed connections of a pushed tie, splices in the ties, the plates between tied pairs, wind across the building, and unbalanced loads other than those stated for each side.";
 
 /** Below this share of the roof's height a tie is a rafter tie; the code's prescriptive tie rules stop above the lower third. */
 const LOWER_THIRD = 1 / 3;
@@ -55,6 +55,9 @@ export const rafterTiesSchema = z.strictObject({
   load_source: source("load_source: the load combination and where its loads come from"),
   tie_capacity_lb: positive("tie_capacity_lb", 100_000).optional(),
   tie_capacity_source: source("tie_capacity_source").optional(),
+  /** What one rafter tie can take pushed, its bracing and buckling counted, as the engineer states it. */
+  tie_compression_capacity_lb: positive("tie_compression_capacity_lb", 100_000).optional(),
+  tie_compression_source: source("tie_compression_source").optional(),
   heel_connection_capacity_lb: positive("heel_connection_capacity_lb", 100_000).optional(),
   heel_connection_source: source("heel_connection_source").optional(),
   collar_connection_capacity_lb: positive("collar_connection_capacity_lb", 100_000).optional(),
@@ -63,7 +66,7 @@ export const rafterTiesSchema = z.strictObject({
   if (v.tie_above_plate_in >= v.ridge_above_plate_in) ctx.addIssue({ code: "custom", path: ["tie_above_plate_in"], message: "The tie is at or above the ridge" });
   const collar = v.collar_above_plate_in;
   if (collar !== undefined && (collar > v.ridge_above_plate_in + 1e-6 || collar <= v.tie_above_plate_in)) ctx.addIssue({ code: "custom", path: ["collar_above_plate_in"], message: "The collar tie is above the rafter tie and no higher than the ridge" });
-  for (const [c, s] of [["tie_capacity_lb", "tie_capacity_source"], ["heel_connection_capacity_lb", "heel_connection_source"], ["collar_connection_capacity_lb", "collar_connection_source"]] as const) {
+  for (const [c, s] of [["tie_capacity_lb", "tie_capacity_source"], ["tie_compression_capacity_lb", "tie_compression_source"], ["heel_connection_capacity_lb", "heel_connection_source"], ["collar_connection_capacity_lb", "collar_connection_source"]] as const) {
     if (v[c] !== undefined && v[s] === undefined) ctx.addIssue({ code: "custom", path: [s], message: `State ${s}: where ${c} comes from` });
   }
 });
@@ -149,9 +152,15 @@ export function runRafterTies(raw: unknown): CalcOutput<RafterTieForces | null> 
       const minimum = v.net_uplift_psf * v.rafter_spacing_in * a * b / (2 * (v.ridge_above_plate_in - v.tie_above_plate_in));
       open.push(`Uplift: state collar_above_plate_in. A strap over the ridge pulls ${n0(minimum)} lb per pair, and a collar tie below it pulls harder.`);
     }
+    // The collar tie or strap pulls; the rafter tie is pushed by the same pair of forces.
+    const pushed = (v.collar_above_plate_in === undefined ? null : (v.net_uplift_psf * (v.rafter_spacing_in / 12) * v.runs_ft[0] * v.runs_ft[1]) / (2 * (v.collar_above_plate_in - v.tie_above_plate_in) / 12) * v.every);
+    if (v.tie_compression_capacity_lb !== undefined) {
+      if (pushed === null) open.push("Tie pushed under uplift: state collar_above_plate_in to find its compression.");
+      else check("tie_compression", "Tie pushed under uplift", pushed, v.tie_compression_capacity_lb, v.tie_compression_source, "tie_compression_capacity_lb");
+    }
     if (v.tie_above_plate_in > 0) {
       const demand = raised === null ? "" : ` The ${n0(raised)} lb pull per pair assumes a stable compression path.`;
-      open.push(`Uplift at the ridge with a raised tie: the tie is pushed under uplift.${demand} Verify tie buckling, reversed connections and load transfer between pairs. Tension ratings do not establish compression capacity.`);
+      open.push(`Uplift at the ridge with a raised tie: the tie is pushed under uplift.${demand} Verify ${v.tie_compression_capacity_lb === undefined ? "tie buckling, " : ""}reversed connections and load transfer between pairs. Tension ratings do not establish compression capacity.`);
     }
     if (f.ridgePullLb !== null) check("collar", "Collar tie or ridge strap connection", f.ridgePullLb, v.collar_connection_capacity_lb, v.collar_connection_source, "collar_connection_capacity_lb");
   }
