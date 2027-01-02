@@ -54,6 +54,8 @@ export type WoodTrussFabricationInput = z.input<typeof woodTrussFabricationInput
 export interface TrussCutRow {
   readonly member: string; readonly size: string; readonly from: string; readonly to: string;
   readonly depthIn: number; readonly centreLengthIn: number; readonly stockLengthIn: number;
+  /** The first member of the same stock and outline: cut alike, and turned over or end for end to place. */
+  readonly sameCutAs?: string;
   readonly startInsetIn: number; readonly endInsetIn: number; readonly startAngleDeg: number; readonly endAngleDeg: number;
 }
 /** Bracing the lumber check counts on, in one length of a member between two joints. It is put on where the truss stands, not in the shop. */
@@ -102,6 +104,13 @@ function plateOutline(centre: Point, width: number, height: number, angle: numbe
   }));
 }
 
+/** One outline however a board is held: turned over, turned end for end, or both. */
+function outlineKey(stock: string, c: TrussCutRow): string {
+  const a = round(c.startAngleDeg), b = round(c.endAngleDeg);
+  const held = [[a, b], [-a, -b], [b, a], [-b, -a]].map((ends) => ends.map((n) => n + 0).join(" "));
+  return JSON.stringify([stock, round(c.centreLengthIn), held.sort()[0]]);
+}
+
 /**
  * Straight, single-ply sawn members only. The cut line at transverse offset
  * y is startInset + y*tan(startAngle) at one end and
@@ -140,6 +149,7 @@ function fabrication(i: z.output<typeof woodTrussFabricationInputSchema>): Worke
   const members = new Map(a.members.map((m) => [m.id, m]));
   const cuts: TrussCutRow[] = [];
   const seen = new Set<string>();
+  const firstCut = new Map<string, string>();
   for (const p of i.pieces) {
     const m = members.get(p.member);
     if (seen.has(p.member)) { open.push(`Duplicate cut for ${p.member}.`); continue; }
@@ -164,7 +174,10 @@ function fabrication(i: z.output<typeof woodTrussFabricationInputSchema>): Worke
         (prev ? station <= ((prev.x_in - from.x_in) * dx + (prev.y_in - from.y_in) * dy) / span + 1e-6 : false);
     })) { open.push(`${m.id}: bent or repeated joints need separate pieces and an engineered splice.`); continue; }
     const row = trussCutGeometry(m.id, section.label, from.id, to.id, span, section.depthIn, p);
-    if (typeof row === "string") open.push(row); else cuts.push(row);
+    if (typeof row === "string") { open.push(row); continue; }
+    const outline = outlineKey(m.lumber, row), first = firstCut.get(outline);
+    if (first === undefined) firstCut.set(outline, row.member);
+    cuts.push(first === undefined ? row : { ...row, sameCutAs: first });
   }
   for (const m of a.members) if (!seen.has(m.id)) open.push(`No cut layout for ${m.id}.`);
   const faces = { near: new Map<string, readonly Point[]>(), far: new Map<string, readonly Point[]>() };
@@ -250,7 +263,7 @@ function fabrication(i: z.output<typeof woodTrussFabricationInputSchema>): Worke
       ...(analysis.notes ?? []),
     ],
     values: [{ key: "fabrication_basis", label: "Fabrication input digest", value: basisDigest, unit: null, cite: [stated("Input digest", "not a signature or proof of approval")] }],
-    steps: cuts.map((c) => ({ label: `Cut ${c.member}`, detail: `${c.size}, ${c.stockLengthIn} in stock, cuts at ${c.startAngleDeg}° and ${c.endAngleDeg}°`, cite: [stated("Cut layout", "straight member geometry and stated end cuts")] })),
+    steps: cuts.map((c) => ({ label: `Cut ${c.member}`, detail: `${c.size}, ${c.stockLengthIn} in stock, cuts at ${c.startAngleDeg}° and ${c.endAngleDeg}°${c.sameCutAs ? `, the same piece as ${c.sameCutAs}` : ""}`, cite: [stated("Cut layout", "straight member geometry and stated end cuts")] })),
     detail: { basisDigest, cuts, bracing, plates: i.plates, layout: { mark: a.mark, joints: a.joints }, analysis: analysis.detail },
   };
 }
@@ -297,7 +310,7 @@ export const WOOD_TRUSS_FABRICATION_EXAMPLE = {
   },
 } satisfies WoodTrussFabricationInput;
 export const WOOD_TRUSS_FABRICATION_CALC = defineCalc({
-  id: WOOD_TRUSS_FABRICATION_CALC_ID, version: "1.1.0", domain: "struct",
+  id: WOOD_TRUSS_FABRICATION_CALC_ID, version: "1.2.0", domain: "struct",
   title: "Wood truss fabrication handoff",
   summary: "Checks straight single-ply cut geometry and prepares cut and plate schedules using a matching externally supplied design record. It does not design metal plates or authorize production.",
   codeFamily: null, needsModel: false, input: woodTrussFabricationInputSchema, example: WOOD_TRUSS_FABRICATION_EXAMPLE,
@@ -365,8 +378,8 @@ export function woodTrussFabricationCsv(raw: unknown, units: WordSystem = "imper
     return { refused: "Complete the truss analysis, cut layout and matching external verification before exporting." };
   }
   return {
-    cuts: csv([["Member", "Size", "From", "To", "Depth (in)", "Centre length (in)", "Stock length (in)", "Start inset (in)", "End inset (in)", "Start angle (deg)", "End angle (deg)"],
-      ...out.detail.cuts.map((c) => [c.member, c.size, c.from, c.to, c.depthIn, c.centreLengthIn, c.stockLengthIn, c.startInsetIn, c.endInsetIn, c.startAngleDeg, c.endAngleDeg])]),
+    cuts: csv([["Member", "Size", "From", "To", "Depth (in)", "Centre length (in)", "Stock length (in)", "Start inset (in)", "End inset (in)", "Start angle (deg)", "End angle (deg)", "Same cut as"],
+      ...out.detail.cuts.map((c) => [c.member, c.size, c.from, c.to, c.depthIn, c.centreLengthIn, c.stockLengthIn, c.startInsetIn, c.endInsetIn, c.startAngleDeg, c.endAngleDeg, c.sameCutAs ?? ""])]),
     plates: csv([["Joint", "Face", "Product", "Source", "Width (in)", "Height (in)", "X offset (in)", "Y offset (in)", "Angle (deg)"],
       ...out.detail.plates.map((p) => [p.joint, p.face, p.product, p.source, p.width_in, p.height_in, p.dx_in, p.dy_in, p.angle_deg])]),
     bracing: csv([["Member", "From", "To", "Rows", "No further apart than (in)", "At, from the member's first joint (in)", "Compression in the member (lb)", "Force on each row (lb)"],

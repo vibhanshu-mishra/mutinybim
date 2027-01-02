@@ -27,6 +27,7 @@ Statics. No plate standard, plate maker's value or bracing standard was read, an
 | Bracing rows and force | Same, "lists the bracing" | Length over spacing, 2% by hand | exact | What holds the bracing |
 | Sag | Same, "compares the joints' sag" | Ratios only | 5% | A published deflection |
 | Bracing marks | `wood-truss-fabrication`, "sends the bracing" | Half of each web's length by hand | 1e-5 in. | Members with joints between their ends |
+| Same cuts | `wood-truss-fabrication`, "names the members that are the same piece" | The symmetry of the sample truss | exact | Grain, crown and grade stamp face: a piece turned over is taken to be as good |
 | Stock | Same, "asks for a splice" | A 288 in. chord with 288 and 287 in. stock | exact | - |
 
 The expected numbers are a second calculation by the same agent. That is an arithmetic cross-check, not an independent one. No published worked example was used.
