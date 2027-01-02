@@ -231,6 +231,23 @@ export function visibleViewLevelElements(model: ModelState, rawView: Pick<ViewEl
   return out;
 }
 
+const RISERS = new WeakMap<ModelState["elements"], readonly { readonly el: BimElement; readonly bottomMm: number; readonly topMm: number }[]>();
+
+/** Run segments that go up more than across and pass through the floor at `floorMm`, starting below it. */
+function risersThrough(model: ModelState, floorMm: number, selected?: readonly BimElement[]): BimElement[] {
+  let steep = RISERS.get(model.elements);
+  if (!steep) {
+    RISERS.set(model.elements, (steep = recordsOfKinds(model.elements, ["run_segment"]).flatMap((el) => {
+      if (el.kind !== "run_segment" || Math.abs(el.end.z - el.start.z) <= Math.hypot(el.end.x - el.start.x, el.end.y - el.start.y)) return [];
+      const level = model.elements[el.levelId];
+      if (level?.kind !== "level") return [];
+      return [{ el, bottomMm: level.elevationMm + Math.min(el.start.z, el.end.z), topMm: level.elevationMm + Math.max(el.start.z, el.end.z) }];
+    })));
+  }
+  const asked = selected && new Set(selected.map((el) => el.id));
+  return steep.filter((r) => r.bottomMm < floorMm - 1 && r.topMm > floorMm + 1 && (!asked || asked.has(r.el.id))).map((r) => r.el);
+}
+
 export function levelElements(model: ModelState, view: Pick<ViewElement, "viewType" | "props">, selected?: BimElement[]): BimElement[] {
   const names = viewLevelNames(model, view.props?.level, view.props?.levelElevationMm);
   if (!names) return selected ?? elementValues(model.elements);
@@ -250,6 +267,16 @@ export function levelElements(model: ModelState, view: Pick<ViewElement, "viewTy
       for (const el of selected ?? [...elementsOfKind(model.elements, "component"), ...elementsOfKind(model.elements, "column")]) {
         if ((el.kind !== "component" && el.kind !== "column") || el.classId === undefined || !wide.has(el.classId) || have.has(el.id)) continue;
         if (classOnLevels(el.classId, el, model.elements).some((id) => levelIds.has(id))) own.push(el);
+      }
+    }
+    // A riser stored as one piece passes through floors above its own: each of those plans draws it, as it does a column.
+    const floorLvl = view.viewType === "floor_plan" ? viewModelLevel(model, view.props?.level) : undefined;
+    if (floorLvl) {
+      const through = risersThrough(model, floorLvl.elevationMm, selected);
+      if (through.length > 0) {
+        // One the range already reaches into is drawn as other floors' work; listing it here too would draw it twice.
+        const have = new Set([...own, ...otherLevelReach(model, view, selected).map((x) => x.el)].map((e) => e.id));
+        for (const run of through) if (!have.has(run.id)) own.push(run);
       }
     }
     if (grids.length > 0 || spanning.length > 0 || columns.length > 0) {

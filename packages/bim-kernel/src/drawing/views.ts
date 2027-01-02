@@ -697,7 +697,10 @@ export function planAutoTopDescription(
 export function planElements(model: ModelState, view: ViewElement): BimElement[] {
   const others = otherLevelElementsInRange(model, view);
   const own = levelElements(model, view);
-  return others.length === 0 ? own : [...own, ...others];
+  if (others.length === 0) return own;
+  // Something that passes this floor from the one below (a column, a riser) is in both lists.
+  const have = new Set(own.map((e) => e.id));
+  return [...own, ...others.filter((e) => !have.has(e.id))];
 }
 
 /** `PlanGraphicsContext.cutHeightMmOf` for a plan, the same for the printed plan and the live one. */
