@@ -6,13 +6,13 @@ import { FLOOR_ZONE_MM } from "../gravity-transfer/transfer-from-model";
 import { footingPlanOutline, footingTopMm } from "../bodies";
 import { isWallFooting, overFooting } from "../stem-walls";
 import { BEARING_TOLERANCE_MM, beamSectionBox, floorFrameAt, floorFramingOf, fromFloorFrame, type FloorFramingRead } from "../wood-floor/floor-framing-from-model";
-import { FLOOR_FRAMING_CATEGORY, FLOOR_FRAMING_CLASS, FLOOR_KEYS, floorSetsByFloor, floorSettingValues, sawnStock, type FloorGirderSetting } from "../wood-floor/floor-framing-settings";
+import { FLOOR_FRAMING_CATEGORY, FLOOR_FRAMING_CLASS, FLOOR_KEYS, floorSetsByFloor, floorSettingValues, isFloorFraming, sawnStock, type FloorGirderSetting } from "../wood-floor/floor-framing-settings";
 import { framingSetsByWall, otherWallMaterial } from "../wall-material";
 import { wallFramingOf } from "../wood-framing/wall-framing-from-model";
 import { FRAMING_KEYS, readFramingSettings, WALL_FRAMING_CATEGORY, WALL_FRAMING_CLASS } from "../wood-framing/wall-framing-settings";
 import { roofFramingOf, type RoofFramingRead } from "../wood-roof/roof-framing-from-model";
 import { isConvex } from "../wood-roof/roof-framing-members";
-import { ROOF_FRAMING_CATEGORY, ROOF_FRAMING_CLASS, roofSetsByRoof, roofSettingValues, type RoofRidgePosts } from "../wood-roof/roof-framing-settings";
+import { ROOF_FRAMING_CATEGORY, ROOF_FRAMING_CLASS, isRoofFraming, roofSetsByRoof, roofSettingValues, type RoofRidgePosts } from "../wood-roof/roof-framing-settings";
 
 /**
  * Wood framing proposed for a whole house: a pure function that changes nothing.
@@ -522,7 +522,7 @@ export function proposeHouseFraming(elements: Elements, spec: HouseFramingSpec, 
   };
   const keep = (kind: "floor" | "roof" | "wall", ids: readonly string[], set: BimElement, read: { readonly findings: Read["findings"]; readonly complete: boolean; readonly members: readonly object[] } | null, supports: readonly string[]): HouseFramingItem => ({
     key: `${kind}:${ids[0]}`, kind, elementIds: ids, action: "keep", framingId: set.id,
-    because: [`Framed already by ${set.id}${read?.complete === false ? ", which is not complete" : ""}: left as it is.`], findings: read ? [...findingsOf(read), ...unfootedPosts(elements, kind === "roof" ? roofPostFeet(read as RoofFramingRead) : kind === "floor" ? floorPostFeet(read as FloorFramingRead, (read as FloorFramingRead).settings.settings.directionDeg) : [], units)] : [], supports, members: read?.members.length ?? 0, values: null,
+    because: [`Framed already by ${set.id}${read?.complete === false ? ", which is not complete" : ""}: left as it is.`], findings: read ? [...findingsOf(read), ...unfootedPosts(elements, isRoofFraming(set) ? roofPostFeet(read as RoofFramingRead) : isFloorFraming(set) ? floorPostFeet(read as FloorFramingRead, (read as FloorFramingRead).settings.settings.directionDeg) : [], units)] : [], supports, members: read?.members.length ?? 0, values: null,
   });
 
   // A cold-formed deck is framing too. Use its actual bearings, never an assumed support.
