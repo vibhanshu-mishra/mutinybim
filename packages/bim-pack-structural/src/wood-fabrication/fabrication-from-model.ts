@@ -75,7 +75,7 @@ export interface WoodFabricationRead {
 export const WOOD_FABRICATION_NOT_COVERED = "Shop tolerances, how much a cut may vary, camber, drying and movement, field conditions, and anything a supplier details (trusses, engineered wood, connectors). Holes and notches are listed where a modelled service passes, the size of the service as drawn, and are not drawn on the piece: which clearance to drill, and services in linked files, are left out. Whether a notch or seat is strong enough is a design check, not this list.";
 
 const PREFIX: Readonly<Record<string, string>> = {
-  rafter: "R", jack_rafter: "J", tail_rafter: "T", trimmer: "TR", header: "HD", hip_rafter: "H", valley_rafter: "V", valley_plate: "VP", purlin: "PU", rafter_tie: "RT", collar_tie: "CT", ridge_board: "RG", ridge_beam: "RB", post: "P", blocking: "BL",
+  rafter: "R", jack_rafter: "J", tail_rafter: "T", trimmer: "TR", header: "HD", hip_rafter: "H", valley_rafter: "V", valley_plate: "VP", purlin: "PU", gablet_stud: "GS", rafter_tie: "RT", collar_tie: "CT", ridge_board: "RG", ridge_beam: "RB", post: "P", blocking: "BL",
   bottom_plate: "BP", top_plate: "TP", stud: "S", end_stud: "S", corner_stud: "S", tee_backing: "S", king_stud: "K", jack_stud: "JK", pack_stud: "PK", sill: "SL", cripple: "C", backing: "BK", pocket_stud: "PS",
   joist: "FJ", tail_joist: "FT", rim_joist: "RM", band_joist: "RM", girder: "G", bridging: "BR",
 };

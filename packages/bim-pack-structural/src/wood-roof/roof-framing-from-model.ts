@@ -385,6 +385,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
   if (s.ridge === "board" && s.ridgePosts.postsMm.length) findings.push({ code: "board-posts", severity: "warning", message: "Ridge posts are stated, but the ridge is a board: a board carries nothing, so the posts are not framed. Make it a beam to carry it on them." });
   if (s.ridgePosts.postSize && ridge && !ridge.post) findings.push({ code: "bad-ridge", severity: "error", message: `The ridge post size "${s.ridgePosts.postSize}" is not a sawn size this framing reads (4x4, 6x6).`, incomplete: true });
   const breakStock = s.breaks ? sawnStock(s.breaks.size) : null;
+  const studStock = s.breaks?.studSize ? sawnStock(s.breaks.studSize) : null;
   const input: RoofFramingInput = {
     unitSystem: units, facets, rafter, hip: s.hip, ridge, spacingMm: s.spacingMm, layoutFrom: s.layoutFrom, supports, openings,
     blockingAtSupports: s.blockingAtSupports, overrides: s.rafters, toleranceMm: ROOF_BEARING_TOLERANCE_MM,
@@ -392,7 +393,7 @@ function compute(elements: Elements, el: BimElement, units: UnitSystem | undefin
     rafterTies: s.rafterTies, collarTies: s.collarTies,
     purlins: s.purlins.flatMap((p) => { const stock = sawnStock(p.size); return stock ? [{ facetId: p.facetId, upMm: p.upMm, stock, postsAt: p.posts.postsMm, post: p.posts.postSize ? sawnPost(p.posts.postSize) : null, postBaseZ: p.posts.postBaseZMm }] : []; }),
     flatDirectionDeg: s.flatDirectionDeg, ownPlanes: host.ownPlanes,
-    breaks: breakStock && s.breaks ? { stock: breakStock, postsAt: s.breaks.postsMm, ...(s.breaks.byBreak ? { postsBy: s.breaks.byBreak } : {}), post: s.breaks.postSize ? sawnPost(s.breaks.postSize) : null, postBaseZ: s.breaks.postBaseZMm } : null,
+    breaks: breakStock && s.breaks ? { stock: breakStock, postsAt: s.breaks.postsMm, ...(s.breaks.byBreak ? { postsBy: s.breaks.byBreak } : {}), post: s.breaks.postSize ? sawnPost(s.breaks.postSize) : null, postBaseZ: s.breaks.postBaseZMm, ...(studStock && s.breaks.studSpacingMm ? { studs: { stock: studStock, spacingMm: s.breaks.studSpacingMm } } : {}) } : null,
   };
   const result = frameRoof(input);
   const members = result.members.map((m) => placed(el.id, m));
@@ -409,7 +410,7 @@ function sawnPost(label: string) {
 
 /** A member with its id, plan outline and z range. */
 export function placed(framingId: string, m: RoofMember): PlacedRoofMember {
-  if (m.role === "post") {
+  if (m.role === "post" || m.role === "gablet_stud") {
     const hw = m.widthMm / 2;
     const hd = m.depthMm / 2;
     const outline = [{ x: m.a.x - hw, y: m.a.y - hd }, { x: m.a.x + hw, y: m.a.y - hd }, { x: m.a.x + hw, y: m.a.y + hd }, { x: m.a.x - hw, y: m.a.y + hd }];

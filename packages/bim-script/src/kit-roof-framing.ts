@@ -53,7 +53,7 @@ export interface FrameRoofSpec {
   /** Level members under one plane's rafters (planes are listed by structural.roofFraming), on listed supports or upright posts. */
   readonly purlins?: readonly { readonly plane: string; readonly up: Measure; readonly size: string; readonly posts?: readonly Measure[]; readonly postSize?: string; readonly postBase?: Measure }[];
   /** Purlin beams along the lines where a steep plane meets a shallower one (a gambrel, a mansard, an arched roof) or stops under a Dutch hip's gablet. Left out, the rafters sit on listed walls or beams there. */
-  readonly breaks?: { readonly size: string; readonly posts?: readonly Measure[]; /** Posts for one beam by its key: { BK2: [...] }. */ readonly postsByBreak?: Readonly<Record<string, readonly Measure[]>>; readonly postSize?: string; readonly postBase?: Measure };
+  readonly breaks?: { readonly size: string; readonly posts?: readonly Measure[]; /** Posts for one beam by its key: { BK2: [...] }. */ readonly postsByBreak?: Readonly<Record<string, readonly Measure[]>>; readonly postSize?: string; readonly postBase?: Measure; /** Studs standing on a gablet's break beam, up to its rafters. */ readonly studs?: { readonly size: string; readonly spacing: Measure } };
   /** The way the joists run on a flat plane, degrees counter-clockwise from east. */
   readonly flatDirectionDeg?: number;
   /** With system "trusses": the placed truss parts. */
@@ -148,7 +148,8 @@ const JOINED_OPTIONS = knownOptionKeys<NonNullable<FrameRoofSpec["joined"]>>({ r
 const RAFTER_TIE_OPTIONS = knownOptionKeys<NonNullable<FrameRoofSpec["rafterTies"]>>({ size: true, abovePlate: true, every: true });
 const COLLAR_TIE_OPTIONS = knownOptionKeys<NonNullable<FrameRoofSpec["collarTies"]>>({ size: true, belowRidge: true, every: true });
 const PURLIN_OPTIONS = knownOptionKeys<NonNullable<FrameRoofSpec["purlins"]>[number]>({ plane: true, up: true, size: true, posts: true, postSize: true, postBase: true });
-const BREAK_OPTIONS = knownOptionKeys<NonNullable<FrameRoofSpec["breaks"]>>({ size: true, posts: true, postsByBreak: true, postSize: true, postBase: true });
+const BREAK_OPTIONS = knownOptionKeys<NonNullable<FrameRoofSpec["breaks"]>>({ size: true, posts: true, postsByBreak: true, postSize: true, postBase: true, studs: true });
+const STUD_OPTIONS = knownOptionKeys<NonNullable<NonNullable<FrameRoofSpec["breaks"]>["studs"]>>({ size: true, spacing: true });
 const RIDGE_OPTIONS = knownOptionKeys<NonNullable<FrameRoofSpec["ridge"]>>({ kind: true, size: true, posts: true, postsByRidge: true, postSize: true, postBase: true });
 
 const fail = (call: string, message: string): never => { throw new ScriptRunError(`${call}: ${message}`); };
@@ -272,6 +273,10 @@ export const roofFraming = {
       assertKnownOptions(breaks, BREAK_OPTIONS, `${call} breaks`);
       if (typeof breaks.size !== "string" || !sawnStock(breaks.size)) fail(call, `breaks.size "${breaks.size}" is not a sawn or built-up size (2x10, 2-2x10).`);
       if ((breaks.posts?.length || breaks.postsByBreak) && (!breaks.postSize || breaks.postBase === undefined)) fail(call, "the posts under breaks need postSize (4x4, 6x6) and postBase (the world height of their base).");
+      if (breaks.studs) {
+        assertKnownOptions(breaks.studs, STUD_OPTIONS, `${call} breaks.studs`);
+        if (typeof breaks.studs.size !== "string" || !sawnStock(breaks.studs.size)) fail(call, `breaks.studs.size "${breaks.studs.size}" is not a sawn size (2x4, 2x6).`);
+      }
     }
     if (spec.flatDirectionDeg !== undefined && !Number.isFinite(spec.flatDirectionDeg)) fail(call, "flatDirectionDeg is a number of degrees.");
     const encoded = roofSettingValues({
@@ -298,6 +303,7 @@ export const roofFraming = {
         size: label(breaks.size), postsMm: (breaks.posts ?? []).map((p, i) => mm(call, `breaks.posts[${i}]`, p)),
         ...(breaks.postsByBreak ? { byBreak: Object.fromEntries(Object.entries(breaks.postsByBreak).map(([k, v]) => [k, v.map((p, i) => mm(call, `breaks.postsByBreak.${k}[${i}]`, p))])) } : {}),
         postSize: breaks.postSize ?? null, postBaseZMm: breaks.postBase === undefined ? null : mm(call, "breaks.postBase", breaks.postBase),
+        ...(breaks.studs ? { studSize: label(breaks.studs.size), studSpacingMm: mm(call, "breaks.studs.spacing", breaks.studs.spacing) } : {}),
       } : null,
       flatDirectionDeg: spec.flatDirectionDeg ?? null,
       purlins: (purlins ?? []).map((x, i) => ({

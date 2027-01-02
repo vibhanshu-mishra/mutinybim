@@ -81,7 +81,7 @@ function roofs(): Command[] {
       hipSize: "2-2x10", flatDirectionDeg: 90, breaks: { size: "2-2x10", ...corners("4x4", { BK1: [0, 96, 192], BK2: [0, 128, 256, 384], BK3: [0, 128, 256, 384], BK4: [0, 96, 192] }) },
     }),
     ...shaped("s646-dutch-hip", ids.dutchHip, 1200, { form: "dutch_hip", directionDeg: 90, rise: 0.5, gabletMm: 6 * FT }, 96 + plumb(7.25, 0.5) - 2, {
-      hipSize: "2x10", ridge: "beam", ridgeSize: "3-2x12", ridgePosts: post("6x6", 3, 168, 333), breaks: { size: "2-2x10", ...post("4x4", 0, 72, 144) },
+      hipSize: "2x10", ridge: "beam", ridgeSize: "3-2x12", ridgePosts: post("6x6", 3, 168, 333), breaks: { size: "2-2x10", ...post("4x4", 0, 72, 144), studSize: "2x4", studSpacingMm: 16 * IN },
     }),
   ];
 }

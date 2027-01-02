@@ -76,7 +76,7 @@ export const roofFramingReviewRule = (pack: string): RuleDef => ({
 /** A member as a convex solid, world mm: a sloped prism (its top and bottom follow its plane) or an upright post. */
 export function roofMemberConvex(m: PlacedRoofMember): Convex {
   const ring = m.outline;
-  const post = m.role === "post";
+  const post = m.role === "post" || m.role === "gablet_stud";
   const top = (p: { x: number; y: number }) => (post ? m.zMax : planeZ(m.top, p));
   const bottom = (p: { x: number; y: number }) => (post ? m.zMin : planeZ(m.top, p) - m.dropMm);
   const points: P3[] = [...ring.map((p) => ({ x: p.x, y: p.y, z: bottom(p) })), ...ring.map((p) => ({ x: p.x, y: p.y, z: top(p) }))];
