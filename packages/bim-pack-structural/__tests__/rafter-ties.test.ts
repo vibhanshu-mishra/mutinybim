@@ -131,3 +131,11 @@ it("passes, fails, or stays incomplete with the reason, and never gives a utilis
   expect(value(runRafterTies({ ...RAFTER_TIES_EXAMPLE, tie_capacity_source: undefined }), "status")).toBe("incomplete");
   expect(RAFTER_TIES_CALC.info.id).toBe("struct.rafter_ties");
 });
+
+it("compares a pushed tie with its stated compression capacity", () => {
+  const plate = { ...RAFTER_TIES_EXAMPLE, runs_ft: [12, 12], ridge_above_plate_in: 60, rafter_spacing_in: 12, down_psf: [40, 40], net_uplift_psf: 40, collar_every: 1, collar_above_plate_in: 60, collar_connection_source: "Sample strap", collar_connection_capacity_lb: 600 } as const;
+  const at = (cap: number) => runRafterTies({ ...plate, tie_above_plate_in: 0, tie_compression_capacity_lb: cap, tie_compression_source: "Sample" });
+  // 40 plf x 12 ft x 12 ft / (2 x 5 ft) = 576 lb.
+  expect(value(at(1_000), "tie_compression_utilisation")).toBeCloseTo(0.576, 3);
+  expect(value(at(500), "status")).toBe("fails");
+});
