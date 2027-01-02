@@ -361,6 +361,7 @@ import { showcaseLumberOrder } from "./showcase-lumber-order";
 import { showcaseWoodHouseStatus } from "./showcase-wood-house-status";
 import { showcaseWoodEngineering, showcaseWoodEngineeringChecks, showcaseWoodEngineeringSheets } from "./showcase-wood-engineering";
 import { showcaseWoodSideLoad } from "./showcase-wood-side-load";
+import { showcaseWoodSpliceSlip } from "./showcase-wood-splice-slip";
 import { showcaseStructuralVisuals } from "./showcase-structural-visuals";
 import { showcaseComplexFraming, showcaseComplexFramingSheets } from "./showcase-complex-framing";
 import { showcaseWoodPanels, showcaseWoodPanelsSheets } from "./showcase-wood-panels";
@@ -9885,6 +9886,8 @@ function buildShowcase(modelId: string): ModelState {
   m = runCmds(m, showcaseWoodEngineeringSheets(m));
   // S-663: side-loaded built-up beam.
   m = runCmds(m, showcaseWoodSideLoad(m));
+  // S-664: bolt slip in a splice.
+  m = runCmds(m, showcaseWoodSpliceSlip(m));
   // S-646 to S-648: roofs of two pitches, a curved and a sloped floor, and a raked wall with a dormer on the rafters.
   m = runCmds(m, showcaseComplexFraming());
   m = runCmds(m, showcaseComplexFramingSheets(m));

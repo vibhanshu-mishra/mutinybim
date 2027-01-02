@@ -84,6 +84,15 @@ it("hands a side load past the loaded ply in a built-up beam", () => {
   expect(run({ ...side, fasteners: nails, side_load: { ...side.side_load!, spacing_in: 12 } }).errors).toMatch(/one spacing length/);
 });
 
+it("reports the slip of bolts and lag screws, and none for nails", () => {
+  expect(run(EX).value("slip_in")).toBeUndefined();
+  const stiff = { e_psi: 1_500_000, gross_area_in2: 16.9 };
+  const bolts = { ...EX, softwood: true, main: { ...EX.main, ...wood, ...stiff }, side: { ...EX.side, ...wood, ...stiff }, fastener: { type: "bolt" as const, diameter_in: 0.5, length_in: 4, bending_yield_psi: 45_000, source: "SAMPLE" }, fasteners: [0, 4].map((x_in) => ({ x_in, y_in: 0 })) };
+  const slip = run(bolts).value("slip_in") as number;
+  // 300 lb a bolt over 180,000 x 0.5^1.5 lb per in.
+  expect(slip).toBeCloseTo(300 / (180_000 * 0.5 ** 1.5), 3);
+});
+
 it("names what was given for the other kind", () => {
   expect(run({ ...EX, kind: "ply_joint" }).errors).toMatch(/State ply_joint.*|Leave this out/);
   expect(run({ ...EX, nds: { edition: "2024", source_reference: "SAMPLE" } }).out.values.find((v) => v.key === "nds_edition")?.value).toBe("2024");

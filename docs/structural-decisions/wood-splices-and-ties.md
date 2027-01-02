@@ -10,6 +10,7 @@ How `struct.wood_member_splice` and the uplift half of `struct.rafter_ties` read
 | WS-4, 2026-12-31 | Each fastener goes through `struct.wood_fastener_group` | One place holds the rows, edges and angles to the grain | A change there changes splices too | Proposed | - |
 | WS-5, 2026-12-31 | A collar tie's pull under uplift is worked at its own height | Moments about the tie at the plate give T = w a b / (2 h). The ridge's height was used for any collar tie, which is right only for a strap over the ridge. A tie 48 in. up a 72 in. rise pulled 480 lb and was read as 320 | `collar_every` with uplift now needs `collar_above_plate_in`. The framing gives it. A stated design without it is incomplete | Proposed | - |
 | WS-6, 2027-01-02 | A side-loaded built-up beam is a third kind of the splice calculation: the fasteners next to the loaded ply hand on (N - 1) / N of the load on each spacing length | Plies alike share by stiffness. The same fastener group check serves. Rejected: a separate calculation | A fastener too short to reach every ply, and the beam's twist, are left to the engineer | Proposed | Unlike plies, or loads on both faces |
+| WS-7, 2027-01-02 | A splice with bolts or lag screws reports the slip of its most loaded fastener, and checks it against nothing | The modulus is NDS 11.3.6, already used for a connection. No limit is stated for a splice. Rejected: adding slip into the member's sag | Nails get no figure | Proposed | A stated slip limit, or sag of spliced members |
 
 ## Sources
 
