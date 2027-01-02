@@ -3975,6 +3975,7 @@ export interface SteelShearTabCheckSpec {
   readonly beam_fy_ksi?: SteelShearTabSourcedValue;
   readonly beam_fu_ksi?: SteelShearTabSourcedValue;
   readonly beam_edge_vertical_in?: number;
+  readonly beam_edge_horizontal_in?: number;
 }
 export interface SteelShearTabCheckResult {
   readonly calc: "struct.steel_shear_tab";
