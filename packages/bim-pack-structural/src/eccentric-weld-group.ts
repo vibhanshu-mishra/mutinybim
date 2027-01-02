@@ -155,20 +155,24 @@ export const eccentricWeldGroupInputSchema = z
           message: "Do not provide kl_in when supplying explicit segments",
         });
       }
-      // The same metal counted twice would read as twice the weld.
+      // The same metal counted twice would read as twice the weld. With
+      // double_sided, two lines in one place are the welds on the two faces.
       const segments = i.segments ?? [];
-      segments.forEach((a, ai) => {
+      const overlaps = (a: WeldSegmentInput, o: WeldSegmentInput) => {
         const dx = a.x2_in - a.x1_in;
         const dy = a.y2_in - a.y1_in;
         const len = Math.hypot(dx, dy);
-        if (segments.slice(0, ai).some((o) => {
-          const off = (x: number, y: number) => Math.abs(dx * (y - a.y1_in) - dy * (x - a.x1_in)) / len;
-          if (off(o.x1_in, o.y1_in) > 0.01 || off(o.x2_in, o.y2_in) > 0.01) return false;
-          const along = (x: number, y: number) => (dx * (x - a.x1_in) + dy * (y - a.y1_in)) / len;
-          const t = [along(o.x1_in, o.y1_in), along(o.x2_in, o.y2_in)];
-          return Math.min(len, Math.max(...t)) - Math.max(0, Math.min(...t)) > 0.01;
-        })) {
-          ctx.addIssue({ code: "custom", path: ["segments", ai], message: "This weld line lies along an earlier one. Give each length of weld once." });
+        const off = (x: number, y: number) => Math.abs(dx * (y - a.y1_in) - dy * (x - a.x1_in)) / len;
+        if (off(o.x1_in, o.y1_in) > 0.01 || off(o.x2_in, o.y2_in) > 0.01) return false;
+        const along = (x: number, y: number) => (dx * (x - a.x1_in) + dy * (y - a.y1_in)) / len;
+        const t = [along(o.x1_in, o.y1_in), along(o.x2_in, o.y2_in)];
+        return Math.min(len, Math.max(...t)) - Math.max(0, Math.min(...t)) > 0.01;
+      };
+      const faces = i.base_metal?.double_sided === true ? 2 : 1;
+      segments.forEach((a, ai) => {
+        const under = segments.slice(0, ai).filter((o) => overlaps(a, o) || overlaps(o, a)).length;
+        if (under >= faces) {
+          ctx.addIssue({ code: "custom", path: ["segments", ai], message: "This weld line lies along an earlier one. Give each length of weld once; for a weld on each face, give both and set base_metal.double_sided." });
         }
       });
       return;

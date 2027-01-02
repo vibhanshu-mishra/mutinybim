@@ -360,6 +360,10 @@ describe("struct.eccentric_weld_group does not pass what it has not checked", ()
     for (const again of [line, { x1_in: 0, y1_in: 6, x2_in: 0, y2_in: 18 }]) {
       expect(eccentricWeldGroupInputSchema.safeParse({ ...base, segments: [line, again] }).success).toBe(false);
     }
+    // A weld on each face sits on the same line; a third copy does not.
+    const twoFaces = { ...base, base_metal: { t_min_in: 0.5, fy_ksi: 36, fu_ksi: 58, double_sided: true } };
+    expect(eccentricWeldGroupInputSchema.safeParse({ ...twoFaces, segments: [line, line] }).success).toBe(true);
+    expect(eccentricWeldGroupInputSchema.safeParse({ ...twoFaces, segments: [line, line, line] }).success).toBe(false);
     // Lines that meet end to end, or run side by side, are different welds.
     for (const other of [{ x1_in: 0, y1_in: 12, x2_in: 0, y2_in: 18 }, { x1_in: 3, y1_in: 0, x2_in: 3, y2_in: 12 }]) {
       expect(eccentricWeldGroupInputSchema.safeParse({ ...base, segments: [line, other] }).success).toBe(true);
