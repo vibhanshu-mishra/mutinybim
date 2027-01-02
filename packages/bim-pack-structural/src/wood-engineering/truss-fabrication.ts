@@ -71,7 +71,7 @@ export interface WoodTrussFabricationResult {
   readonly basisDigest: string; readonly cuts: readonly TrussCutRow[]; readonly bracing: readonly TrussBraceRow[];
   readonly plates: z.output<typeof woodTrussFabricationInputSchema>["plates"];
   /** Joint coordinates from the same parsed design as the checked stock and plate schedules. */
-  readonly layout: Pick<z.output<typeof woodTrussAnalysisInputSchema>, "mark" | "joints">;
+  readonly layout: Pick<z.output<typeof woodTrussAnalysisInputSchema>, "mark" | "joints" | "supports" | "load_sets" | "load_source">;
   readonly analysis: WoodTrussAnalysisResult;
 }
 
@@ -251,7 +251,7 @@ function fabrication(i: z.output<typeof woodTrussFabricationInputSchema>): Worke
     ],
     values: [{ key: "fabrication_basis", label: "Fabrication input digest", value: basisDigest, unit: null, cite: [stated("Input digest", "not a signature or proof of approval")] }],
     steps: cuts.map((c) => ({ label: `Cut ${c.member}`, detail: `${c.size}, ${c.stockLengthIn} in stock, cuts at ${c.startAngleDeg}° and ${c.endAngleDeg}°`, cite: [stated("Cut layout", "straight member geometry and stated end cuts")] })),
-    detail: { basisDigest, cuts, bracing, plates: i.plates, layout: { mark: a.mark, joints: a.joints }, analysis: analysis.detail },
+    detail: { basisDigest, cuts, bracing, plates: i.plates, layout: { mark: a.mark, joints: a.joints, supports: a.supports, load_sets: a.load_sets, load_source: a.load_source }, analysis: analysis.detail },
   };
 }
 
@@ -349,6 +349,13 @@ function drawingOf(result: WoodTrussFabricationResult): string {
       return `<path d="M ${x - h} ${y - h} L ${x + h} ${y + h} M ${x - h} ${y + h} L ${x + h} ${y - h}" fill="none" stroke="#a3341f" stroke-width="${font / 5}"/>`;
     });
   });
+  // Where it is held up: a triangle under each stated support.
+  const held = result.layout.supports.flatMap((s) => {
+    const j = joints.get(s.joint);
+    if (!j) return [];
+    const top = j.y - font * 0.4, foot = top - font;
+    return [`<g class="support"><path d="M ${j.x} ${top} L ${j.x - font * 0.6} ${foot} H ${j.x + font * 0.6} Z" fill="none" stroke="#172b3a" stroke-width="${font / 8}"/>${text({ x: j.x + font * 0.8, y: foot }, s.kind)}</g>`];
+  }).join("");
   const dimY = -minY + font * 1.3;
   const dimension = `<path d="M ${minX} ${dimY - font / 3} v ${font * 2 / 3} m 0 ${-font / 3} H ${maxX} m 0 ${-font / 3} v ${font * 2 / 3}" fill="none" stroke="#172b3a" stroke-width="${font / 12}"/><text x="${(minX + maxX) / 2}" y="${dimY + font}" font-size="${font}" text-anchor="middle">Layout width ${round(maxX - minX)} in</text>`;
   // Every joint, measured from the leftmost and the lowest one: along the bottom and up the left side.
@@ -363,9 +370,11 @@ function drawingOf(result: WoodTrussFabricationResult): string {
   const under = [
     "Joint dimensions, in.: from the leftmost joint along the bottom, and up from the lowest joint at the left",
     `Truss ${result.layout.mark ?? "layout"}, revision ${result.analysis.revision}. Input digest ${result.basisDigest.slice(7, 23)}`,
+    // The loads themselves are in the analysis; the drawing says which ones and where they came from.
+    `Load sets: ${result.layout.load_sets.map((s) => `${s.name} (${[...new Set(s.loads.map((l) => l.case))].join(", ")})`).join("; ")}. Loads: ${result.layout.load_source}`,
     ...(braces.length ? ["X: row of bracing the lumber check counts on, put on where the truss stands. See the bracing schedule"] : []),
   ].map((line, k) => text({ x: minX, y: -(dimY + font * (8.4 + 1.4 * k)) }, line)).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX - left} ${-maxY - pad} ${width} ${height}" role="img"><title>Truss ${xml(result.layout.mark ?? "layout")} — stated cuts and plates, inches</title><g transform="scale(1,-1)">${polygons}</g><g fill="#172b3a" font-family="sans-serif">${labels}${names}${dimension}${ordinates}${under}</g>${braces.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX - left} ${-maxY - pad} ${width} ${height}" role="img"><title>Truss ${xml(result.layout.mark ?? "layout")} — stated cuts and plates, inches</title><g transform="scale(1,-1)">${polygons}</g><g fill="#172b3a" font-family="sans-serif">${labels}${names}${held}${dimension}${ordinates}${under}</g>${braces.join("")}</svg>`;
 }
 
 /** Export schedules and a planar layout only when the current checks pass. */

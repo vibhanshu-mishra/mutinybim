@@ -35,6 +35,16 @@ describe("wood truss fabrication handoff", () => {
     expect(status(without)).toBe("incomplete");
     expect(woodTrussFabricationCsv(without)).toHaveProperty("refused");
   });
+  it("marks each stated support and says which loads the drawing answers to", () => {
+    const input = sample();
+    const out = woodTrussFabricationCsv(input);
+    if ("refused" in out) throw new Error(out.refused);
+    const analysis = input.analysis as { supports: { kind: string }[]; load_sets: { name: string }[]; load_source: string };
+    expect(out.drawingSvg.match(/class="support"/g)).toHaveLength(analysis.supports.length);
+    for (const s of analysis.supports) expect(out.drawingSvg).toContain(`>${s.kind}</text>`);
+    for (const s of analysis.load_sets) expect(out.drawingSvg).toContain(`${s.name} (`);
+    expect(out.drawingSvg).toContain(`Loads: ${analysis.load_source}`);
+  });
   it("draws the same verified geometry as the schedules even if the caller changes its analysis", () => {
     const input = sample();
     const expected = woodTrussFabricationCsv(input);
