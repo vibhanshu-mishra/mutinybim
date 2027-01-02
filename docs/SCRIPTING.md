@@ -298,6 +298,12 @@ answer, and the script runs once. A waiting script whose caller has gone never
 starts. The runner hears all this through `run(request, turn)`, where `turn`
 (`ScriptTurn`) is optional.
 
+A clash check a call asks for with `clashes`, and the check after each save, read
+the whole model on the server and run one at a time. A call whose check had to
+wait for another, and that isn't done after 40 s, answers `status: "pending"`,
+`waiting_for: "clash_checks"`. The same call again reads the whole answer. The check runs once, on the model as it
+was when the call started.
+
 A run that hits a cap says which one (`cap_memory`, `cap_time`,
 `cap_output`) and is not retried unchanged. `script_error` means the script
 threw; `runner_error` means the runner failed. `runFailureWords` turns any

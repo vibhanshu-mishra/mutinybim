@@ -42,6 +42,9 @@ import type { ToolResult } from "../host";
  * A script waits its turn behind others sent at the same time. A run may answer
  * pending while it waits (`scriptTurn`), and then until it ends.
  *
+ * Clash checks on the whole model take turns too, one for the process. A run that
+ * has to wait for its turn may answer pending from then on (`duringClashChecks`).
+ *
  * An apply often saves in seconds and then spends longer checking what landed or making files. Once the model server
  * has confirmed the save, a pending answer says so, with its revision (`noteApplySaved`): `save_confirmed: true`. Without
  * that field the save isn't confirmed.
@@ -66,7 +69,7 @@ export const ABANDONED_AFTER_MS = 30_000;
 /** How long an ended apply that answered pending can still be read. */
 const ENDED_KEEP_MS = 24 * 60 * 60_000;
 
-export type ApplyPhase = "checking" | "queued" | "branch_checks" | "simulating" | "approval" | "saving" | "after_save" | "rendering";
+export type ApplyPhase = "checking" | "queued" | "clash_checks" | "branch_checks" | "simulating" | "approval" | "saving" | "after_save" | "rendering";
 
 /** How far a long call is: `done` 0 to 1, and what it is doing, in words. */
 export interface LongCallProgress {
@@ -112,7 +115,7 @@ interface Running {
   progress: LongCallProgress | undefined;
   /** Calls waiting on this one that asked for progress notifications. */
   readonly listeners: Set<(progress: LongCallProgress) => void>;
-  /** Settles once this call may answer pending (an apply at once; a run once a render, a print, a simulation or a branch's checks start). */
+  /** Settles once this call may answer pending (an apply at once; a run once a render, a print, a simulation, a clash check or a branch's checks start). */
   readonly pendable: Promise<void>;
   readonly markPendable: () => void;
   /** It may answer pending whenever it is late, so it can wait long for the person. */
@@ -203,7 +206,17 @@ export const duringBranchChecks = <T>(work: () => Promise<T>): Promise<T> => dur
 /** Inside a ledger call: waits for external simulations. A run may answer pending from here on. They go on and run once, whoever waits. */
 export const duringAnalyses = <T>(work: () => Promise<T>): Promise<T> => duringLongWait("simulating", work);
 
-async function duringLongWait<T>(phase: "branch_checks" | "simulating", work: () => Promise<T>): Promise<T> {
+/**
+ * Inside a ledger call: waits for its turn at a clash check, then checks. A run may answer pending from here on, so a
+ * client never gives up on a check because another one was first. After a save, the call goes on saying that it's saved.
+ */
+export const duringClashChecks = <T>(work: () => Promise<T>): Promise<T> =>
+  current.getStore()?.phase === "after_save" ? work() : duringLongWait("clash_checks", work);
+
+/** The call this work belongs to, the same object throughout it. Undefined outside a ledger call. */
+export const currentCall = (): object | undefined => current.getStore();
+
+async function duringLongWait<T>(phase: "clash_checks" | "branch_checks" | "simulating", work: () => Promise<T>): Promise<T> {
   const running = current.getStore();
   if (!running) return work();
   const before = running.phase;
@@ -363,6 +376,8 @@ const READ_SIMULATION_AGAIN = "Call bim_run_script again with exactly the same a
 
 const READ_TURN_AGAIN = "Call bim_run_script again with exactly the same arguments to read this run's answer. The script runs once: while it waits or runs the answer is pending again; once it ends you get the preview, or why it stopped. Do not change the script to try again. Nothing is saved.";
 
+const READ_CLASHES_AGAIN = "Call bim_run_script again with exactly the same arguments to read this run's answer. The check runs once: while it waits or runs the answer is pending again; once it ends you get the run's whole answer, for the model as it was when the run started. Nothing is saved.";
+
 interface ToolWords {
   readonly idField: "apply_id" | "run_id";
   readonly idPrefix: string;
@@ -371,7 +386,7 @@ interface ToolWords {
   readonly nextIn?: Partial<Record<ApplyPhase, string>>;
   readonly tooMany: string;
   readonly failed: (message: string) => string;
-  /** A run answers pending only once it renders, simulates or waits for a branch's checks; an apply whenever it is late. */
+  /** A run answers pending only once it renders, simulates, checks clashes or waits for a branch's checks; an apply whenever it is late. */
   readonly pendingAtOnce: boolean;
 }
 
@@ -388,7 +403,7 @@ const TOOL_WORDS: Readonly<Record<LongCallTool, ToolWords>> = {
     idField: "run_id",
     idPrefix: "run_",
     next: READ_RUN_AGAIN,
-    nextIn: { queued: READ_TURN_AGAIN, checking: READ_TURN_AGAIN, branch_checks: READ_CHECKS_AGAIN, simulating: READ_SIMULATION_AGAIN },
+    nextIn: { queued: READ_TURN_AGAIN, checking: READ_TURN_AGAIN, clash_checks: READ_CLASHES_AGAIN, branch_checks: READ_CHECKS_AGAIN, simulating: READ_SIMULATION_AGAIN },
     tooMany: "Too many runs are still running on this connection. Wait for one to end, then send this again.",
     failed: (message) => `The script couldn't be run: ${message}. Nothing changed.`,
     pendingAtOnce: false,
@@ -402,6 +417,7 @@ function waitingWords(running: Running, tool: LongCallTool): string {
   }
   if (running.phase === "branch_checks") return "The automated checks of the branch are still running on the server. A branch that changes many sheets takes minutes. Nothing is proposed or saved yet.";
   if (running.phase === "queued") return "Other scripts sent before this one are still running. This one starts when its turn comes, and its time limit starts then.";
+  if (running.phase === "clash_checks") return "The clash check is waiting for another one to end, or running. Checks on the whole model run one at a time on the server.";
   if (running.phase === "simulating") return "The simulation is still running on the server. Several in one script run in turn and can take minutes.";
   if (running.phase === "approval") {
     // A publication already has a saved snapshot. Keep host prompt details out of polls.
