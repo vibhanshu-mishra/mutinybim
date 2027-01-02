@@ -239,7 +239,15 @@ export function aciAnchorBoltSheetSpec(request: CalcSheetBuildRequest): CalcShee
           fmt(r.phiBreakoutShear, 2),
           fmt(r.seismicConcreteFactor, 2),
           fmt(r.phiVCbgKip, 2),
-          r.governingShearMode === "concrete_breakout_shear" ? "GOVERNS" : "—",
+          r.governingShearMode === "concrete_breakout_shear" && r.shearBreakoutDirection === "perpendicular" ? "GOVERNS" : "—",
+        ],
+        [
+          "Breakout parallel to side edge (17.7.2.1c)",
+          fmt(r.vCbgParallelKip, 2),
+          fmt(r.phiBreakoutShear, 2),
+          fmt(r.seismicConcreteFactor, 2),
+          fmt(r.phiVCbgParallelKip, 2),
+          r.governingShearMode === "concrete_breakout_shear" && r.shearBreakoutDirection === "parallel" ? "GOVERNS" : "—",
         ],
         [
           `Concrete pryout (17.7.3, k_cp=${fmt(r.kCp, 1)})`,
@@ -276,7 +284,9 @@ export function aciAnchorBoltSheetSpec(request: CalcSheetBuildRequest): CalcShee
   ];
 
   const overallWord = r.status === "INCOMPLETE"
-    ? (r.partialContact ? "INCOMPLETE: verify plate contact and anchor forces" : "INCOMPLETE: verify seismic anchorage under 17.10")
+    ? r.unverified.length > 0
+      ? `INCOMPLETE: ${r.unverified.join(" ")}`
+      : (r.partialContact ? "INCOMPLETE: verify plate contact and anchor forces" : "INCOMPLETE: verify seismic anchorage under 17.10")
     : r.passes
     ? `PASS (governing utilization = ${fmt(r.overallUtilization, 3)} <= 1.000)`
     : `FAIL (governing utilization = ${fmt(r.overallUtilization, 3)} > 1.000)`;
@@ -304,6 +314,7 @@ export function aciAnchorBoltSheetSpec(request: CalcSheetBuildRequest): CalcShee
         edition: "318-19",
         note: text(`Summary: ${overallWord}; 5/3 power-law = ${fmt(r.power53Value, 3)}`),
       },
+      ...r.unverified.map((reason) => ({ section: "Not verified", note: text(reason) })),
       ...(r.seismic
         ? [
             {
